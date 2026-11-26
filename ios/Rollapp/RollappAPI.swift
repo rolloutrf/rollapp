@@ -16,6 +16,12 @@ private struct PeopleResponse: Decodable { let people: [RollappPerson] }
 private struct FollowState: Codable { let following: Bool }
 private struct PlanningTaskResponse: Decodable { let task: PlanningTask }
 private struct PlanningCompletion: Encodable { let completed: Bool }
+struct NativeDevicePairing: Decodable, Equatable {
+    let attempt: String
+    let code: String
+    let expiresAt: String
+}
+private struct NativeDeviceExchange: Decodable { let approved: Bool }
 
 private struct APIErrorResponse: Decodable { let error: String? }
 
@@ -74,8 +80,8 @@ final class RollappAPI {
         Self.sessionVault.cookie()
     }
 
-    func nativeAuthEnabled() async throws -> Bool {
-        var request = URLRequest(url: RollappURL.page("api/auth/android/config"))
+    func nativeDeviceAuthEnabled() async throws -> Bool {
+        var request = URLRequest(url: RollappURL.page("api/auth/native-device/config"))
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await direct(request)
         guard response.statusCode == 200,
@@ -84,25 +90,55 @@ final class RollappAPI {
         return enabled
     }
 
-    func exchangeNativeAuth(code: String, verifier: String, platform: String) async throws {
-        var request = URLRequest(url: RollappURL.page("api/auth/android/exchange"))
+    func startNativeDeviceAuth(challenge: String) async throws -> NativeDevicePairing {
+        var request = URLRequest(url: RollappURL.page("api/auth/native-device/start"))
         request.httpMethod = "POST"
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "code": code, "verifier": verifier, "platform": platform
+            "challenge": challenge, "platform": "ios"
         ])
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
         let (data, response) = try await direct(request)
-        guard (200..<300).contains(response.statusCode) else {
+        guard response.statusCode == 201 else {
+            let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+            throw RollappAPIError.response(response.statusCode, error?.error)
+        }
+        guard let pairing = try? JSONDecoder().decode(NativeDevicePairing.self, from: data),
+              pairing.attempt.range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil,
+              pairing.code.range(of: #"^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}){2}$"#,
+                                 options: .regularExpression) != nil else {
+            throw RollappAPIError.invalidResponse
+        }
+        return pairing
+    }
+
+    func exchangeNativeDeviceAuth(attempt: String, verifier: String) async throws -> Bool {
+        var request = URLRequest(url: RollappURL.page("api/auth/native-device/exchange"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "attempt": attempt, "verifier": verifier, "platform": "ios"
+        ])
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
+        let (data, response) = try await direct(request)
+        if response.statusCode == 202 {
+            guard (try? JSONDecoder().decode(NativeDeviceExchange.self, from: data).approved) == false else {
+                throw RollappAPIError.invalidResponse
+            }
+            return false
+        }
+        guard response.statusCode == 200,
+              (try? JSONDecoder().decode(NativeDeviceExchange.self, from: data).approved) == true else {
             let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
             throw RollappAPIError.response(response.statusCode, error?.error)
         }
         guard let header = response.value(forHTTPHeaderField: "Set-Cookie"),
-              let cookie = Self.sessionVault.store(setCookie: header) else {
+              Self.sessionVault.store(setCookie: header) != nil else {
             throw RollappAPIError.invalidResponse
         }
-        _ = cookie
+        return true
     }
 
     func account(cookie: HTTPCookie) async throws -> RollappAccount? {
