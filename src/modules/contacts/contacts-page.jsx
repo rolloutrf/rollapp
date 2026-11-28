@@ -23,6 +23,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ControlBar } from "@/components/control-bar.jsx";
 import { canAutofocusForm, useIsMobile } from "@/hooks/use-mobile";
 import { uploadedImageIdFromUrl } from "../wishlist/wish-form-data.jsx";
 import { useToast } from "../shell/toast.jsx";
@@ -34,6 +36,8 @@ import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { sharePageUrl } from "../../applications/location.js";
 import { AddFab } from "@/components/add-fab";
 import { useContactFeed } from "./use-contact-feed.js";
+import { ContactGraph } from "./contact-graph.jsx";
+import { useSession } from "../auth/session.jsx";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
 import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
@@ -573,7 +577,11 @@ export function LegacyContactsRedirect() {
 export function ContactsSpherePage() {
   const toast = useToast();
   const access = useSphereSharing();
+  const { user } = useSession();
   const globalShareRef = useGlobalShareHandler();
+  const [view, setView] = useState("list");
+  const canShowGraph = Boolean(user?.id && access.isOwner && !access.readOnly);
+  const showGraph = canShowGraph && view === "graph";
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [company, setCompany] = useState("");
@@ -601,16 +609,16 @@ export function ContactsSpherePage() {
   const { data, loading, loadingMore, error, reload, loadMore, updateData } = useContactFeed(query.toString(), contactsVersion);
   useEffect(() => {
     const node = loadMoreRef.current;
-    if (!node || !data?.hasMore || loading || loadingMore || error || typeof IntersectionObserver === "undefined") return;
+    if (showGraph || !node || !data?.hasMore || loading || loadingMore || error || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMore();
     }, { rootMargin: "500px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [data, loading, loadingMore, error, loadMore]);
+  }, [data, loading, loadingMore, error, loadMore, showGraph]);
   const contacts = data?.contacts || [];
   const contactIds = useMemo(() => (data?.contacts || []).map((contact) => contact.id), [data?.contacts]);
-  const proximity = useContactProximities(contactIds, !access.readOnly);
+  const proximity = useContactProximities(contactIds, !access.readOnly && !showGraph);
   const companies = data?.facets?.companies || [];
   const categories = data?.facets?.categories || [];
   const hasFilters = Boolean(search || company || category || favoriteOnly);
@@ -659,6 +667,12 @@ export function ContactsSpherePage() {
     <div data-read-only={access.readOnly ? "true" : undefined} className="app-page page-stack sphere-page sphere-page--contacts typeset typeset-rollapp">
       {!access.readOnly && <AddFab actions={[{ label: "Добавить контакт", onSelect: () => setCreatingContact(true) }]} />}
       <section className="contacts-sphere not-typeset" aria-label="Контакты">
+        {canShowGraph && <ControlBar as={ToggleGroup} role="group" className="flex-wrap gap-1 rounded-xl border bg-card p-1" aria-label="Вид контактов" value={[view]} onValueChange={([next]) => { if (next) setView(next); }}>
+          <ToggleGroupItem value="list" className="h-(--layout-control-size) px-3">Список</ToggleGroupItem>
+          <ToggleGroupItem value="graph" className="h-(--layout-control-size) px-3">Граф</ToggleGroupItem>
+        </ControlBar>}
+        {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
+        {!showGraph && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">
           <InputGroup className="contacts-sphere__search">
@@ -791,6 +805,7 @@ export function ContactsSpherePage() {
             title={favoriteOnly ? "В избранном пока нет контактов" : hasFilters ? "Контакты не найдены" : "Контактов пока нет"}
             text={favoriteOnly ? "Нажмите на звезду в карточке контакта, чтобы добавить его сюда." : hasFilters ? "Попробуйте изменить запрос или сбросить фильтры." : access.readOnly ? "Владелец пока не добавил контакты." : "Добавьте первый контакт, чтобы он появился здесь."} />
         )}
+        </>}
       </section>
       {selectedContactId && <ContactDetailDrawer
         readOnly={access.readOnly}

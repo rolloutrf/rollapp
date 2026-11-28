@@ -50,6 +50,33 @@ try {
     assert.equal(await page.locator('.contact-card').nth(1).getByText('Сейчас недоступно', { exact: true }).count(), 1);
     assert.equal(await page.getByRole('switch', { name: /^Определять мою геопозицию/ }).isChecked(), true);
     await page.evaluate(() => document.fonts.ready);
+    {
+      const view = page.getByRole('group', { name: 'Вид контактов' });
+      const graph = page.getByRole('region', { name: 'Граф контактов' });
+      await view.getByRole('button', { name: 'Граф', exact: true }).click();
+      assert.equal(await page.locator('.contact-card').count(), 0);
+      const input = graph.locator('input[type=file]');
+      const graphFile = (ownerId) => ({ name: 'graph.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+        format: 'rollapp-contact-graph', version: 1, ownerId, contacts: [{ id: '0', name: 'Контакт 000' }, { id: '1', name: 'Контакт 001' }],
+      })) });
+      await input.setInputFiles(graphFile('other-owner'));
+      await graph.getByRole('alert').getByText('Граф подготовлен для другого аккаунта Rollapp.').waitFor();
+      await input.setInputFiles(graphFile('PRIVATE-ID'));
+      await graph.getByText('Прямые связи Facebook: 2', { exact: true }).waitFor();
+      const search = graph.getByRole('searchbox');
+      await search.fill('000');
+      await graph.getByText('Прямые связи Facebook: 1 из 2', { exact: true }).waitFor();
+      const node = graph.getByRole('button', { name: 'Открыть контакт Контакт 000', exact: true });
+      await node.focus();
+      await node.press('Enter');
+      await page.locator('.contact-detail__identity').getByRole('heading', { name: 'Контакт 000', exact: true }).waitFor();
+      await page.getByRole('button', { name: width < 768 ? 'Назад' : 'Закрыть карточку контакта', exact: true }).click();
+      await view.getByRole('button', { name: 'Список', exact: true }).click();
+      await page.locator('.contact-card').first().waitFor();
+      await view.getByRole('button', { name: 'Граф', exact: true }).click();
+      assert.equal(await search.inputValue(), '000');
+      await view.getByRole('button', { name: 'Список', exact: true }).click();
+    }
     for (const index of [0, 1]) {
       const card = page.locator('.contact-card').nth(index);
       const footer = card.locator('.contact-card__footer');

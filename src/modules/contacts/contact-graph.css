@@ -1,0 +1,62 @@
+.contact-graph {
+  display: grid;
+  gap: var(--layout-item-gap);
+  min-width: 0;
+}
+
+.contact-graph__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.contact-graph__toolbar [type="search"] {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.contact-graph__plot {
+  position: relative;
+  min-block-size: 19rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--muted);
+}
+
+.contact-graph__plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--muted-foreground);
+  stroke: currentColor;
+}
+
+.contact-graph__plot :is(.contact-graph__self, .contact-graph__node) {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.contact-graph__self {
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: var(--layout-control-size);
+  block-size: var(--layout-control-size);
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.contact-graph__plot .contact-graph__node {
+  inline-size: min(33%, 15rem);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+}
+
+.contact-graph__plot .contact-graph__node:hover {
+  background: var(--accent);
+}
