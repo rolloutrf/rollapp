@@ -5,6 +5,22 @@ import { chromium } from "playwright-core";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { runDateFieldConsistencyChecks } from "./date-field-consistency-checks.mjs";
 
+async function selectCalendarOption(page, trigger, name) {
+  await trigger.click();
+  const popup = page.locator('[data-slot="select-content"]:visible');
+  await popup.waitFor();
+  await popup.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  const option = popup.getByRole("option", { name, exact: true });
+  await option.scrollIntoViewIfNeeded();
+  await option.click();
+  await popup.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  await popup.waitFor({ state: "hidden" });
+}
+
 // Actual picker, Router and task editor; unsaved props only, all API forbidden.
 const port = smokePort(process.env.DATE_PICKER_PORT);
 const server = await createServer({
@@ -33,7 +49,8 @@ try {
   for (const width of (process.env.DATE_WIDTHS || "320,390,640,767,768,820,1024,1440,1920").split(",").map(Number)) {
     for (const height of width < 768 ? [844, 400] : [844]) {
       const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: width === 390 ? 3 : 1 });
-      page.setDefaultTimeout(8000);
+      page.setDefaultTimeout(10000);
+      page.setDefaultNavigationTimeout(20000);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.route("**/api/**", (route) => { errors.push("Unexpected API request"); return route.abort(); });
@@ -75,10 +92,8 @@ try {
         assert.equal(page.url(), base);
       }
       // Month/year lists, a leap day, local-date keys and return history.
-      await calendar.getByRole("combobox", { name: "Месяц", exact: true }).click();
-      await page.getByRole("option", { name: "февр.", exact: true }).click();
-      await calendar.getByRole("combobox", { name: "Год", exact: true }).click();
-      await page.getByRole("option", { name: "2028", exact: true }).click();
+      await selectCalendarOption(page, calendar.getByRole("combobox", { name: "Месяц", exact: true }), "февр.");
+      await selectCalendarOption(page, calendar.getByRole("combobox", { name: "Год", exact: true }), "2028");
       await calendar.locator('button[data-day="29.02.2028"]').click();
       await page.waitForURL((url) => url.searchParams.get("date") === "2028-02-29" && !url.searchParams.has("formScreen"));
       assert.equal(new URL(page.url()).searchParams.get("space"), "work", "Selection lost list context");
@@ -104,10 +119,8 @@ try {
         await page.goBack(); await page.waitForURL(parentUrl);
         assert.equal(await title.inputValue(), "Черновик задачи", "Cancel lost parent draft");
         await date.click(); await calendar.waitFor();
-        await calendar.getByRole("combobox", { name: "Месяц", exact: true }).click();
-        await page.getByRole("option", { name: "окт.", exact: true }).click();
-        await calendar.getByRole("combobox", { name: "Год", exact: true }).click();
-        await page.getByRole("option", { name: "2026", exact: true }).click();
+        await selectCalendarOption(page, calendar.getByRole("combobox", { name: "Месяц", exact: true }), "окт.");
+        await selectCalendarOption(page, calendar.getByRole("combobox", { name: "Год", exact: true }), "2026");
         await calendar.locator('button[data-day="17.10.2026"]').click();
         await page.waitForURL(parentUrl);
         await screen.getByRole("button", { name: "Дата задачи: 17.10.2026", exact: true }).waitFor();

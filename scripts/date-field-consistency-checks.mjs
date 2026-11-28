@@ -1,5 +1,28 @@
 import assert from "node:assert/strict";
 
+async function settleCalendar(calendar) {
+  await calendar.evaluate(async (element) => {
+    const layer = element.closest('[data-slot="popover-content"]') || element;
+    await Promise.allSettled(layer.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+}
+
+async function selectCalendarOption(page, calendar, label, name) {
+  await calendar.getByRole('combobox', { name: label, exact: true }).click();
+  const popup = page.locator('[data-slot="select-content"]:visible');
+  await popup.waitFor();
+  await popup.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  const option = popup.getByRole('option', { name, exact: true });
+  await option.scrollIntoViewIfNeeded();
+  await option.click();
+  await popup.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  await popup.waitFor({ state: 'hidden' });
+}
+
 function fieldAppearance(element) {
   const css = getComputedStyle(element);
   return [
@@ -24,6 +47,7 @@ export async function runDateFieldConsistencyChecks(browser, origin, widths) {
   for(const width of widths) for(const [form,labels] of cases) {
     const page=await browser.newPage({viewport:{width,height:[390,1440].includes(width)?400:844}});
     page.setDefaultTimeout(10000);
+    page.setDefaultNavigationTimeout(20000);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/api/**',route=>{if(route.request().method()!=='GET')errors.push('Unexpected API mutation');return route.abort();});
@@ -81,16 +105,15 @@ export async function runDateFieldConsistencyChecks(browser, origin, widths) {
     await trigger(labels[0]).click();
     const calendar=page.locator('[data-slot="calendar"]:visible');
     await calendar.waitFor();
+    await settleCalendar(calendar);
     if(width<768) { await page.waitForURL(url=>url.searchParams.get('formScreen')!==new URL(sourceUrl).searchParams.get('formScreen'));await page.goBack(); }
     else await page.keyboard.press('Escape');
     await calendar.waitFor({state:'hidden'});
     assert.equal(await draft.inputValue(),'Черновик даты',`${form}: cancel discarded parent draft`);
     for(const [index,label] of labels.entries()) {
       await trigger(label).click(); await calendar.waitFor();
-      await calendar.getByRole('combobox',{name:'Год',exact:true}).click();
-      await page.getByRole('option',{name:'2026',exact:true}).click();
-      await calendar.getByRole('combobox',{name:'Месяц',exact:true}).click();
-      await page.getByRole('option',{name:'окт.',exact:true}).click();
+      await selectCalendarOption(page, calendar, 'Год', '2026');
+      await selectCalendarOption(page, calendar, 'Месяц', 'окт.');
       if(index===1) assert(await calendar.locator('button[data-day="16.10.2026"]').isDisabled(),`${form}: end date permits a day before the start`);
       await calendar.locator(`button[data-day="${index===0?'17':'18'}.10.2026"]`).click();
       await calendar.waitFor({state:'hidden'});
