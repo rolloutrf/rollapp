@@ -132,29 +132,8 @@ struct WishCard: View {
     let edit: (() -> Void)?
 
     var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: width <= 820 ? 0 : 6) {
-                WishCover(url: wish.cover, symbol: wish.category?.symbol ?? "gift",
-                          ratio: wish.category == .media ? 16.0 / 9 : 236.0 / 286, corner: width <= 820 ? 15 : 20)
-                    .opacity(wish.isFulfilled ? 0.68 : 1)
-                    .padding(.bottom, width <= 820 ? min(12.1875, max(10, width * 0.03125)) : 10)
-                Text(wish.title)
-                    .font(RollappStyle.font(fontSize, weight: 500))
-                    .lineLimit(1)
-                    .foregroundStyle(RollappStyle.foreground)
-                if let price = wish.priceText {
-                    Text(price)
-                        .font(RollappStyle.font(fontSize, weight: 500))
-                        .foregroundStyle(RollappStyle.muted)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(wish.title)
-        .accessibilityValue(wish.priceText ?? "")
-        .overlay(alignment: .topTrailing) {
+        RollappSnippet(title: wish.title, price: wish.priceText, cover: wish.cover, space: wish.category,
+                       width: width, dimmed: wish.isFulfilled, open: open) {
             if wish.sharedBy == nil, let edit {
                 Menu {
                     Button("Открыть", systemImage: "arrow.up.right", action: open)
@@ -169,6 +148,43 @@ struct WishCard: View {
                 .accessibilityLabel("Действия с желанием «\(wish.title)»")
             }
         }
+    }
+}
+
+struct RollappSnippet<MediaAction: View>: View {
+    let title: String
+    let price: String?
+    let cover: URL?
+    let space: WishSpace?
+    let width: CGFloat
+    var dimmed = false
+    let open: () -> Void
+    @ViewBuilder let action: () -> MediaAction
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: width <= 820 ? 0 : 6) {
+                WishCover(url: cover, symbol: space?.symbol ?? "gift",
+                          ratio: space == .media ? 16.0 / 9 : 236.0 / 286, corner: width <= 820 ? 15 : 20)
+                    .opacity(dimmed ? 0.68 : 1)
+                    .padding(.bottom, width <= 820 ? min(12.1875, max(10, width * 0.03125)) : 10)
+                Text(title)
+                    .font(RollappStyle.font(fontSize, weight: 500))
+                    .lineLimit(1)
+                    .foregroundStyle(RollappStyle.foreground)
+                if let price {
+                    Text(price)
+                        .font(RollappStyle.font(fontSize, weight: 500))
+                        .foregroundStyle(RollappStyle.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(price ?? "")
+        .overlay(alignment: .topTrailing, content: action)
     }
 
     private var fontSize: CGFloat { min(18, max(14, width * 0.04375)) }

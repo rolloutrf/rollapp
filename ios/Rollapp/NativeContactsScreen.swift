@@ -42,40 +42,72 @@ struct NativeContactsScreen: View {
     @State private var loading = true
     @State private var search = ""
     @State private var favoritesOnly = false
+    @State private var company = ""
+    @State private var category = ""
+    @State private var companies: [String] = []
+    @State private var categories: [String] = []
+    @State private var page = 1
+    @State private var hasMore = false
+    @State private var requestID = UUID()
+    @State private var revision = 0
+    @State private var listError: String?
     @State private var route: NativeContactRoute?
-    @State private var error: String?
 
-    private var visible: [NativeContact] {
-        let query = search.trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "ru_RU"))
-        return contacts.filter { contact in
-            (!favoritesOnly || contact.favorite) && (query.isEmpty ||
-                [contact.name, contact.company, contact.role, contact.category, contact.status]
-                    .joined(separator: " ").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "ru_RU"))
-                    .contains(query))
+    private struct Filter: Equatable {
+        let search: String
+        let company: String
+        let category: String
+        let favoritesOnly: Bool
+        let revision: Int
+
+        func path(page: Int) throws -> String {
+            var components = URLComponents()
+            components.path = "/api/contacts"
+            components.queryItems = [
+                .init(name: "page", value: String(page)),
+                .init(name: "pageSize", value: "24"),
+                .init(name: "search", value: search),
+                .init(name: "company", value: company),
+                .init(name: "category", value: category),
+                .init(name: "favorite", value: favoritesOnly ? "true" : "false"),
+            ]
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            guard let path = components.string else { throw RollappAPIError.invalidResponse }
+            return path
         }
     }
 
+    private var filter: Filter {
+        .init(search: String(search.trimmed.prefix(80)), company: company, category: category,
+              favoritesOnly: favoritesOnly, revision: revision)
+    }
+
     var body: some View {
-        Group {
-            if loading { ProgressView("Загружаем контакты…") }
-            else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        contactsField("Поиск", text: $search, prompt: "Имя, компания или роль")
-                        Toggle("Только избранные", systemImage: "star.fill", isOn: $favoritesOnly)
-                            .font(RollappStyle.font(17, weight: 600)).frame(minHeight: 48)
-                        if visible.isEmpty {
-                            ContentUnavailableView(favoritesOnly ? "В избранном пока пусто" : "Контакты не найдены",
-                                                   systemImage: "person.crop.rectangle.stack")
-                                .frame(maxWidth: .infinity).padding(.vertical, 36)
-                        } else {
-                            ForEach(visible) { contact in contactRow(contact) }
-                        }
-                    }
-                    .frame(maxWidth: 760, alignment: .leading).padding(16).frame(maxWidth: .infinity)
-                }.refreshable { await load() }
+        let currentFilter = filter
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                contactsField("Поиск", text: $search, prompt: "Имя, компания или роль")
+                Toggle("Только избранные", systemImage: "star.fill", isOn: $favoritesOnly)
+                    .font(RollappStyle.font(18, weight: 600)).frame(minHeight: RollappStyle.control)
+                if !companies.isEmpty { facet("Компания", choices: companies, selection: $company) }
+                if !categories.isEmpty { facet("Направление", choices: categories, selection: $category) }
+                ForEach(contacts) { contact in contactRow(contact) }
+                if let listError {
+                    Text(listError).font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                    Button("Повторить") { revision += 1 }.frame(minHeight: RollappStyle.control)
+                } else if loading {
+                    ProgressView("Загружаем контакты…").frame(maxWidth: .infinity).padding(.vertical, 20)
+                } else if contacts.isEmpty {
+                    ContentUnavailableView(favoritesOnly ? "В избранном пока пусто" : "Контакты не найдены",
+                                           systemImage: "person.crop.rectangle.stack")
+                } else if hasMore {
+                    Button("Показать ещё") { Task { await load(page + 1, filter: currentFilter) } }
+                        .buttonStyle(.bordered).frame(minHeight: RollappStyle.control)
+                }
             }
+            .frame(maxWidth: 760, alignment: .leading).padding(16).frame(maxWidth: .infinity)
         }
+        .refreshable { await load(1, filter: currentFilter) }
         .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
         .navigationTitle("Контакты").navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -83,8 +115,12 @@ struct NativeContactsScreen: View {
                 Button("Добавить", systemImage: "plus") { route = .init(contactID: nil) }
             }
         }
-        .task { await load() }
-        .sheet(item: $route) { target in
+        .task(id: currentFilter) {
+            if !currentFilter.search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return }
+            await load(1, filter: currentFilter)
+        }
+        .sheet(item: $route, onDismiss: { revision += 1 }) { target in
             NativeContactEditor(contactID: target.contactID, onFavorite: { id, favorite in
                 if let index = contacts.firstIndex(where: { $0.id == id }) { contacts[index].favorite = favorite }
             }) { saved in
@@ -95,13 +131,23 @@ struct NativeContactsScreen: View {
                 contacts.removeAll { $0.id == id }; route = nil
             }
         }
-        .rollappError($error)
+    }
+
+    private func facet(_ label: String, choices: [String], selection: Binding<String>) -> some View {
+        Picker(label, selection: selection) {
+            Text("Все").tag("")
+            if !selection.wrappedValue.isEmpty && !choices.contains(selection.wrappedValue) {
+                Text(selection.wrappedValue).tag(selection.wrappedValue)
+            }
+            ForEach(choices, id: \.self) { Text($0).tag($0) }
+        }
+        .frame(minHeight: RollappStyle.control)
     }
 
     private func contactRow(_ contact: NativeContact) -> some View {
         Button { route = .init(contactID: contact.id) } label: {
             HStack(spacing: 14) {
-                contactAvatar(contact, size: 64)
+                NativeContactAvatar(contact: contact, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.name).font(RollappStyle.font(19, weight: 650)).lineLimit(2)
                     let subtitle = [contact.company.nonempty, contact.role.nonempty].compactMap { $0 }.joined(separator: " · ")
@@ -117,15 +163,36 @@ struct NativeContactsScreen: View {
         }.buttonStyle(.plain)
     }
 
-    private func load() async {
+    private func load(_ target: Int, filter currentFilter: Filter) async {
+        guard currentFilter == filter else { return }
+        let id = UUID()
+        requestID = id
         loading = true
-        defer { loading = false }
+        listError = nil
+        defer { if requestID == id { loading = false } }
         do {
-            let data = try await store.nativeData(path: "/api/contacts?pageSize=96&page=1")
+            let data = try await store.nativeData(path: currentFilter.path(page: target))
+            guard requestID == id, currentFilter == filter else { return }
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let rows = root["contacts"] as? [[String: Any]] else { throw RollappAPIError.invalidResponse }
-            contacts = rows.compactMap(Self.parseSummary)
-        } catch { self.error = error.localizedDescription }
+            let incoming = rows.compactMap(Self.parseSummary)
+            if target == 1 {
+                contacts = incoming
+            } else {
+                let existing = Set(contacts.map(\.id))
+                contacts += incoming.filter { !existing.contains($0.id) }
+            }
+            page = target
+            hasMore = root["hasMore"] as? Bool == true
+            if let facets = root["facets"] as? [String: [[String: Any]]] {
+                companies = (facets["companies"] ?? []).compactMap { $0["company"] as? String }
+                categories = (facets["categories"] ?? []).compactMap { $0["category"] as? String }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            if requestID == id, currentFilter == filter { listError = error.localizedDescription }
+        }
     }
 
     private static func parseSummary(_ row: [String: Any]) -> NativeContact? {
@@ -305,10 +372,15 @@ private struct NativeContactEditor: View {
         ZStack {
             Circle().fill(RollappStyle.secondary)
             if let url = RollappURL.link(avatarURL.nonempty ?? avatarSourceURL.nonempty) {
-                NativeRemoteImage(url: url, privateImage: newUploadID == nil ? store.contactAvatar : nil) { initials }
+                NativeRemoteImage(url: url, privateImage: avatarProvider) { initials }
             } else { initials }
         }
         .frame(width: 112, height: 112).clipShape(Circle()).overlay(Circle().strokeBorder(RollappStyle.border))
+    }
+
+    private var avatarProvider: ((URL) async throws -> Data)? {
+        guard newUploadID == nil else { return nil }
+        return { url in try await store.contactAvatar(url: url) }
     }
 
     private var initials: some View {
@@ -409,26 +481,20 @@ private struct NativeContactEditor: View {
     }
 }
 
-private func contactAvatar(_ contact: NativeContact, size: CGFloat) -> some View {
-    NativeContactAvatar(contact: contact, size: size)
-}
-
 private struct NativeContactAvatar: View {
     @EnvironmentObject private var store: RollappStore
     let contact: NativeContact
     let size: CGFloat
 
     var body: some View {
-    ZStack {
-        Circle().fill(RollappStyle.secondary)
-        if let url = RollappURL.link(contact.avatarURL) {
-            NativeRemoteImage(url: url, privateImage: store.contactAvatar) {
+        ZStack {
+            Circle().fill(RollappStyle.secondary)
+            NativeRemoteImage(url: RollappURL.link(contact.avatarURL), privateImage: store.contactAvatar) {
                 Text(contact.name.prefix(1).uppercased()).font(RollappStyle.font(size / 3, weight: 700))
             }
-        } else {
-            Text(contact.name.prefix(1).uppercased()).font(RollappStyle.font(size / 3, weight: 700))
         }
-    }.frame(width: size, height: size).clipShape(Circle())
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 }
 

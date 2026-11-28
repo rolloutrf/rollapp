@@ -624,7 +624,7 @@ struct WishlistScreen: View {
                 collection = "wishes"; intro = "Данные Rollapp"
             }
             return NativeModulePage(title: title, symbol: symbol, endpoint: endpoint,
-                                    collection: collection, intro: intro)
+                                    collection: collection, intro: intro, catalogSpace: title == "Лента" ? space : nil)
         }
     }
 

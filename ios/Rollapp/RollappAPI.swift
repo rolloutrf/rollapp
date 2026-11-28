@@ -15,7 +15,10 @@ private struct EmptyBody: Encodable {}
 private struct PeopleResponse: Decodable { let people: [RollappPerson] }
 private struct FollowState: Codable { let following: Bool }
 private struct PlanningTaskResponse: Decodable { let task: PlanningTask }
-private struct PlanningCompletion: Encodable { let completed: Bool }
+private struct PlanningCompletion: Encodable {
+    let completed: Bool
+    let occurrenceDate: String?
+}
 struct NativeDevicePairing: Decodable, Equatable {
     let attempt: String
     let code: String
@@ -93,6 +96,7 @@ final class RollappAPI {
         var request = URLRequest(url: RollappURL.page("api/auth/native-device/config"))
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await direct(request)
+        if response.statusCode == 404 { return false }
         guard response.statusCode == 200,
               let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let enabled = payload["enabled"] as? Bool else { throw RollappAPIError.invalidResponse }
@@ -316,11 +320,11 @@ final class RollappAPI {
         return result.task
     }
 
-    func setPlanningTaskCompleted(_ id: String, completed: Bool, space: String,
+    func setPlanningTaskCompleted(_ id: String, completed: Bool, occurrence: String?, space: String,
                                   cookie: HTTPCookie, accountID: String) async throws -> PlanningTask {
         let result: PlanningTaskResponse = try await request("planning/tasks/" + id,
             query: [URLQueryItem(name: "space", value: space)], method: "PATCH",
-            body: JSONEncoder().encode(PlanningCompletion(completed: completed)),
+            body: JSONEncoder().encode(PlanningCompletion(completed: completed, occurrenceDate: occurrence)),
             cookie: cookie, accountID: accountID)
         return result.task
     }
@@ -627,9 +631,9 @@ final class RollappStore: ObservableObject {
         }
     }
 
-    func setPlanningTaskCompleted(_ id: String, completed: Bool, space: String) async throws -> PlanningTask {
+    func setPlanningTaskCompleted(_ id: String, completed: Bool, occurrence: String?, space: String) async throws -> PlanningTask {
         try await mutate { cookie, account in
-            try await api.setPlanningTaskCompleted(id, completed: completed, space: space,
+            try await api.setPlanningTaskCompleted(id, completed: completed, occurrence: occurrence, space: space,
                                                    cookie: cookie, accountID: account.id)
         }
     }
@@ -671,6 +675,28 @@ final class RollappStore: ObservableObject {
             } else {
                 board?.wishes.insert(wish, at: 0)
             }
+        }
+    }
+
+    func changeCatalogWish(_ itemID: String, removing wishID: String?) async throws -> String? {
+        try await mutate { cookie, account in
+            let method = wishID == nil ? "add" : "remove"
+            var fields = ["itemId": itemID]
+            if let wishID { fields["wishId"] = wishID }
+            let data = try await api.nativeJSON(path: "/api/catalog/items/\(method)", method: "POST",
+                                                body: JSONEncoder().encode(fields), cookie: cookie, accountID: account.id)
+            if let wishID {
+                guard try JSONDecoder().decode(Success.self, from: data).ok else { throw RollappAPIError.invalidResponse }
+                board?.wishes.removeAll { $0.id == wishID }
+                return nil
+            }
+            let wish = try JSONDecoder().decode(WishResponse.self, from: data).wish
+            if let index = board?.wishes.firstIndex(where: { $0.id == wish.id }) {
+                board?.wishes[index] = wish
+            } else {
+                board?.wishes.insert(wish, at: 0)
+            }
+            return wish.id
         }
     }
 

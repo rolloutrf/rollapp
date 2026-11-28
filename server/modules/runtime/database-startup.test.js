@@ -53,7 +53,7 @@ test("a missing business category column fails read-only startup without running
   await assert.rejects(initializeRuntimeDatabase(options), /Existing schema unavailable/);
   assert(!calls.includes("MIGRATE"));
 });
-test("iPhone pairing validates the existing attempts schema in read-only mode", async () => {
+test("native device pairing verifies the existing OAuth attempt schema without migrations", async () => {
   const { calls, options } = fixture();
   options.environment.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED = "true";
   assert.equal(await initializeRuntimeDatabase(options), "verify");

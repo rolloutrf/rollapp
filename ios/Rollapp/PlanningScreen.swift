@@ -13,6 +13,24 @@ struct PlanningColumn: Decodable, Identifiable {
 struct PlanningRecurrence: Codable, Equatable {
     let frequency: String
     let until: String
+
+    func occurs(from start: String, on date: Date) -> Bool {
+        let day = PlanningDateKey.string(date)
+        guard day >= start, until.isEmpty || day <= until,
+              let startDate = PlanningDateKey.date(start) else { return false }
+        let calendar = Calendar(identifier: .gregorian)
+        switch frequency {
+        case "daily": return true
+        case "weekdays": return (2...6).contains(calendar.component(.weekday, from: date))
+        case "weekly":
+            let difference = calendar.dateComponents([.day], from: calendar.startOfDay(for: startDate),
+                                                      to: calendar.startOfDay(for: date)).day
+            return difference.map { $0 % 7 == 0 } ?? false
+        case "monthly": return day.suffix(2) == start.suffix(2)
+        case "yearly": return day.suffix(5) == start.suffix(5)
+        default: return false
+        }
+    }
 }
 
 struct PlanningTask: Decodable, Identifiable {
@@ -29,14 +47,25 @@ struct PlanningTask: Decodable, Identifiable {
     let startTime: String
     let durationMinutes: Int
     let recurrence: PlanningRecurrence?
+    let recurrenceCompletedDates: Set<String>
     let location: String
+    let isShared: Bool
+    let organizerName: String?
+    let hasManagedSource: Bool
 
     private enum CodingKeys: String, CodingKey {
         case id, title, description, expectedResult, actualResult, status, dueOn, columnId
-        case completed, archived, startTime, durationMinutes, recurrence, location
+        case completed, archived, startTime, durationMinutes, recurrence, recurrenceCompletedDates, location
+        case shared, organizer, relatedItems
     }
 
     init(from decoder: Decoder) throws {
+        struct Organizer: Decodable { let name: String }
+        struct Relation: Decodable {
+            let kind: String
+            let purchaseBudget: Budget?
+            struct Budget: Decodable { let minor: Int? }
+        }
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         title = try values.decode(String.self, forKey: .title)
@@ -51,7 +80,15 @@ struct PlanningTask: Decodable, Identifiable {
         startTime = try values.decodeIfPresent(String.self, forKey: .startTime) ?? ""
         durationMinutes = try values.decodeIfPresent(Int.self, forKey: .durationMinutes) ?? 60
         recurrence = try values.decodeIfPresent(PlanningRecurrence.self, forKey: .recurrence)
+        recurrenceCompletedDates = try values.decodeIfPresent(Set<String>.self, forKey: .recurrenceCompletedDates) ?? []
         location = try values.decodeIfPresent(String.self, forKey: .location) ?? ""
+        isShared = try values.decodeIfPresent(Bool.self, forKey: .shared) ?? false
+        organizerName = try values.decodeIfPresent(Organizer.self, forKey: .organizer)?.name
+        let related = try values.decodeIfPresent([Relation].self, forKey: .relatedItems) ?? []
+        hasManagedSource = related.contains {
+            $0.kind == "subscription-renewal" || $0.kind == "purchase-care" ||
+            ($0.kind == "wishlist" && $0.purchaseBudget != nil)
+        }
     }
 }
 
@@ -72,6 +109,26 @@ struct PlanningTaskDraft: Encodable {
     let durationMinutes: Int
     let recurrence: PlanningRecurrence?
     let location: String
+
+    enum CodingKeys: String, CodingKey {
+        case title, description, expectedResult, actualResult, dueOn, columnId, completed,
+             startTime, durationMinutes, recurrence, location
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(title, forKey: .title)
+        try fields.encode(description, forKey: .description)
+        try fields.encode(expectedResult, forKey: .expectedResult)
+        try fields.encode(actualResult, forKey: .actualResult)
+        try fields.encode(dueOn, forKey: .dueOn)
+        try fields.encode(columnId, forKey: .columnId)
+        try fields.encode(completed, forKey: .completed)
+        try fields.encode(startTime, forKey: .startTime)
+        try fields.encode(durationMinutes, forKey: .durationMinutes)
+        try fields.encode(recurrence, forKey: .recurrence)
+        try fields.encode(location, forKey: .location)
+    }
 }
 
 private enum PlanningLoadState {
@@ -86,6 +143,24 @@ private struct PlanningEditorRoute: Identifiable {
     var id: String { task?.id ?? "new" }
 }
 
+private enum PlanningMode: String, CaseIterable, Decodable {
+    case todo, calendar, kanban
+
+    var title: String {
+        switch self {
+        case .todo: return "To Do"
+        case .calendar: return "Календарь"
+        case .kanban: return "Kanban"
+        }
+    }
+}
+
+private struct NativePlanningSpace: Decodable, Identifiable {
+    let id: String
+    let kind: PlanningMode
+    let title: String
+}
+
 struct PlanningTasksScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
@@ -95,31 +170,43 @@ struct PlanningTasksScreen: View {
     @State private var editor: PlanningEditorRoute?
     @State private var selectedDate: Date
     @State private var operationError: String?
+    @State private var readonlyTask: PlanningTask?
+    @State private var mode: PlanningMode
+    @State private var spaces: [PlanningMode: [NativePlanningSpace]] = [:]
+    @State private var selection: [PlanningMode: String] = [:]
+    @State private var spacesError: String?
+    @State private var creatingSpace = false
+    @State private var loadedScope: String?
 
-    private var calendarMode: Bool { page.endpoint.contains("view=calendar") || page.title == "Календарь" }
+    private var switchesMode: Bool { page.title == "Планирование" }
+    private var datedMode: Bool { mode != .kanban }
+    private var currentSpaces: [NativePlanningSpace] { spaces[mode] ?? [] }
+    private var selectedSpace: String? {
+        selection[mode] ?? currentSpaces.first?.id ?? (mode == .kanban ? nil : "main")
+    }
+    private var scope: String { mode.rawValue + "/" + (selectedSpace ?? "") }
 
     init(page: NativeModulePage, initialDay: String? = nil) {
         self.page = page
+        let initialMode: PlanningMode = page.endpoint.contains("view=calendar") ? .calendar : page.title == "To Do" ? .todo : .kanban
+        _mode = State(initialValue: initialMode)
         _selectedDate = State(initialValue: initialDay.flatMap(PlanningDateKey.date) ?? Date())
     }
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch state {
-                case .loading:
-                    ProgressView("Загружаем задачи…")
-                case let .failed(message):
-                    ContentUnavailableView {
-                        Label("Планирование недоступно", systemImage: "wifi.exclamationmark")
-                    } description: {
-                        Text(message)
-                    } actions: {
-                        Button("Повторить") { Task { await load() } }
+            VStack(spacing: 0) {
+                if switchesMode {
+                    Picker("Раздел планирования", selection: $mode) {
+                        ForEach(PlanningMode.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                case let .ready(board):
-                    content(board)
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: RollappStyle.control)
+                    .padding(.horizontal, 16)
+                    .disabled(store.isSaving)
                 }
+                boardContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(RollappStyle.background.ignoresSafeArea())
             .foregroundStyle(RollappStyle.foreground)
@@ -129,46 +216,140 @@ struct PlanningTasksScreen: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть", systemImage: "xmark") { dismiss() }
                 }
-                if case let .ready(board) = state {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Добавить", systemImage: "plus") {
-                            editor = .init(task: nil,
-                                           defaultDueOn: calendarMode ? PlanningDateKey.string(selectedDate) : nil)
-                        }
-                        .disabled(board.columns.isEmpty || store.isSaving)
-                    }
-                }
             }
+            .safeAreaInset(edge: .bottom) { spaceActions }
         }
         .preferredColorScheme(.dark)
-        .task(id: page.id) { await load() }
+        .task(id: mode) { await loadSpaces(mode) }
+        .task(id: scope) { await load() }
         .sheet(item: $editor) { route in
-            if case let .ready(board) = state {
+            if case let .ready(board) = state, loadedScope == scope, let selectedSpace {
                 PlanningTaskEditor(task: route.task, defaultDueOn: route.defaultDueOn,
-                                   columns: board.columns, space: "main") { task in
+                                   columns: board.columns, space: selectedSpace) { task in
                     accept(task)
                 } onDeleted: { id in
                     remove(id)
                 }
             }
         }
+        .sheet(item: $readonlyTask) { task in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(task.title).font(RollappStyle.font(30, weight: 760))
+                        if let organizer = task.organizerName { Text("Организатор · \(organizer)") }
+                        if let location = task.location.nonempty { Label(location, systemImage: "mappin") }
+                        if let description = task.description.nonempty { Text(description).textSelection(.enabled) }
+                    }
+                    .font(RollappStyle.font(18))
+                    .frame(maxWidth: 648, alignment: .leading)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(RollappStyle.background.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть", systemImage: "xmark") { readonlyTask = nil }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $creatingSpace) {
+            PlanningSpaceEditor(mode: mode) { space in
+                spaces[space.kind, default: []].append(space)
+                selection[space.kind] = space.id
+            }
+        }
         .rollappError($operationError)
+    }
+
+    @ViewBuilder private var boardContent: some View {
+        if let spacesError {
+            ContentUnavailableView {
+                Label("Списки недоступны", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(spacesError)
+            } actions: {
+                Button("Повторить") { Task { await loadSpaces(mode) } }
+            }
+        } else if selectedSpace == nil, spaces[mode] != nil {
+            ContentUnavailableView("Пока нет досок", systemImage: "rectangle.split.3x1")
+        } else if loadedScope != scope {
+            ProgressView("Загружаем задачи…")
+        } else {
+            switch state {
+            case .loading:
+                ProgressView("Загружаем задачи…")
+            case let .failed(message):
+                ContentUnavailableView {
+                    Label("Планирование недоступно", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Повторить") { Task { await load() } }
+                }
+            case let .ready(board):
+                content(board)
+            }
+        }
+    }
+
+    @ViewBuilder private var spaceActions: some View {
+        let selectedTitle = currentSpaces.first(where: { $0.id == selectedSpace })?.title
+        HStack(spacing: RollappStyle.gap) {
+            if let selectedTitle {
+                Menu {
+                    ForEach(currentSpaces) { space in
+                        Button(space.title, systemImage: space.id == selectedSpace ? "checkmark" : "list.bullet") {
+                            selection[mode] = space.id
+                        }
+                    }
+                } label: {
+                    Label(selectedTitle, systemImage: "chevron.up")
+                        .font(RollappStyle.font(18))
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+                        .background(RollappStyle.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(RollappStyle.border))
+                }
+                .accessibilityLabel("Выбрать пространство планирования")
+                .accessibilityValue(selectedTitle)
+            } else {
+                Spacer(minLength: 0)
+            }
+            Menu {
+                if case let .ready(board) = state, loadedScope == scope, !board.columns.isEmpty {
+                    Button("Новая задача", systemImage: "plus") {
+                        editor = .init(task: nil, defaultDueOn: datedMode ? PlanningDateKey.string(selectedDate) : nil)
+                    }
+                }
+                if spaces[mode] != nil {
+                    Button(PlanningSpaceEditor.title(for: mode), systemImage: "plus.rectangle") { creatingSpace = true }
+                }
+            } label: {
+                RollappControl(symbol: "plus", prominent: true, glass: true)
+            }
+            .disabled(store.isRefreshing || (loadedScope != scope && spaces[mode] == nil))
+            .accessibilityLabel("Добавить")
+        }
+        .buttonStyle(.plain)
+        .disabled(store.isSaving)
+        .frame(maxWidth: 760)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 
     private func content(_ board: PlanningBoard) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(page.title).font(RollappStyle.font(30, weight: 760))
-                    Text(page.intro).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
-                }
-                if calendarMode { dateControls }
+                if datedMode { dateControls }
                 let tasks = visibleTasks(board)
                 if tasks.isEmpty {
-                    ContentUnavailableView(calendarMode ? "На этот день задач нет" : "Задач пока нет",
-                                           systemImage: calendarMode ? "calendar" : "checklist")
+                    ContentUnavailableView(datedMode ? "На этот день задач нет" : "Задач пока нет",
+                                           systemImage: datedMode ? "calendar" : "checklist")
                         .frame(maxWidth: .infinity).padding(.vertical, 40)
-                } else if calendarMode {
+                } else if datedMode {
                     ForEach(tasks) { taskCard($0) }
                 } else {
                     ForEach(board.columns) { column in
@@ -196,7 +377,8 @@ struct PlanningTasksScreen: View {
             DatePicker("Дата", selection: $selectedDate, displayedComponents: .date)
                 .labelsHidden()
                 .datePickerStyle(.compact)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+                .accessibilityLabel(selectedDate.formatted(.dateTime.weekday(.wide).day().month().locale(Locale(identifier: "ru_RU"))))
             Button { shiftDay(1) } label: { RollappControl(symbol: "chevron.right") }
                 .accessibilityLabel("Следующий день")
         }
@@ -205,32 +387,38 @@ struct PlanningTasksScreen: View {
 
     private func visibleTasks(_ board: PlanningBoard) -> [PlanningTask] {
         let active = board.tasks.filter { !$0.archived }
-        guard calendarMode else { return active }
+        guard datedMode else { return active }
         let key = PlanningDateKey.string(selectedDate)
-        return active.filter { $0.dueOn == key }
+        return active.filter { task in
+            task.recurrence?.occurs(from: task.dueOn, on: selectedDate) ?? (task.dueOn == key)
+        }
     }
 
     private func taskCard(_ task: PlanningTask) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        let occurrence = datedMode && task.recurrence != nil ? PlanningDateKey.string(selectedDate) : nil
+        let completed = occurrence.map { task.recurrenceCompletedDates.contains($0) } ?? task.completed
+        let readOnly = task.isShared || task.hasManagedSource
+        return HStack(alignment: .top, spacing: 12) {
             Button {
-                setCompleted(task, completed: !task.completed)
+                setCompleted(task, completed: !completed, occurrence: occurrence)
             } label: {
-                Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
+                Image(systemName: readOnly ? "eye" : completed ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24))
                     .frame(width: 48, height: 48)
             }
             .buttonStyle(.plain)
-            .disabled(store.isSaving)
-            .accessibilityLabel(task.completed ? "Вернуть задачу в работу" : "Выполнить задачу")
+            .disabled(store.isSaving || readOnly)
+            .accessibilityLabel(readOnly ? "Только просмотр" : completed ? "Вернуть задачу в работу" : "Выполнить задачу")
             Button {
-                editor = .init(task: task, defaultDueOn: nil)
+                if readOnly { readonlyTask = task }
+                else { editor = .init(task: task, defaultDueOn: nil) }
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(task.title)
                         .font(RollappStyle.font(18, weight: 600))
-                        .strikethrough(task.completed)
+                        .strikethrough(completed)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    let metadata = [task.dueOn.nonempty, task.startTime.nonempty, task.location.nonempty]
+                    let metadata = [occurrence ?? task.dueOn.nonempty, task.startTime.nonempty, task.location.nonempty]
                         .compactMap { $0 }.joined(separator: " · ")
                     if !metadata.isEmpty {
                         Text(metadata).font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
@@ -254,23 +442,48 @@ struct PlanningTasksScreen: View {
         }
     }
 
-    private func setCompleted(_ task: PlanningTask, completed: Bool) {
+    private func setCompleted(_ task: PlanningTask, completed: Bool, occurrence: String?) {
+        guard !task.isShared, !task.hasManagedSource, let selectedSpace else { return }
         Task {
-            do { accept(try await store.setPlanningTaskCompleted(task.id, completed: completed, space: "main")) }
+            do { accept(try await store.setPlanningTaskCompleted(task.id, completed: completed,
+                                                                occurrence: occurrence, space: selectedSpace)) }
             catch { operationError = error.localizedDescription }
         }
     }
 
     private func load() async {
+        guard let selectedSpace else { return }
+        let requestedScope = scope
+        loadedScope = requestedScope
         state = .loading
         do {
-            let board = try await store.planningBoard(space: "main", calendar: calendarMode)
+            let board = try await store.planningBoard(space: selectedSpace, calendar: mode == .calendar)
             try Task.checkCancellation()
+            guard scope == requestedScope else { return }
             state = .ready(board)
         } catch is CancellationError {
             return
         } catch {
-            state = .failed(error.localizedDescription)
+            if scope == requestedScope { state = .failed(error.localizedDescription) }
+        }
+    }
+
+    private func loadSpaces(_ requestedMode: PlanningMode) async {
+        struct Response: Decodable { let spaces: [NativePlanningSpace] }
+        spacesError = nil
+        do {
+            let data = try await store.nativeData(path: "/api/planning/spaces?kind=\(requestedMode.rawValue)")
+            let result = try JSONDecoder().decode(Response.self, from: data)
+            guard mode == requestedMode, !Task.isCancelled else { return }
+            let available = result.spaces.filter { requestedMode != .kanban || $0.id != "main" }
+            spaces[requestedMode] = available
+            if let id = selection[requestedMode], !available.contains(where: { $0.id == id }) {
+                selection[requestedMode] = nil
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            if mode == requestedMode { spacesError = error.localizedDescription }
         }
     }
 
@@ -288,6 +501,33 @@ struct PlanningTasksScreen: View {
         guard case var .ready(board) = state else { return }
         board.tasks.removeAll { $0.id == id }
         state = .ready(board)
+    }
+}
+
+private struct PlanningSpaceEditor: View {
+    @EnvironmentObject private var store: RollappStore
+    let mode: PlanningMode
+    let saved: (NativePlanningSpace) -> Void
+    @State private var name = ""
+
+    private struct Response: Decodable { let space: NativePlanningSpace }
+
+    static func title(for mode: PlanningMode) -> String {
+        switch mode {
+        case .todo: return "Новый To Do-лист"
+        case .calendar: return "Новый календарь"
+        case .kanban: return "Новая доска"
+        }
+    }
+
+    var body: some View {
+        RollappForm(title: Self.title(for: mode), valid: (1...100).contains(name.trimmed.count)) {
+            TextField("Название", text: $name)
+        } save: {
+            let data = try await store.nativeJSON(path: "/api/planning/spaces", method: "POST",
+                                                  object: ["title": name.trimmed, "kind": mode.rawValue])
+            saved(try JSONDecoder().decode(Response.self, from: data).space)
+        }
     }
 }
 

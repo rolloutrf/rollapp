@@ -9,6 +9,7 @@ struct NativeModulePage: Identifiable {
     let endpoint: String
     let collection: String?
     let intro: String
+    var catalogSpace: WishSpace? = nil
 
     var id: String { endpoint }
 }
@@ -238,16 +239,18 @@ struct NativeModuleScreen: View {
     var body: some View {
         if let sphere = NativeSphere(rawValue: page.title) {
             NativeSphereScreen(sphere: sphere)
+        } else if let space = page.catalogSpace {
+            NativeCatalogScreen(title: page.title, space: space)
         } else if page.title == "Магазин" {
             NativeStoreScreen()
         } else if page.title == "Роллы" {
             NativeWalletScreen()
         } else if page.endpoint == "/api/health/lab-results" {
-            NavigationStack { NativeLabResultsScreen() }
+            NativeLabResultsScreen()
         } else if page.endpoint == "/api/identity/reports" {
-            NavigationStack { NativeIdentityReportsScreen() }
+            NativeIdentityReportsScreen()
         } else if page.endpoint.hasPrefix("/api/contacts") {
-            NavigationStack { NativeContactsScreen() }
+            NativeContactsScreen()
         } else if page.endpoint.hasPrefix("/api/planning/tasks") {
             PlanningTasksScreen(page: page)
         } else if let configuration = NativeCollectionConfiguration.resolve(page.endpoint) {
