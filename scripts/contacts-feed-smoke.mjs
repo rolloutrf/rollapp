@@ -46,6 +46,9 @@ try {
     await page.route('**/api/**', (route) => { errors.push(`Unexpected API request: ${route.request().method()} ${new URL(route.request().url()).pathname}`); return route.abort(); });
     await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.waitForFunction(() => document.querySelectorAll('.contact-card').length === 48);
+    await page.getByText('Рядом · около 600 м', { exact: true }).waitFor();
+    assert.equal(await page.locator('.contact-card').nth(1).getByText('Сейчас недоступно', { exact: true }).count(), 1);
+    assert.equal(await page.getByRole('switch', { name: /^Определять мою геопозицию/ }).isChecked(), true);
     await page.evaluate(() => document.fonts.ready);
     for (const index of [0, 1]) {
       const card = page.locator('.contact-card').nth(index);

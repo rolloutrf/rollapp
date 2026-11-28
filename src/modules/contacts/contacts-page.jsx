@@ -2,8 +2,8 @@ import { Avatar, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
 import { profileCardAccent } from "@/modules/profile/profile-card-accent.js";
 import { ContactMeetingNotes } from "@/modules/contacts/contact-meeting-notes.jsx";
 import { ContactCompanyInput } from "@/modules/contacts/contact-company-input.jsx";
-import { useEffect, useId, useRef, useState } from "react";
-import { Link2, Star, Trash2, X, Building2, ContactRound, Search } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link2, Star, Trash2, X, Building2, ContactRound, MapPin, Search } from "lucide-react";
 import { api, sessionFetch } from "../runtime/api.js";
 import { MobileFormFooter } from "@/components/mobile-form-pages";
 import {
@@ -36,7 +36,9 @@ import { AddFab } from "@/components/add-fab";
 import { useContactFeed } from "./use-contact-feed.js";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
+import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
 import { useGlobalShareHandler } from "../shell/global-share.jsx";
+import { ContactProximityControls, contactProximityStatus, useContactProximities } from "../map/contact-proximity.jsx";
 
 const CONTACT_CATEGORY_LABELS = {
   Analytics: "Аналитика",
@@ -61,6 +63,7 @@ const CONTACT_CATEGORY_LABELS = {
 
 
 const CONTACT_SOCIAL_PLATFORMS = {
+  rollapp: { label: "Роллапп", mark: "Р" },
   facebook: { label: "Facebook", mark: "f" },
   linkedin: { label: "LinkedIn", mark: "in" },
   telegram: { label: "Telegram", mark: "TG" },
@@ -74,6 +77,7 @@ const contactSocialPlatform = (link = {}) => {
   const label = String(link.label || "").trim().toLowerCase();
   let host = "";
   try { host = new URL(link.url).hostname.toLowerCase().replace(/^www\./u, ""); } catch { /* Use the label below. */ }
+  if (host === PLATFORM_HOST || host.endsWith(`.${PLATFORM_HOST}`) || /роллапп|rollapp/u.test(label)) return "rollapp";
   if (/facebook|\bfb\b/u.test(label) || /(^|\.)facebook\.com$|(^|\.)fb\.com$/u.test(host)) return "facebook";
   if (/linkedin/u.test(label) || /(^|\.)linkedin\.com$/u.test(host)) return "linkedin";
   if (/telegram|\btg\b/u.test(label) || /(^|\.)(t\.me|telegram\.me|telegram\.org)$/u.test(host)) return "telegram";
@@ -605,6 +609,8 @@ export function ContactsSpherePage() {
     return () => observer.disconnect();
   }, [data, loading, loadingMore, error, loadMore]);
   const contacts = data?.contacts || [];
+  const contactIds = useMemo(() => (data?.contacts || []).map((contact) => contact.id), [data?.contacts]);
+  const proximity = useContactProximities(contactIds, !access.readOnly);
   const companies = data?.facets?.companies || [];
   const categories = data?.facets?.categories || [];
   const hasFilters = Boolean(search || company || category || favoriteOnly);
@@ -653,6 +659,7 @@ export function ContactsSpherePage() {
     <div data-read-only={access.readOnly ? "true" : undefined} className="app-page page-stack sphere-page sphere-page--contacts typeset typeset-rollapp">
       {!access.readOnly && <AddFab actions={[{ label: "Добавить контакт", onSelect: () => setCreatingContact(true) }]} />}
       <section className="contacts-sphere not-typeset" aria-label="Контакты">
+        {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">
           <InputGroup className="contacts-sphere__search">
             <InputGroupAddon align="inline-start"><Search aria-hidden="true" /></InputGroupAddon>
@@ -709,6 +716,7 @@ export function ContactsSpherePage() {
               {contacts.map((contact) => {
                 const accent = profileCardAccent(contact.company);
                 const socialLinks = (contact.links || []).filter((link) => link?.url);
+                const distance = contactProximityStatus(proximity.data, contact.id);
                 return (
                   <li className="contact-card" style={{ "--contact-accent": accent }} key={contact.id}>
                     <ShadcnButton
@@ -733,6 +741,10 @@ export function ContactsSpherePage() {
                       </div>
                       <div className="contact-card__bio w-full min-w-0">
                         <span className="contact-card__bio-text">{contact.role || (contact.hasNotes ? "Есть заметки" : "Роль не указана")}</span>
+                        {distance && <span className="contact-card__proximity" data-state={distance.state}
+                          aria-label={`Расстояние до ${contact.name}: ${distance.label}`}>
+                          <MapPin aria-hidden="true" /><span>{distance.label}</span>
+                        </span>}
                       </div>
                     </div>
                     {(!access.readOnly || contact.hasNotes || socialLinks.length > 0) && (

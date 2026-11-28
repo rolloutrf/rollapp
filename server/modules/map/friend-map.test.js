@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  contactProfileAddress,
+  contactProximity,
+  contactProximitiesInput,
   coordinatesFromYandexMapsUrl,
   distanceMeters,
   favoriteMapPlaces,
@@ -38,6 +41,31 @@ test("location and consent payloads are strict and bounded", () => {
   assert.equal(friendMapLocationInput.safeParse({ longitude: 30.3, latitude: 59.9, accuracyMeters: 12 }).success, true);
   assert.equal(friendMapLocationInput.safeParse({ longitude: 181, latitude: 59.9, accuracyMeters: 12 }).success, false);
   assert.equal(friendMapLocationInput.safeParse({ longitude: 30.3, latitude: 59.9, accuracyMeters: 5001 }).success, false);
+  assert.equal(contactProximitiesInput.safeParse({ contactIds: ["contact-1"] }).success, true);
+  assert.equal(contactProximitiesInput.safeParse({ contactIds: Array.from({ length: 201 }, (_, index) => String(index)) }).success, false);
+});
+
+test("Rollapp profile links identify contacts without trusting names or foreign hosts", () => {
+  assert.equal(contactProfileAddress([
+    { label: "Роллапп", url: "https://роллапп.рф/Анна-Иванова" },
+  ]), "анна-иванова");
+  assert.equal(contactProfileAddress([
+    { label: "Сайт", url: "https://example.test/friend" },
+  ]), "");
+  assert.equal(contactProfileAddress([
+    { label: "Rollapp", url: "http://127.0.0.1:5173/friend" },
+  ], "127.0.0.1"), "friend");
+  assert.equal(contactProfileAddress([
+    { label: "Роллапп", url: "https://роллапп.рф/friend/calendar" },
+  ]), "");
+});
+
+test("contact proximity uses deliberately coarse distance bands", () => {
+  assert.deepEqual(contactProximity(50), { band: "very-near", label: "Совсем рядом", approximateDistance: "меньше 100 м" });
+  assert.deepEqual(contactProximity(643), { band: "near", label: "Рядом", approximateDistance: "около 600 м" });
+  assert.deepEqual(contactProximity(4_300), { band: "not-far", label: "Недалеко", approximateDistance: "около 4 км" });
+  assert.deepEqual(contactProximity(43_000), { band: "far", label: "Далеко", approximateDistance: "около 45 км" });
+  assert.deepEqual(contactProximity(143_000), { band: "very-far", label: "Очень далеко", approximateDistance: "больше 100 км" });
 });
 
 test("Yandex coordinates and organization identity are parsed without accepting foreign hosts", () => {
@@ -89,7 +117,7 @@ test("favorite places use The Scouts coordinates when Yandex metadata is absent"
   assert.equal(result.places[0].url, "https://thescouts.ru/place/coffee/");
 });
 
-function routeFixture({ available = true, notifications = true, onQuery } = {}) {
+function routeFixture({ available = true, notifications = true, onQuery, profileOwners = new Map() } = {}) {
   const routes = new Map();
   const calls = [];
   const app = Object.fromEntries(["get", "patch", "post"].map(method => [method, (path, ...handlers) => {
@@ -115,11 +143,12 @@ function routeFixture({ available = true, notifications = true, onQuery } = {}) 
     available: () => available,
     mapsApiKey: "browser-key",
     notificationsEnabled: () => notifications,
+    loadProfileDirectory: async () => ({ owners: profileOwners }),
   });
-  async function call(route, { user, body } = {}) {
+  async function call(route, { user, body, hostname = "роллапп.рф" } = {}) {
     const handlers = routes.get(route);
     const result = { status: 200, headers: {} };
-    const req = { user, body };
+    const req = { user, body, hostname };
     const res = {
       set(name, value) { result.headers[name] = value; return this; },
       status(value) { result.status = value; return this; },
@@ -151,6 +180,42 @@ test("friend locations require both follow directions and the viewer's own activ
   assert.match(friends.sql, /own\.user_id=\$1 AND own\.share_location/);
   assert.match(friends.sql, /outgoing\.follower_id=\$1 AND outgoing\.following_id=l\.user_id/);
   assert.match(friends.sql, /incoming\.follower_id=l\.user_id AND incoming\.following_id=\$1/);
+});
+
+test("contact proximity returns no coordinates and only matches explicit Rollapp profile links", async () => {
+  const fixture = routeFixture({
+    profileOwners: new Map([["friend", "friend"]]),
+    onQuery(sql) {
+      if (sql.includes("FROM friend_map_preferences WHERE")) {
+        return { rows: [{ share_location: true, nearby_notifications: false }] };
+      }
+      if (sql.includes("FROM friend_map_locations") && /WHERE user_id=\$1 AND/.test(sql)) {
+        return { rows: [{ longitude: 30.3, latitude: 59.9, observed_at: "2026-11-28T10:00:00Z" }] };
+      }
+      if (sql.includes("FROM contact_overrides")) return { rows: [
+        { contact_id: "linked", links_json: JSON.stringify([{ label: "Роллапп", url: "https://роллапп.рф/friend" }]) },
+        { contact_id: "unlinked", links_json: JSON.stringify([{ label: "Сайт", url: "https://example.test/friend" }]) },
+      ] };
+      if (sql.includes("SELECT u.id,l.longitude,l.latitude,l.observed_at")) return { rows: [{
+        id: "friend", longitude: 30.3, latitude: 59.905, observed_at: "2026-11-28T10:00:00Z",
+      }] };
+      return undefined;
+    },
+  });
+  const result = await fixture.call("post /api/friend-map/contact-proximities", {
+    user: { id: "owner" }, body: { contactIds: ["linked", "unlinked"] },
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(Object.keys(result.body.contactProximities), ["linked"]);
+  assert.deepEqual(result.body.contactProximities.linked, {
+    band: "near", label: "Рядом", approximateDistance: "около 600 м", observedAt: "2026-11-28T10:00:00Z",
+  });
+  assert.equal(JSON.stringify(result.body).includes("longitude"), false);
+  assert.equal(JSON.stringify(result.body).includes("latitude"), false);
+  const friends = fixture.calls.find(({ sql }) => sql.includes("SELECT u.id,l.longitude,l.latitude,l.observed_at"));
+  assert.match(friends.sql, /own\.user_id=\$1 AND own\.share_location/);
+  assert.match(friends.sql, /outgoing\.follower_id=\$1/);
+  assert.match(friends.sql, /incoming\.follower_id=l\.user_id/);
 });
 
 test("disabling sharing removes the exact location and both directions of proximity state", async () => {

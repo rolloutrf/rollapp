@@ -17,6 +17,7 @@ contacts[136].company = 'Группа Север';
 contacts[137].company = 'Не отсортированные';
 contacts[138].company = 'Зелёный город';
 window.feedTest = { requests: [], failNext: false, delay: 0 };
+let locationSharing = true;
 api.get = async (path) => {
   if (path === '/auth/yandex/config') return { enabled: false };
   if (path.startsWith('/profile/')) return { profile, lists: [], wishes: [], groups: [], isOwner: false, isFollowing: false, followersCount: 0, followingCount: 0 };
@@ -31,9 +32,24 @@ api.get = async (path) => {
   return { contacts: matches.slice((page - 1) * pageSize, page * pageSize).map((item) => ({ ...item })), total: matches.length, favoriteTotal: contacts.filter((item) => item.favorite).length, page, pageSize, hasMore: page * pageSize < matches.length, facets: { companies: [...new Set(contacts.map((item) => item.company))].map(company => ({ company, count: 1 })) } };
 };
 api.resolveContactAvatar = async () => { throw new Error('В браузерном стенде нет фото из соцсети'); };
+api.post = async (path, body) => {
+  if (path === '/friend-map/contact-proximities') return {
+    preferences: { shareLocation: locationSharing, nearbyNotifications: false },
+    selfLocationAvailable: locationSharing,
+    contactProximities: body.contactIds.includes('0') ? {
+      0: { band: 'near', label: 'Рядом', approximateDistance: 'около 600 м', observedAt: '2026-11-28T10:00:00Z' },
+    } : {},
+    locationTtlMinutes: 10,
+  };
+  throw new Error(`Unexpected POST ${path}`);
+};
 api.patch = async (path, body) => {
   await new Promise((resolve) => setTimeout(resolve, 80));
   if (window.feedTest.failPatch) throw new Error('Не удалось сохранить');
+  if (path === '/friend-map/preferences') {
+    locationSharing = body.shareLocation;
+    return { preferences: { shareLocation: locationSharing, nearbyNotifications: false } };
+  }
   contacts.find((item) => path === `/contacts/${item.id}/favorite`).favorite = body.favorite;
   return { ok: true };
 };

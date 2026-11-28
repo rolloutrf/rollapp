@@ -5588,6 +5588,49 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   flex-direction: column;
   gap: var(--layout-item-gap);
 }
+.contacts-proximity {
+  width: 100%;
+  padding: 16px 18px;
+  display: grid;
+  gap: 8px;
+  border: 1px solid color-mix(in oklch, var(--foreground) 9%, transparent);
+  border-radius: 20px;
+  background: color-mix(in oklch, var(--card) 72%, transparent);
+}
+.contacts-proximity__setting {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.contacts-proximity__copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.contacts-proximity__copy strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.contacts-proximity__copy strong svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.contacts-proximity__copy small,
+.contacts-proximity__hint,
+.contacts-proximity__error {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  text-wrap: pretty;
+}
+.contacts-proximity__setting [data-slot="switch"] { margin-top: 2px; flex: 0 0 auto; }
+.contacts-proximity__hint { padding-left: 28px; }
+.contacts-proximity__error { padding-left: 28px; color: var(--destructive); }
 .contacts-sphere__toolbar {
   margin: 0;
   display: grid;
@@ -5679,8 +5722,8 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   align-items: baseline;
   gap: 9px;
   color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
 }
 .contacts-sphere__result-meta strong { color: color-mix(in oklch, var(--foreground) 82%, transparent); font-weight: 670; }
 .contacts-sphere__result-meta span::before { margin-right: 9px; content: "·"; }
@@ -5893,6 +5936,21 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   white-space: normal;
   text-wrap: pretty;
 }
+.contact-card__proximity {
+  min-width: 0;
+  margin-top: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: color-mix(in oklch, var(--contact-accent) 70%, var(--foreground));
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.contact-card__proximity[data-state="pending"],
+.contact-card__proximity[data-state="unavailable"] { color: var(--muted-foreground); font-weight: 500; }
+.contact-card__proximity svg { width: 14px; height: 14px; margin-top: 2px; flex: 0 0 auto; }
+.contact-card__proximity span { min-width: 0; overflow-wrap: anywhere; }
 .contact-card__bio-text {
   width: 100%;
   max-width: 100%;
@@ -6243,6 +6301,10 @@ form.contact-detail__edit-form { display: flex; flex-direction: column; flex: 1;
   .contacts-sphere__favorite-filter { grid-column: 1 / -1; width: 100%; }
   .contacts-sphere__reset { grid-column: 1 / -1; }
   .contacts-sphere__result-meta { margin-bottom: 13px; }
+  .contacts-proximity { padding: 14px; border-radius: 18px; }
+  .contacts-proximity__setting { gap: 12px; }
+  .contacts-proximity__hint,
+  .contacts-proximity__error { padding-left: 0; }
   .contacts-grid { gap: 10px; }
   .contact-card, .business-access-card, .business-catalog-card { min-height: 238px; padding: 8px; border-radius: 21px; }
   .contact-card__body, .business-access-card__body, .business-catalog-card__profile { padding: 7px; }

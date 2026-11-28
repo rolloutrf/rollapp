@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
+import { profileDirectory } from "../profile/profile-addresses.js";
 import { FRIEND_LOCATION_TTL_MINUTES } from "./friend-map-schema.js";
 
 export const PROXIMITY_ENTER_METERS = 1000;
@@ -16,6 +18,10 @@ export const friendMapLocationInput = z.object({
   longitude: z.number().finite().min(-180).max(180),
   latitude: z.number().finite().min(-90).max(90),
   accuracyMeters: z.number().finite().min(0).max(5000),
+}).strict();
+
+export const contactProximitiesInput = z.object({
+  contactIds: z.array(z.string().min(1).max(200)).max(200),
 }).strict();
 
 function finiteCoordinate(value, minimum, maximum) {
@@ -108,6 +114,56 @@ export function distanceMeters(first, second) {
   const haversine = Math.sin(latitudeDelta / 2) ** 2
     + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(longitudeDelta / 2) ** 2;
   return 6371000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function linksArray(value) {
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function normalizedHostname(value) {
+  return String(value || "").trim().toLowerCase().replace(/\.$/u, "");
+}
+
+function isRollappHostname(hostname, requestHostname = "") {
+  const host = normalizedHostname(hostname);
+  const requestHost = normalizedHostname(requestHostname);
+  return host === PLATFORM_HOST || host.endsWith(`.${PLATFORM_HOST}`) || (requestHost && host === requestHost);
+}
+
+export function contactProfileAddress(links, requestHostname = "") {
+  for (const link of linksArray(links)) {
+    try {
+      const url = new URL(String(link?.url || ""));
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password
+        || !isRollappHostname(url.hostname, requestHostname)) continue;
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts.length !== 1) continue;
+      const address = decodeURIComponent(parts[0]).normalize("NFC").toLowerCase();
+      if (/^[a-zа-яё0-9-]{1,80}$/u.test(address)) return address;
+    } catch { /* Ignore malformed and non-profile links. */ }
+  }
+  return "";
+}
+
+export function contactProximity(distance) {
+  if (!Number.isFinite(distance) || distance < 0) return null;
+  if (distance < 100) return { band: "very-near", label: "Совсем рядом", approximateDistance: "меньше 100 м" };
+  if (distance < 1000) {
+    const meters = Math.max(100, Math.round(distance / 100) * 100);
+    return { band: "near", label: "Рядом", approximateDistance: `около ${meters} м` };
+  }
+  if (distance < 10_000) {
+    return { band: "not-far", label: "Недалеко", approximateDistance: `около ${Math.max(1, Math.round(distance / 1000))} км` };
+  }
+  if (distance < 100_000) {
+    const kilometres = Math.max(10, Math.round(distance / 5000) * 5);
+    return { band: "far", label: "Далеко", approximateDistance: `около ${kilometres} км` };
+  }
+  return { band: "very-far", label: "Очень далеко", approximateDistance: "больше 100 км" };
 }
 
 export function nextProximityState({ distance, wasNearby = false, stale = false }) {
@@ -229,6 +285,7 @@ export function registerFriendMapRoutes(app, {
   available = () => true,
   mapsApiKey = "",
   notificationsEnabled = () => true,
+  loadProfileDirectory = profileDirectory,
 }) {
   const base = "/api/friend-map";
   const privateMap = (_req, res, next) => {
@@ -301,6 +358,54 @@ export function registerFriendMapRoutes(app, {
       unmappedFavoriteCount: favorites.unmappedCount,
       locationTtlMinutes: FRIEND_LOCATION_TTL_MINUTES,
     });
+  }));
+
+  app.post(`${base}/contact-proximities`, requireAuth, privateMap, asyncRoute(async (req, res) => {
+    const parsed = contactProximitiesInput.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Не удалось проверить список контактов" });
+    const contactIds = [...new Set(parsed.data.contactIds)];
+    const [preferencesResult, ownLocationResult] = await Promise.all([
+      query("SELECT share_location,nearby_notifications FROM friend_map_preferences WHERE user_id=$1", [req.user.id]),
+      query(`SELECT longitude,latitude,observed_at,expires_at FROM friend_map_locations
+        WHERE user_id=$1 AND expires_at>statement_timestamp()`, [req.user.id]),
+    ]);
+    const preferences = mapPreferences(preferencesResult.rows[0]);
+    const ownLocation = preferences.shareLocation ? ownLocationResult.rows[0] : null;
+    const empty = {
+      preferences,
+      selfLocationAvailable: Boolean(ownLocation),
+      contactProximities: {},
+      locationTtlMinutes: FRIEND_LOCATION_TTL_MINUTES,
+    };
+    if (!preferences.shareLocation || !ownLocation || contactIds.length === 0) return res.json(empty);
+
+    const [contactsResult, friendsResult, directory] = await Promise.all([
+      query(`SELECT contact_id,links_json FROM contact_overrides
+        WHERE user_id=$1 AND deleted_at IS NULL AND contact_id=ANY($2::text[])`, [req.user.id, contactIds]),
+      query(`SELECT u.id,l.longitude,l.latitude,l.observed_at
+        FROM friend_map_locations l
+        JOIN friend_map_preferences p ON p.user_id=l.user_id AND p.share_location
+        JOIN friend_map_preferences own ON own.user_id=$1 AND own.share_location
+        JOIN follows outgoing ON outgoing.follower_id=$1 AND outgoing.following_id=l.user_id
+        JOIN follows incoming ON incoming.follower_id=l.user_id AND incoming.following_id=$1
+        JOIN users u ON u.id=l.user_id
+        WHERE l.user_id<>$1 AND l.expires_at>statement_timestamp()
+        ORDER BY u.id`, [req.user.id]),
+      loadProfileDirectory(query),
+    ]);
+    const locations = new Map(friendsResult.rows.map(row => [row.id, row]));
+    const contactProximities = {};
+    for (const contact of contactsResult.rows) {
+      const address = contactProfileAddress(contact.links_json, req.hostname);
+      const friend = address ? locations.get(directory.owners.get(address)) : null;
+      if (!friend) continue;
+      const projection = contactProximity(distanceMeters(
+        [ownLocation.longitude, ownLocation.latitude],
+        [friend.longitude, friend.latitude],
+      ));
+      if (projection) contactProximities[contact.contact_id] = { ...projection, observedAt: friend.observed_at };
+    }
+    return res.json({ ...empty, contactProximities });
   }));
 
   app.patch(`${base}/preferences`, requireAuth, privateMap, asyncRoute(async (req, res) => {
