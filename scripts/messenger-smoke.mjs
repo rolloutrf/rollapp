@@ -47,9 +47,7 @@ try{
 
   assert.equal(await subscriptions.locator('.messenger-person').count(),53,'All followed contacts without a conversation should be shown');
   assert.equal(await drawer.getByRole('button',{name:/Александра/}).count(),1,'Existing conversations must not duplicate followed contacts');
-  await drawer.evaluate(async node => {
-    await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
-  });
+  await settlePopup(drawer);
   const bounds=await drawer.boundingBox();
   if(width<768) assert.equal(bounds.width,width);
   else assert.equal(bounds.width,576);
@@ -650,10 +648,11 @@ async function checkNotifications(page, width, height) {
   await inboxTab.waitFor();
   assert.equal(await inboxTab.getAttribute('data-active'), '');
   await dialog.getByText('Здесь появляются сработавшие напоминания и события из Rollapp.', { exact: true }).waitFor();
-  await dialog.evaluate(async node => Promise.allSettled(node.getAnimations().map(animation => animation.finished)));
+  await settlePopup(dialog);
   const bounds = await dialog.boundingBox();
   assert.equal(bounds.width, width < 768 ? width : 576);
-  assert(bounds.y >= -1 && bounds.y + bounds.height <= height + 1);
+  assert(bounds.y >= -1 && bounds.y + bounds.height <= height + 1,
+    `Notifications drawer escaped the ${width}x${height} viewport: ${JSON.stringify(bounds)}`);
   const overflow = await dialog.evaluate(node => {
     const body = node.querySelector('.messenger-directory-scroll');
     return { width: body.clientWidth, scrollWidth: body.scrollWidth };
@@ -976,6 +975,7 @@ async function holdAssistantReplies(page, ...prompts) {
 }
 
 async function settlePopup(popup) {
+  await popup.and(popup.page().locator(':not([data-starting-style])')).waitFor();
   await popup.evaluate(async node=>{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
