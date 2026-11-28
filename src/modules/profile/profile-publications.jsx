@@ -169,7 +169,9 @@ export function ProfilePublications({ section, endpoint, username, user, data, l
       const pendingRequest = item.bookingStatus === "pending";
       setConfirmation({
         title: pendingRequest ? "Отменить запрос?" : "Отменить запись?",
-        description: "Слот снова станет доступен для записи.",
+        description: item.priceRub
+          ? "Слот снова станет доступен для записи. Если перевод уже прошёл, договоритесь о возврате напрямую."
+          : "Слот снова станет доступен для записи.",
         action: pendingRequest ? "Отменить запрос" : "Отменить запись",
         path: `${endpoint}/${item.id}/bookings/${item.bookingId}`,
         message: pendingRequest ? "Запрос отменён" : "Запись отменена", slotId: item.id,
@@ -206,15 +208,15 @@ export function ProfilePublications({ section, endpoint, username, user, data, l
           notice={notice} loginPath={loginPath} sharePath={sharePath} onRemove={askToRemove} booked={booked}
           previewOnly={bookingView && Boolean(data.isOwner)}
           clearNotice={() => setNotice(null)}
-          onPublish={(slots, onSaved) => mutate(
-            () => api.post(endpoint, { slots }),
+          onPublish={(slots, onSaved, payment) => mutate(
+            () => api.post(endpoint, { slots, ...(payment && { payment }) }),
             slots.length === 1 ? "Слот опубликован" : "Слоты опубликованы",
             onSaved,
           )}
           onBook={slot => mutate(
-            () => api.post(`${endpoint}/${slot.id}/book`, {}),
+            () => api.post(`${endpoint}/${slot.id}/book`, slot.priceRub ? { acceptedPriceRub: slot.priceRub } : {}),
             null,
-            ({ bookingId, bookingStatus, paymentUrl }) => setBooked({ ...slot, bookingId, bookingStatus, paymentUrl, bookedByMe: true }),
+            result => setBooked({ ...slot, ...result, bookedByMe: true }),
           )} />
         : <>
           {notice && (!notice.error || !form?.open) &&

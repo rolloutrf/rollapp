@@ -2,10 +2,10 @@ import { sharePageUrl } from "../../applications/location.js";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock3, Globe2, Plus, Video, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock3, Globe2, Plus, Video, Wallet, X } from "lucide-react";
 import { ru } from "date-fns/locale";
 import { TZDate } from "react-day-picker";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -17,9 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { BookingPaymentQr } from "@/modules/calendar/booking-payment-qr.jsx";
 import { localDateKey } from "../../../shared/modules/planning/planning.js";
 import { addCalendarDays, calendarWeek, dateFromKey, minutesTime } from "../../../shared/modules/calendar/planning-calendar.js";
+import { BookingPaymentFields, BookingPaymentInstructions, bookingPaymentPayload, formatBookingPrice, initialBookingPayment } from "./booking-payment.jsx";
 
 const localZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timeZones = [...new Set(["UTC", "Europe/Moscow", ...(Intl.supportedValuesOf?.("timeZone") ?? []), localZone])].sort();
@@ -58,8 +58,9 @@ function bookingTypes(slots) {
   for (const slot of slots) {
     if (slot.bookingId) continue;
     const duration = durationOf(slot);
-    const id = JSON.stringify([slot.title, duration]);
-    if (!types.has(id)) types.set(id, { id, title: slot.title, duration, slots: [] });
+    const priceRub = slot.priceRub ?? null;
+    const id = JSON.stringify([slot.title, duration, priceRub]);
+    if (!types.has(id)) types.set(id, { id, title: slot.title, duration, priceRub, slots: [] });
     types.get(id).slots.push(slot);
   }
   return [...types.values()];
@@ -136,13 +137,14 @@ function ZonePicker({ value, onChange, disabled }) {
   </Field>;
 }
 
-function MeetingDetails({ profile, title, duration, slot, format, zone }) {
+function MeetingDetails({ profile, title, duration, priceRub, slot, format, zone }) {
   return <div className="booking-panel booking-details">
     <p className="text-muted-foreground wrap-anywhere">{profile.name}</p>
     <h3 className="text-2xl font-semibold wrap-anywhere">{title}</h3>
     <ul className="booking-meta">
       {duration !== undefined && <li><Clock3 aria-hidden="true" />{duration} мин</li>}
       <li><Video aria-hidden="true" />Онлайн</li>
+      <li><Wallet aria-hidden="true" />{formatBookingPrice(priceRub)}</li>
       {slot && <>
         <li><CalendarDays aria-hidden="true" /><span>{format.date(format.key(slot.startsAt))}<br />{timeRange(slot, format)}</span></li>
         <li><Globe2 aria-hidden="true" />{zone.replaceAll("_", " ")}</li>
@@ -151,7 +153,7 @@ function MeetingDetails({ profile, title, duration, slot, format, zone }) {
   </div>;
 }
 
-function StatusList({ slots, owner, format, busy, onRemove }) {
+function StatusList({ slots, owner, format, busy, onRemove, activeBookingId }) {
   return <div className="grid gap-2">
     {slots.map(slot => {
       const day = format.date(format.key(slot.startsAt));
@@ -161,10 +163,12 @@ function StatusList({ slots, owner, format, busy, onRemove }) {
         <div className="grid min-w-0 gap-1 wrap-anywhere">
           <div data-typography="caption" className="text-muted-foreground first-letter:uppercase">{day} · {timeRange(slot, format)}</div>
           <h3 className="font-semibold">{slot.title}</h3>
+          <p>{formatBookingPrice(slot.priceRub)}</p>
           {slot.bookingId && <p className="text-muted-foreground">{owner
             ? pending ? `Запрос от участника: ${slot.guestName}` : `Записался участник: ${slot.guestName}`
             : pending ? "Запрос отправлен, ждёт подтверждения" : "Запись подтверждена"}</p>}
-          {!owner && slot.paymentUrl && <BookingPaymentQr url={slot.paymentUrl} />}
+          {pending && slot.priceRub > 0 && owner && <p>Проверьте поступление перевода перед подтверждением встречи.</p>}
+          {!owner && pending && slot.bookingId !== activeBookingId && <BookingPaymentInstructions slot={slot} />}
         </div>
         <PageActionButton type="button" variant="destructive" disabled={busy} aria-label={`${action}: ${slot.title}, ${day}, ${format.time(slot.startsAt)}`} onClick={() => onRemove(slot)}>
           {action}
@@ -174,7 +178,7 @@ function StatusList({ slots, owner, format, busy, onRemove }) {
   </div>;
 }
 
-function BookingPicker({ type, profile, user, loginPath, zone, setZone, format, busy, preview, booked, linkedSlot, onBook, onBack }) {
+function BookingPicker({ type, profile, user, loginPath, zone, setZone, format, busy, preview, booked, linkedSlot, onBook, onBack, onRemove }) {
   const [selectedDay, setSelectedDay] = useState(() => linkedSlot ? format.key(linkedSlot.startsAt) : null);
   const [selectedSlot, setSelectedSlot] = useState(linkedSlot?.id ?? null);
   const [details, setDetails] = useState(Boolean(linkedSlot));
@@ -210,15 +214,22 @@ function BookingPicker({ type, profile, user, loginPath, zone, setZone, format, 
 
   return <Card className={cn("booking-card rollapp-body", !showingDetails && !showingSuccess && "booking-card--picker", day && "booking-card--with-times")}>
     <MeetingDetails profile={profile} title={booked?.title || type?.title || "Запись на встречу"}
-      duration={booked ? durationOf(booked) : type?.duration} slot={showingDetails || showingSuccess ? meeting : null} format={format} zone={zone} />
+      duration={booked ? durationOf(booked) : type?.duration} priceRub={booked ? booked.priceRub : type?.priceRub} slot={showingDetails || showingSuccess ? meeting : null} format={format} zone={zone} />
     {showingSuccess ? <section className="booking-panel" aria-labelledby="booking-complete">
       <CircleCheck className="size-8" aria-hidden="true" />
       <h3 id="booking-complete" ref={stepHeading} tabIndex={-1} className="text-2xl font-semibold" role="status">
         {booked.bookingStatus === "pending" ? "Запрос отправлен" : "Вы записаны на сессию"}
       </h3>
-      {booked.bookingStatus === "pending" && <p className="text-muted-foreground">Организатор подтвердит или отклонит запись. Ответ появится в оповещениях.</p>}
-      {booked.paymentUrl && <BookingPaymentQr url={booked.paymentUrl} />}
-      <div><PageActionButton type="button" variant="outline" onClick={onBack}>К календарю</PageActionButton></div>
+      {booked.bookingStatus === "pending" && !booked.priceRub && <p className="text-muted-foreground">Организатор подтвердит или отклонит запись. Ответ появится в оповещениях.</p>}
+      <BookingPaymentInstructions slot={booked} />
+      <div className="flex flex-wrap gap-2">
+        <PageActionButton type="button" variant="outline" onClick={onBack}>К календарю</PageActionButton>
+        <PageActionButton type="button" variant="destructive" disabled={busy}
+          aria-label={`${booked.bookingStatus === "pending" ? "Отменить запрос" : "Отменить запись"}: ${booked.title}`}
+          onClick={() => onRemove(booked)}>
+          {booked.bookingStatus === "pending" ? "Отменить запрос" : "Отменить запись"}
+        </PageActionButton>
+      </div>
     </section> : showingDetails ? <section className="booking-panel" aria-labelledby="booking-details">
       <ControlBar className="flex">
         <Button type="button" variant="outline" size="icon" data-control-icon disabled={busy}
@@ -229,6 +240,7 @@ function BookingPicker({ type, profile, user, loginPath, zone, setZone, format, 
         <div><dt data-typography="label" className="text-muted-foreground">Имя</dt><dd>{user.name || user.username || "Участник Rollapp"}</dd></div>
         {user.email && <div><dt data-typography="label" className="text-muted-foreground">Электронная почта</dt><dd>{user.email}</dd></div>}
       </dl>}
+      {slot.priceRub > 0 && <p>После запроса вы получите реквизиты для перевода эксперту. Эксперт подтвердит время, когда получит оплату.</p>}
       <div>
         {preview ? <p className="text-muted-foreground">Предпросмотр страницы записи</p> : user
           ? <PageActionButton type="button" disabled={busy} onClick={() => onBook(slot)}>{busy ? "Отправляем…" : "Отправить запрос"}</PageActionButton>
@@ -299,6 +311,7 @@ function HostSlotEditor({ slots, busy, onSave, onClose }) {
   const duration = Number(durationChoice === "custom" ? customDuration : durationChoice);
   const validDuration = Number.isInteger(duration) && duration >= 15 && duration <= 480;
   const [title, setTitle] = useState("");
+  const [payment, setPayment] = useState(initialBookingPayment);
   const [details, setDetails] = useState(false);
   const [custom, setCustom] = useState("");
   const [localError, setLocalError] = useState("");
@@ -368,13 +381,24 @@ function HostSlotEditor({ slots, busy, onSave, onClose }) {
   function submit(event) {
     event.preventDefault();
     if (busy || !details || !validDuration || !times.length || !title.trim()) return;
-    // The same payload retains its IDs when the response is lost.
+    let terms;
+    try {
+      terms = bookingPaymentPayload(payment);
+    } catch (error) {
+      setLocalError(error.message);
+      return;
+    }
+    setLocalError("");
+    // Retry identical terms with the same slot IDs, storing uploaded images once per batch.
+    const termKey = JSON.stringify(terms);
+    if (!requestIds.current.has(termKey)) requestIds.current.set(termKey, new Map());
+    const ids = requestIds.current.get(termKey);
     onSave(times.map(start => {
       const startsAt = new Date(start).toISOString();
       const key = JSON.stringify([startsAt, duration, title.trim()]);
-      if (!requestIds.current.has(key)) requestIds.current.set(key, crypto.randomUUID());
-      return { id: requestIds.current.get(key), title: title.trim(), startsAt, duration };
-    }));
+      if (!ids.has(key)) ids.set(key, crypto.randomUUID());
+      return { id: ids.get(key), title: title.trim(), startsAt, duration };
+    }), terms.priceRub ? terms : undefined);
   }
 
   const weekDays = useMemo(() => calendarWeek(week || today), [week, today]);
@@ -449,10 +473,13 @@ function HostSlotEditor({ slots, busy, onSave, onClose }) {
       <h3 className="text-2xl font-semibold" ref={focus} tabIndex={-1}>
         {details ? "Детали встречи" : "Выберите время для встречи"}
       </h3>
-      {details ? <Field>
-        <FieldLabel htmlFor={`${id}-title`}>Название сессии</FieldLabel>
-        <Input id={`${id}-title`} value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required disabled={busy} />
-      </Field> : <>
+      {details ? <>
+        <Field>
+          <FieldLabel htmlFor={`${id}-title`}>Название сессии</FieldLabel>
+          <Input id={`${id}-title`} value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required disabled={busy} />
+        </Field>
+        <BookingPaymentFields value={payment} onChange={setPayment} disabled={busy} />
+      </> : <>
         {!mobile && <HostWeek days={weekDays} today={today} maxDay={maxDay} onWeek={setWeek} renderTimes={renderTimes} />}
         <Accordion key={String(mobile)} defaultValue={mobile ? ["manual"] : []} className="booking-host-manual min-w-0">
           <AccordionItem value="manual">
@@ -501,8 +528,9 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
   const [preview, setPreview] = useState(previewOnly);
   const [copied, setCopied] = useState(null);
   const [typeId, setTypeId] = useState(null);
-  const { search } = useLocation();
-  const query = new URLSearchParams(search);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const query = new URLSearchParams(location.search);
   const [zone, setZone] = useState(() => {
     const requested = query.get("zone");
     return timeZones.includes(requested) ? requested : localZone;
@@ -515,8 +543,20 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
   const type = types.find(item => item.id === typeId) || (typeId === null ? linkedType : null) || (types.length === 1 ? types[0] : null);
   const linkedSlot = !owner && typeId === null ? linkedType?.slots.find(slot => slot.id === requestedSlot) : null;
   const [dismissedBookingId, setDismissedBookingId] = useState(null);
-  const activeBooking = booked?.bookingId !== dismissedBookingId ? booked : null;
+  const refreshedBooking = booked && slots.find(slot => slot.bookedByMe && slot.bookingId === booked.bookingId);
+  const linkedBooking = requestedSlot && slots.find(slot => slot.id === requestedSlot && slot.bookedByMe && slot.bookingId && slot.priceRub > 0);
+  // The POST can finish before reload. Once it finishes, show only current reservations.
+  const recentBooking = booked?.bookingId !== dismissedBookingId ? refreshedBooking || (busy ? booked : null) : null;
+  const activeBooking = !preview && !owner && user ? linkedBooking || recentBooking : null;
   const ownBookings = slots.filter(slot => slot.bookedByMe && slot.bookingId !== activeBooking?.bookingId);
+
+  function returnToCalendar() {
+    setDismissedBookingId(activeBooking.bookingId);
+    if (requestedSlot === activeBooking.id) {
+      query.delete("slot");
+      navigate({ pathname: location.pathname, search: query.toString(), hash: location.hash }, { replace: true, state: location.state });
+    }
+  }
 
   function closeEditor() {
     setEditing(false);
@@ -546,7 +586,7 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
     {copied && <p role={copied.error ? "alert" : "status"}>{copied.text}</p>}
     {notice && <p role={notice.error ? "alert" : "status"} className={notice.error ? "text-destructive" : undefined}>{notice.message}</p>}
     {owner && !preview ? <>
-      {editing && <HostSlotEditor slots={slots} busy={busy} onSave={items => onPublish(items, closeEditor)}
+      {editing && <HostSlotEditor slots={slots} busy={busy} onSave={(items, terms) => onPublish(items, closeEditor, terms)}
         onClose={() => { clearNotice(); closeEditor(); }} />}
       {!editing && slots.length === 0 && <EmptyState icon={CalendarDays} title="Нет опубликованных слотов"
         text="Добавьте время, чтобы участники могли записаться на встречу." />}
@@ -568,17 +608,17 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
         ? <BookingPicker key={`${type?.id || "empty"}:${linkedSlot?.id || ""}`} type={type} profile={profile} user={preview ? null : user} loginPath={loginPath}
             format={format} zone={zone} setZone={setZone} busy={busy} preview={preview}
             booked={activeBooking} linkedSlot={linkedSlot}
-            onBook={onBook} onBack={() => setDismissedBookingId(booked?.bookingId)} />
+            onBook={onBook} onBack={returnToCalendar} onRemove={onRemove} />
         : <div className="booking-event-list">
           {types.map(item => <Card key={item.id} className="booking-panel rollapp-body">
-            <MeetingDetails profile={profile} title={item.title} duration={item.duration} />
+            <MeetingDetails profile={profile} title={item.title} duration={item.duration} priceRub={item.priceRub} />
             <div><PageActionButton type="button" variant="outline" onClick={() => setTypeId(item.id)}
-              aria-label={`Выбрать встречу: ${item.title}, ${item.duration} мин`}>Выбрать</PageActionButton></div>
+              aria-label={`Выбрать встречу: ${item.title}, ${item.duration} мин, ${formatBookingPrice(item.priceRub)}`}>Выбрать</PageActionButton></div>
           </Card>)}
         </div>}
-      {!preview && ownBookings.length > 0 && <section className="grid gap-3">
+      {!preview && user && ownBookings.length > 0 && <section className="grid gap-3">
         <h3 className="text-2xl font-semibold">Ваши записи</h3>
-        <StatusList slots={ownBookings} format={format} busy={busy} onRemove={onRemove} />
+        <StatusList activeBookingId={activeBooking?.bookingId} slots={ownBookings} format={format} busy={busy} onRemove={onRemove} />
       </section>}
     </>}
   </div>;

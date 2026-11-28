@@ -547,6 +547,7 @@ async function checkNotifications(page, width, height) {
   let deviceSubscribed = false;
   const pushCalls = [];
   if (checkPush) await page.addInitScript(({ endpoint, keys }) => {
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
     let subscription = null;
     const manager = {
       async subscribe({ userVisibleOnly, applicationServerKey }) {
@@ -577,6 +578,11 @@ async function checkNotifications(page, width, height) {
     title: 'Новый запрос на встречу: Консультация', actionPath: '/app/planning?tab=calendar&space=booking&booking=booking-request',
     scheduledAt: '2026-11-19T06:00:00Z', localDay: '2026-11-19', localTime: '09:00', read: false,
   }];
+  notices.push({
+    id: '4', kind: 'booking_request', bookingId: 'paid-request', bookingStatus: 'pending', bookingPriceRub: 900,
+    title: 'Запрос на платную встречу: Разбор', actionPath: '/app/planning?tab=calendar&space=booking&booking=paid-request',
+    scheduledAt: '2026-11-19T07:00:00Z', localDay: '2026-11-19', localTime: '10:00', read: true,
+  });
   await page.route('**/api/profile-bookings/booking-request', async route => {
     bookingDecision = route.request().postDataJSON()?.decision;
     notices[1].bookingStatus = bookingDecision === 'confirm' ? 'confirmed' : 'declined';
@@ -653,6 +659,9 @@ async function checkNotifications(page, width, height) {
     return { width: body.clientWidth, scrollWidth: body.scrollWidth };
   });
   assert.equal(overflow.scrollWidth, overflow.width, 'Notification content must not scroll horizontally');
+  const paidNotice = dialog.getByRole('listitem').filter({ hasText: 'Запрос на платную встречу: Разбор' });
+  assert.equal(await paidNotice.getByRole('link', { name: 'Проверить перевод' }).getAttribute('href'), notices[2].actionPath);
+  assert.equal(await paidNotice.getByRole('button', { name: 'Подтвердить', exact: true }).count(), 0);
   const bookingNotice = dialog.getByRole('listitem').filter({ hasText: 'Новый запрос на встречу: Консультация' });
   await bookingNotice.getByRole('button', { name: 'Подтвердить', exact: true }).click();
   await bookingNotice.getByText('Запрос подтверждён', { exact: true }).waitFor();

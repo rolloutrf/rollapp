@@ -40,15 +40,24 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const inviteId = randomUUID();
       await client.query(`INSERT INTO account_invites (id,token_hash,recipient_email,created_by,expires_at)
         VALUES ($1,$1,'invite@backup-test.invalid',$2,CURRENT_TIMESTAMP+INTERVAL '1 day')`, [inviteId, owner]);
-      const { rows: [{ publications }] } = await client.query("SELECT to_regclass('profile_session_slots') IS NOT NULL AS publications");
+      const { rows: [{ publications, payments }] } = await client.query(`SELECT
+        to_regclass('profile_session_slots') IS NOT NULL AS publications,
+        EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('profile_session_slots')
+          AND attname='price_rub' AND NOT attisdropped) AS payments`);
       const slot = randomUUID();
       const unbooked = randomUUID();
       const booking = randomUUID();
       const announcement = randomUUID();
+      const paymentUrl = "https://qr.nspk.ru/TESTBOOKING";
+      const paymentQr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/is8AAAAASUVORK5CYII=";
       if (publications) {
-        await client.query(`INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title,payment_url)
-          VALUES ($1,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Booked','https://pay.example/booked'),
-                 ($2,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Unbooked',NULL)`, [slot, unbooked, owner]);
+        await client.query(`INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title)
+          VALUES ($1,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Booked'),
+                 ($2,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Unbooked')`, [slot, unbooked, owner]);
+        if (payments) {
+          await client.query("UPDATE profile_session_slots SET price_rub=2500,payment_url=$2,payment_qr=$3 WHERE id=$1",
+            [slot, paymentUrl, paymentQr]);
+        }
         await client.query("INSERT INTO profile_session_bookings (id,slot_id,guest_id) VALUES ($1,$2,$3)", [booking, slot, participant]);
         await client.query("INSERT INTO profile_announcements (id,owner_id,title,body) VALUES ($1,$2,'Title','Body')", [announcement, owner]);
       }
@@ -126,7 +135,17 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       if (publications) {
         assert.deepEqual(ownerSnapshot.profile_session_slots.map(({ id }) => id).sort(), [slot, unbooked].sort());
         assert.deepEqual(memberSnapshot.profile_session_slots.map(({ id }) => id), [slot]);
-        assert.equal(memberSnapshot.profile_session_slots[0].payment_url, "https://pay.example/booked");
+        if (payments) {
+          const ownerSlot = ownerSnapshot.profile_session_slots.find(row => row.id === slot);
+          assert.equal(ownerSlot.price_rub, 2500);
+          assert.equal(ownerSlot.payment_url, paymentUrl);
+          assert.equal(ownerSlot.payment_qr, paymentQr);
+          assert.equal(ownerSnapshot.profile_session_slots.find(row => row.id === unbooked).price_rub, null);
+          const [guestSlot] = memberSnapshot.profile_session_slots;
+          assert.equal(guestSlot.price_rub, 2500);
+          assert(!Object.hasOwn(guestSlot, "payment_url"));
+          assert(!Object.hasOwn(guestSlot, "payment_qr"));
+        }
         assert.equal(memberSnapshot.profile_session_bookings.length, 1);
         assert.deepEqual({
           id: memberSnapshot.profile_session_bookings[0].id,

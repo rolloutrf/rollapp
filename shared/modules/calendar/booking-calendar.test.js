@@ -1,15 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  BOOKING_CALENDAR_PATH, bookingPaymentUrl, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule,
-} from "./booking-calendar.js";
+import { BOOKING_CALENDAR_PATH, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule } from "./booking-calendar.js";
 
 test("booking slots round-trip through the local calendar schedule", () => {
   const schedule = { dueOn: "2026-02-03", startTime: "10:30", durationMinutes: 45 };
-  const payload = bookingSlotPayload(schedule, {
-    id: "slot", title: "Консультация", paymentUrl: " https://pay.example/meeting ",
-  });
-  assert.equal(payload.paymentUrl, "https://pay.example/meeting");
+  const payload = bookingSlotPayload(schedule, { id: "slot", title: "Консультация" });
   const slot = {
     ...payload,
     endsAt: new Date(Date.parse(payload.startsAt) + payload.duration * 60_000).toISOString(),
@@ -18,6 +13,7 @@ test("booking slots round-trip through the local calendar schedule", () => {
   assert.deepEqual(bookingSlotSchedule(slot), {
     id: "slot",
     title: "Консультация",
+    priceRub: null,
     dueOn: schedule.dueOn,
     startTime: schedule.startTime,
     durationMinutes: schedule.durationMinutes,
@@ -38,11 +34,4 @@ test("booking calendar rejects invalid local times and detects interval overlap"
   const slots = [{ ...existing, endsAt: new Date(Date.parse(existing.startsAt) + 60 * 60_000).toISOString() }];
   assert.equal(bookingSlotOverlaps(slots, { dueOn: "2026-02-03", startTime: "10:45", durationMinutes: 30 }), true);
   assert.equal(bookingSlotOverlaps(slots, { dueOn: "2026-02-03", startTime: "11:00", durationMinutes: 30 }), false);
-});
-
-test("booking payment links accept only absolute web URLs", () => {
-  assert.equal(bookingPaymentUrl("https://pay.example/qr?id=1"), "https://pay.example/qr?id=1");
-  assert.equal(bookingPaymentUrl("javascript:alert(1)"), null);
-  assert.equal(bookingPaymentUrl("pay.example/qr"), null);
-  assert.equal(bookingPaymentUrl(""), null);
 });
