@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct NativePerformanceBlock: Identifiable {
     let id = UUID()
@@ -50,6 +51,8 @@ struct NativeCareerPerformanceScreen: View {
     @State private var selectedCycleID = ""
     @State private var error: String?
     @State private var saved = false
+    @State private var importing = false
+    @State private var importNotice: String?
 
     var body: some View {
         Group {
@@ -71,12 +74,18 @@ struct NativeCareerPerformanceScreen: View {
         .navigationTitle("Перфоманс")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItemGroup(placement: .confirmationAction) {
+                Button("Импортировать PDF", systemImage: "doc.badge.plus") { importing = true }
+                    .labelStyle(.iconOnly)
+                    .disabled(store.isSaving || store.isRefreshing)
                 Button("Сохранить") { Task { await save() } }
                     .disabled(store.isSaving || store.isRefreshing)
             }
         }
         .task(id: endpoint) { await load() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
+            Task { await importPDF(result) }
+        }
         .rollappError($error)
     }
 
@@ -85,6 +94,10 @@ struct NativeCareerPerformanceScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 performanceField("Заголовок страницы", text: $heading)
                 performanceText("Описание страницы", text: $description, height: 120)
+                if let importNotice {
+                    Label(importNotice, systemImage: "doc.badge.plus")
+                        .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                }
 
                 HStack(spacing: 12) {
                     if cycles.isEmpty {
@@ -381,6 +394,41 @@ struct NativeCareerPerformanceScreen: View {
             _ = try await store.nativeJSON(path: endpoint, method: "PATCH", object: ["content": content])
             saved = true
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func importPDF(_ result: Result<URL, Error>) async {
+        do {
+            let imported = try Self.readPDF(try result.get())
+            let data = try await store.uploadPDF(path: "/api/career/performance/import-pdf",
+                                                 data: imported.data, filename: imported.filename)
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let row = root["cycle"] as? [String: Any], let cycle = Self.cycle(row) else {
+                throw RollappAPIError.invalidResponse
+            }
+            cycles.removeAll { $0.id == cycle.id }
+            cycles.insert(cycle, at: 0)
+            selectedCycleID = cycle.id
+            saved = false
+            let warnings = (root["warnings"] as? [String] ?? []).filter { !$0.trimmed.isEmpty }
+            importNotice = warnings.isEmpty
+                ? "«\(imported.filename)» импортирован. Проверьте цикл и сохраните изменения."
+                : "PDF импортирован с замечаниями: \(warnings.joined(separator: " · "))"
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private static func readPDF(_ url: URL) throws -> (data: Data, filename: String) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
+        if let size = values.fileSize, size > 12 * 1024 * 1024 {
+            throw RollappAPIError.response(400, "PDF должен быть не больше 12 МБ.")
+        }
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard data.count > 5, data.count <= 12 * 1024 * 1024,
+              data.starts(with: Data("%PDF-".utf8)) else {
+            throw RollappAPIError.response(400, "Выберите корректный PDF-файл.")
+        }
+        return (data, values.name ?? "Перфоманс-ревью.pdf")
     }
 
     private static func cycle(_ row: [String: Any]) -> NativePerformanceCycle? {

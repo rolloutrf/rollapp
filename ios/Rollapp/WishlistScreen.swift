@@ -68,6 +68,7 @@ struct RollappControl: View {
 
 struct WishlistScreen: View {
     @EnvironmentObject private var store: RollappStore
+    @Environment(\.scenePhase) private var scenePhase
     let account: RollappAccount
 
     @State private var space: WishSpace = .products
@@ -77,6 +78,7 @@ struct WishlistScreen: View {
     @State private var editor: WishlistEditorRoute?
     @State private var error: String?
     @State private var confirmSignOut = false
+    @State private var hasUnreadNotifications = false
 
     private enum DockMenu { case spheres, spaces, add }
     private enum WishlistRoute: Hashable { case wish(String), group(String) }
@@ -168,6 +170,8 @@ struct WishlistScreen: View {
                     profile
                 case .friends:
                     FriendsScreen()
+                case .notifications:
+                    NativeNotificationsScreen(account: account, hasUnread: $hasUnreadNotifications)
                 case let .module(page):
                     NativeModuleScreen(page: page)
                 case let .publicProfile(address, space):
@@ -177,6 +181,16 @@ struct WishlistScreen: View {
             .rollappError($error)
         }
         .preferredColorScheme(.dark)
+        .task(id: scenePhase == .active && editor?.id != "notifications") {
+            guard scenePhase == .active, editor?.id != "notifications" else { return }
+            while !Task.isCancelled {
+                if let inbox = try? await NativeNotificationInbox.load(store: store, preview: false),
+                   !Task.isCancelled {
+                    hasUnreadNotifications = inbox.hasUnread
+                }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 
     private func selectSpace(_ space: WishSpace) {
@@ -371,6 +385,15 @@ struct WishlistScreen: View {
             } else {
                 Spacer(minLength: 0)
             }
+            Button { menu = nil; editor = .notifications } label: {
+                RollappControl(symbol: "bell", glass: true)
+                    .overlay(alignment: .topTrailing) {
+                        if hasUnreadNotifications {
+                            Circle().fill(RollappStyle.primary).frame(width: 8, height: 8).padding(5)
+                        }
+                    }
+            }
+            .accessibilityLabel(hasUnreadNotifications ? "Оповещения, есть непрочитанные" : "Оповещения")
             if store.board != nil {
                 Button { toggle(.add) } label: { RollappControl(symbol: "plus", prominent: true, glass: true) }
                     .accessibilityLabel("Добавить")
@@ -493,6 +516,20 @@ struct WishlistScreen: View {
                         PublicWishlistScreen(address: account.address, initialSpace: space)
                     } label: {
                         Label("Моя страница", systemImage: "person.text.rectangle")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    NavigationLink {
+                        NativeOrdersScreen()
+                    } label: {
+                        Label("Заказы", systemImage: "shippingbox")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    NavigationLink {
+                        NativeWalletScreen()
+                    } label: {
+                        Label("Финансы", systemImage: "circle.hexagongrid")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)

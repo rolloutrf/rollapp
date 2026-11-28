@@ -93,10 +93,15 @@ struct PlanningTasksScreen: View {
 
     @State private var state = PlanningLoadState.loading
     @State private var editor: PlanningEditorRoute?
-    @State private var selectedDate = Date()
+    @State private var selectedDate: Date
     @State private var operationError: String?
 
     private var calendarMode: Bool { page.endpoint.contains("view=calendar") || page.title == "Календарь" }
+
+    init(page: NativeModulePage, initialDay: String? = nil) {
+        self.page = page
+        _selectedDate = State(initialValue: initialDay.flatMap(PlanningDateKey.date) ?? Date())
+    }
 
     var body: some View {
         NavigationStack {

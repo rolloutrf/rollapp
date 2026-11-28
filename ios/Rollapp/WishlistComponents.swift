@@ -16,15 +16,11 @@ struct AvatarImage: View {
     }
 
     var body: some View {
-        AsyncImage(url: RollappURL.link(avatarURL)) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-                    .font(RollappStyle.font(size / 4, weight: 700))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(RollappStyle.secondary)
-            }
+        NativeRemoteImage(url: RollappURL.link(avatarURL)) {
+            Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
+                .font(RollappStyle.font(size / 4, weight: 700))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RollappStyle.secondary)
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
@@ -115,17 +111,13 @@ struct WishCover: View {
             .aspectRatio(ratio, contentMode: .fit)
             .overlay {
                 GeometryReader { geometry in
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-                        } else {
-                            Image(systemName: symbol)
-                                .font(.system(size: 36, weight: .regular))
-                                .foregroundStyle(RollappStyle.primary)
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                        }
+                    NativeRemoteImage(url: url) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 36, weight: .regular))
+                            .foregroundStyle(RollappStyle.primary)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                     }
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: corner))
@@ -311,6 +303,7 @@ enum WishlistEditorRoute: Identifiable {
     case list(WishListInfo?, WishSpace)
     case profile
     case friends
+    case notifications
     case module(NativeModulePage)
     case publicProfile(String, WishSpace)
 
@@ -320,6 +313,7 @@ enum WishlistEditorRoute: Identifiable {
         case let .list(list, _): "list/" + (list?.id ?? "new")
         case .profile: "profile"
         case .friends: "friends"
+        case .notifications: "notifications"
         case let .module(page): "module/" + page.id
         case let .publicProfile(address, space): "profile/" + address + "/" + space.rawValue
         }
@@ -449,15 +443,17 @@ struct WishListForm: View {
     }
 }
 
-private struct RollappForm<Fields: View>: View {
+struct RollappForm<Fields: View>: View {
     @EnvironmentObject private var store: RollappStore
     @Environment(\.dismiss) private var dismiss
     let title: String
     var saveLabel = "Сохранить"
     let valid: Bool
+    var delete: (() async throws -> Void)? = nil
     @ViewBuilder let fields: () -> Fields
     let save: () async throws -> Void
     @State private var error: String?
+    @State private var confirmDelete = false
 
     var body: some View {
         NavigationStack {
@@ -485,13 +481,29 @@ private struct RollappForm<Fields: View>: View {
                                 .background(saveEnabled ? RollappStyle.primary : RollappStyle.secondary, in: Capsule())
                         }
                         .disabled(!saveEnabled)
+                        if delete != nil {
+                            Button { confirmDelete = true } label: {
+                                RollappControl(symbol: "trash")
+                            }
+                            .accessibilityLabel("Удалить")
+                            .disabled(store.isSaving || store.isRefreshing)
+                        }
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
-                    .background(RollappStyle.background)
                 }
                 .rollappError($error)
+                .confirmationDialog("Удалить запись?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Удалить", role: .destructive) {
+                        guard let delete else { return }
+                        Task {
+                            do { try await delete(); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    }
+                    Button("Отмена", role: .cancel) {}
+                }
         }
         .interactiveDismissDisabled(store.isSaving)
     }

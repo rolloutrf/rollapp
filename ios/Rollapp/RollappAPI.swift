@@ -196,8 +196,25 @@ final class RollappAPI {
             let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
             throw RollappAPIError.response(response.statusCode, error?.error)
         }
+        if response.statusCode == 204, method != "GET", data.isEmpty { return data }
         guard response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("application/json") == true,
               data.count <= 8 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
+        return data
+    }
+
+    func contactAvatar(url: URL, cookie: HTTPCookie, accountID: String) async throws -> Data {
+        guard RollappURL.isFirstParty(url),
+              url.path.range(of: #"^/api/contacts/[A-Za-z0-9_-]{1,200}/avatar$"#, options: .regularExpression) != nil,
+              url.query == nil, url.fragment == nil else { throw RollappAPIError.invalidResponse }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
+        for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        let (data, response) = try await direct(request)
+        guard response.statusCode == 200, response.mimeType?.hasPrefix("image/") == true,
+              !data.isEmpty, data.count <= 12 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
         return data
     }
 
@@ -560,6 +577,12 @@ final class RollappStore: ObservableObject {
     func nativeData(path: String) async throws -> Data {
         try await read { cookie, account in
             try await api.nativeData(path: path, cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func contactAvatar(url: URL) async throws -> Data {
+        try await read { cookie, account in
+            try await api.contactAvatar(url: url, cookie: cookie, accountID: account.id)
         }
     }
 

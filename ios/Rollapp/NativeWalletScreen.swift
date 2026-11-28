@@ -372,7 +372,9 @@ private struct NativeRollTransferScreen: View {
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
         do {
-            let escaped = normalized.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            var queryCharacters = CharacterSet.alphanumerics
+            queryCharacters.insert(charactersIn: "-._~")
+            let escaped = normalized.addingPercentEncoding(withAllowedCharacters: queryCharacters) ?? ""
             let data = try await store.nativeData(path: "/api/rolls/recipients?q=\(escaped)")
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let rows = root["people"] as? [[String: Any]] else { throw RollappAPIError.invalidResponse }
@@ -432,10 +434,7 @@ private struct NativeRecipientAvatar: View {
         ZStack {
             Circle().fill(RollappStyle.secondary)
             if let url = RollappURL.link(recipient.avatarUrl) {
-                AsyncImage(url: url) { phase in
-                    if case let .success(image) = phase { image.resizable().scaledToFill() }
-                    else { fallback }
-                }
+                NativeRemoteImage(url: url) { fallback }
             } else { fallback }
         }
         .frame(width: 48, height: 48).clipShape(Circle())

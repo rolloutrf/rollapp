@@ -24,6 +24,9 @@
 		A41000000000000000000011 /* CareerPerformanceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000014 /* CareerPerformanceScreen.swift */; };
 		A41000000000000000000012 /* NativeWalletScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000015 /* NativeWalletScreen.swift */; };
 		A41000000000000000000013 /* NativeReportsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000016 /* NativeReportsScreen.swift */; };
+		A41000000000000000000014 /* NativeRemoteImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000017 /* NativeRemoteImage.swift */; };
+		A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000018 /* NativeCommerceScreen.swift */; };
+		A41000000000000000000016 /* NativeContactsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000019 /* NativeContactsScreen.swift */; };
 		A4100000000000000000000A /* Geist.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000C /* Geist.ttf */; };
 		A4100000000000000000000B /* Geist-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000D /* Geist-OFL.txt */; };
 /* End PBXBuildFile section */
@@ -48,6 +51,9 @@
 		A42000000000000000000014 /* CareerPerformanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CareerPerformanceScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000015 /* NativeWalletScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeWalletScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000016 /* NativeReportsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeReportsScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000017 /* NativeRemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeRemoteImage.swift"; sourceTree = "<group>"; };
+		A42000000000000000000018 /* NativeCommerceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeCommerceScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000019 /* NativeContactsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactsScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000C /* Geist.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Resources/Geist.ttf"; sourceTree = "<group>"; };
 		A4200000000000000000000D /* Geist-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Geist-OFL.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -92,6 +98,9 @@
 				A42000000000000000000014 /* CareerPerformanceScreen.swift */,
 				A42000000000000000000015 /* NativeWalletScreen.swift */,
 				A42000000000000000000016 /* NativeReportsScreen.swift */,
+				A42000000000000000000017 /* NativeRemoteImage.swift */,
+				A42000000000000000000018 /* NativeCommerceScreen.swift */,
+				A42000000000000000000019 /* NativeContactsScreen.swift */,
 				A4200000000000000000000C /* Geist.ttf */,
 				A4200000000000000000000D /* Geist-OFL.txt */,
 			);
@@ -186,6 +195,9 @@
 				A41000000000000000000011 /* CareerPerformanceScreen.swift in Sources */,
 				A41000000000000000000012 /* NativeWalletScreen.swift in Sources */,
 				A41000000000000000000013 /* NativeReportsScreen.swift in Sources */,
+				A41000000000000000000014 /* NativeRemoteImage.swift in Sources */,
+				A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */,
+				A41000000000000000000016 /* NativeContactsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

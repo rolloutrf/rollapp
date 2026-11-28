@@ -238,12 +238,16 @@ struct NativeModuleScreen: View {
     var body: some View {
         if let sphere = NativeSphere(rawValue: page.title) {
             NativeSphereScreen(sphere: sphere)
+        } else if page.title == "Магазин" {
+            NativeStoreScreen()
         } else if page.title == "Роллы" {
             NativeWalletScreen()
         } else if page.endpoint == "/api/health/lab-results" {
             NavigationStack { NativeLabResultsScreen() }
         } else if page.endpoint == "/api/identity/reports" {
             NavigationStack { NativeIdentityReportsScreen() }
+        } else if page.endpoint.hasPrefix("/api/contacts") {
+            NavigationStack { NativeContactsScreen() }
         } else if page.endpoint.hasPrefix("/api/planning/tasks") {
             PlanningTasksScreen(page: page)
         } else if let configuration = NativeCollectionConfiguration.resolve(page.endpoint) {
@@ -1022,10 +1026,7 @@ private struct NativeProfileAvatar: View {
         ZStack {
             Circle().fill(RollappStyle.secondary)
             if let url = RollappURL.link(imageURL) {
-                AsyncImage(url: url) { phase in
-                    if case let .success(image) = phase { image.resizable().scaledToFill() }
-                    else { initials }
-                }
+                NativeRemoteImage(url: url) { initials }
             } else { initials }
         }
         .frame(width: 112, height: 112).clipShape(Circle())

@@ -31,8 +31,17 @@ private struct NativePDFViewer: View {
 private struct NativePDFView: UIViewRepresentable {
     let data: Data
 
+    final class Coordinator: NSObject, PDFViewDelegate {
+        var displayedData: Data?
+
+        func pdfViewWillClick(onLink sender: PDFView, with url: URL) {}
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
+        view.delegate = context.coordinator
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
@@ -41,7 +50,18 @@ private struct NativePDFView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
-        if view.document?.dataRepresentation() != data { view.document = PDFDocument(data: data) }
+        guard context.coordinator.displayedData != data else { return }
+        context.coordinator.displayedData = data
+        let document = PDFDocument(data: data)
+        if let document {
+            for index in 0..<document.pageCount {
+                guard let page = document.page(at: index) else { continue }
+                for annotation in page.annotations where annotation.action != nil {
+                    annotation.action = nil
+                }
+            }
+        }
+        view.document = document
     }
 }
 
@@ -138,7 +158,8 @@ struct NativeLabResultsScreen: View {
                                     Text(report.laboratories.joined(separator: " · ").nonempty ?? "Лаборатория не указана")
                                         .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted).lineLimit(2)
                                 }
-                                .frame(width: 150, minHeight: 84, alignment: .leading)
+                                .frame(width: 150, alignment: .leading)
+                                .frame(minHeight: 84, alignment: .leading)
                                 .padding(14)
                                 .background(selectedID == report.id ? RollappStyle.secondary : RollappStyle.card,
                                             in: RoundedRectangle(cornerRadius: 18))
@@ -306,11 +327,12 @@ struct NativeLabResultsScreen: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
-        guard let size = values.fileSize, size > 5, size <= 12 * 1024 * 1024 else {
+        if let size = values.fileSize, size > 12 * 1024 * 1024 {
             throw RollappAPIError.response(400, "PDF должен быть не больше 12 МБ.")
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        guard data.starts(with: Data("%PDF-".utf8)) else {
+        guard data.count > 5, data.count <= 12 * 1024 * 1024,
+              data.starts(with: Data("%PDF-".utf8)) else {
             throw RollappAPIError.response(400, "Выберите корректный PDF-файл.")
         }
         return (data, values.name ?? "Документ.pdf")
@@ -567,7 +589,8 @@ struct NativeIdentityReportsScreen: View {
 
     private static func flatten(_ value: Any?, label: String?, level: Int) -> [NativeReportLine] {
         if let object = value as? [String: Any] {
-            return object.flatMap { key, child in
+            return object.keys.sorted().flatMap { key in
+                let child = object[key]
                 guard !["id", "title", "layout", "documents"].contains(key) else {
                     if key == "documents" { return flatten(child, label: "Содержание", level: level) }
                     return []
