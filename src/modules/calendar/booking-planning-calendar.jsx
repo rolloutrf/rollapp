@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Copy, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -7,6 +7,10 @@ import { useSession } from "@/modules/auth/session.jsx";
 import { sharePageUrl } from "@/applications/location.js";
 import { PlanningCalendar } from "@/modules/calendar/planning-calendar.jsx";
 import { usePlanningSpaceSelection } from "@/modules/planning/planning-space-switcher.jsx";
+import { BookingPaymentFields, bookingPaymentPayload, formatBookingPrice, initialBookingPayment } from "@/modules/profile/booking-payment.jsx";
+import { Drawer, DrawerBack, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,6 +26,62 @@ import { publicBookingPath, publicProfileAddress } from "../../../shared/modules
 const columns = [{ id: "booking", title: "Бронирование", complete: false }];
 const year = 365 * 86_400_000;
 
+const startLabel = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
+
+function NewBookingSlot({ draft, onClose, onAfterClose, onPublish }) {
+  const headingId = useId();
+  const heading = useRef(null);
+  const [title, setTitle] = useState(BOOKING_SLOT_TITLE);
+  const [payment, setPayment] = useState(initialBookingPayment);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submitting = useRef(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (submitting.current || !title.trim()) return;
+    submitting.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await onPublish({ ...draft.slot, title: title.trim(), ...bookingPaymentPayload(payment) });
+      onClose();
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Drawer open={draft.open} onOpenChange={(open, details) => {
+    if (!open) {
+      details?.cancel();
+      if (!submitting.current) onClose();
+    }
+  }} onAfterClose={onAfterClose}>
+    <DrawerContent className="app-drawer--form rollapp-body" data-booking-slot-editor=""
+      aria-labelledby={headingId} initialFocus={heading} finalFocus={draft.opener}>
+      <DrawerSectionHeader title="Новый слот" titleId={headingId} titleRef={heading}
+        description={`${startLabel.format(new Date(draft.slot.startsAt))} · ${draft.slot.duration} мин`}
+        endAction={<DrawerBack disabled={busy} />} />
+      <form className="form-surface flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit} aria-busy={busy || undefined}>
+        <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-(--layout-page-inset) py-5 md:px-6">
+          <Field>
+            <FieldLabel htmlFor={`${headingId}-title`}>Название сессии</FieldLabel>
+            <Input id={`${headingId}-title`} value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required disabled={busy} />
+          </Field>
+          <BookingPaymentFields value={payment} onChange={setPayment} disabled={busy} />
+          {error && <p role="alert" className="wrap-anywhere text-destructive">{error}</p>}
+        </div>
+        <DrawerFooter>
+          <Button type="submit" disabled={busy || !title.trim()}>Опубликовать слот</Button>
+        </DrawerFooter>
+      </form>
+    </DrawerContent>
+  </Drawer>;
+}
+
 export function BookingPlanningCalendar() {
   const { user } = useSession();
   const createSpace = usePlanningSpaceSelection()?.createAction;
@@ -29,32 +89,45 @@ export function BookingPlanningCalendar() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [responding, setResponding] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const mutation = useRef(false);
+  const fetchSequence = useRef(0);
+  const loadedEndpoint = useRef(null);
+  const [loadedBookingIntent, setLoadedBookingIntent] = useState(null);
+  const requestedBooking = searchParams.get("booking");
   const address = publicProfileAddress(user);
   const endpoint = `/profile/${encodeURIComponent(address)}/calendar`;
   const sharePath = publicBookingPath(user);
 
   const load = useCallback(async ({ quiet = false } = {}) => {
+    const sequence = ++fetchSequence.current;
     if (!quiet) setLoading(true);
     try {
-      const data = await api.get(endpoint);
+      const data = await api.get(`${endpoint}?summary=1`);
+      if (sequence !== fetchSequence.current) return;
+      loadedEndpoint.current = endpoint;
+      setLoadedBookingIntent(requestedBooking);
       setSlots(data.slots || []);
       setError("");
     } catch (cause) {
-      setError(cause.message);
+      if (sequence === fetchSequence.current) setError(cause.message);
     } finally {
-      if (!quiet) setLoading(false);
+      if (sequence === fetchSequence.current) setLoading(false);
     }
-  }, [endpoint]);
-
-  useEffect(() => { load().catch(() => {}); }, [load]);
-
-  const tasks = useMemo(() => slots.map(bookingSlotSchedule), [slots]);
-  const requestedBooking = searchParams.get("booking");
+  }, [endpoint, requestedBooking]);
 
   useEffect(() => {
-    if (!requestedBooking || selected || loading) return;
+    // A request can arrive while the expert already has this calendar open.
+    if (!requestedBooking) setLoadedBookingIntent(null);
+    if (requestedBooking || loadedEndpoint.current !== endpoint) void load();
+  }, [endpoint, load, requestedBooking]);
+
+  const tasks = useMemo(() => slots.map(bookingSlotSchedule), [slots]);
+
+  useEffect(() => {
+    if (!requestedBooking || requestedBooking !== loadedBookingIntent || selected || loading || error) return;
     const requested = tasks.find(task => task.bookingId === requestedBooking);
     if (requested?.bookingStatus === "pending") {
       setSelected(requested);
@@ -63,7 +136,7 @@ export function BookingPlanningCalendar() {
     const next = new URLSearchParams(searchParams);
     next.delete("booking");
     setSearchParams(next, { replace: true });
-  }, [loading, requestedBooking, searchParams, selected, setSearchParams, tasks]);
+  }, [error, loadedBookingIntent, loading, requestedBooking, searchParams, selected, setSearchParams, tasks]);
 
   function closeSelected() {
     setSelected(null);
@@ -73,8 +146,8 @@ export function BookingPlanningCalendar() {
     setSearchParams(next, { replace: true });
   }
 
-  async function createSlot(schedule) {
-    if (mutation.current) return;
+  function createSlot(schedule) {
+    if (mutation.current || draft) return;
     const payload = bookingSlotPayload(schedule, { id: crypto.randomUUID(), title: BOOKING_SLOT_TITLE });
     const startsAt = payload && Date.parse(payload.startsAt);
     if (!payload) return toast.error("Это локальное время недоступно. Выберите другой интервал.");
@@ -82,33 +155,34 @@ export function BookingPlanningCalendar() {
     if (startsAt <= Date.now() || startsAt >= Date.now() + year) return toast.error("Выберите время в пределах ближайших 365 дней.");
     if (slots.length >= 200) return toast.error("В календаре может быть до 200 предстоящих слотов.");
     if (bookingSlotOverlaps(slots, schedule)) return toast.error("Это время пересекается с другим слотом.");
-    mutation.current = true;
+    setDraft({ slot: payload, open: true, opener: document.activeElement });
+  }
+
+  async function publishSlot(payload) {
     try {
       await api.post(endpoint, { slots: [payload] });
-      setSlots((current) => [...current, {
-        ...payload,
-        endsAt: new Date(startsAt + payload.duration * 60_000).toISOString(),
-        bookingId: null,
-      }].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)));
-      toast.success("Слот доступен для бронирования");
     } catch (cause) {
-      toast.error(cause.message);
       await load({ quiet: true });
-    } finally {
-      mutation.current = false;
+      throw cause;
     }
+    const { id, title, startsAt, duration, priceRub } = payload;
+    const endsAt = new Date(Date.parse(startsAt) + duration * 60_000).toISOString();
+    setSlots(current => [...current.filter(slot => slot.id !== id), { id, title, startsAt, endsAt, priceRub, bookingId: null }]
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)));
+    toast.success("Слот доступен для бронирования");
   }
 
   async function confirmSelected() {
     if (!selected || mutation.current) return;
     mutation.current = true;
+    setResponding(true);
     const booking = Boolean(selected.bookingId);
     try {
       await api.delete(booking
         ? `${endpoint}/${selected.id}/bookings/${selected.bookingId}`
         : `${endpoint}/${selected.id}`);
       setSlots((current) => booking
-        ? current.map((slot) => slot.id === selected.id ? { ...slot, bookingId: null, guestName: undefined } : slot)
+        ? current.map((slot) => slot.id === selected.id ? { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined } : slot)
         : current.filter((slot) => slot.id !== selected.id));
       closeSelected();
       toast.success(booking ? "Запись отменена, слот снова доступен" : "Слот удалён");
@@ -118,14 +192,18 @@ export function BookingPlanningCalendar() {
       await load({ quiet: true });
     } finally {
       mutation.current = false;
+      setResponding(false);
     }
   }
 
   async function respondSelected(decision) {
     if (!selected?.bookingId || selected.bookingStatus !== "pending" || mutation.current) return;
     mutation.current = true;
+    setResponding(true);
     try {
-      const result = await api.patch(`/profile-bookings/${encodeURIComponent(selected.bookingId)}`, { decision });
+      const result = await api.patch(`/profile-bookings/${encodeURIComponent(selected.bookingId)}`, {
+        decision, ...(selected.priceRub && decision === "confirm" ? { paymentReceived: true } : {}),
+      });
       setSlots((current) => current.map((slot) => slot.id !== selected.id ? slot : decision === "confirm"
         ? { ...slot, bookingStatus: result.bookingStatus }
         : { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined }));
@@ -137,6 +215,7 @@ export function BookingPlanningCalendar() {
       await load({ quiet: true });
     } finally {
       mutation.current = false;
+      setResponding(false);
     }
   }
 
@@ -169,22 +248,34 @@ export function BookingPlanningCalendar() {
             tasks={tasks} columns={columns} onEdit={setSelected} onCreate={createSlot} onSave={() => {}}
             toolbarActions={toolbarActions} />}
     </div>
+    {draft && <NewBookingSlot draft={draft} onPublish={publishSlot} onClose={() => setDraft(current => ({ ...current, open: false }))}
+      onAfterClose={() => setDraft(null)} />}
     <AlertDialog open={Boolean(selected)} onOpenChange={(open) => { if (!open && !mutation.current) closeSelected(); }}>
-      {selected && <AlertDialogContent className="not-typeset rollapp-body max-w-[calc(100%-2rem)] sm:max-w-sm">
+      {selected && <AlertDialogContent className="not-typeset rollapp-body max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto wrap-anywhere sm:max-w-sm">
         <AlertDialogHeader>
           <AlertDialogTitle>{selected.bookingStatus === "pending" ? "Запрос на запись" : selected.bookingId ? "Отменить запись?" : "Убрать слот?"}</AlertDialogTitle>
           <AlertDialogDescription>{selected.bookingStatus === "pending"
-            ? `${selected.guestName || "Участник"} хочет забронировать это время. Подтвердите или отклоните запрос.`
+            ? selected.priceRub
+              ? `${selected.guestName || "Участник"} хочет записаться на «${selected.title}». Проверьте в банке, что перевод на ${formatBookingPrice(selected.priceRub)} поступил, и подтвердите встречу.`
+              : `${selected.guestName || "Участник"} хочет забронировать это время. Подтвердите или отклоните запрос.`
             : selected.bookingId
             ? `${selected.guestName ? `${selected.guestName}: ` : ""}после отмены это время снова смогут забронировать.`
             : "Это время исчезнет со страницы бронирования."}</AlertDialogDescription>
+          {Boolean(selected.priceRub) && selected.bookingStatus === "pending" &&
+            <p className="text-sm">{startLabel.format(new Date(selected.startsAt))} · {selected.durationMinutes} мин</p>}
+          {Boolean(selected.priceRub && selected.bookingId) &&
+            <p className="text-sm text-muted-foreground">Если перевод уже прошёл, договоритесь о возврате напрямую.</p>}
+          {Boolean(selected.priceRub) && selected.bookingStatus !== "pending" &&
+            <p className="text-sm text-muted-foreground">{selected.title} · {formatBookingPrice(selected.priceRub)}</p>}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={mutation.current}>Назад</AlertDialogCancel>
+          <AlertDialogCancel disabled={responding}>Назад</AlertDialogCancel>
           {selected.bookingStatus === "pending" ? <>
-            <Button type="button" variant="outline" disabled={mutation.current} onClick={() => respondSelected("decline")}>Отклонить</Button>
-            <AlertDialogAction disabled={mutation.current} onClick={() => respondSelected("confirm")}>Подтвердить</AlertDialogAction>
-          </> : <AlertDialogAction variant="destructive" disabled={mutation.current} onClick={confirmSelected}>
+            <Button type="button" variant="outline" disabled={responding} onClick={() => respondSelected("decline")}>Отклонить</Button>
+            <AlertDialogAction disabled={responding} onClick={() => respondSelected("confirm")}>
+              {selected.priceRub ? "Перевод получен" : "Подтвердить"}
+            </AlertDialogAction>
+          </> : <AlertDialogAction variant="destructive" disabled={responding} onClick={confirmSelected}>
               {selected.bookingId ? "Отменить запись" : "Убрать слот"}
             </AlertDialogAction>}
         </AlertDialogFooter>

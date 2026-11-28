@@ -262,6 +262,7 @@ if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
 app.use("/api/calendar-device/snapshot", express.json({ limit: "4mb" }));
 app.use("/api/me/browser-wishlist-import", express.json({ limit: "3mb" }));
+app.post("/api/profile/:username/calendar", express.json({ limit: "512kb" }));
 app.use(express.json({ limit: "256kb" }));
 app.use(cookieParser());
 if (domainCookies) app.use(readBrowserSessionCookies(domainCookies));
@@ -3372,6 +3373,10 @@ if (isProduction) {
 
 app.use((error, req, res, _next) => {
   if (error?.code === "IDENTITY_TEST_NOT_FOUND") return res.status(404).json({ error: error.message });
+  if (req.method === "POST" && /^\/api\/profile\/[^/]+\/calendar\/?$/.test(req.path)) {
+    if (error?.type === "entity.too.large") return res.status(413).json({ error: "Уменьшите размер QR-кода или число слотов в запросе" });
+    if (error?.type === "entity.parse.failed") return res.status(400).json({ error: "Проверьте данные слота" });
+  }
   if (req.path === "/api/private-notes" || req.path.startsWith("/api/private-notes/")) {
     res.set("Cache-Control", "private, no-store");
     // Malformed JSON errors may carry the entire raw note in error.body.

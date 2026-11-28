@@ -39,11 +39,12 @@ const pushSubscriptionInput = z.object({
 }).strict();
 const pushDeviceInput = z.object({ endpoint: pushEndpointInput }).strict();
 const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",n.title,
-    n.action_path AS "actionPath",n.scheduled_at AS "scheduledAt",b.status AS "bookingStatus",
+    n.action_path AS "actionPath",n.scheduled_at AS "scheduledAt",b.status AS "bookingStatus",s.price_rub AS "bookingPriceRub",
     CASE WHEN n.kind='booking_request' THEN n.source_id END AS "bookingId",
     to_char(n.local_day, 'YYYY-MM-DD') AS "localDay",to_char(n.local_time, 'HH24:MI') AS "localTime",n.read_at IS NOT NULL AS read
   FROM user_notifications n
   LEFT JOIN profile_session_bookings b ON n.kind='booking_request' AND b.id::text=n.source_id
+  LEFT JOIN profile_session_slots s ON s.id=b.slot_id AND s.owner_id=n.user_id
   WHERE n.user_id=$1 AND (n.kind <> 'medication' OR $2::boolean)
   ORDER BY n.scheduled_at DESC,n.id DESC LIMIT 30`;
 const preferencesQuery = `SELECT time_zone AS "timeZone", medication_reminders AS "medicationReminders",
