@@ -474,17 +474,41 @@ struct WishlistScreen: View {
 
     private var profile: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                AvatarImage(account: account, size: 96)
-                Text(account.name).font(RollappStyle.font(30, weight: 760))
-                Text("@" + account.username).foregroundStyle(RollappStyle.muted)
-                NavigationLink {
-                    PublicWishlistScreen(address: account.address, initialSpace: space)
-                } label: { Text("Моя страница").frame(minHeight: 48) }
-                Button("Выйти из аккаунта") { confirmSignOut = true }
-                .disabled(store.isRefreshing || store.isSaving)
-                .frame(minHeight: 48)
+            ScrollView {
+                VStack(spacing: 16) {
+                    AvatarImage(account: account, size: 96)
+                    Text(account.name).font(RollappStyle.font(30, weight: 760))
+                    Text("@" + account.username).foregroundStyle(RollappStyle.muted)
+                    if let bio = account.bio?.nonempty {
+                        Text(bio).font(RollappStyle.font(18)).multilineTextAlignment(.center)
+                    }
+                    NavigationLink {
+                        NativeProfileSettingsScreen(account: account)
+                    } label: {
+                        Label("Настройки профиля", systemImage: "person.crop.circle.badge.gearshape")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    NavigationLink {
+                        PublicWishlistScreen(address: account.address, initialSpace: space)
+                    } label: {
+                        Label("Моя страница", systemImage: "person.text.rectangle")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    Button("Выйти из аккаунта", systemImage: "rectangle.portrait.and.arrow.right") {
+                        confirmSignOut = true
+                    }
+                    .disabled(store.isRefreshing || store.isSaving)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: 560)
+                .padding(16)
+                .frame(maxWidth: .infinity)
             }
+            .background(RollappStyle.background.ignoresSafeArea())
+            .foregroundStyle(RollappStyle.foreground)
             .navigationTitle("Профиль")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { editor = nil } } }

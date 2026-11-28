@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct RollappApp: App {
@@ -64,7 +65,7 @@ private struct RollappScreen: View {
                     .font(.largeTitle.bold())
             }
         } description: {
-            Text("Войдите, чтобы открыть свои списки и желания.")
+            Text("Подключите iPhone к своему аккаунту, чтобы открыть все разделы Rollapp.")
         } actions: {
             if #available(iOS 26.0, *) {
                 signInButton.buttonStyle(.glassProminent)
@@ -75,7 +76,7 @@ private struct RollappScreen: View {
     }
 
     private var signInButton: some View {
-        Button("Войти с Яндекс ID") { showingSignIn = true }
+        Button("Подключить iPhone") { showingSignIn = true }
             .controlSize(.large)
     }
 
@@ -96,13 +97,9 @@ private struct RollappSignInScreen: View {
             Group {
                 switch session.state {
                 case .loading:
-                    ProgressView("Готовим защищённый вход…")
-                case .ready:
-                    ContentUnavailableView {
-                        Label("Вход через Яндекс ID", systemImage: "person.badge.key")
-                    } description: {
-                        Text("Завершите вход в открытом системном окне авторизации.")
-                    }
+                    ProgressView("Создаём одноразовый код…")
+                case .pairing:
+                    pairingCode
                 case .verifying:
                     signInVerification
                 case .unavailable:
@@ -131,6 +128,46 @@ private struct RollappSignInScreen: View {
     }
 
     @ViewBuilder
+    private var pairingCode: some View {
+        if let pairing = session.pairing {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image(systemName: "iphone.gen3.badge.checkmark")
+                        .font(.system(size: 42, weight: .medium))
+                        .frame(width: 88, height: 88)
+                        .background(.primary.opacity(0.1), in: .rect(cornerRadius: 28))
+                        .accessibilityHidden(true)
+                    VStack(spacing: 8) {
+                        Text("Подтвердите iPhone")
+                            .font(.title.bold())
+                        Text("На другом устройстве откройте Rollapp → Профиль → Приложение iPhone и введите код.")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    Text(pairing.code)
+                        .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Код подключения: \(pairing.code)")
+                    Button("Скопировать код", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = pairing.code
+                    }
+                    .buttonStyle(.bordered)
+                    ProgressView("Ждём подтверждения…")
+                    Text("Код одноразовый и действует десять минут. Rollapp не открывает браузер и не передаёт ваш пароль приложению.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: 560)
+                .padding(24)
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            ProgressView("Создаём одноразовый код…")
+        }
+    }
+
+    @ViewBuilder
     private var signInVerification: some View {
         if checkingSignIn || store.isRefreshing {
             ProgressView("Проверяем вход…")
@@ -149,9 +186,9 @@ private struct RollappSignInScreen: View {
                 }
             case .signedOut:
                 ContentUnavailableView {
-                    Label("Вход не подтверждён", systemImage: "person.crop.circle.badge.exclamationmark")
+                    Label("iPhone не подтверждён", systemImage: "person.crop.circle.badge.exclamationmark")
                 } actions: {
-                    Button("Войти ещё раз", action: session.load)
+                    Button("Получить новый код", action: session.load)
                         .buttonStyle(.borderedProminent)
                 }
             }

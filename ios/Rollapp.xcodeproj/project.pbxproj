@@ -18,6 +18,12 @@
 		A41000000000000000000009 /* WishlistComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000B /* WishlistComponents.swift */; };
 		A4100000000000000000000C /* FriendsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000F /* FriendsScreen.swift */; };
 		A4100000000000000000000D /* PlanningScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000010 /* PlanningScreen.swift */; };
+		A4100000000000000000000E /* IdentityCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000011 /* IdentityCatalog.swift */; };
+		A4100000000000000000000F /* IdentitySelectionScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000012 /* IdentitySelectionScreen.swift */; };
+		A41000000000000000000010 /* CareerCVScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000013 /* CareerCVScreen.swift */; };
+		A41000000000000000000011 /* CareerPerformanceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000014 /* CareerPerformanceScreen.swift */; };
+		A41000000000000000000012 /* NativeWalletScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000015 /* NativeWalletScreen.swift */; };
+		A41000000000000000000013 /* NativeReportsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000016 /* NativeReportsScreen.swift */; };
 		A4100000000000000000000A /* Geist.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000C /* Geist.ttf */; };
 		A4100000000000000000000B /* Geist-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000D /* Geist-OFL.txt */; };
 /* End PBXBuildFile section */
@@ -36,6 +42,12 @@
 		A4200000000000000000000B /* WishlistComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WishlistComponents.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000F /* FriendsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FriendsScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000010 /* PlanningScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlanningScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000011 /* IdentityCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IdentityCatalog.swift"; sourceTree = "<group>"; };
+		A42000000000000000000012 /* IdentitySelectionScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IdentitySelectionScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000013 /* CareerCVScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CareerCVScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000014 /* CareerPerformanceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CareerPerformanceScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000015 /* NativeWalletScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeWalletScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000016 /* NativeReportsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeReportsScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000C /* Geist.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Resources/Geist.ttf"; sourceTree = "<group>"; };
 		A4200000000000000000000D /* Geist-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Geist-OFL.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -74,6 +86,12 @@
 				A4200000000000000000000B /* WishlistComponents.swift */,
 				A4200000000000000000000F /* FriendsScreen.swift */,
 				A42000000000000000000010 /* PlanningScreen.swift */,
+				A42000000000000000000011 /* IdentityCatalog.swift */,
+				A42000000000000000000012 /* IdentitySelectionScreen.swift */,
+				A42000000000000000000013 /* CareerCVScreen.swift */,
+				A42000000000000000000014 /* CareerPerformanceScreen.swift */,
+				A42000000000000000000015 /* NativeWalletScreen.swift */,
+				A42000000000000000000016 /* NativeReportsScreen.swift */,
 				A4200000000000000000000C /* Geist.ttf */,
 				A4200000000000000000000D /* Geist-OFL.txt */,
 			);
@@ -162,6 +180,12 @@
 				A41000000000000000000009 /* WishlistComponents.swift in Sources */,
 				A4100000000000000000000C /* FriendsScreen.swift in Sources */,
 				A4100000000000000000000D /* PlanningScreen.swift in Sources */,
+				A4100000000000000000000E /* IdentityCatalog.swift in Sources */,
+				A4100000000000000000000F /* IdentitySelectionScreen.swift in Sources */,
+				A41000000000000000000010 /* CareerCVScreen.swift in Sources */,
+				A41000000000000000000011 /* CareerPerformanceScreen.swift in Sources */,
+				A41000000000000000000012 /* NativeWalletScreen.swift in Sources */,
+				A41000000000000000000013 /* NativeReportsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

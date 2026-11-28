@@ -21,6 +21,15 @@ struct NativeDevicePairing: Decodable, Equatable {
     let code: String
     let expiresAt: String
 }
+struct NativeImageUpload: Decodable {
+    let id: String
+    let imageUrl: String
+}
+struct NativeDownloadedFile {
+    let data: Data
+    let mimeType: String
+    let filename: String
+}
 private struct NativeDeviceExchange: Decodable { let approved: Bool }
 
 private struct APIErrorResponse: Decodable { let error: String? }
@@ -163,11 +172,20 @@ final class RollappAPI {
     }
 
     func nativeData(path: String, cookie: HTTPCookie, accountID: String) async throws -> Data {
+        try await nativeJSON(path: path, method: "GET", body: nil, cookie: cookie, accountID: accountID)
+    }
+
+    func nativeJSON(path: String, method: String, body: Data?, cookie: HTTPCookie,
+                    accountID: String) async throws -> Data {
         guard path.hasPrefix("/api/"), !path.contains("#"),
               let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
               RollappURL.isFirstParty(url) else { throw RollappAPIError.invalidResponse }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = method
+        request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if method != "GET" { request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin") }
         request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
         for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
             request.setValue(value, forHTTPHeaderField: key)
@@ -181,6 +199,89 @@ final class RollappAPI {
         guard response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("application/json") == true,
               data.count <= 8 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
         return data
+    }
+
+    func uploadImage(_ data: Data, mimeType: String, cookie: HTTPCookie,
+                     accountID: String) async throws -> NativeImageUpload {
+        guard ["image/jpeg", "image/png", "image/webp"].contains(mimeType),
+              !data.isEmpty, data.count <= 8 * 1024 * 1024 else {
+            throw RollappAPIError.response(400, "Изображение должно быть JPG, PNG или WEBP не больше 8 МБ.")
+        }
+        var request = URLRequest(url: RollappURL.page("api/uploads/images"), cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = "POST"
+        request.httpBody = data
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
+        for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        let (responseData, response) = try await direct(request)
+        if response.statusCode == 401 { throw RollappAPIError.signedOut }
+        guard response.statusCode == 201 else {
+            let failure = try? JSONDecoder().decode(APIErrorResponse.self, from: responseData)
+            throw RollappAPIError.response(response.statusCode, failure?.error)
+        }
+        guard let result = try? JSONDecoder().decode(NativeImageUpload.self, from: responseData),
+              result.id.range(of: #"^[0-9a-fA-F-]{36}$"#, options: .regularExpression) != nil,
+              result.imageUrl == "/api/media/\(result.id)" else { throw RollappAPIError.invalidResponse }
+        return result
+    }
+
+    func uploadFile(path: String, data: Data, mimeType: String, filename: String,
+                    cookie: HTTPCookie, accountID: String) async throws -> Data {
+        guard path.hasPrefix("/api/"), !path.contains("#"),
+              mimeType == "application/pdf", data.starts(with: Data("%PDF-".utf8)),
+              !data.isEmpty, data.count <= 12 * 1024 * 1024,
+              let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
+              RollappURL.isFirstParty(url) else {
+            throw RollappAPIError.response(400, "PDF должен быть корректным файлом не больше 12 МБ.")
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = "POST"
+        request.httpBody = data
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.encodedFilename(filename), forHTTPHeaderField: "X-File-Name")
+        request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
+        for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        let (responseData, response) = try await direct(request)
+        if response.statusCode == 401 { throw RollappAPIError.signedOut }
+        guard (200..<300).contains(response.statusCode) else {
+            let failure = try? JSONDecoder().decode(APIErrorResponse.self, from: responseData)
+            throw RollappAPIError.response(response.statusCode, failure?.error)
+        }
+        guard response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("application/json") == true,
+              responseData.count <= 8 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
+        return responseData
+    }
+
+    func downloadFile(path: String, cookie: HTTPCookie, accountID: String) async throws -> NativeDownloadedFile {
+        guard path.hasPrefix("/api/"), !path.contains("#"),
+              let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
+              RollappURL.isFirstParty(url) else { throw RollappAPIError.invalidResponse }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("application/pdf", forHTTPHeaderField: "Accept")
+        request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
+        for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        let (data, response) = try await direct(request)
+        if response.statusCode == 401 { throw RollappAPIError.signedOut }
+        guard (200..<300).contains(response.statusCode) else {
+            let failure = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+            throw RollappAPIError.response(response.statusCode, failure?.error)
+        }
+        let mime = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first
+            .map(String.init)?.lowercased() ?? ""
+        guard mime == "application/pdf", data.starts(with: Data("%PDF-".utf8)),
+              !data.isEmpty, data.count <= 20 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
+        return .init(data: data, mimeType: mime,
+                     filename: Self.responseFilename(response) ?? "Документ.pdf")
     }
 
     func planningBoard(space: String, calendar: Bool, cookie: HTTPCookie,
@@ -263,6 +364,25 @@ final class RollappAPI {
         } catch {
             throw RollappAPIError.connectionError(error)
         }
+    }
+
+    private static func encodedFilename(_ filename: String) -> String {
+        let clean = filename.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (clean.isEmpty ? "Документ.pdf" : clean).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? "Document.pdf"
+    }
+
+    private static func responseFilename(_ response: HTTPURLResponse) -> String? {
+        guard let disposition = response.value(forHTTPHeaderField: "Content-Disposition") else { return nil }
+        if let range = disposition.range(of: "filename*=UTF-8''", options: .caseInsensitive) {
+            let value = String(disposition[range.upperBound...]).split(separator: ";", maxSplits: 1).first.map(String.init)
+            return value?.removingPercentEncoding?.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        }
+        guard let range = disposition.range(of: "filename=", options: .caseInsensitive) else { return nil }
+        return String(disposition[range.upperBound...]).split(separator: ";", maxSplits: 1).first
+            .map(String.init)?.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
     }
 
     private func request<T: Decodable>(_ path: String, segment: String? = nil, suffix: String? = nil,
@@ -440,6 +560,33 @@ final class RollappStore: ObservableObject {
     func nativeData(path: String) async throws -> Data {
         try await read { cookie, account in
             try await api.nativeData(path: path, cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func nativeJSON(path: String, method: String, object: Any?) async throws -> Data {
+        let body = try object.map { try JSONSerialization.data(withJSONObject: $0) }
+        return try await mutate { cookie, account in
+            try await api.nativeJSON(path: path, method: method, body: body,
+                                     cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func uploadImage(_ data: Data, mimeType: String = "image/jpeg") async throws -> NativeImageUpload {
+        try await mutate { cookie, account in
+            try await api.uploadImage(data, mimeType: mimeType, cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func uploadPDF(path: String, data: Data, filename: String) async throws -> Data {
+        try await mutate { cookie, account in
+            try await api.uploadFile(path: path, data: data, mimeType: "application/pdf", filename: filename,
+                                     cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func downloadPDF(path: String) async throws -> NativeDownloadedFile {
+        try await read { cookie, account in
+            try await api.downloadFile(path: path, cookie: cookie, accountID: account.id)
         }
     }
 

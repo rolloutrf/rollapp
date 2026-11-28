@@ -6,6 +6,8 @@ struct RollappAccount: Decodable, Identifiable {
     let username: String
     let profileSlug: String?
     let avatarUrl: String?
+    let bio: String?
+    let birthday: String?
     let memberNumber: String?
     let moodLevel: Int?
     let publicMood: Int?

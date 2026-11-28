@@ -10,7 +10,7 @@
 
 **Android (предпросмотр).** Отдельный браузерный вход с подтверждением аккаунта и одноразовым обменом PKCE описан в [Android runbook](../../android/README.md). Он выключен без явной настройки HTTPS runtime и не требует миграции схемы.
 
-**iOS.** Приложение создаёт одноразовый код с PKCE S256. В уже авторизованном Rollapp на другом устройстве код вводится в разделе «Настройки профиля → Приложение iPhone». После подтверждения `/api/auth/native-device/exchange` выдаёт iPhone отдельную сессию для хранения в Keychain. Привязка активируется через `ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED=true` на основном production-приложении. Режим `verify` проверяет существующее временное хранилище попыток в READ ONLY. Проверка выпуска сверяет точный SHA и `GET /api/auth/native-device/config` с `enabled: true`.
+**iOS (нативный клиент).** Приложение не открывает браузер, WebView или внешний OAuth-интерфейс. Оно создаёт одноразовый код с S256 PKCE-привязкой через `/api/auth/native-device/start`; пользователь подтверждает код в уже авторизованном Rollapp, а приложение опрашивает `/exchange` и сохраняет только выданную HTTP-only сессию в Keychain. `/approve` проходит обычные проверки авторизованной сессии и доверенного origin. Возможность включается отдельно через `ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED=true`, использует существующее временное хранилище попыток входа и не требует миграции схемы. Режим `verify` проверяет хранилище попыток в READ ONLY; выпуск сверяет точный SHA и `GET /api/auth/native-device/config` с `enabled: true`. Проверка: `node --test server/modules/auth/native-device-auth.test.js` и `bash ios/audit-native.sh`.
 
 **Yandex ID и Диск.** Один OAuth-сервис `Rollapp` обслуживает вход и приватную папку приложения. При `YANDEX_DISK_AUTO_CONNECT=true` вход запрашивает минимальное право `cloud_api:disk.app_folder`, сохраняет refresh token только в зашифрованном виде и ставит полную копию аккаунта в очередь. Отдельные OAuth-сервисы для local, заметок или резервных копий не используются.
 
@@ -23,3 +23,5 @@
 [Формы входа](../../src/modules/auth/auth-pages.jsx) · [Клиентская сессия](../../src/modules/auth/session.jsx) · [Клиентские правила входа](../../src/modules/auth/auth.js) · [Маршруты входа](../../server/index.js) · [Серверная сессия](../../server/modules/auth/account-sessions.js)
 
 [Сессии аккаунтов](../../server/modules/auth/account-sessions.js) · [Сессии приложений](../../server/modules/auth/application-sessions.js) · [Приглашения](../../server/modules/auth/invites.js)
+
+[Привязка iPhone](../../server/modules/auth/native-device-auth.js) · [iOS runbook](../../ios/README.md) · [Матрица iOS](../../ios/NATIVE-PARITY.md)

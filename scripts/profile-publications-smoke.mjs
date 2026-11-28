@@ -425,9 +425,12 @@ try {
           return window.scrollY > 0
             && Math.abs(node.getBoundingClientRect().top - (beforeScroll - window.scrollY)) <= 1;
         }, { beforeScroll });
-        const scrolled = await page.evaluate(() => window.scrollY);
-        assert(scrolled > 0);
-        assert(Math.abs(await rail.evaluate(node => node.getBoundingClientRect().top) - (beforeScroll - scrolled)) <= 1);
+        const scrolled = await rail.evaluate(node => ({
+          y: window.scrollY,
+          railTop: node.getBoundingClientRect().top,
+        }));
+        assert(scrolled.y > 0);
+        assert(Math.abs(scrolled.railTop - (beforeScroll - scrolled.y)) <= 1);
         await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
         if ((width === 390 && height === 844) || width === 1440) {
           await page.screenshot({ path: `/tmp/rollapp-wishlist-sections-${width}.png`, animations: "disabled" });
