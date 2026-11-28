@@ -27,7 +27,7 @@ const baseSlot = { startsAt: `${date}T09:00:00Z`, endsAt: `${date}T10:00:00Z` };
 const open = { ...baseSlot, id: "open", title: "Первая встреча" };
 const booked = {
   startsAt: `${date}T10:00:00Z`, endsAt: `${date}T11:00:00Z`, id: "booked", bookingId: "booking", bookingStatus: "confirmed", title: "Встреча по итогам недели",
-  bookedByMe: !owner, ...(owner && { guestName: "Светлана" }),
+  bookedByMe: !owner, paymentUrl: "https://pay.example/booked", ...(owner && { guestName: "Светлана" }),
 };
 const announcement = {
   id: "announcement", createdAt: baseSlot.startsAt, title: "Открыта запись на ноябрь",
@@ -92,9 +92,9 @@ api.post = async (path, body) => {
     snapshot = {
       ...snapshot,
       slots: snapshot.slots.map(slot => slot.id === "open"
-        ? { ...slot, bookingId: "open-booking", bookingStatus: "pending", bookedByMe: true } : slot),
+        ? { ...slot, bookingId: "open-booking", bookingStatus: "pending", bookedByMe: true, paymentUrl: "https://pay.example/open" } : slot),
     };
-    return { bookingId: "open-booking", bookingStatus: "pending" };
+    return { bookingId: "open-booking", bookingStatus: "pending", paymentUrl: "https://pay.example/open" };
   }
   if (owner && path === endpoint && section === "calendar") {
     const newSlots = body.slots.filter(slot => !snapshot.slots.some(saved => saved.id === slot.id)).map(slot => ({

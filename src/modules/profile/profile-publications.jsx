@@ -214,7 +214,7 @@ export function ProfilePublications({ section, endpoint, username, user, data, l
           onBook={slot => mutate(
             () => api.post(`${endpoint}/${slot.id}/book`, {}),
             null,
-            ({ bookingId, bookingStatus }) => setBooked({ ...slot, bookingId, bookingStatus, bookedByMe: true }),
+            ({ bookingId, bookingStatus, paymentUrl }) => setBooked({ ...slot, bookingId, bookingStatus, paymentUrl, bookedByMe: true }),
           )} />
         : <>
           {notice && (!notice.error || !form?.open) &&

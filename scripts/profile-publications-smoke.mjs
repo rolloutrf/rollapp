@@ -76,6 +76,7 @@ try {
     const time = label => page.getByRole("button", { name: `Выбрать время ${label}`, exact: true });
     const next = page.getByRole("button", { name: "Далее", exact: true });
     const confirm = page.getByRole("button", { name: "Отправить запрос", exact: true });
+    const paymentQr = url => page.locator("[data-booking-payment-qr]").filter({ has: page.locator(`a[href="${url}"]`) });
     const book = async () => {
       await availableDay.click();
       await time("12:00").click();
@@ -110,6 +111,9 @@ try {
 
     await open("calendar", "visitor");
     await page.getByText("Запись подтверждена", { exact: true }).waitFor();
+    const bookedPayment = paymentQr("https://pay.example/booked");
+    await bookedPayment.getByRole("img", { name: "QR-код для оплаты ВТБ", exact: true }).waitFor();
+    assert.equal(await bookedPayment.locator("a").getAttribute("href"), "https://pay.example/booked");
     await page.getByRole("button", { name: /Отменить запись: Встреча/ }).click();
     await page.getByRole("alertdialog").getByRole("heading", { name: "Отменить запись?" }).waitFor();
     await page.getByRole("alertdialog").getByRole("button", { name: "Назад" }).click();
@@ -118,7 +122,13 @@ try {
     assert.deepEqual(await page.evaluate(() => window.publicationTransport.calls), []);
     await screenshot("details");
     await confirm.click();
-    await page.getByRole("status").getByText("Запрос отправлен").waitFor();
+    const bookingComplete = page.getByRole("status").getByText("Запрос отправлен").locator("xpath=ancestor::section");
+    await bookingComplete.waitFor();
+    const openPayment = bookingComplete.locator("[data-booking-payment-qr]").filter({
+      has: page.locator('a[href="https://pay.example/open"]'),
+    });
+    await openPayment.getByRole("img", { name: "QR-код для оплаты ВТБ", exact: true }).waitFor();
+    assert.equal(await openPayment.locator("a").getAttribute("href"), "https://pay.example/open");
     await screenshot("confirmed");
     await page.getByRole("button", { name: /Отменить запрос: Первая встреча/ }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Отменить запрос" }).click();

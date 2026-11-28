@@ -130,9 +130,12 @@ async function accountBackupSources(client) {
       WHERE o.id=t.order_id AND (o.buyer_id=$1 OR o.seller_id=$1))`, strip("operator_label")],
   ] : [];
   const [userSource, ...remaining] = sources;
+  // A booking payment link is authored by the slot owner and deliberately
+  // shared with that slot's participant, so both sides receive the same slot
+  // snapshot while unrelated accounts receive neither row.
   const bookings = schema.slots_ready ? [
     ["profile_session_slots", `(t.owner_id=$1 OR EXISTS (SELECT 1 FROM profile_session_bookings b
-      WHERE b.slot_id=t.id AND b.guest_id=$1))`, pick("id", "owner_id", "starts_at", "ends_at", "title")],
+      WHERE b.slot_id=t.id AND b.guest_id=$1))`, pick("id", "owner_id", "starts_at", "ends_at", "title", "payment_url")],
     ["profile_session_bookings", `(t.guest_id=$1 OR EXISTS (SELECT 1 FROM profile_session_slots s
       WHERE s.id=t.slot_id AND s.owner_id=$1))`, pick("id", "slot_id", "guest_id", "status", "created_at", "responded_at")],
   ] : [];

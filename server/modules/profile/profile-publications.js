@@ -9,8 +9,10 @@ export const profilePublicationsSchema = `
     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     starts_at TIMESTAMPTZ NOT NULL,
     ends_at TIMESTAMPTZ NOT NULL CHECK (ends_at > starts_at),
-    title VARCHAR(160) NOT NULL
+    title VARCHAR(160) NOT NULL,
+    payment_url VARCHAR(2048)
   );
+  ALTER TABLE profile_session_slots ADD COLUMN IF NOT EXISTS payment_url VARCHAR(2048);
   CREATE INDEX IF NOT EXISTS profile_session_slots_owner_start ON profile_session_slots(owner_id, starts_at);
   CREATE TABLE IF NOT EXISTS profile_session_bookings (
     id UUID PRIMARY KEY,
@@ -44,7 +46,7 @@ export const profilePublicationsSchema = `
 `;
 
 export async function verifyProfilePublicationsSchema(client) {
-  await client.query("SELECT id,owner_id,starts_at,ends_at,title FROM profile_session_slots LIMIT 0");
+  await client.query("SELECT id,owner_id,starts_at,ends_at,title,payment_url FROM profile_session_slots LIMIT 0");
   await client.query("SELECT id,slot_id,guest_id,status,created_at,responded_at FROM profile_session_bookings LIMIT 0");
   await client.query("SELECT id,owner_id,title,body,created_at FROM profile_announcements LIMIT 0");
   const { rows: [activeSlotIndex] } = await client.query(
@@ -62,8 +64,12 @@ export async function verifyProfilePublicationsSchema(client) {
 
 const title = z.string().trim().min(1).max(160);
 const id = z.uuid();
+const paymentUrl = z.string().trim().min(1).max(2048).url().refine(value => {
+  const protocol = new URL(value).protocol;
+  return protocol === "https:" || protocol === "http:";
+}, "Ссылка для оплаты должна начинаться с http:// или https://");
 const slotInput = z.object({
-  id, title, startsAt: z.iso.datetime(), duration: z.number().int().min(15).max(480),
+  id, title, startsAt: z.iso.datetime(), duration: z.number().int().min(15).max(480), paymentUrl: paymentUrl.optional(),
 }).strict();
 const announcement = z.object({ title, body: z.string().trim().min(1).max(4000) }).strict();
 const slotUnavailable = "Это время больше недоступно. Выберите другой слот.";
@@ -90,6 +96,7 @@ export function publicSessionSlot(row, { viewerId, isOwner }) {
     bookingStatus: row.booking_status ?? null,
     requestedAt: row.booking_created_at ?? null,
     bookedByMe,
+    ...((isOwner || bookedByMe) && row.payment_url ? { paymentUrl: row.payment_url } : {}),
     ...(isOwner && row.booking_id ? { guestName: row.guest_name } : {}),
   };
 }
@@ -129,7 +136,7 @@ export function registerProfilePublicationRoutes(app, {
   app.get(calendar, route(async (_req, res, access) => {
     const { owner, viewerId, isOwner } = access;
     const { rows } = await query(
-      `SELECT s.id,s.title,s.starts_at,s.ends_at,b.id AS booking_id,b.guest_id,
+      `SELECT s.id,s.title,s.starts_at,s.ends_at,s.payment_url,b.id AS booking_id,b.guest_id,
               b.status AS booking_status,b.created_at AS booking_created_at,
               CASE WHEN $3 THEN u.name END AS guest_name
        FROM profile_session_slots s
@@ -157,7 +164,7 @@ export function registerProfilePublicationRoutes(app, {
     await transaction(async client => {
       await lockOwner(client, owner.id);
       const { rows: existing } = await client.query(
-        `SELECT id,title,starts_at,ends_at,starts_at>clock_timestamp() AS upcoming
+        `SELECT id,title,starts_at,ends_at,payment_url,starts_at>clock_timestamp() AS upcoming
          FROM profile_session_slots
          WHERE owner_id=$1 AND (id=ANY($2::uuid[]) OR ends_at>clock_timestamp())`,
         [owner.id, slots.map(slot => slot.id)],
@@ -166,7 +173,8 @@ export function registerProfilePublicationRoutes(app, {
       const additions = proposed.filter(slot => {
         const saved = byId.get(slot.id);
         if (!saved) return true;
-        if (saved.title !== slot.title || +saved.starts_at !== slot.start || +saved.ends_at !== slot.end) {
+        if (saved.title !== slot.title || +saved.starts_at !== slot.start || +saved.ends_at !== slot.end
+          || (saved.payment_url ?? null) !== (slot.paymentUrl ?? null)) {
           throw new PublicationError(409, "Обновите форму и повторите публикацию");
         }
         return false;
@@ -185,12 +193,14 @@ export function registerProfilePublicationRoutes(app, {
         throw new PublicationError(409, "Это время пересекается с другим слотом");
       }
       const inserted = await client.query(
-        `INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title)
-         SELECT id,$1,starts_at,ends_at,title
-         FROM unnest($2::uuid[],$3::timestamptz[],$4::timestamptz[],$5::text[]) AS slots(id,starts_at,ends_at,title)
+        `INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title,payment_url)
+         SELECT id,$1,starts_at,ends_at,title,payment_url
+         FROM unnest($2::uuid[],$3::timestamptz[],$4::timestamptz[],$5::text[],$6::text[])
+           AS slots(id,starts_at,ends_at,title,payment_url)
          ON CONFLICT DO NOTHING`,
         [owner.id, additions.map(slot => slot.id), additions.map(slot => new Date(slot.start)),
-          additions.map(slot => new Date(slot.end)), additions.map(slot => slot.title)],
+          additions.map(slot => new Date(slot.end)), additions.map(slot => slot.title),
+          additions.map(slot => slot.paymentUrl ?? null)],
       );
       if (inserted.rowCount !== additions.length) throw new PublicationError(409, "Обновите форму и повторите публикацию");
     });
@@ -202,14 +212,14 @@ export function registerProfilePublicationRoutes(app, {
     const slotId = id.parse(req.params.slotId);
     const booking = await transaction(async client => {
       const slot = (await client.query(
-        "SELECT id,title,starts_at FROM profile_session_slots WHERE owner_id=$1 AND id=$2 AND starts_at>clock_timestamp() FOR UPDATE",
+        "SELECT id,title,starts_at,payment_url FROM profile_session_slots WHERE owner_id=$1 AND id=$2 AND starts_at>clock_timestamp() FOR UPDATE",
         [owner.id, slotId],
       )).rows[0];
       if (!slot) throw new PublicationError(409, slotUnavailable);
       const { rows: [booking] } = await client.query(
         "SELECT id,guest_id,status FROM profile_session_bookings WHERE slot_id=$1 AND status IN ('pending','confirmed')", [slotId],
       );
-      if (booking?.guest_id === viewerId) return { id: booking.id, status: booking.status };
+      if (booking?.guest_id === viewerId) return { id: booking.id, status: booking.status, paymentUrl: slot.payment_url ?? null };
       if (booking) throw new PublicationError(409, slotUnavailable);
       const key = randomUUID();
       const result = await client.query(
@@ -224,9 +234,9 @@ export function registerProfilePublicationRoutes(app, {
         actorName: guest?.name, startsAt: slot.starts_at,
         actionPath: `${BOOKING_CALENDAR_PATH}&booking=${encodeURIComponent(key)}`,
       });
-      return { id: key, status: "pending" };
+      return { id: key, status: "pending", paymentUrl: slot.payment_url ?? null };
     });
-    res.json({ bookingId: booking.id, bookingStatus: booking.status });
+    res.json({ bookingId: booking.id, bookingStatus: booking.status, ...(booking.paymentUrl ? { paymentUrl: booking.paymentUrl } : {}) });
   }));
 
   app.patch("/api/profile-bookings/:bookingId", requireAuth, asyncRoute(async (req, res) => {

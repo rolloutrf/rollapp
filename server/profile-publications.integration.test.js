@@ -74,10 +74,12 @@ test("profile publications and booking ownership on production PostgreSQL", {
     const calendar = "/calendar";
     const board = "/announcements";
     const { rows: [{ starts_at }] } = await query("SELECT clock_timestamp() + interval '1 day' AS starts_at");
-    const slot = { id: randomUUID(), startsAt: starts_at.toISOString(), title: "Review session", duration: 60 };
+    const paymentUrl = "https://pay.example/session?id=review";
+    const slot = { id: randomUUID(), startsAt: starts_at.toISOString(), title: "Review session", duration: 60, paymentUrl };
     const slotPath = `${calendar}/${slot.id}`;
     assert.equal((await request("POST", calendar, null, slot)).status, 401);
     assert.equal((await request("POST", calendar, other, slot)).status, 403);
+    assert.equal((await request("POST", calendar, host, { ...slot, id: randomUUID(), paymentUrl: "javascript:alert(1)" })).status, 400);
     assert.equal((await request("POST", calendar, host, slot)).status, 201);
     assert.equal((await request("POST", calendar, host, slot)).status, 201);
     assert.equal((await request("POST", calendar, host, { ...slot, id: randomUUID() })).status, 409);
@@ -102,6 +104,7 @@ test("profile publications and booking ownership on production PostgreSQL", {
     const bookingId = booking.data.bookingId;
     assert.ok(bookingId);
     assert.equal(booking.data.bookingStatus, "pending");
+    assert.equal(booking.data.paymentUrl, paymentUrl);
     assert.equal((await request("POST", `${slotPath}/book`, guest)).data.bookingId, bookingId);
     assert.equal((await request("POST", `${slotPath}/book`, other)).status, 409);
     assert.equal((await request("DELETE", slotPath, host)).status, 409);
@@ -110,8 +113,11 @@ test("profile publications and booking ownership on production PostgreSQL", {
     const mySlot = (await request("GET", calendar, guest)).data.slots[0];
     assert.equal(mySlot.bookedByMe, true);
     assert.equal(mySlot.bookingStatus, "pending");
+    assert.equal(mySlot.paymentUrl, paymentUrl);
     assert.equal(mySlot.guestName, undefined);
-    assert.equal((await request("GET", calendar, host)).data.slots[0].guestName, "Guest");
+    const ownerSlot = (await request("GET", calendar, host)).data.slots[0];
+    assert.equal(ownerSlot.guestName, "Guest");
+    assert.equal(ownerSlot.paymentUrl, paymentUrl);
     assert.equal((await respond(bookingId, other, "confirm")).status, 403);
     assert.deepEqual((await respond(bookingId, host, "confirm")).data, { bookingId, bookingStatus: "confirmed" });
     assert.equal((await respond(bookingId, host, "confirm")).data.bookingStatus, "confirmed");

@@ -46,9 +46,9 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const booking = randomUUID();
       const announcement = randomUUID();
       if (publications) {
-        await client.query(`INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title)
-          VALUES ($1,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Booked'),
-                 ($2,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Unbooked')`, [slot, unbooked, owner]);
+        await client.query(`INSERT INTO profile_session_slots (id,owner_id,starts_at,ends_at,title,payment_url)
+          VALUES ($1,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Booked','https://pay.example/booked'),
+                 ($2,$3,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '1 hour','Unbooked',NULL)`, [slot, unbooked, owner]);
         await client.query("INSERT INTO profile_session_bookings (id,slot_id,guest_id) VALUES ($1,$2,$3)", [booking, slot, participant]);
         await client.query("INSERT INTO profile_announcements (id,owner_id,title,body) VALUES ($1,$2,'Title','Body')", [announcement, owner]);
       }
@@ -126,6 +126,7 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       if (publications) {
         assert.deepEqual(ownerSnapshot.profile_session_slots.map(({ id }) => id).sort(), [slot, unbooked].sort());
         assert.deepEqual(memberSnapshot.profile_session_slots.map(({ id }) => id), [slot]);
+        assert.equal(memberSnapshot.profile_session_slots[0].payment_url, "https://pay.example/booked");
         assert.equal(memberSnapshot.profile_session_bookings.length, 1);
         assert.deepEqual({
           id: memberSnapshot.profile_session_bookings[0].id,

@@ -50,6 +50,15 @@ try {
     }
     await page.locator('[data-calendar-mode="booking"]').waitFor();
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor();
+    await page.getByRole("button", { name: "Добавить ссылку ВТБ QR", exact: true }).click();
+    const paymentDialog = page.getByRole("alertdialog", { name: "ВТБ QR для новых слотов" });
+    const paymentInput = paymentDialog.getByLabel("Ссылка для оплаты", { exact: true });
+    await paymentInput.fill("pay.example/meeting");
+    assert.equal(await paymentDialog.getByRole("button", { name: "Сохранить", exact: true }).isDisabled(), true);
+    await paymentInput.fill("https://pay.example/meeting");
+    await paymentDialog.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await paymentDialog.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Изменить ссылку ВТБ QR", exact: true }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Копировать ссылку на бронирование" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: "Открыть страницу бронирования" }).getAttribute("href"), "/host/calendar/book");
 
@@ -67,6 +76,7 @@ try {
     assert.deepEqual(creation.slice(0, 2), ["POST", "/profile/host/calendar"]);
     assert.equal(creation[2].slots[0].title, "Встреча");
     assert.equal(creation[2].slots[0].duration, 60);
+    assert.equal(creation[2].slots[0].paymentUrl, "https://pay.example/meeting");
     const createdId = creation[2].slots[0].id;
     await page.locator(`[data-calendar-event="${createdId}"] .schedule-event`).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Убрать слот", exact: true }).click();

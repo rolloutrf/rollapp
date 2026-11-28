@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Copy, ExternalLink } from "lucide-react";
+import { Copy, ExternalLink, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/modules/runtime/api.js";
 import { useSession } from "@/modules/auth/session.jsx";
@@ -10,12 +10,14 @@ import { usePlanningSpaceSelection } from "@/modules/planning/planning-space-swi
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  BOOKING_CALENDAR_ID, BOOKING_SLOT_TITLE, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule,
+  BOOKING_CALENDAR_ID, BOOKING_SLOT_TITLE, bookingPaymentUrl, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule,
 } from "../../../shared/modules/calendar/booking-calendar.js";
 import { publicBookingPath, publicProfileAddress } from "../../../shared/modules/profile/profile-links.js";
 
@@ -29,8 +31,13 @@ export function BookingPlanningCalendar() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState("");
+  const [paymentDraft, setPaymentDraft] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   const mutation = useRef(false);
+  const paymentTouched = useRef(false);
+  const paymentFieldId = useId();
   const address = publicProfileAddress(user);
   const endpoint = `/profile/${encodeURIComponent(address)}/calendar`;
   const sharePath = publicBookingPath(user);
@@ -40,6 +47,9 @@ export function BookingPlanningCalendar() {
     try {
       const data = await api.get(endpoint);
       setSlots(data.slots || []);
+      if (!paymentTouched.current) {
+        setPaymentUrl((data.slots || []).find(slot => slot.paymentUrl)?.paymentUrl || "");
+      }
       setError("");
     } catch (cause) {
       setError(cause.message);
@@ -75,7 +85,9 @@ export function BookingPlanningCalendar() {
 
   async function createSlot(schedule) {
     if (mutation.current) return;
-    const payload = bookingSlotPayload(schedule, { id: crypto.randomUUID(), title: BOOKING_SLOT_TITLE });
+    const payload = bookingSlotPayload(schedule, {
+      id: crypto.randomUUID(), title: BOOKING_SLOT_TITLE, paymentUrl,
+    });
     const startsAt = payload && Date.parse(payload.startsAt);
     if (!payload) return toast.error("Это локальное время недоступно. Выберите другой интервал.");
     if (payload.duration < 15 || payload.duration > 480) return toast.error("Слот может длиться от 15 минут до 8 часов.");
@@ -150,6 +162,11 @@ export function BookingPlanningCalendar() {
   }
 
   const toolbarActions = <>
+    <Button type="button" variant={paymentUrl ? "secondary" : "outline"} size="icon" data-control-icon className="rounded-full"
+      aria-label={paymentUrl ? "Изменить ссылку ВТБ QR" : "Добавить ссылку ВТБ QR"} title="ВТБ QR"
+      onClick={() => { setPaymentDraft(paymentUrl); setPaymentOpen(true); }}>
+      <QrCode aria-hidden="true" />
+    </Button>
     <Button type="button" variant="outline" size="icon" data-control-icon className="rounded-full"
       aria-label="Копировать ссылку на бронирование" title="Копировать ссылку" onClick={copyLink}>
       <Copy aria-hidden="true" />
@@ -169,6 +186,31 @@ export function BookingPlanningCalendar() {
             tasks={tasks} columns={columns} onEdit={setSelected} onCreate={createSlot} onSave={() => {}}
             toolbarActions={toolbarActions} />}
     </div>
+    <AlertDialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+      <AlertDialogContent className="not-typeset rollapp-body max-w-[calc(100%-2rem)] sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>ВТБ QR для новых слотов</AlertDialogTitle>
+          <AlertDialogDescription>Ссылка сохранится вместе с каждым новым слотом и станет доступна только записавшемуся участнику.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <Field data-invalid={Boolean(paymentDraft.trim() && !bookingPaymentUrl(paymentDraft)) || undefined}>
+          <FieldLabel htmlFor={paymentFieldId}>Ссылка для оплаты</FieldLabel>
+          <Input id={paymentFieldId} type="url" inputMode="url" autoCapitalize="none" autoCorrect="off"
+            placeholder="https://…" value={paymentDraft} maxLength={2048}
+            aria-invalid={Boolean(paymentDraft.trim() && !bookingPaymentUrl(paymentDraft)) || undefined}
+            onChange={event => setPaymentDraft(event.target.value)} />
+          <FieldDescription>Оставьте поле пустым для слотов без QR-кода оплаты.</FieldDescription>
+          {paymentDraft.trim() && !bookingPaymentUrl(paymentDraft) && <FieldError>Введите полную ссылку, начинающуюся с http:// или https://.</FieldError>}
+        </Field>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Назад</AlertDialogCancel>
+          <AlertDialogAction disabled={Boolean(paymentDraft.trim() && !bookingPaymentUrl(paymentDraft))} onClick={() => {
+            paymentTouched.current = true;
+            setPaymentUrl(bookingPaymentUrl(paymentDraft) || "");
+            setPaymentOpen(false);
+          }}>Сохранить</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <AlertDialog open={Boolean(selected)} onOpenChange={(open) => { if (!open && !mutation.current) closeSelected(); }}>
       {selected && <AlertDialogContent className="not-typeset rollapp-body max-w-[calc(100%-2rem)] sm:max-w-sm">
         <AlertDialogHeader>

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { BookingPaymentQr } from "@/modules/calendar/booking-payment-qr.jsx";
 import { localDateKey } from "../../../shared/modules/planning/planning.js";
 import { addCalendarDays, calendarWeek, dateFromKey, minutesTime } from "../../../shared/modules/calendar/planning-calendar.js";
 
@@ -163,6 +164,7 @@ function StatusList({ slots, owner, format, busy, onRemove }) {
           {slot.bookingId && <p className="text-muted-foreground">{owner
             ? pending ? `Запрос от участника: ${slot.guestName}` : `Записался участник: ${slot.guestName}`
             : pending ? "Запрос отправлен, ждёт подтверждения" : "Запись подтверждена"}</p>}
+          {!owner && slot.paymentUrl && <BookingPaymentQr url={slot.paymentUrl} />}
         </div>
         <PageActionButton type="button" variant="destructive" disabled={busy} aria-label={`${action}: ${slot.title}, ${day}, ${format.time(slot.startsAt)}`} onClick={() => onRemove(slot)}>
           {action}
@@ -215,6 +217,7 @@ function BookingPicker({ type, profile, user, loginPath, zone, setZone, format, 
         {booked.bookingStatus === "pending" ? "Запрос отправлен" : "Вы записаны на сессию"}
       </h3>
       {booked.bookingStatus === "pending" && <p className="text-muted-foreground">Организатор подтвердит или отклонит запись. Ответ появится в оповещениях.</p>}
+      {booked.paymentUrl && <BookingPaymentQr url={booked.paymentUrl} />}
       <div><PageActionButton type="button" variant="outline" onClick={onBack}>К календарю</PageActionButton></div>
     </section> : showingDetails ? <section className="booking-panel" aria-labelledby="booking-details">
       <ControlBar className="flex">
@@ -513,6 +516,7 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
   const linkedSlot = !owner && typeId === null ? linkedType?.slots.find(slot => slot.id === requestedSlot) : null;
   const [dismissedBookingId, setDismissedBookingId] = useState(null);
   const activeBooking = booked?.bookingId !== dismissedBookingId ? booked : null;
+  const ownBookings = slots.filter(slot => slot.bookedByMe && slot.bookingId !== activeBooking?.bookingId);
 
   function closeEditor() {
     setEditing(false);
@@ -572,9 +576,9 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
               aria-label={`Выбрать встречу: ${item.title}, ${item.duration} мин`}>Выбрать</PageActionButton></div>
           </Card>)}
         </div>}
-      {!preview && slots.some(slot => slot.bookedByMe) && <section className="grid gap-3">
+      {!preview && ownBookings.length > 0 && <section className="grid gap-3">
         <h3 className="text-2xl font-semibold">Ваши записи</h3>
-        <StatusList slots={slots.filter(slot => slot.bookedByMe)} format={format} busy={busy} onRemove={onRemove} />
+        <StatusList slots={ownBookings} format={format} busy={busy} onRemove={onRemove} />
       </section>}
     </>}
   </div>;
