@@ -43,7 +43,7 @@ try {
     const mobile = width < 768;
     await menu.waitFor();
     assert.deepEqual((await menu.getByRole("button").allTextContents()).map(text => text.trim()), [
-      "Аккаунты", "Персональная информация", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
+      "Аккаунты", "Приложение iPhone", "Персональная информация", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
     ]);
     assert.equal(await menu.locator("[aria-expanded]").count(), 0);
     const photoBox = await photo.boundingBox();
@@ -76,7 +76,15 @@ try {
         return [backgroundColor, color];
       });
       for (const dark of [false, true]) {
-        await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+        await menu.evaluate(async (element, dark) => {
+          document.documentElement.classList.toggle("dark", dark);
+          getComputedStyle(element).color;
+          const transitions = [];
+          for (let owner = element; owner; owner = owner.parentElement) {
+            transitions.push(...owner.getAnimations().map(animation => animation.finished));
+          }
+          await Promise.allSettled(transitions);
+        }, dark);
         for (const row of await menu.getByRole("button").all()) {
           await page.mouse.move(0, 0);
           const rest = await rowColors(row);
@@ -87,6 +95,8 @@ try {
       await upload.focus();
       await page.keyboard.press("Tab");
       assert(await button("Аккаунты").evaluate(el => el.matches(":focus-visible")));
+      await page.keyboard.press("Tab");
+      assert(await button("Приложение iPhone").evaluate(el => el.matches(":focus-visible")));
       await page.keyboard.press("Tab");
       assert(await personal.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none"));
     } else {
@@ -990,6 +1000,20 @@ try {
     else await back.click();
     await menu.waitFor();
     await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Заявки из Telegram");
+
+    await button("Приложение iPhone").click();
+    const pairingCode = page.getByRole("textbox", { name: "Код с iPhone" });
+    const approvePhone = button("Подтвердить iPhone");
+    await pairingCode.waitFor();
+    assert.equal(await approvePhone.isDisabled(), true);
+    await pairingCode.fill("abcd efgh jkmn");
+    assert.equal(await pairingCode.inputValue(), "ABCD-EFGH-JKMN");
+    await approvePhone.click();
+    await page.getByText("iPhone подтверждён. Приложение завершит вход автоматически.", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.nativePhoneApprovals), [{ code: "ABCD-EFGH-JKMN" }]);
+    assert.equal(await pairingCode.inputValue(), "");
+    await back.click();
+    await menu.waitFor();
 
     const result = mobile ? "permission" : "complete";
     await page.clock.install();

@@ -20,6 +20,10 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
   if (environment.ROLLAPP_ANDROID_AUTH_ENABLED === "true" && mode !== "verify") {
     throw new Error("Вход Rollapp для Android требует режим базы verify.");
   }
+  const nativeDeviceAuthEnabled = environment.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED === "true";
+  if (nativeDeviceAuthEnabled && mode !== "verify") {
+    throw new Error("Подключение iPhone требует режим базы verify.");
+  }
   if (environment.ROLLAPP_MARKETPLACE_SETTLEMENTS_ENABLED === "true" && mode !== "verify") {
     throw new Error("Защищённые покупки требуют режим базы verify.");
   }
@@ -42,6 +46,9 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT invite_token_hash FROM yandex_oauth_attempts LIMIT 0");
     if (environment.ROLLAPP_ANDROID_AUTH_ENABLED === "true") {
       await client.query("SELECT state_hash,code_verifier,next_path,purpose,user_id,expires_at FROM yandex_oauth_attempts LIMIT 0");
+    }
+    if (nativeDeviceAuthEnabled) {
+      await client.query("SELECT state_hash,code_verifier,next_path,purpose,user_id,expires_at,created_at FROM yandex_oauth_attempts LIMIT 0");
     }
     await client.query("SELECT receipt_hash,chain_status,chain_boc,chain_seqno,chain_valid_until FROM membership_receipts LIMIT 0");
     await client.query("SELECT user_id,section,content_json,updated_at FROM identity_content LIMIT 0");

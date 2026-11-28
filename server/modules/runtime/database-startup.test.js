@@ -51,6 +51,16 @@ test("a missing business category column fails read-only startup without running
   await assert.rejects(initializeRuntimeDatabase(options), /Existing schema unavailable/);
   assert(!calls.includes("MIGRATE"));
 });
+test("iPhone pairing validates the existing attempts schema in read-only mode", async () => {
+  const { calls, options } = fixture();
+  options.environment.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED = "true";
+  assert.equal(await initializeRuntimeDatabase(options), "verify");
+  assert.equal(calls[0], "SET TRANSACTION READ ONLY");
+  assert(calls.includes("SELECT state_hash,code_verifier,next_path,purpose,user_id,expires_at,created_at FROM yandex_oauth_attempts LIMIT 0"));
+  options.environment.ROLLAPP_DATABASE_INITIALIZATION = "migrate";
+  await assert.rejects(initializeRuntimeDatabase(options), /Подключение iPhone требует режим базы verify/);
+  assert(!calls.includes("MIGRATE"));
+});
 test("Disk profile opt-in requires an existing pointer column and OAuth connection schema", async () => {
   const { calls, options } = fixture({ unavailable: "disk_profile_head" });
   Object.assign(options.environment, {

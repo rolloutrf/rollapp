@@ -128,6 +128,7 @@ import { isReservedProfileUsername, legacyProfileTarget, profileUsernameCandidat
 import { createSessionToken, hashPassword, hashToken, slugify, verifyPassword } from "./modules/auth/security.js";
 import { createAccountSessions, requireExpectedAccount, savedSessionsCookie, sessionCookie } from "./modules/auth/account-sessions.js";
 import { registerAndroidAuthRoutes } from "./modules/auth/android-auth.js";
+import { registerNativeDeviceAuthRoutes } from "./modules/auth/native-device-auth.js";
 import { configuredTrustedOrigins, isTrustedRequestOrigin } from "./modules/runtime/trusted-origins.js";
 import { canonicalSphereSection, isSphereSection, sphereSectionStorageScope } from "../shared/modules/access/sphere-sharing.js";
 import { BUSINESS_CATEGORIES, BUSINESS_OFFER_SPHERES, canBusinessAccessSection } from "../shared/modules/catalog-marketplace/business-accounts.js";
@@ -163,6 +164,7 @@ const notificationToken = process.env.ROLLAPP_EVE_NOTIFICATION_TOKEN;
 const notificationsConfigured = Boolean(notificationToken?.length >= 32);
 const notificationDelivery = notificationDeliveryConfig();
 const { id: applicationId, sphere: sphereApplication } = applicationRuntime(process.env);
+const nativeDeviceAuthEnabled = isProduction && !sphereApplication && process.env.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED === "true";
 let profileMoodAvailable = false;
 let diskSyncAvailable = false;
 let friendMapAvailable = false;
@@ -1771,6 +1773,7 @@ app.get("/api/healthz", asyncRoute(async (_req, res) => {
       notificationsWorker: notificationWorkerHealthy(),
       friendMap: friendMapAvailable && Boolean(process.env.ROLLAPP_YANDEX_MAPS_API_KEY),
       marketplaceDirect: true,
+      nativeDeviceAuth: nativeDeviceAuthEnabled,
       marketplaceSettlements: process.env.ROLLAPP_MARKETPLACE_SETTLEMENTS_ENABLED === "true",
       marketplaceAi: sharedAiConfigured(),
       defaultAiProvider: yandexAiConfig().enabled ? "yandex" : process.env.OPENROUTER_API_KEY ? "openrouter" : null,
@@ -2026,6 +2029,16 @@ registerAndroidAuthRoutes(app, {
   asyncRoute,
   requireAuth,
   parseForm: express.urlencoded({ extended: false, limit: "2kb", parameterLimit: 4 }),
+  query,
+  transaction,
+  createSessionRecord,
+  setSession: setAuthenticatedSession,
+});
+registerNativeDeviceAuthRoutes(app, {
+  enabled: nativeDeviceAuthEnabled,
+  limit: authRateLimit,
+  requireAuth,
+  asyncRoute,
   query,
   transaction,
   createSessionRecord,

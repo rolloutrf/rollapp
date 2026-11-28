@@ -15,6 +15,7 @@ services:
       DEMO_MODE: "false"
       # Ordinary releases only verify the existing schema; migrations are explicit.
       ROLLAPP_DATABASE_INITIALIZATION: "verify"
+      ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED: "true"
       YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: "__YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID__"
       # Enable after the same Lockbox contains web_push_public_key,
       # web_push_private_key and web_push_subject.
@@ -115,6 +116,7 @@ services:
     <<: *sphere-service
     environment: &sphere-environment
       <<: *platform-environment
+      ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED: "false"
       PUBLIC_HOST: ""
       PG_POOL_SIZE: "2"
       ROLLAPP_APPLICATION: "identity"

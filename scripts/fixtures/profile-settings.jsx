@@ -48,8 +48,10 @@ window.completeDiskSync = () => {
   diskSync = { ...diskSync, pending: false, running: false, lastCompletedAt: "2026-11-13T22:00:00Z" };
 };
 window.mcpKeyRequests = [];
+window.nativePhoneApprovals = [];
 // Explicit component-only transport; no API requests or database writes.
 api.get = async (path) => {
+  if (path === "/auth/native-device/config") return { enabled: true };
   if (path === "/me" && mode === "backup-result") return { user: fixtureUser };
   if (path === "/auth/phone/config" && mode === "backup-result") return { enabled: false };
   if (path === "/me/yandex-backup/f589bf34-5586-4456-aea6-83223dbbd052" && mode === "backup-result") {
@@ -128,6 +130,11 @@ api.get = async (path) => {
 const avatarId = "01234567-89ab-4cde-8fab-0123456789ab";
 const avatarUrl = `/api/media/${avatarId}`;
 api.post = async (path, data) => {
+  if (path === "/auth/native-device/approve") {
+    window.nativePhoneApprovals.push(data);
+    if (data.code !== "ABCD-EFGH-JKMN") throw new Error("Fixture expected a normalized iPhone code");
+    return { ok: true, platform: "ios" };
+  }
   if (mode === "gifts-recovery" && path === "/rolls/gift-cards") {
     window.giftRecoveryPosts.push(data);
     if (data.businessId !== recoverableIssue.businessId || data.idempotencyKey !== recoverableIssue.idempotencyKey) {

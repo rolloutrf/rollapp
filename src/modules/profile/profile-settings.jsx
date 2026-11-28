@@ -25,6 +25,7 @@ import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { OpenRouterSettings } from "@/modules/assistant/openrouter-settings.jsx";
 import { InvitesManager } from "@/modules/auth/invites-manager.jsx";
+import { NativeDevicePairing } from "@/modules/auth/native-device-pairing.jsx";
 import { ProfileAccounts } from "@/modules/profile/profile-accounts.jsx";
 import { ProfileMcpKeys } from "@/modules/profile/profile-mcp-keys.jsx";
 import { ProfileTelegramWaitlist } from "@/modules/profile/profile-telegram-waitlist.jsx";
@@ -96,6 +97,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   const [diskProfileSaving, setDiskProfileSaving] = useState(false);
   const [openRouterBusy, setOpenRouterBusy] = useState(false);
   const [accountsBusy, setAccountsBusy] = useState(false);
+  const [nativeDeviceBusy, setNativeDeviceBusy] = useState(false);
   const [mcpKeysBusy, setMcpKeysBusy] = useState(false);
   const [moodBusy, setMoodBusy] = useState(false);
   const [openRouterDraft, setOpenRouterDraft] = useState({ apiKey: "", modelId: null });
@@ -107,6 +109,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   const scrollArea = useRef(null);
   const sections = [
     { id: "accounts", title: "Аккаунты" },
+    { id: "native-device", title: "Приложение iPhone" },
     { id: "personal", title: "Персональная информация" },
     ...(user.accountType !== "business" ? [{ id: "mood", title: "Настроение" }] : []),
     { id: "contact-card", title: "Визитка и QR-код" },
@@ -145,7 +148,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     active: section === "yandex" && yandexDiskSyncEnabled && !yandexSettingsBlocked && !changed,
     ownerId: user.id, next: yandexLinkNext, callback: diskSyncCallback, onNavigate: (path) => leaveSettingsFor(path),
   });
-  const busy = loading || importingWishlist || imageUploading || loggingOut || openRouterBusy || accountsBusy || mcpKeysBusy || diskProfileSaving || moodBusy || diskSync.busy;
+  const busy = loading || importingWishlist || imageUploading || loggingOut || openRouterBusy || accountsBusy || nativeDeviceBusy || mcpKeysBusy || diskProfileSaving || moodBusy || diskSync.busy;
   const yandexLinkBlocked = changed || yandexSettingsBlocked || diskProfileSaving || diskSync.busy;
   useEffect(() => {
     let active = true;
@@ -401,7 +404,9 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     </nav>
     {changed && <p className="text-xs text-muted-foreground">Сохраните изменения перед переходом в другой раздел приложения.</p>}
   </div>;
-  const sectionBody = section === "personal" ? (
+  const sectionBody = section === "native-device" ? (
+    <NativeDevicePairing key={user.id} disabled={changed} onBusyChange={setNativeDeviceBusy} />
+  ) : section === "personal" ? (
     <form id="profile-editor-form" className="flex flex-col gap-4 px-4 pt-4 pb-1" onSubmit={submit}>
       <FieldGroup className="gap-4">
         <div className="grid gap-4">
