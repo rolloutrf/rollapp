@@ -160,8 +160,8 @@
     padding-bottom: 0.75rem;
   }
 
-  /* Legacy full-screen padding must not survive inside the creation drawer:
-     it stole 96px of scroll space and pushed the submit action below the sheet. */
+  /* Legacy full-screen padding must not survive inside the shared wish drawer:
+     it steals scroll space and pushes the submit action below the sheet. */
   .wish-editor-drawer .wish-editor-screen--drawer .wish-editor {
     height: auto;
     margin: 0;

@@ -4,7 +4,7 @@ import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing
 import { sphereBusinessCatalogPath } from "../../../shared/modules/catalog-marketplace/business-accounts.js";
 import { businessMarketplacePath } from "../../../shared/modules/catalog-marketplace/business-marketplace.js";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
-import { canAccessPrivateSpheres } from "./service-navigation.js";
+import { canAccessSphere } from "./service-navigation.js";
 import { SPHERE_SERVICES } from "./service-menu.jsx";
 import { ProfileSectionNavigation } from "./profile-section-navigation.jsx";
 
@@ -13,7 +13,7 @@ export function PrivateSphereNavigation({ user }) {
   const access = useSphereSharing();
   const path = pathname.replace(/\/+$/, "");
   const params = new URLSearchParams(search);
-  if (params.has("owner") || !access.isOwner || access.readOnly || access.error || !canAccessPrivateSpheres(user)) return null;
+  if (params.has("owner") || !access.isOwner || access.readOnly || access.error || !canAccessSphere(user, access.sphere)) return null;
   // The combined reports tab is a screen, not a new shareable section.
   const identityReports = (path === "/app/spheres/identity" || path === "/app/spheres/identity/business/catalog")
     && ["identity-reports", "gallup", "hogan"].includes(params.get("tab"));

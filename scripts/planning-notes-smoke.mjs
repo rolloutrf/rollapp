@@ -10,6 +10,16 @@ const server=await createServer({cacheDir:'node_modules/.vite-notes-smoke',optim
 }]});
 await listenSmokeServer(server);const origin=smokeOrigin(server),browser=await chromium.launch(browserLaunchOptions());
 const sizes=[[320,740],[390,844],[768,1024],[820,414],[1024,768],[1440,900],[1920,1080],[390,400]];
+const handleApiRoute = (route, errors) => {
+ const pathname = new URL(route.request().url()).pathname;
+ if (pathname === '/api/friend-map/status') return route.fulfill({
+  status: 200,
+  contentType: 'application/json',
+  body: JSON.stringify({preferences:{shareLocation:false}}),
+ });
+ errors.push(`Unexpected API: ${pathname}`);
+ return route.abort();
+};
 
 async function checkGroups(browser, origin, width, height, errors) {
  const touch = width < 768;
@@ -17,7 +27,7 @@ async function checkGroups(browser, origin, width, height, errors) {
  page.setDefaultTimeout(60_000);
  page.setDefaultNavigationTimeout(60_000);
  page.on('pageerror',error=>errors.push(error.message));
- await page.route('**/api/**',route=>{errors.push(`Unexpected API: ${route.request().method()} ${new URL(route.request().url()).pathname}`);return route.abort();});
+ await page.route('**/api/**',route=>handleApiRoute(route,errors));
  try {
   await page.goto(`${origin}/app/planning?tab=notes&grouping=1`,{waitUntil:'domcontentloaded'});
   const note = title => page.getByRole('link',{name:title,exact:true});
@@ -134,7 +144,7 @@ async function checkGroups(browser, origin, width, height, errors) {
 try{for(const [width,height] of sizes){
  const page=await browser.newPage({viewport:{width,height}}),errors=[];
  page.setDefaultTimeout(60_000);page.setDefaultNavigationTimeout(60_000);
- page.on('pageerror',error=>errors.push(error.message));await page.route('**/api/**',route=>{errors.push(`Unexpected API: ${route.request().method()} ${new URL(route.request().url()).pathname}`);return route.abort();});
+ page.on('pageerror',error=>errors.push(error.message));await page.route('**/api/**',route=>handleApiRoute(route,errors));
  await page.goto(`${origin}/app/planning?tab=notes`,{waitUntil:"domcontentloaded"});
  await page.getByRole('link',{name:'Мысли и идеи',exact:true}).waitFor();
  await page.evaluate(()=>document.fonts.ready);

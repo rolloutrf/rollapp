@@ -33,6 +33,10 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const wishId = randomUUID();
       await client.query("INSERT INTO wishes (id,user_id,title,privacy) VALUES ($1,$2,'Private shared wish','private')", [wishId, owner]);
       await client.query("INSERT INTO wish_participants (wish_id,user_id) VALUES ($1,$2),($1,$3)", [wishId, participant, otherParticipant]);
+      const meetingId = randomUUID();
+      await client.query(`INSERT INTO planning_tasks (id,user_id,title,description,status,due_on,start_time,location)
+        VALUES ($1,$2,'Shared meeting','Agenda','todo','2030-01-02','10:00','Meeting room')`, [meetingId, owner]);
+      await client.query("INSERT INTO planning_task_attendees (task_id,user_id) VALUES ($1,$2)", [meetingId, participant]);
       const inviteId = randomUUID();
       await client.query(`INSERT INTO account_invites (id,token_hash,recipient_email,created_by,expires_at)
         VALUES ($1,$1,'invite@backup-test.invalid',$2,CURRENT_TIMESTAMP+INTERVAL '1 day')`, [inviteId, owner]);
@@ -106,6 +110,16 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       assert.deepEqual(memberSnapshot.wishes, []);
       assert.deepEqual(outsiderSnapshot.wish_participants, []);
       assert.deepEqual(outsiderSnapshot.wishes, []);
+      assert.equal(ownerSnapshot.planning_tasks[0].id, meetingId);
+      assert.equal(ownerSnapshot.planning_tasks[0].location, "Meeting room");
+      assert.deepEqual(memberSnapshot.planning_tasks, []);
+      assert.equal(ownerSnapshot.planning_task_attendees.length, 1);
+      assert.deepEqual(Object.keys(ownerSnapshot.planning_task_attendees[0]).sort(), ["created_at", "task_id", "user_id"]);
+      assert.equal(ownerSnapshot.planning_task_attendees[0].task_id, meetingId);
+      assert.equal(ownerSnapshot.planning_task_attendees[0].user_id, participant);
+      assert(Number.isFinite(Date.parse(ownerSnapshot.planning_task_attendees[0].created_at)));
+      assert.deepEqual(memberSnapshot.planning_task_attendees, ownerSnapshot.planning_task_attendees);
+      assert.deepEqual(outsiderSnapshot.planning_task_attendees, []);
       assert.equal(ownerSnapshot.account_invites[0].id, inviteId);
       assert.equal("token_hash" in ownerSnapshot.account_invites[0], false);
       assert.deepEqual(outsiderSnapshot.account_invites, []);

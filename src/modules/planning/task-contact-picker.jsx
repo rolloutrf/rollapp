@@ -33,8 +33,8 @@ export function TaskContactPicker({ value, contacts = [], onChange, disabled = f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, retry]);
   return <Field>
-    <FieldLabel htmlFor={id}>Участники встречи</FieldLabel>
-    <FieldDescription>Описание и заметки встречи появятся в карточках выбранных контактов.</FieldDescription>
+    <FieldLabel htmlFor={id}>Контакты встречи</FieldLabel>
+    <FieldDescription>Описание и заметки встречи появятся в карточках выбранных контактов. Это не отправляет им приглашение.</FieldDescription>
     {value.length > 0 && <div className="flex min-w-0 flex-col gap-2" role="group" aria-label="Выбранные участники">
       {value.map((contactId) => <div key={contactId} className="flex min-w-0 items-center gap-2">
         <span className="min-w-0 flex-1 break-words">{known.get(contactId)?.name || "Недоступный контакт"}</span>

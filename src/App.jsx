@@ -61,6 +61,7 @@ import { PublicBookingPage } from "./modules/profile/public-pages.jsx";
 import { BusinessProfileLayout } from "./modules/profile/business-profile-layout.jsx";
 import { LegacyProfileRedirect } from "./modules/profile/profile-redirect.jsx";
 import { CatalogBusinessDirectoryScope } from "./modules/catalog-marketplace/catalog-scope.jsx";
+import { SPHERE_SECTIONS, sphereSectionPath } from "../shared/modules/access/sphere-sharing.js";
 
 function CareerSpherePage() {
   const location = useLocation();
@@ -145,9 +146,16 @@ function WishlistSalesRoute() {
 function BusinessMarketplaceRoute() {
   const { user } = useSession();
   const { sphereId = "" } = useParams();
+  const { search } = useLocation();
   if (sphereId === "contacts") return <LegacyContactsRedirect />;
   const sphere = SPHERE_SERVICES.find((item) => item.id === sphereId);
-  if (!sphere || !businessMarketplacePath(sphereId)) return <Navigate to={APP_HOME} replace />;
+  if (!sphere) return <Navigate to={APP_HOME} replace />;
+  if (!businessMarketplacePath(sphereId)) {
+    const requestedSection = new URLSearchParams(search).get("tab");
+    const sections = SPHERE_SECTIONS[sphereId] || [];
+    const section = sections.includes(requestedSection) ? requestedSection : sections[0];
+    return <Navigate to={section ? sphereSectionPath({ sphere: sphereId, section }) : APP_HOME} replace />;
+  }
   return <BusinessMarketplacePage key={`${user?.id}:${sphere.id}`} user={user} sphere={sphere} />;
 }
 

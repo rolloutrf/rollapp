@@ -141,7 +141,7 @@ const sphereRoutes = {
   'health-nav': '/app/spheres/health?tab=sleep',
 };
 function SphereRailFixture({ path }) {
-  const user = { id: 'fixture-owner', username: 'fixture', name: 'Профиль', accountType: 'personal', canDiscoverSpheres: true };
+  const user = { id: 'fixture-owner', username: 'fixture', name: 'Профиль', accountType: 'personal', enabledSpheres: ['wishlist','identity','career','education','health'] };
   const shared = new URLSearchParams(location.search).has('readonly');
   const owner = shared ? { id: 'shared-owner', username: 'shared', name: 'Общий профиль' } : user;
   api.get = async () => ({ owner, isOwner: !shared, readOnly: shared, people: [], requests: [] });

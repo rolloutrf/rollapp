@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { canAccessPrivateSpheres } from "../shell/service-navigation.js";
+import { canAccessSphere } from "../shell/service-navigation.js";
+import { enabledSphereIds } from "../../../shared/modules/profile/profile-spheres.js";
 import { isPublicWishDetailPath, APP_WISH_CATALOG_PATH } from "../shell/app-routing.js";
 import { publicWishPath } from "../../../shared/modules/profile/profile-links.js";
 import { APP_HOME } from "../shell/home-path.jsx";
@@ -155,8 +156,8 @@ function PlanningControls({ user }) {
   return (
     <ControlBar className="planning-fab-controls" data-has-back={inPlanning || undefined} data-daily-todo={inPlanning && currentTab === "todo" || undefined}>
       {user.notificationsEnabled && <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationDrawerOpen}
-        canAccessHealth={canAccessPrivateSpheres(user)} />}
-      <AssistantDrawer workspace={assistant} canDiscoverSpheres={canAccessPrivateSpheres(user)} noteId={openNoteId} noteRequest={noteRequest}
+        canAccessHealth={canAccessSphere(user, "health")} />}
+      <AssistantDrawer workspace={assistant} enabledSpheres={enabledSphereIds(user)} noteId={openNoteId} noteRequest={noteRequest}
         onReviewNoteTasks={draft => {
           if (pendingNoteReview.current || pendingAssistantWish.current || noteTaskReview) return;
           pendingNoteReview.current = draft;

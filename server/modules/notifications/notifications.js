@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { dueNotifications } from './notification-schema.js';
 import { readAssistantPlanningContext } from '../assistant/messenger-assistant.js';
+import { isSphereEnabled } from '../../../shared/modules/profile/profile-spheres.js';
 import { browserPushEndpoint, deliverNotificationOutbox, notificationDeliveryConfig } from './notification-delivery.js';
 
 const timeZoneInput = z.string().min(1).max(100).refine(value => {
@@ -79,7 +80,7 @@ export function registerNotificationRoutes(app, {
 
   app.get(base, requireAuth, privateInbox, asyncRoute(async (req, res) => {
     const [inbox, preferences, reminders] = await Promise.all([
-      query(inboxQuery, [req.user.id, req.user.can_discover_spheres === true]), query(preferencesQuery, [req.user.id]),
+      query(inboxQuery, [req.user.id, isSphereEnabled(req.user, 'health')]), query(preferencesQuery, [req.user.id]),
       query(`SELECT ${reminderFields} ${activeReminders} ORDER BY r.start_on, r.remind_at, r.id LIMIT 50`, [req.user.id]),
     ]);
     const settings = preferences.rows[0] ?? null;
@@ -106,8 +107,8 @@ export function registerNotificationRoutes(app, {
     const parsed = preferencesInput.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Проверьте настройки оповещений' });
     const { timeZone, medicationReminders, dailyOverview, bookingEmail, bookingPush } = parsed.data;
-    if (medicationReminders && req.user.can_discover_spheres !== true) {
-      return res.status(403).json({ error: 'Раздел «Здоровье» доступен только владельцу профиля' });
+    if (medicationReminders && !isSphereEnabled(req.user, 'health')) {
+      return res.status(403).json({ error: 'Включите сферу «Здоровье» в настройках профиля' });
     }
     const { rows } = await query(`
       INSERT INTO notification_preferences (user_id,time_zone,medication_reminders,daily_overview,booking_email,booking_push)

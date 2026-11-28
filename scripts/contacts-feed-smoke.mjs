@@ -285,9 +285,16 @@ try {
     const visitorCard = page.getByRole('button', { name: 'Визитка', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Цифровая визитка' });
     assert.deepEqual(await visitorCard.evaluate(button => {
+      const box = button.getBoundingClientRect();
       const style = getComputedStyle(button);
-      return [style.paddingLeft, style.paddingRight];
-    }), ['24px', '24px']);
+      return {
+        width: box.width,
+        height: box.height,
+        text: button.textContent.trim(),
+        iconOnly: button.hasAttribute('data-control-icon'),
+        radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(parseFloat),
+      };
+    }), { width: 48, height: 48, text: '', iconOnly: true, radii: [24, 24, 24, 24] });
     await visitorCard.click();
     await dialog.getByRole('img', { name: 'QR-код профиля Тестовый Пользователь' }).waitFor();
     await assertVerificationActionSpacing(dialog, 'Скачать JSON');

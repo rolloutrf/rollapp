@@ -46,9 +46,11 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { WishlistSnippet } from "@/modules/card/wishlist-snippet.jsx";
+import { resolveWishOpenMode, wishOpenAccessibleName } from "@/modules/wishlist/wish-opening.js";
 import { isGeneralList, listDisplayTitle } from "../categories/list-navigation.js";
 import { wishCardImageSources } from "../wishlist/wish-preview.jsx";
 import { isVideoUrl } from "../../../shared/modules/media-import/video-links.js";
+import { telegramChannelUrl } from "../../../shared/modules/media-import/telegram-channel.js";
 import { formatMoney } from "./price.jsx";
 import { isYandexMapsUrl, formatEventDate } from "../wishlist/wish-form-data.jsx";
 import { listSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
@@ -119,6 +121,9 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
   const secretListMembership = lists.some((list) => list.privacy === "private" && wish.listIds?.includes(list.id));
   const previewImage = wishCardImageSources(wish);
   const videoPreview = isVideoUrl(wish.url);
+  const channelUrl = cardSpace === "media" ? telegramChannelUrl(wish.url) : "";
+  const externalCardUrl = channelUrl || merchantProductUrl(wish.url);
+  const openMode = resolveWishOpenMode({ wish, isAuthor: owner });
 
   useEffect(() => {
     if (!listMutationRef.current) setSelectedListIds([...(wish.listIds || [])]);
@@ -180,13 +185,20 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
       fallbackImageUrl={previewImage.fallbackSrc}
       imageLoading={videoPreview ? "lazy" : undefined}
       video={videoPreview}
+      contact={channelUrl ? {
+        kind: "telegram",
+        description: wish.description,
+        emptyDescription: "Описание канала пока не добавлено",
+        url: channelUrl,
+        actionLabel: "Перейти в канал",
+      } : null}
       mediaBadge={wish.status === "fulfilled" && (
         <Badge variant="secondary"><Check data-icon="inline-start" aria-hidden="true" />Исполнено</Badge>
       )}
       openButton={onOpen && {
         draggable: nativeDraggable,
         "data-wish-id": wish.id,
-        "aria-label": `Открыть желание «${wish.title}»`,
+        "aria-label": wishOpenAccessibleName(wish, openMode),
         "aria-haspopup": "dialog",
         onClick: (event) => { closeMenu(); onOpen(event.currentTarget); },
       }}
@@ -228,7 +240,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
               className="wish-card-actions-menu w-70 rounded-2xl p-2 [&_[data-slot=dropdown-menu-item]]:min-h-12 [&_[data-slot=dropdown-menu-sub-trigger]]:min-h-12"
               aria-label={`Действия с желанием «${wish.title}»`}
             >
-              {!owner && !wish.sharedBy && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={save}><Archive /> Сохранить к себе</DropdownMenuItem>}
+              {!owner && !wish.sharedBy && wish.status === "active" && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={save}><Archive /> Сохранить к себе</DropdownMenuItem>}
               {owner && wish.status === "fulfilled" ? <>
                 <WishSaleMenuItem wish={wish} space={cardSpace} disabled={interactionBusy} />
                 <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={fulfilled}><RotateCcw /> Не исполнено</DropdownMenuItem>
@@ -304,7 +316,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
                 <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={interactionBusy} onClick={removeFromGroup}>{removingFromGroup || groupBusy ? <LoaderCircle className="spin" /> : <Ungroup />} Убрать из группы</DropdownMenuItem>
               </>}
               {!wish.sharedBy && (!owner || wish.status !== "fulfilled") && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
-              {!owner && merchantProductUrl(wish.url) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={merchantProductUrl(wish.url)} target="_blank" rel="noreferrer" />}><ExternalLink /> {isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
+              {!owner && externalCardUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalCardUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {channelUrl ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
               {!owner && wish.fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={wish.fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
               {wish.sharedBy && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={leave}><LogOut /> Убрать с доски</DropdownMenuItem>}
               {owner && <>

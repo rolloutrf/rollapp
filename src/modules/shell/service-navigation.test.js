@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canAccessPrivateSpheres, serviceSwitcherItemsForUser } from "./service-navigation.js";
+import { canAccessPrivateSpheres, canAccessSphere, serviceSwitcherItemsForUser } from "./service-navigation.js";
 
 const services = [
   { id: "wishlist" },
@@ -10,21 +10,23 @@ const services = [
 ];
 
 test("only the private-sphere owner has access to private spheres", () => {
-  assert.equal(canAccessPrivateSpheres({ canDiscoverSpheres: true }), true);
-  assert.equal(canAccessPrivateSpheres({ canDiscoverSpheres: false }), false);
+  assert.equal(canAccessPrivateSpheres({ enabledSpheres: ["wishlist", "health"] }), true);
+  assert.equal(canAccessPrivateSpheres({ enabledSpheres: ["wishlist"] }), false);
   assert.equal(canAccessPrivateSpheres(null), false);
+  assert.equal(canAccessSphere({ enabledSpheres: ["wishlist", "health"] }, "health"), true);
+  assert.equal(canAccessSphere({ enabledSpheres: ["wishlist", "health"] }, "identity"), false);
 });
 
-test("the private-sphere owner can discover every service", () => {
+test("the sphere switcher includes only the spheres enabled by this account", () => {
   assert.deepEqual(
-    serviceSwitcherItemsForUser(services, { canDiscoverSpheres: true }),
-    services,
+    serviceSwitcherItemsForUser(services, { enabledSpheres: ["wishlist", "career"] }),
+    [{ id: "wishlist" }, { id: "rolls" }, { id: "career" }],
   );
 });
 
 test("registered users discover rolls; guests discover only the wishlist", () => {
   assert.deepEqual(
-    serviceSwitcherItemsForUser(services, { canDiscoverSpheres: false }),
+    serviceSwitcherItemsForUser(services, { enabledSpheres: ["wishlist"] }),
     [{ id: "wishlist" }, { id: "rolls" }],
   );
   assert.deepEqual(serviceSwitcherItemsForUser(services, null), [{ id: "wishlist" }]);

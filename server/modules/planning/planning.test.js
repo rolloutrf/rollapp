@@ -18,8 +18,17 @@ test("planning dates validate leap days and reject normalized invalid dates", ()
 });
 
 test("task input validates titles, status, description limits and optional date", () => {
-  assert.deepEqual(planningTaskSchema.parse({ title: "  План  " }), { title: "План", description: "", expectedResult: "", actualResult: "", status: "todo", dueOn: "", relatedItems: [], contactIds: [] });
+  assert.deepEqual(planningTaskSchema.parse({ title: "  План  " }), { title: "План", description: "", expectedResult: "", actualResult: "", status: "todo", dueOn: "", relatedItems: [], contactIds: [], attendeeUserIds: [], location: "" });
   for (const value of [{ title: " " }, { title: "x", status: "unknown" }, { title: "x", dueOn: "2026-02-30" }, { title: "x", description: "x".repeat(5001) }]) assert.equal(planningTaskSchema.safeParse(value).success, false);
+});
+
+test("calendar events accept a bounded location and unique account attendees", () => {
+  const event = planningTaskSchema.parse({ title: "Встреча", location: "  Невский проспект, 1  ", attendeeUserIds: ["guest", "guest"] });
+  assert.equal(event.location, "Невский проспект, 1");
+  assert.deepEqual(event.attendeeUserIds, ["guest"]);
+  assert.deepEqual(planningPatchSchema.parse({ location: "Переговорная" }), { location: "Переговорная" });
+  assert.deepEqual(planningPatchSchema.parse({ attendeeUserIds: [] }), { attendeeUserIds: [] });
+  assert.equal(planningTaskSchema.safeParse({ title: "Встреча", location: "x".repeat(501) }).success, false);
 });
 
 test("task outcomes are independent optional text fields with bounded create and patch values", () => {

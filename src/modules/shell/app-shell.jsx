@@ -7,7 +7,7 @@ import { useProfileEditor } from "../profile/profile-editor.jsx";
 import { AppBrandSpacer } from "./app-chrome.jsx";
 import { wishlistSpace } from "@/modules/wishlist/wishlist-business.jsx";
 import { PRIVATE_NOTES_PATH } from "@/components/private-notes";
-import { APP_WISH_CATALOG_PATH } from "./app-routing.js";
+import { APP_STORE_PATH, APP_WISH_CATALOG_PATH } from "./app-routing.js";
 import { SphereSharingProvider, sphereScopeFromLocation } from "../access/sphere-sharing.jsx";
 import { useSession } from "../auth/session.jsx";
 import { isFriendsDirectoryPath, SERVICE_TABS } from "./service-menu.jsx";
@@ -45,6 +45,8 @@ export function AppShell({ children, friendsContext = false, collectionChrome = 
   const friendsRoute = friendsContext || isFriendsDirectoryPath(location.pathname);
   const wishesRoute = location.pathname.startsWith("/app/wishes");
   const catalogRoute = location.pathname === APP_WISH_CATALOG_PATH;
+  const storefrontRoute = location.pathname === APP_STORE_PATH
+    || /^\/app\/spheres\/[^/]+\/business\/store\/?$/.test(location.pathname);
   const businessRoute = location.pathname.startsWith("/app/business");
   const rollsRoute = location.pathname.startsWith("/app/rolls");
   const planningRoute = location.pathname === "/app/planning";
@@ -60,7 +62,7 @@ export function AppShell({ children, friendsContext = false, collectionChrome = 
       <div className={`app-layout app-layout--dark ${planningLayout} ${friendsRoute ? "app-layout--friends" : ""}`}>
         <main className={`app-main ${(!friendsRoute && !diskNotesRoute) || collectionChrome ? "app-main--with-profile" : ""} ${wishesRoute || collectionChrome || wishlistChrome ? "app-main--wishes" : ""}`}>
           {!collectionChrome && !planningRoute && <div className="app-shell-chrome-spacer" aria-hidden="true" />}
-          {wishlistChrome ? <PersistentProfileHero user={user} wishlistChrome sectionNavigation={<WishlistSectionNavigation user={user} />} /> : !collectionChrome && !catalogRoute && !businessRoute && !rollsRoute && !planningRoute && !messengerRoute && !diskNotesRoute && <PersistentProfileHero user={user} sectionNavigation={<PrivateSphereNavigation user={user} />} />}
+          {wishlistChrome ? <PersistentProfileHero user={user} wishlistChrome storefront={storefrontRoute} sectionNavigation={<WishlistSectionNavigation user={user} />} /> : !collectionChrome && !catalogRoute && !businessRoute && !rollsRoute && !planningRoute && !messengerRoute && !diskNotesRoute && <PersistentProfileHero user={user} storefront={storefrontRoute} sectionNavigation={<PrivateSphereNavigation user={user} />} />}
           {children}
         </main>
       </div>

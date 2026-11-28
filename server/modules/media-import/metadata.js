@@ -607,6 +607,16 @@ export function parseBookmateMetadata(payload, pageUrl) {
   };
 }
 
+export function parseTelegramChannelMetadata(source, pageUrl) {
+  const metadata = parseProductMetadata(source, pageUrl);
+  return {
+    ...metadata,
+    price: null,
+    currency: "",
+    kind: "telegram-channel",
+  };
+}
+
 export function parseProductMetadata(source, pageUrl) {
   const html = String(source ?? "");
   const { meta, microdata, scriptBodies } = collectHtmlData(html);

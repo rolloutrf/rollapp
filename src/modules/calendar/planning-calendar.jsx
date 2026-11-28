@@ -28,18 +28,20 @@ function CalendarTaskButton({ task, children, className, onMove, ...props }) {
   const { onEdit, busy, startDrag, endDrag } = useContext(CalendarActions);
   const [open, setOpen] = useState(false);
   const interaction = {
-    draggable: !task.external && !task.bookingSlot && !onMove && !busy && !task.recurrence,
-    onPointerDown: onMove && !task.external && !task.bookingSlot ? (event) => onMove(event, task) : undefined,
+    draggable: !task.external && !task.shared && !task.bookingSlot && !onMove && !busy && !task.recurrence,
+    onPointerDown: onMove && !task.external && !task.shared && !task.bookingSlot ? (event) => onMove(event, task) : undefined,
     onDragStart: (event) => startDrag(event, task),
     onDragEnd: endDrag,
   };
-  if (task.external) return <Popover open={open} onOpenChange={setOpen}>
+  if (task.external || task.shared) return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button variant="ghost" className={className} {...props} />} {...interaction}>{children}</PopoverTrigger>
     <PopoverContent className="rollapp-body schedule-preview" side="right" align="start">
       <PopoverTitle className="text-xl font-semibold">{task.title}</PopoverTitle>
-      <p className="schedule-caption">Apple Calendar · {label(task.dueOn)} · {taskTimeLabel(task)}</p>
+      <p className="schedule-caption">{task.external ? "Apple Calendar" : `Организатор: ${task.organizer?.name || "пользователь"}`} · {label(task.dueOn)} · {taskTimeLabel(task)}</p>
+      {task.location && <p><strong>Локация:</strong> {task.location}</p>}
       {task.description && <p className="schedule-preview__description">{task.description}</p>}
-      <p className="schedule-caption">Изменяйте это событие в календаре устройства. Изменения появятся после следующей синхронизации.</p>
+      {task.shared && task.attendees?.length > 0 && <p className="schedule-caption">Участники: {task.attendees.map(({ name }) => name).join(", ")}</p>}
+      <p className="schedule-caption">{task.external ? "Изменяйте это событие в календаре устройства. Изменения появятся после следующей синхронизации." : "Изменить встречу может организатор."}</p>
     </PopoverContent>
   </Popover>;
   return <Button variant="ghost" className={className} {...props} {...interaction} onClick={() => { if (!busy) onEdit(task); }}>{children}</Button>;
@@ -48,17 +50,17 @@ function EventButton({ task, compact = false, style, onResize, onMove }) {
   return <div className="schedule-event-wrap" style={style} data-calendar-event={task.id} data-compact={compact || undefined}
     data-booking-slot={task.bookingSlot || undefined} data-booked={task.bookingId ? true : undefined}
     data-booking-status={task.bookingStatus || undefined}>
-    <CalendarTaskButton task={task} onMove={onMove} className={`schedule-event ${compact ? "schedule-event--compact" : ""}`} data-completed={task.completed || undefined} aria-description={taskTimeLabel(task)}>
-      <span className="schedule-event__content">{compact && task.startTime && <span className="schedule-event__start">{task.startTime}</span>}{" "}<span className="schedule-event__title">{task.title}</span>{" "}{!compact && <span className="schedule-caption schedule-event__time">{taskTimeLabel(task)}</span>}{task.relatedItems?.length > 0 && <span className="schedule-caption schedule-event__related">{task.relatedItems.map((item) => item.title).join(", ")}</span>}</span>
+    <CalendarTaskButton task={task} onMove={onMove} className={`schedule-event ${compact ? "schedule-event--compact" : ""}`} data-completed={task.completed || undefined} aria-description={`${taskTimeLabel(task)}${task.location ? `. ${task.location}` : ""}`}>
+      <span className="schedule-event__content">{compact && task.startTime && <span className="schedule-event__start">{task.startTime}</span>}{" "}<span className="schedule-event__title">{task.title}</span>{" "}{!compact && <span className="schedule-caption schedule-event__time">{taskTimeLabel(task)}</span>}{!compact && task.location && <span className="schedule-caption schedule-event__related">{task.location}</span>}{task.relatedItems?.length > 0 && <span className="schedule-caption schedule-event__related">{task.relatedItems.map((item) => item.title).join(", ")}</span>}</span>
     </CalendarTaskButton>
-    {onResize && !task.external && !task.bookingSlot && !task.recurrence && <Button variant="ghost" className="schedule-resize" aria-label={`Изменить длительность: ${task.title}`} onPointerDown={(event) => onResize(event, task)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (["ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); onResize(event, task, event.key === "ArrowUp" ? -15 : 15); } }}><span /></Button>}
+    {onResize && !task.external && !task.shared && !task.bookingSlot && !task.recurrence && <Button variant="ghost" className="schedule-resize" aria-label={`Изменить длительность: ${task.title}`} onPointerDown={(event) => onResize(event, task)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (["ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); onResize(event, task, event.key === "ArrowUp" ? -15 : 15); } }}><span /></Button>}
   </div>;
 }
 
 function Agenda({ date, tasks, columns, onEdit, onCreate, heading = true }) {
   return <section className="planning-agenda schedule-agenda" aria-label={`Задачи на ${label(date)}`}>
     {heading && <header className="schedule-agenda__header"><h3 className="text-lg font-semibold">{label(date, { weekday: "long", day: "numeric", month: "long" })}</h3></header>}
-    {tasks.length ? tasks.map((task) => <div className="schedule-agenda__row" key={task.id}><CalendarTaskButton task={task} className="schedule-agenda__task" data-completed={task.completed || undefined}><span>{task.title}</span><span className="schedule-caption">{task.bookingSlot ? (task.bookingId ? task.bookingStatus === "pending" ? `Запрос на запись${task.guestName ? `: ${task.guestName}` : ""}` : `Забронирован${task.guestName ? `: ${task.guestName}` : ""}` : "Доступен для бронирования") : columns.find((column) => column.id === task.columnId)?.title}</span>{task.relatedItems?.length > 0 && <span className="schedule-caption">{task.relatedItems.map((item) => item.title).join(", ")}</span>}</CalendarTaskButton><span className="schedule-caption schedule-agenda__time">{taskTimeLabel(task)}</span></div>) : <p className="text-muted-foreground">На этот день планов нет.</p>}
+    {tasks.length ? tasks.map((task) => <div className="schedule-agenda__row" key={task.id}><CalendarTaskButton task={task} className="schedule-agenda__task" data-completed={task.completed || undefined}><span>{task.title}</span><span className="schedule-caption">{task.bookingSlot ? (task.bookingId ? task.bookingStatus === "pending" ? `Запрос на запись${task.guestName ? `: ${task.guestName}` : ""}` : `Забронирован${task.guestName ? `: ${task.guestName}` : ""}` : "Доступен для бронирования") : task.shared ? `Организатор: ${task.organizer?.name || "пользователь"}` : columns.find((column) => column.id === task.columnId)?.title}</span>{task.location && <span className="schedule-caption">{task.location}</span>}{task.relatedItems?.length > 0 && <span className="schedule-caption">{task.relatedItems.map((item) => item.title).join(", ")}</span>}</CalendarTaskButton><span className="schedule-caption schedule-agenda__time">{taskTimeLabel(task)}</span></div>) : <p className="text-muted-foreground">На этот день планов нет.</p>}
   </section>;
 }
 
@@ -132,7 +134,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
   const endDrag = () => { dragOwner.current = null; };
   const startDrag = (event, task) => {
     const source = sourceTasks.find(item => item.id === task.id);
-    if (saving.current || task.recurrence || task.bookingSlot || !source) { event.preventDefault(); return false; }
+    if (saving.current || task.recurrence || task.shared || task.bookingSlot || !source) { event.preventDefault(); return false; }
     dragOwner.current = source;
     event.dataTransfer.setData("application/x-rollapp-calendar", task.id);
     event.dataTransfer.effectAllowed = "move";
@@ -156,7 +158,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
   const saveSchedule = async (task, patch) => {
     const original = sourceTasks.find((item) => item.id === task.id);
     const payload = { startTime: task.startTime, durationMinutes: task.durationMinutes, ...patch };
-    if (saving.current || !original || original.bookingSlot || Object.entries(payload).every(([key, value]) => value === original[key])) return;
+    if (saving.current || !original || original.shared || original.bookingSlot || Object.entries(payload).every(([key, value]) => value === original[key])) return;
     saving.current = true; setBusy(true);
     try {
       await onSave(task.id, payload, { quiet: true });

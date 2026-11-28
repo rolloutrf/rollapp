@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { listenSmokeServer, smokePort, smokeOrigin } from "./smoke-server.mjs";
 import { smokeBaseUiDependencies } from "./smoke-dependencies.mjs";
-import { codexKeychainCommand, codexMacConfig } from "../shared/modules/profile/mcp-setup.js";
+import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexKeychainCommand, codexMacConfig } from "../shared/modules/profile/mcp-setup.js";
 const server = await createServer({
   cacheDir: "node_modules/.vite-profile-settings",
   optimizeDeps: { include: smokeBaseUiDependencies },
@@ -43,7 +43,7 @@ try {
     const mobile = width < 768;
     await menu.waitFor();
     assert.deepEqual((await menu.getByRole("button").allTextContents()).map(text => text.trim()), [
-      "Аккаунты", "Приложение iPhone", "Персональная информация", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
+      "Аккаунты", "Приложение iPhone", "Персональная информация", "Сферы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
     ]);
     assert.equal(await menu.locator("[aria-expanded]").count(), 0);
     const photoBox = await photo.boundingBox();
@@ -99,9 +99,26 @@ try {
       assert(await button("Приложение iPhone").evaluate(el => el.matches(":focus-visible")));
       await page.keyboard.press("Tab");
       assert(await personal.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none"));
-    } else {
-      await personal.focus();
     }
+    await button("Сферы").click();
+    const sphereForm = page.getByRole("form", { name: "Сферы" });
+    const wishlistSphere = sphereForm.getByRole("switch", { name: "Вишлист", exact: true });
+    const healthSphere = sphereForm.getByRole("switch", { name: "Здоровье", exact: true });
+    await sphereForm.waitFor();
+    assert(await wishlistSphere.isChecked());
+    assert(await wishlistSphere.isDisabled());
+    for (const sphere of ["Идентичность", "Здоровье", "Образование", "Карьера"]) {
+      assert.equal(await sphereForm.getByRole("switch", { name: sphere, exact: true }).isChecked(), false);
+    }
+    await healthSphere.click();
+    assert(await healthSphere.isChecked());
+    await button("Сохранить").click();
+    await page.waitForFunction(() => window.profileSphereSaves?.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.profileSphereSaves[0]), ["health", "wishlist"]);
+    assert.equal(await button("Сохранить").isDisabled(), true);
+    await back.click();
+    await menu.waitFor();
+    await personal.focus();
     await page.keyboard.press("Enter");
     await name.fill("Черновик имени");
     const addressTypography = await page.locator("#settings-profile-address").evaluate(input => {
@@ -860,6 +877,9 @@ try {
     await setup.getByText("https://роллапп.рф/mcp", { exact: true }).waitFor();
     assert.equal(await setup.getByRole("listitem").count(), 3);
     assert.equal(await setup.getByRole("list").evaluate(node => getComputedStyle(node).listStyleType), "decimal");
+    const agentInstruction = keys.getByRole("region", { name: "Инструкция для агента" });
+    assert.equal((await agentInstruction.getByText(codexAgentMcpSetupPrompt, { exact: true }).textContent()).trim(), codexAgentMcpSetupPrompt);
+    assert.equal(await agentInstruction.getByRole("button").count(), 0);
     if (shortMobile || width === 1440) {
       const mac = keys.getByRole("button", { name: "Codex на Mac", exact: true });
       assert.equal(await mac.getAttribute("aria-expanded"), "false");
@@ -908,9 +928,9 @@ try {
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { window.copiedMcpKey = text; } } });
     });
-    await button("Скопировать ключ").click();
-    await keys.getByRole("status").getByText("Ключ скопирован").waitFor();
-    assert.equal(await page.evaluate(() => window.copiedMcpKey), readToken);
+    await button("Скопировать ключ и инструкцию").click();
+    await keys.getByRole("status").getByText("Ключ и инструкция скопированы").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedMcpKey), codexAgentMcpSetupBundle(readToken));
     if (width === 1440 && height === 900) {
       await writeScope.click();
       await createKey.click();

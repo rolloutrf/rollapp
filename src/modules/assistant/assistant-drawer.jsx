@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, Mic, Plus, Square } from 'lucide-react';
-import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_NAME, ASSISTANT_SECTIONS, ASSISTANT_PRODUCT_EXAMPLE, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
+import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_NAME, ASSISTANT_SECTIONS, ASSISTANT_PRODUCT_EXAMPLE, assistantSectionEnabled, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
 import { NOTE_TASKS_PROMPT } from '../../../shared/modules/assistant/assistant-note-tasks.js';
 import { NoteTasksSource } from './assistant-note-tasks.jsx';
 import { localDateKey } from '../../../shared/modules/planning/planning.js';
@@ -142,7 +142,7 @@ export function useAssistantChats(open) {
   };
 }
 
-function AssistantActions({ actions, onReviewWish, sortReviews, updateSortReview, messageKey, onWishlistChanged, noteReviews, onReviewNoteTasks, canDiscoverSpheres }) {
+function AssistantActions({ actions, onReviewWish, sortReviews, updateSortReview, messageKey, onWishlistChanged, noteReviews, onReviewNoteTasks, enabledSpheres }) {
   if (!Array.isArray(actions)) return null;
   const targets = {
     draft_task: ['todo', 'Проверить задачу'],
@@ -153,7 +153,7 @@ function AssistantActions({ actions, onReviewWish, sortReviews, updateSortReview
     const action = parseAssistantAction(candidate?.type, candidate?.value);
     if (!action) return null;
     const { type, value } = action;
-    if (type === 'open_section' && ASSISTANT_SECTIONS[value.section].private && !canDiscoverSpheres) return null;
+    if (type === 'open_section' && !assistantSectionEnabled(value.section, enabledSpheres)) return null;
     if (type === 'review_note_tasks') {
       return <NoteTasksSource key={value.batchId} value={value} saved={noteReviews[value.batchId]?.saved}
         onReview={onReviewNoteTasks ? () => onReviewNoteTasks(value) : undefined} />;
@@ -201,7 +201,7 @@ function AssistantChatList({ chats, createChat, selectChat }) {
   </div>;
 }
 
-export function AssistantDrawer({ open, onOpenChange, onAfterClose, onReviewWish, onWishlistChanged, onReviewNoteTasks, noteId, noteRequest, canDiscoverSpheres, workspace }) {
+export function AssistantDrawer({ open, onOpenChange, onAfterClose, onReviewWish, onWishlistChanged, onReviewNoteTasks, noteId, noteRequest, enabledSpheres, workspace }) {
   const { chat } = workspace;
   const heading = useRef(null);
   const wasOpen = useRef(false);
@@ -220,7 +220,7 @@ export function AssistantDrawer({ open, onOpenChange, onAfterClose, onReviewWish
     triggerClassName="assistant-fab" initialFocus={heading} onAfterClose={onAfterClose}>
     {chat ? <AssistantConversation key={chat.id} open={open} heading={heading} onReviewWish={onReviewWish}
       onWishlistChanged={onWishlistChanged} noteId={noteId} onReviewNoteTasks={onReviewNoteTasks}
-      canDiscoverSpheres={canDiscoverSpheres} workspace={workspace} /> : <section className="messenger-directory">
+      enabledSpheres={enabledSpheres} workspace={workspace} /> : <section className="messenger-directory">
       <ControlBar as="header" className="messenger-heading">
         <DrawerTitle ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{ASSISTANT_NAME}</DrawerTitle>
         <MessageDrawerClose label="Закрыть ассистента" />
@@ -230,7 +230,7 @@ export function AssistantDrawer({ open, onOpenChange, onAfterClose, onReviewWish
   </MessageDrawer>;
 }
 
-function AssistantConversation({ workspace, open, heading, onReviewWish, onWishlistChanged, onReviewNoteTasks, noteId, canDiscoverSpheres }) {
+function AssistantConversation({ workspace, open, heading, onReviewWish, onWishlistChanged, onReviewNoteTasks, noteId, enabledSpheres }) {
   const { chat, setDraft, submit, sortReviews, updateSortReview, noteReviews } = workspace;
   const voice = useAssistantDictation({ disabled: !open || chat.sending, setDraft, chatId: chat.id });
   const voiceStatus = voice.status || (voice.supported ? '' : 'Диктовка недоступна в этом браузере');
@@ -243,7 +243,7 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
     }
   }, [chat.messages, chat.sending, chat.error]);
   return <AssistantPresets draft={chat.draft} disabled={!open || chat.sending || voice.active} setDraft={setDraft} inputRef={input}
-    canDiscoverSpheres={canDiscoverSpheres} noteId={noteId}>
+    enabledSpheres={enabledSpheres} noteId={noteId}>
     {({ menu, suggestions }) => <>
       <ControlBar as="header" className="messenger-heading assistant-drawer__header">
         <DrawerTitle className="sr-only">{ASSISTANT_NAME}</DrawerTitle>
@@ -264,7 +264,7 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
         {chat.messages.map(({ role, content, actions }, index) => <article key={index} className="messenger-message messenger-assistant-message" data-own={role === 'user' || undefined}
           data-wish-sort={actions?.some?.(action => action?.type === 'review_wish_sort') || undefined}
           aria-label={role === 'user' ? 'Ваше сообщение' : 'Ответ ассистента'}><p>{content}</p><AssistantActions actions={actions} onReviewWish={onReviewWish}
-            sortReviews={sortReviews} updateSortReview={updateSortReview} messageKey={`${chat.id}:${index}`} onWishlistChanged={onWishlistChanged} noteReviews={noteReviews} onReviewNoteTasks={onReviewNoteTasks} canDiscoverSpheres={canDiscoverSpheres} /></article>)}
+            sortReviews={sortReviews} updateSortReview={updateSortReview} messageKey={`${chat.id}:${index}`} onWishlistChanged={onWishlistChanged} noteReviews={noteReviews} onReviewNoteTasks={onReviewNoteTasks} enabledSpheres={enabledSpheres} /></article>)}
         {chat.sending && <p className="messenger-note" role="status">Ассистент готовит ответ…</p>}
         {chat.error && <div className="messenger-send-error" role="alert">{chat.error} Черновик остался в поле ввода.</div>}
       </div>

@@ -329,7 +329,7 @@ try {
           if (width === 390 && height === 844) await page.screenshot({ path: `/tmp/rollapp-form-actions-${name}.png` });
           await screen.getByRole("button", { name: "Назад", exact: true }).click(); await screen.waitFor({ state: "hidden" });
         } else {
-          await page.locator(name === "wish-edit" ? '.app-fullscreen-dialog' : '[data-slot="drawer-popup"]').waitFor();
+          await page.locator('[data-slot="drawer-popup"]').waitFor();
           assert.equal(await page.locator('[data-native-form-actions]').count(), 0, "Overlay footer changed to native action row");
           const footer = page.locator('.app-form-actions');
           await footer.waitFor();
@@ -367,7 +367,7 @@ try {
           }
         }
         assert.deepEqual(errors, [], `${name}: browser errors`);
-        const surface = name === "wish-edit" ? "fullscreen footer" : listDrawer ? "list settings drawer" : width < 768 ? "one fixed row, scroll, keyboard, form owner, Back" : "desktop Drawer";
+        const surface = listDrawer ? "list settings drawer" : name === "wish-edit" ? "wish editor Drawer" : width < 768 ? "one fixed row, scroll, keyboard, form owner, Back" : "desktop Drawer";
         console.log(`PASS ${width}×${height} ${name}: ${surface}`);
         await page.close();
       }

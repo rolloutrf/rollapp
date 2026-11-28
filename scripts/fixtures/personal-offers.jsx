@@ -152,7 +152,9 @@ api.get = client.get;
 api.post = client.post;
 const businessUser = sellerScenario || scenario === "business-page";
 const user = { id: businessUser ? "seller" : "buyer", name: "Пользователь", username: "fixture",
-  accountType: businessUser ? "business" : "personal", ...(sellerScenario ? { businessCategory: "seller", sellerSpace: "products" } : {}) };
+  accountType: businessUser ? "business" : "personal",
+  enabledSpheres: ["wishlist", "identity", "career", "education", "health"],
+  ...(sellerScenario ? { businessCategory: "seller", sellerSpace: "products" } : {}) };
 const showToast = () => {};
 const content = scenario === "wishlist-manager" ? <main className="app-page rollapp-body"><WishlistBusinessManager user={{id:"seller",accountType:"business",businessCategory:"seller",sellerSpace:"products"}} space="products" /></main> : scenario === "business-page" ? <BusinessAccessPage /> : scenario === "wallet-page" ? <RollsWallet user={user} /> : <main className="app-page rollapp-body page-stack">{scenario === "business" ? <BusinessPersonalOffers client={client} /> : <>{(!scenario || scenario === "long-recipient") && <PersonalOfferComposer item={item} client={client} />}<PersonalOffers user={{ id: sellerScenario ? "seller" : "buyer" }} client={client} /></>}</main>;
 if (catalog) history.replaceState({}, "", `/app/spheres/${sphere}?tab=${section}`);

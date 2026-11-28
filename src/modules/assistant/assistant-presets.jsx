@@ -45,7 +45,7 @@ const spherePresets = {
 };
 
 const sphereGroups = Object.entries(spherePresets).map(([id, items]) => ({
-  label: ASSISTANT_SECTIONS[id].title, items,
+  id, label: ASSISTANT_SECTIONS[id].title, items,
 }));
 
 const presetPicker = definePrimitive({
@@ -76,11 +76,11 @@ function appendPrompt(draft, prompt) {
   return draft.trim() ? draft + '\n\n' + prompt : prompt;
 }
 
-export function AssistantPresets({ draft, disabled, setDraft, inputRef, canDiscoverSpheres, noteId, children }) {
+export function AssistantPresets({ draft, disabled, setDraft, inputRef, enabledSpheres, noteId, children }) {
   const visibleGroups = [
     ...groups,
     ...(noteId ? [{ label: 'Открытая заметка', items: [{ id: 'note-tasks', label: 'Задачи из заметки', prompt: NOTE_TASKS_PROMPT }] }] : []),
-    ...(canDiscoverSpheres ? sphereGroups : []),
+    ...sphereGroups.filter(({ id }) => enabledSpheres?.includes(id)),
   ];
   const items = visibleGroups.flatMap(group => group.items);
   const canInsert = prompt => !disabled && (prompt !== NOTE_TASKS_PROMPT || !draft.trim())

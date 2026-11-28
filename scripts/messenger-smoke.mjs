@@ -670,7 +670,11 @@ async function checkNotifications(page, width, height) {
   await create.click();
   const subject = page.getByRole('textbox', { name: 'О чём напомнить', exact: true });
   await subject.fill('Полить цветы');
-  await page.getByLabel('Время', { exact: true }).fill('18:30');
+  const time = page.getByLabel('Время', { exact: true });
+  const proposedTime = await time.inputValue();
+  assert.match(proposedTime, /^\d{2}:\d{2}$/, 'A new reminder must suggest a future time');
+  await page.getByRole('radio', { name: 'Один раз', exact: true }).waitFor();
+  await page.getByLabel('Расписание напоминания').getByText(new RegExp(`в ${proposedTime}$`)).waitFor();
   if (width < 768) {
     await page.getByRole('button', { name: /^Дата напоминания:/ }).click();
     await page.getByRole('heading', { name: 'Дата напоминания' }).waitFor();
@@ -688,14 +692,18 @@ async function checkNotifications(page, width, height) {
     assert.equal(backBox.height, 48);
     assert(saveBox.y + saveBox.height <= height);
   }
+  if ((width === 390 || width === 1440) && height === 844) {
+    await page.screenshot({ path: `/tmp/rollapp-reminder-editor-${width}-${height}.png` });
+  }
   await save.click();
   const created = dialog.getByRole('button', { name: 'Редактировать напоминание Полить цветы' });
   await created.click();
   assert.equal(reminders[0].title, 'Полить цветы');
-  assert.equal(reminders[0].remindAt, '18:30');
+  assert.equal(reminders[0].remindAt, proposedTime);
   assert.equal(reminders[0].repeatsDaily, false);
   await subject.fill('Полить растения');
-  await page.getByRole('switch', { name: 'Повторять каждый день' }).click();
+  await page.getByRole('radio', { name: 'Каждый день', exact: true }).click();
+  await page.getByLabel('Расписание напоминания').getByText(/^Каждый день с /).waitFor();
   await save.click();
   const edited = dialog.getByRole('button', { name: 'Редактировать напоминание Полить растения' });
   await edited.waitFor();

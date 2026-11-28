@@ -2,11 +2,12 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-stage="$(mktemp -d "${TMPDIR:-/tmp}/rollapp-macos-test.XXXXXXXX")"
-trap 'rm -rf "$stage"' EXIT
-source_dir="$root/macos"
-
-xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macosx12.0" \
-  "$source_dir/Navigation.swift" "$source_dir/Downloads.swift" "$source_dir/BrowserWindow.swift" \
-  "$source_dir/tests/Smoke.swift" -o "$stage/rollapp-smoke"
-"$stage/rollapp-smoke"
+if rg -n 'WebKit|WKWebView|SFSafariViewController|NSWorkspace\.shared\.open' "$root/macos" --glob '*.swift'; then
+  echo 'macOS target must not contain embedded web views or external navigation.' >&2
+  exit 1
+fi
+for source in "$root/macos/RollappApplication.swift" "$root/macos/Planning.swift" "$root/macos/MakeIcon.swift" "$root/macos/MakeIcns.swift"; do
+  xcrun swiftc -frontend -parse "$source"
+done
+plutil -lint "$root/macos/Info.plist"
+echo 'PASS native macOS source audit and Swift parse'

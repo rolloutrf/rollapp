@@ -92,6 +92,32 @@ test("downloads follow the Yandex storage hop without forwarding the token", asy
   }
 });
 
+test("personal storage can idempotently ensure a private folder and page through validated items", async () => {
+  const responses = [
+    new Response(null, { status: 409 }),
+    Response.json({ type: "dir" }),
+    Response.json({ _embedded: {
+      items: [{ name: "commit-a.json", path: "disk:/Apps/Rollapp/commit-a.json", type: "file" }],
+      total: 1, limit: 100, offset: 0,
+    } }),
+  ];
+  const calls = [];
+  const disk = createYandexDiskClient({}, { fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    return responses.shift();
+  } });
+  await disk.ensureFolder("token", "app:/rollapp-personal-v1");
+  assert.deepEqual(await disk.list("token", "app:/rollapp-personal-v1"), {
+    items: [{ name: "commit-a.json", path: "disk:/Apps/Rollapp/commit-a.json", type: "file" }],
+    total: 1, limit: 100, offset: 0,
+  });
+  assert.equal(calls[0].options.method, "PUT");
+  assert.equal(calls[1].url.searchParams.get("fields"), "type");
+  assert.equal(calls[2].url.searchParams.get("limit"), "100");
+  assert.equal(calls[2].url.searchParams.get("offset"), "0");
+  assert.equal(calls.every(({ options }) => options.headers.Authorization === "OAuth token"), true);
+});
+
 test("unverified writes, missing files, hostile transfer destinations and oversize downloads fail closed", async () => {
   const run = (responses) => createYandexDiskClient({}, { fetchImpl: async () => {
     assert(responses.length, "unexpected provider request");

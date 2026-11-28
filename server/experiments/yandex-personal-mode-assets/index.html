@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rollapp · Personal mode</title>
+    <link rel="stylesheet" href="/personal-mode.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Эксперимент без PostgreSQL</p>
+        <h1>Rollapp на личном Яндекс Диске</h1>
+        <p>Профиль и заметка сохраняются как неизменяемые версии в папке приложения пользователя.</p>
+      </header>
+
+      <section id="signed-out" hidden>
+        <h2>Подключение</h2>
+        <p>Для начала требуется Yandex ID с доступом только к папке приложения.</p>
+        <a class="button" href="/auth/yandex/start">Войти через Яндекс</a>
+      </section>
+
+      <form id="editor" hidden>
+        <div class="session-row">
+          <div>
+            <span id="account-name"></span>
+            <small id="account-email"></small>
+          </div>
+          <button id="logout" class="secondary" type="button">Выйти</button>
+        </div>
+        <label>Имя<input id="name" maxlength="80" required /></label>
+        <label>Описание<textarea id="bio" maxlength="300" rows="3"></textarea></label>
+        <label>Личная заметка<textarea id="markdown" rows="14"></textarea></label>
+        <div class="actions">
+          <button id="save" type="submit">Сохранить новую версию</button>
+          <button id="resolve" class="danger" type="button" hidden>Объединить конфликт текущим текстом</button>
+        </div>
+      </form>
+
+      <p id="status" role="status" aria-live="polite">Проверяем подключение…</p>
+      <details>
+        <summary>Что проверяет этот стенд</summary>
+        <ul>
+          <li>нет подключения к базе и серверного хранилища сессий;</li>
+          <li>OAuth-токены находятся в зашифрованной HttpOnly cookie устройства;</li>
+          <li>конкурентные записи сохраняются обе и требуют явного объединения;</li>
+          <li>удаление файлов или отзыв доступа останавливает работу с видимой ошибкой.</li>
+        </ul>
+      </details>
+    </main>
+    <script src="/personal-mode.js" defer></script>
+  </body>
+</html>

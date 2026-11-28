@@ -25,7 +25,7 @@ await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const ordersUrl = origin + spherePageUrl(APP_ORDERS_PATH);
 const storeUrl = origin + spherePageUrl(APP_STORE_PATH);
-const marketplaceUrl = origin + spherePageUrl("/app/spheres/career/business/store");
+const marketplaceUrl = origin + "/studio";
 const screenshots = await mkdtemp(join(tmpdir(), "rollapp-orders-drawer-"));
 let browser;
 try {
@@ -77,7 +77,11 @@ try {
           if (path === "/auth/yandex/config") return { enabled: false };
           if (path === "/sphere-shares/incoming") return { shares: [] };
           if (path.startsWith("/sphere-shares/context?")) return { isOwner: true, owner: user, people: [], requests: [] };
-          if (path === "/business-marketplace/career/store") return { items: [item], protectedCheckout: true };
+          if (path === "/friend-map/status") return { preferences: { shareLocation: false }, notificationsConfigured: false, locationTtlMinutes: 10 };
+          if (path === "/career/content/about") return { content: null, updatedAt: null };
+          if (path === "/profile/studio") return { profile: { ...item.business, accountType: "business", businessCategory: "career-consultant" },
+            lists: [], wishes: [], groups: [], isOwner: false, followersCount: 0, followingCount: 0 };
+          if (path === "/business-profiles/studio/offers") return { items: [item], protectedCheckout: true };
           if (path === "/rolls/gift-cards") return { cards: [{ id: "test-card", balance: 80, business: { id: "seller" } }] };
           if (path === "/delivery/cdek/cities") return { cities: [{ code: "44", label: "Москва" }] };
           if (path.startsWith("/delivery/cdek/points?cityCode=44&")) return { points: pickupPoints, total: 3, nextOffset: null };
@@ -121,7 +125,7 @@ try {
           }
           if (path !== "/rolls/orders") {
             fixture.unexpected.push(path);
-            throw new Error("Unexpected API fixture path");
+            throw new Error(`Unexpected API fixture path: ${path}`);
           }
           fixture.reads++;
           if (fixture.mode === "loading") await pendingOrders;
@@ -564,7 +568,7 @@ try {
       await page.getByRole("button", { name: "Купить", exact: true }).click();
       await confirmation.getByText("Комиссия составляет 0 роллов.", { exact: false }).waitFor();
       await confirmation.getByRole("combobox", { name: "Оплатить покупку" }).click();
-      await page.getByRole("option", { name: "Карта · 80 роллов" }).click();
+      await page.getByRole("option", { name: "Карта T-CARD · 80 роллов" }).click();
       await confirmation.getByRole("button", { name: "Подтвердить", exact: true }).click();
       await confirmation.getByText("Ответ об оплате пока не получен.", { exact: false }).waitFor();
       await page.reload();
@@ -621,6 +625,8 @@ try {
       console.log(`PASS ${width}×${height}`);
     } catch (error) {
       await page.screenshot({ path: join(screenshots, `failure-${width}x${height}.png`) });
+      const unexpected = await page.evaluate(() => window.ordersDrawerFixture?.unexpected ?? []);
+      if (unexpected.length) error.message += `\nUnexpected API fixture paths: ${unexpected.join(", ")}`;
       throw error;
     } finally {
       await page.close();

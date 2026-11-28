@@ -80,8 +80,8 @@ async function boundedText(response, limit) {
   }
 }
 
-async function boundedJson(response) {
-  try { return JSON.parse(await boundedText(response, 32_768)); }
+async function boundedJson(response, limit = 32_768) {
+  try { return JSON.parse(await boundedText(response, limit)); }
   catch { throw diskUnavailable(); }
 }
 
@@ -153,6 +153,15 @@ export function createYandexDiskClient(config, { fetchImpl = fetch } = {}) {
     return boundedText(file, maxBytes);
   }
 
+  async function checkFolder(token, path) {
+    const response = await resource(token, path, { fields: "type" });
+    if (response.status === 404 || (response.ok && (await boundedJson(response)).type !== "dir")) {
+      throw new DiskNotesError("DISK_WRONG_ACCOUNT",
+        "Папка заметок не найдена. Выберите исходный аккаунт Яндекса или восстановите папку на Диске.", 409);
+    }
+    if (!response.ok) throw diskUnavailable();
+  }
+
   return {
     exchange: (code, verifier) => tokens({ grant_type: "authorization_code", code, code_verifier: verifier }),
     refresh: (refreshToken) => tokens({ grant_type: "refresh_token", refresh_token: refreshToken }, refreshToken),
@@ -160,13 +169,33 @@ export function createYandexDiskClient(config, { fetchImpl = fetch } = {}) {
       const response = await resource(token, path, { method: "PUT" });
       if (response.status !== 201) throw diskUnavailable();
     },
-    async checkFolder(token, path) {
-      const response = await resource(token, path, { fields: "type" });
-      if (response.status === 404 || (response.ok && (await boundedJson(response)).type !== "dir")) {
-        throw new DiskNotesError("DISK_WRONG_ACCOUNT",
-          "Папка заметок не найдена. Выберите исходный аккаунт Яндекса или восстановите папку на Диске.", 409);
-      }
+    async ensureFolder(token, path) {
+      const response = await resource(token, path, { method: "PUT" });
+      await response.body?.cancel().catch(() => {});
+      if (![201, 409].includes(response.status)) throw diskUnavailable();
+      if (response.status === 409) await checkFolder(token, path);
+    },
+    checkFolder,
+    async list(token, path, { limit = 100, offset = 0 } = {}) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000 ||
+        !Number.isSafeInteger(offset) || offset < 0) throw diskUnavailable();
+      const response = await resource(token, path, {
+        fields: "_embedded.items.name,_embedded.items.path,_embedded.items.type,_embedded.total,_embedded.limit,_embedded.offset",
+        limit: String(limit),
+        offset: String(offset),
+      });
+      if (response.status === 404) throw missingNotes();
       if (!response.ok) throw diskUnavailable();
+      const payload = await boundedJson(response, 256 * 1024);
+      const embedded = payload?._embedded;
+      if (!embedded || !Array.isArray(embedded.items) || !Number.isSafeInteger(embedded.total) ||
+        !Number.isSafeInteger(embedded.limit) || !Number.isSafeInteger(embedded.offset)) throw diskUnavailable();
+      const items = embedded.items.map((item) => {
+        if (!item || typeof item.name !== "string" || typeof item.path !== "string" ||
+          !["file", "dir"].includes(item.type)) throw diskUnavailable();
+        return { name: item.name, path: item.path, type: item.type };
+      });
+      return { items, total: embedded.total, limit: embedded.limit, offset: embedded.offset };
     },
     read,
     async write(token, path, text, { contentType = "text/markdown; charset=utf-8", maxBytes = NOTE_MAX_BYTES } = {}) {

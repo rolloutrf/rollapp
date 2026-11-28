@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_MESSAGE_LIMIT, ASSISTANT_SECTIONS, ASSISTANT_WISH_SORT_PROMPT, assistantActionInputs, assistantSectionKeys, assistantWishInput, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
+import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_MESSAGE_LIMIT, ASSISTANT_SECTIONS, ASSISTANT_WISH_SORT_PROMPT, assistantActionInputs, assistantSectionEnabled, assistantSectionKeys, assistantWishInput, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
+import { enabledSphereIds } from '../../../shared/modules/profile/profile-spheres.js';
 import { addCalendarDays } from '../../../shared/modules/calendar/planning-calendar.js';
 import { expandRecurringTasks } from '../../../shared/modules/planning/planning-recurrence.js';
 import { openRouterFetch } from './openrouter-fetch.js';
@@ -64,17 +65,19 @@ const tools = Object.entries({ ...assistantActionInputs, draft_wish: assistantWi
   return { type: 'function', function: { name, description: toolDescriptions[name], parameters } };
 });
 
-const chatTools = [false, true].map(canDiscoverSpheres => tools.map(tool => {
+function chatTools(enabledSpheres) {
+  return tools.map(tool => {
   if (tool.function.name !== 'open_section') return tool;
   const { parameters } = tool.function;
   return {
     ...tool,
     function: {
       ...tool.function,
-      parameters: { ...parameters, properties: { section: { type: 'string', enum: assistantSectionKeys(canDiscoverSpheres) } } },
+      parameters: { ...parameters, properties: { section: { type: 'string', enum: assistantSectionKeys(enabledSpheres) } } },
     },
   };
-}));
+  });
+}
 
 function localDay(timeZone, now) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
@@ -104,7 +107,7 @@ export async function readAssistantPlanningContext(query, userId, from) {
   };
 }
 
-function replyActions(calls, canDiscoverSpheres, messages, canSearchProduct) {
+function replyActions(calls, enabledSpheres, messages, canSearchProduct) {
   const actions = [];
   let wishSort = false;
   let productSearch;
@@ -126,7 +129,7 @@ function replyActions(calls, canDiscoverSpheres, messages, canSearchProduct) {
       if (call.function.name === 'draft_wish' && !assistantWishInput.safeParse(value).success) continue;
       if (!Object.hasOwn(assistantActionInputs, call.function.name)) continue;
       const action = parseAssistantAction(call.function.name, value);
-      if (!action || (action.type === 'open_section' && ASSISTANT_SECTIONS[action.value.section].private && !canDiscoverSpheres)) continue;
+      if (!action || (action.type === 'open_section' && !assistantSectionEnabled(action.value.section, enabledSpheres))) continue;
       if (action.type === 'draft_wish' && action.value.url && !userLinks.has(action.value.url)) continue;
       const key = JSON.stringify(action);
       if (!seen.has(key)) actions.push(action);
@@ -157,8 +160,8 @@ export function registerMessengerAssistantRoute(app, {
     const presetSort = latest === ASSISTANT_WISH_SORT_PROMPT;
     const today = localDay(timeZone, now());
     const planning = includePlanning && !presetSort && !noteId && !noteTaskRevision ? await readAssistantPlanningContext(query, req.user.id, today) : null;
-    const canDiscoverSpheres = req.user.can_discover_spheres === true;
-    const allowed = assistantSectionKeys(canDiscoverSpheres);
+    const enabledSpheres = enabledSphereIds(req.user);
+    const allowed = assistantSectionKeys(enabledSpheres);
     if (res.destroyed) return;
 
     const connection = new AbortController();
@@ -212,7 +215,7 @@ export function registerMessengerAssistantRoute(app, {
       if (presetSort) return res.json(await prepareSort());
 
       const canSearchProduct = hasAssistantStoreMention(messages);
-      const assistantTools = chatTools[Number(canDiscoverSpheres)].filter(tool =>
+      const assistantTools = chatTools(enabledSpheres).filter(tool =>
         canSearchProduct || tool.function.name !== 'search_wish_product'
       );
       async function readReply() {
@@ -220,7 +223,7 @@ export function registerMessengerAssistantRoute(app, {
         if (payload?.error) return null;
         const message = payload?.choices?.[0]?.message;
         const content = typeof message?.content === 'string' ? message.content.trim().slice(0, ASSISTANT_MESSAGE_LIMIT) : '';
-        const suggestions = replyActions(message?.tool_calls, canDiscoverSpheres, messages, canSearchProduct);
+        const suggestions = replyActions(message?.tool_calls, enabledSpheres, messages, canSearchProduct);
         return content || suggestions.actions.length || suggestions.wishSort || suggestions.productSearch
           ? { content, ...suggestions } : null;
       }

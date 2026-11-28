@@ -58,8 +58,17 @@ import { requestBrowserWishlist } from "../media-import/retailer-browser-import.
 import { APP_HOME } from "../shell/home-path.jsx";
 import { useToast } from "../shell/toast.jsx";
 import { useLogout } from "../auth/session.jsx";
+import { SERVICE_SWITCHER_ITEMS } from "../shell/service-menu.jsx";
+import { normalizeEnabledSpheres } from "../../../shared/modules/profile/profile-spheres.js";
+import { Switch } from "@/components/ui/switch";
 
 const BROWSER_WISHLIST_PROVIDERS = EXTERNAL_WISHLIST_PROVIDERS.filter(({ browserFavoritesUrl }) => browserFavoritesUrl);
+const PROFILE_SPHERE_SETTINGS = ["wishlist", "identity", "health", "education", "career"].map((id) => ({
+  ...SERVICE_SWITCHER_ITEMS.find((item) => item.id === id),
+  description: id === "wishlist"
+    ? "Главная сфера Rollapp — она всегда включена."
+    : "Выключение скрывает сферу, но сохраняет все данные.",
+}));
 
 export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onProfileUpdated, onWishlistsImported, finalFocus, diskSyncCallback }) {
   const isMobile = useIsMobile();
@@ -73,6 +82,8 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     birthday: user.birthday ? String(user.birthday).slice(0, 10) : "",
   }), [user]);
   const [form, setForm] = useState(initialForm);
+  const [initialEnabledSpheres, setInitialEnabledSpheres] = useState(() => normalizeEnabledSpheres(user.enabledSpheres, user.accountType));
+  const [enabledSpheres, setEnabledSpheres] = useState(initialEnabledSpheres);
   const [initialWishlistLinks, setInitialWishlistLinks] = useState(() => user.wishlistLinks || {});
   const [wishlistLinks, setWishlistLinks] = useState(initialWishlistLinks);
   const [validateWishlistLinks, setValidateWishlistLinks] = useState(false);
@@ -111,6 +122,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     { id: "accounts", title: "Аккаунты" },
     { id: "native-device", title: "Приложение iPhone" },
     { id: "personal", title: "Персональная информация" },
+    ...(user.accountType !== "business" ? [{ id: "spheres", title: "Сферы" }] : []),
     ...(user.accountType !== "business" ? [{ id: "mood", title: "Настроение" }] : []),
     { id: "contact-card", title: "Визитка и QR-код" },
     ...(user.accountType !== "business" ? [{ id: "wishlists", title: "Внешние вишлисты" }] : []),
@@ -136,7 +148,8 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   const changedWishlists = EXTERNAL_WISHLIST_PROVIDERS.filter(({ id }) => (wishlistLinks[id]?.trim() || "") !== (initialWishlistLinks[id] || ""));
   const savedWishlistProviders = EXTERNAL_WISHLIST_PROVIDERS.filter((provider) => externalWishlistUrl(provider, initialWishlistLinks[provider.id]));
   const profileChanged = Object.keys(initialForm).some((key) => form[key] !== initialForm[key]);
-  const changed = profileChanged || changedWishlists.length > 0;
+  const spheresChanged = enabledSpheres.join("\0") !== initialEnabledSpheres.join("\0");
+  const changed = profileChanged || spheresChanged || changedWishlists.length > 0;
   const sourceParams = new URLSearchParams(location.search);
   sourceParams.delete("formScreen");
   sourceParams.delete("diskSync");
@@ -350,6 +363,23 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
       setLoading(false);
     }
   };
+  const submitSpheres = async (event) => {
+    event.preventDefault();
+    if (busy || !spheresChanged) return;
+    setLoading(true);
+    try {
+      const { user: savedUser } = await api.patch("/me", { enabledSpheres });
+      const savedSpheres = normalizeEnabledSpheres(savedUser.enabledSpheres, savedUser.accountType);
+      setInitialEnabledSpheres(savedSpheres);
+      setEnabledSpheres(savedSpheres);
+      onProfileUpdated(savedUser);
+      toast("Сферы обновлены");
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
   const wishlistsFooter = section === "wishlists" && (
     <DrawerFooter className="mx-auto w-full max-w-full">
       <ShadcnButton type="submit" form="profile-wishlists-form" disabled={!changedWishlists.length || busy} aria-busy={loading || undefined}>
@@ -360,6 +390,13 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
         aria-busy={importingWishlist === "refresh" || undefined} disabled={busy || !savedWishlistProviders.length}
         onClick={() => importWishlists(savedWishlistProviders, "refresh")}>
         {importingWishlist === "refresh" ? <Spinner aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+      </ShadcnButton>
+    </DrawerFooter>
+  );
+  const spheresFooter = section === "spheres" && (
+    <DrawerFooter className="mx-auto w-full max-w-full">
+      <ShadcnButton type="submit" form="profile-spheres-form" disabled={!spheresChanged || busy} aria-busy={loading || undefined}>
+        Сохранить
       </ShadcnButton>
     </DrawerFooter>
   );
@@ -448,6 +485,33 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
             : <ShadcnButton type="button" variant="outline" className="min-h-(--layout-control-size) rounded-full" onClick={() => exitSettings(() => { onClose(); navigate("/app/member-number"); })}>Получить номер</ShadcnButton>}
         </Card>
       ))}
+    </form>
+  ) : section === "spheres" ? (
+    <form id="profile-spheres-form" className="grid gap-4 p-4" aria-label="Сферы" onSubmit={submitSpheres}>
+      <p className="text-muted-foreground">Выберите сферы, которые хотите видеть в переключателе приложений.</p>
+      <FieldGroup className="gap-0 divide-y rounded-xl border px-4">
+        {PROFILE_SPHERE_SETTINGS.map(({ id, label, description }) => {
+          const controlId = `settings-sphere-${id}`;
+          const descriptionId = `${controlId}-description`;
+          const checked = enabledSpheres.includes(id);
+          return <Field key={id} orientation="horizontal" className="min-h-16 items-center py-3">
+            <div className="grid min-w-0 flex-1 gap-1">
+              <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+              <FieldDescription id={descriptionId}>{description}</FieldDescription>
+            </div>
+            <Switch
+              id={controlId}
+              checked={checked}
+              disabled={busy || id === "wishlist"}
+              aria-describedby={descriptionId}
+              onCheckedChange={(enabled) => setEnabledSpheres((current) => normalizeEnabledSpheres(
+                enabled ? [...current, id] : current.filter((sphere) => sphere !== id),
+                user.accountType,
+              ))}
+            />
+          </Field>;
+        })}
+      </FieldGroup>
     </form>
   ) : section === "wishlists" ? (
     <form id="profile-wishlists-form" onSubmit={submitWishlists}>
@@ -631,6 +695,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     changed={changed || Boolean(openRouterDraft.apiKey || openRouterDraft.modelId)}
     blocked={loading || importingWishlist || imageUploading || loggingOut || openRouterBusy}
     onBusyChange={setAccountsBusy} isMobile={isMobile} />)
+    || (section === "native-device" && <NativeDevicePairing disabled={changed} onBusyChange={setNativeDeviceBusy} />)
     || openRouterSection
     || (section === "mood" && <ProfileMoodSettings onSaved={onMoodSaved} onBusyChange={setMoodBusy} />)
     || (section === "mcp" && <ProfileMcpKeys key={user.id} onBusyChange={setMcpKeysBusy} />)
@@ -668,7 +733,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
           <div hidden={Boolean(desktopSection)}>{menu}</div>
           {desktopSection && !sectionOwnsScroll && sectionBody}
         </ScrollArea>
-        {desktopSection ? fullSection || (desktopSection === "rolls" ? sectionBody : personalFooter || wishlistsFooter || yandexFooter) : isMobile && <DrawerFooter />}
+        {desktopSection ? fullSection || (desktopSection === "rolls" ? sectionBody : personalFooter || spheresFooter || wishlistsFooter || yandexFooter) : isMobile && <DrawerFooter />}
       </DrawerContent>
     </Drawer>
     {isMobile && <Drawer open={Boolean(section)} onOpenChange={(open) => { if (!open) backToSections(); }} onAfterClose={() => {
@@ -682,7 +747,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
         <DrawerSectionHeader title={sectionTitle} />
         {fullSection || <>
           {sectionBody}
-          {section !== "wishlists" && section !== "rolls" && (personalFooter || yandexFooter || <DrawerFooter />)}
+          {section !== "wishlists" && section !== "rolls" && (personalFooter || spheresFooter || yandexFooter || <DrawerFooter />)}
         </>}
       </DrawerContent>
     </Drawer>}

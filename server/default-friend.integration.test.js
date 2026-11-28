@@ -61,7 +61,7 @@ test("new accounts start with the configured default friend and may unfollow", a
 
   const ownerLogin = await post("/auth/login", { email: "max@rollapp.test", password: "demo1234" });
   assert.equal(ownerLogin.status, 200);
-  assert.equal((await ownerLogin.json()).user.canDiscoverSpheres, true);
+  assert.deepEqual((await ownerLogin.json()).user.enabledSpheres, ["wishlist"]);
 
   const subscriptions = await fetch(`${baseUrl}/people?scope=subscriptions`, {
     headers: { Cookie: cookie },

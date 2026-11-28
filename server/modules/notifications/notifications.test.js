@@ -54,7 +54,7 @@ test('the eve route only accepts the configured worker credential and returns no
 
 test('notification reads and read markers use the authenticated account', async () => {
   const { call, queries } = fixture();
-  const user = { id: 'reader', can_discover_spheres: true };
+  const user = { id: 'reader', enabled_spheres: ['wishlist', 'health'] };
   assert.equal((await call('get /api/notifications')).status, 401);
   assert.deepEqual((await call('get /api/notifications', { user })).body, {
     notifications: [], preferences: null, reminders: [],

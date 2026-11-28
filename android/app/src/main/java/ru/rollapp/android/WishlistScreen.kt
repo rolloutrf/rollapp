@@ -380,10 +380,8 @@ internal fun WishDetails(
             Text(wish.title, style = MaterialTheme.typography.displaySmall, modifier = Modifier.semantics { heading() })
             formattedPrice(wish)?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
             if (wish.description.isNotBlank()) Text(wish.description)
-            val url = wish.url?.let(::resolveImage)?.takeUnless(::isRollappUrl)
-            if (url != null) {
-                val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                OutlinedButton(onClick = { uri.openUri(url) }, modifier = Modifier.heightIn(min = ControlSize)) { Text("К продавцу") }
+            wish.url?.let(::resolveImage)?.takeUnless(::isRollappUrl)?.let {
+                NativeMessage("Источник сохранён в желании. Внешние сайты из приложения не открываются.")
             }
         }
         if (error != null) {

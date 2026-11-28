@@ -78,7 +78,7 @@ export function registerWishGroupFundraisingRoutes(app, { requireAuth, query, tr
        JOIN wishlists l ON l.id=g.wishlist_id WHERE g.id=$1 ${lock ? "FOR UPDATE OF g,l" : ""}`, [req.params.groupId]);
     const group = found.rows[0];
     const missing = () => { throw new RollsError("Группа не найдена", "GROUP_NOT_FOUND", 404); };
-    if (!group || group.space !== "products") return missing();
+    if (!group) return missing();
     const isOwner = group.user_id === req.user?.id;
     if (isOwner) return { ...group, isOwner };
     if (ownerOnly) return missing();

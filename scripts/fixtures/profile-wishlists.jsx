@@ -33,6 +33,7 @@ api.get = async (path) => {
   if (path === "/auth/yandex/config") return { enabled: false };
   if (path === "/me/openrouter") return { configured: false, available: true };
   if (path === "/me/openrouter/models") return { models: [] };
+  if (path === "/friend-map/status") return { preferences: { shareLocation: false } };
   if (path === "/dashboard") return { profile, lists: [], wishes: [...importedWishes.values()], groups: [] };
   if (path === "/gift-suggestions") return { items: [] };
   if (sharingFixture && path === "/sphere-shares/context?sphere=wishlist&section=products") {

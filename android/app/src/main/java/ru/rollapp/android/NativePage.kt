@@ -170,3 +170,10 @@ internal fun NativeFooter(
         ) { Text(label) }
     }
 }
+
+@Composable
+internal fun NativeBackFooter(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ChromeIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onBack)
+    }
+}

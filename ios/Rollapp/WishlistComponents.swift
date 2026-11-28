@@ -228,7 +228,6 @@ struct WishDetails: View {
     let edit: (() -> Void)?
     @State private var error: String?
     @State private var confirmDelete = false
-    @State private var linkedPage: InAppPage?
 
     var body: some View {
         ScrollView {
@@ -250,6 +249,11 @@ struct WishDetails: View {
                 if wish.privacy == "private" {
                     Label("Видно только вам", systemImage: "lock").foregroundStyle(RollappStyle.muted)
                 }
+                if RollappURL.link(wish.url, allowHTTP: true) != nil {
+                    Label("Внешняя ссылка сохранена в желании и не открывается из приложения.",
+                          systemImage: "link.badge.plus")
+                        .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                }
             }
             .frame(maxWidth: 648, alignment: .leading)
             .padding(16)
@@ -261,18 +265,7 @@ struct WishDetails: View {
             HStack(spacing: 8) {
                 Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                     .accessibilityLabel("Назад")
-                if let url = RollappURL.link(wish.url, allowHTTP: true) {
-                    Button { linkedPage = InAppPage(link: url) } label: {
-                        Text("Открыть ссылку")
-                            .font(RollappStyle.font(18, weight: 500))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .foregroundStyle(RollappStyle.card)
-                            .background(RollappStyle.primary, in: Capsule())
-                    }
-                } else {
-                    Spacer()
-                }
+                Spacer()
                 if wish.sharedBy == nil, let edit {
                     Menu {
                         Button("Редактировать", systemImage: "pencil", action: edit)
@@ -290,9 +283,6 @@ struct WishDetails: View {
             .frame(maxWidth: 680)
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
-        }
-        .sheet(item: $linkedPage) { destination in
-            InAppWebScreen(destination)
         }
         .alert("Удалить желание?", isPresented: $confirmDelete) {
             Button("Отмена", role: .cancel) {}
@@ -321,7 +311,7 @@ enum WishlistEditorRoute: Identifiable {
     case list(WishListInfo?, WishSpace)
     case profile
     case friends
-    case web(InAppPage)
+    case module(NativeModulePage)
     case publicProfile(String, WishSpace)
 
     var id: String {
@@ -330,7 +320,7 @@ enum WishlistEditorRoute: Identifiable {
         case let .list(list, _): "list/" + (list?.id ?? "new")
         case .profile: "profile"
         case .friends: "friends"
-        case let .web(page): "web/" + page.id.absoluteString
+        case let .module(page): "module/" + page.id
         case let .publicProfile(address, space): "profile/" + address + "/" + space.rawValue
         }
     }

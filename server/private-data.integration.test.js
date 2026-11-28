@@ -21,7 +21,7 @@ test("production private import preserves edits and deletions, verifies bytes, i
     await query("SET LOCAL idle_in_transaction_session_timeout='60s'");
     for (const id of [ownerId, otherId]) {
       await query("INSERT INTO users (id,email,username,name,password_hash) VALUES ($1,$2,$3,'Synthetic owner','unusable')", [id, `${id}@private-import.invalid`, `private-${id}`]);
-      await query("INSERT INTO default_follow_targets (user_id) VALUES ($1)", [id]);
+      await query("UPDATE users SET enabled_spheres=ARRAY['identity','health','wishlist','education','career']::TEXT[] WHERE id=$1", [id]);
     }
     const contacts = ["new", "edited", "deleted"].map(id => ({ id, name: `Synthetic ${id}`, links: [], notes: "Original note" }));
     await query("INSERT INTO contact_overrides (user_id,contact_id,name,notes,deleted_at) VALUES ($1,'edited','Human edit','Human note',NULL),($1,'deleted','Deleted by owner','Do not revive',CURRENT_TIMESTAMP)", [ownerId]);

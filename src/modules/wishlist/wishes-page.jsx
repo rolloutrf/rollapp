@@ -62,6 +62,7 @@ import { GiftSuggestionsPanel } from "../assistant/gift-suggestions.jsx";
 import { WishDetailsModal } from "../card/wish-details.jsx";
 import { ListModal, WishModal } from "./wish-editor.jsx";
 import { ProfilePublicationsPage } from "../profile/public-pages.jsx";
+import { WISH_OPEN_MODE, resolveWishOpenMode } from "./wish-opening.js";
 
 import { WishPurchasePlan } from "./wish-purchase-plan.jsx";
 import { WishSubscription } from "./wish-subscription.jsx";
@@ -294,6 +295,10 @@ export function WishesPage({ onAdd, version }) {
     return <div className="app-page app-page--collection wishes-page">{profileControls}{publicationContent || (loading ? <LoadingScreen compact /> : loadError)}</div>;
   }
   const editWish = (id) => { setSelectedWishId(null); setEditingWishId(id); };
+  const openWish = (wish) => {
+    if (resolveWishOpenMode({ wish, isAuthor: true }) === WISH_OPEN_MODE.EDIT) editWish(wish.id);
+    else setSelectedWishId(wish.id);
+  };
   const refreshWishes = () => Promise.all([
     reload({ background: true }),
     reloadGiftSuggestions({ background: true }),
@@ -1155,7 +1160,7 @@ export function WishesPage({ onAdd, version }) {
     const dragEnabled = !group || !removingGroupId;
     return <WishCard key={wish.id} wish={wish} owner profile={user} lists={data.lists} draggable={dragEnabled} nativeDraggable={dragEnabled} dragGroupId={group?.id} groupBusy={Boolean(group && removingGroupId)} groupOptions={group ? [] : groups} onCreateGroup={!group && groupingListId ? () => createGroup(wish.id) : undefined} onAddToGroup={!group && groupingListId ? (groupId) => addToGroup(wish.id, groupId) : undefined} isDragging={draggedWishId === wish.id} isDropTarget={!group && dropTarget === `wish:${wish.id}`} onDragStart={(event) => startNativeDrag(event, wish.id, group)} onDragEnd={() => finishDrag({ persist: false, restore: true })} onDragOver={(event) => allowNativeWishDrop(event, wish.id, group?.id || null)} onDragLeave={leaveNativeDropTarget} onDrop={(event) => dropNativeOnWish(event, wish.id, group?.id || null)} onPointerDown={(event) => { if (!group || !removingGroupId) beginPointerDrag(event, wish.id, group); }} onRemoveFromGroup={group ? () => removeWishFromGroup(wish.id, group) : undefined} onChanged={refreshWishes} onOpen={() => {
     if (suppressOpenRef.current) { suppressOpenRef.current = false; return; }
-    setSelectedWishId(wish.id);
+    openWish(wish);
   }} onEdit={() => editWish(wish.id)} onPlanPurchase={purchasesAvailable ? () => setPlannedWishId(wish.id) : undefined} onCreateList={() => setListModal({ attachWishId: wish.id })} />;
   };
   const renderGroupTile = (group, groupWishes) => <WishGroupTile
@@ -1212,7 +1217,7 @@ export function WishesPage({ onAdd, version }) {
       onOrderError={() => toast("Не удалось сохранить порядок списков", "error")}
     />}
 {publicationContent || <>
-<GiftSuggestionsPanel items={giftSuggestions} onOpenWish={setSelectedWishId} />
+<GiftSuggestionsPanel items={giftSuggestions} onOpenWish={editWish} />
 {openedGroup && <WishGroupDialog
   group={openedGroup}
   viewerId={user.id}

@@ -16,6 +16,7 @@ import {
   parseKinopoiskMetadata,
   parseProductMetadata,
   parseStructuredProductMetadata,
+  parseTelegramChannelMetadata,
   parseYandexMapsMetadata,
   parseYouTubeMetadata,
   parseYouTubeVideoId,
@@ -132,6 +133,24 @@ test("parses Open Graph metadata regardless of attribute order", () => {
     imageUrl: "https://shop.example/images/tea.jpg?size=large&v=2",
     price: 12_490.5,
     currency: "RUB",
+  });
+});
+
+test("maps Telegram Open Graph data to channel metadata without product fields", () => {
+  const html = `
+    <meta property="og:title" content="Гриненко про ИИ, бизнес и образование">
+    <meta property="og:description" content="Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.">
+    <meta property="og:image" content="https://cdn4.telesco.pe/file/channel-avatar.jpg">
+    <meta property="product:price:amount" content="500">
+  `;
+
+  assert.deepEqual(parseTelegramChannelMetadata(html, "https://t.me/devspotting"), {
+    title: "Гриненко про ИИ, бизнес и образование",
+    description: "Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.",
+    imageUrl: "https://cdn4.telesco.pe/file/channel-avatar.jpg",
+    price: null,
+    currency: "",
+    kind: "telegram-channel",
   });
 });
 

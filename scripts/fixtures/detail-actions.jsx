@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useNavigate } from "react-router-dom";
 import { CatalogWishDetailsContent, CatalogWishDetailsDrawer, SharedWishes, WishDetailsModal, SessionContext, ToastContext } from "@/App.jsx?detail-actions-smoke";
 import { ContentPage } from "@/components/content-page";
+import { MobileFormPages } from "@/components/mobile-form-pages";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import "../../src/styles.css";
 import "../../src/index.css";
@@ -66,7 +67,7 @@ function Detail() {
   const params = new URLSearchParams(location.search);
   const kind = params.get("kind");
   const drawer = params.has("drawer");
-  const item = { id: "fixture", title: params.has("marketplaceSearch") ? marketplaceTitle : wishTitle, space: kind === "product" ? "products" : "places", status: params.get("fulfilled") ? "fulfilled" : "active", description: Array(40).fill("Описание карточки с обычной прокруткой документа.").join(" "), listIds: [], owners: [], price: 100, currency: "RUB", reservationCount: params.has("reserved") ? 1 : 0, reservedByMe: params.has("mine"), addedByMe: params.has("added") };
+  const item = { id: "fixture", title: params.has("marketplaceSearch") ? marketplaceTitle : wishTitle, space: kind === "product" ? "products" : kind === "media" ? "media" : "places", status: params.get("fulfilled") ? "fulfilled" : "active", description: Array(40).fill("Описание карточки с обычной прокруткой документа.").join(" "), listIds: [], owners: [], price: 100, currency: "RUB", reservationCount: params.has("reserved") ? 1 : 0, reservedByMe: params.has("mine"), addedByMe: params.has("added") };
   if (params.has("marketplaceSearch")) item.url = "https://ozon.ru/product/123/";
   if (kind === "shared") item.sharedBy = sharedBy;
   return <SessionContext.Provider value={{ user: viewer }}><ToastContext.Provider value={() => {}}>
@@ -77,7 +78,7 @@ function Detail() {
   </ToastContext.Provider></SessionContext.Provider>;
 }
 
-createRoot(document.getElementById("root")).render(<React.StrictMode><BrowserRouter><Routes>
+createRoot(document.getElementById("root")).render(<React.StrictMode><BrowserRouter><MobileFormPages><Routes>
   <Route path="/__detail-actions" element={<Board />} />
   <Route path="/__detail-actions/item" element={<Detail />} />
-</Routes></BrowserRouter></React.StrictMode>);
+</Routes></MobileFormPages></BrowserRouter></React.StrictMode>);

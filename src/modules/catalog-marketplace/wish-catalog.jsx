@@ -32,7 +32,7 @@ import { LoadingScreen, EmptyState } from "../shell/page-feedback.jsx";
 import { wishlistSpace } from "@/modules/wishlist/wishlist-business.jsx";
 import { isBrandCatalogSearch } from "../../../shared/modules/catalog-marketplace/catalog-links.js";
 import { BusinessCatalogList } from "@/modules/catalog-marketplace/catalog-brands.jsx";
-import { PlaceListingsList, PlaceListingDetailsPage, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
+import { PlaceListingsList, PlaceListingDetailsDrawer, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
 import { BusinessCatalogContext } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { withWishReward } from "../loyalty/wish-reward.jsx";
 import { scheduleDocumentScrollUnlock } from "../shell/document-scroll.jsx";
@@ -267,15 +267,30 @@ export function CatalogItemPage() {
   </ContentPage>;
 }
 
-function BrandsCatalogSection() {
+function BrandsCatalogSection({ selectedPlace = "" }) {
   const context = useContext(BusinessCatalogContext);
   const space = context?.space || null;
   const listings = usePlaceListings(space);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const placeOpenerRef = useRef(null);
   const placesLoaded = listings.result && listings.result.space === space && !listings.result.error;
   const showPlacesOnly = placesLoaded && listings.result.places.length > 0;
+  const openPlace = (place, opener) => {
+    placeOpenerRef.current = opener;
+    const search = new URLSearchParams(location.search);
+    search.set("place", place.slug);
+    navigate({ pathname: location.pathname, search: `?${search}` });
+  };
+  const closePlace = () => {
+    const search = new URLSearchParams(location.search);
+    search.delete("place");
+    navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
+  };
   return <>
     {!showPlacesOnly && <BusinessCatalogList />}
-    <PlaceListingsList listings={listings} />
+    <PlaceListingsList listings={listings} onOpenPlace={openPlace} />
+    {selectedPlace && <PlaceListingDetailsDrawer space={space} slug={selectedPlace} listings={listings} onClose={closePlace} returnFocusRef={placeOpenerRef} />}
   </>;
 }
 
@@ -295,10 +310,9 @@ export function WishCatalogPage() {
   }, [location.pathname, location.search, navigate]);
 
   if (source === "brands" && !selectedBrand) {
-    if (selectedPlace) return <PlaceListingDetailsPage space={selectedSpace} slug={selectedPlace} />;
     return (
       <div className="app-page app-page--collection wish-catalog-page page-stack">
-        <BrandsCatalogSection />
+        <BrandsCatalogSection selectedPlace={selectedPlace} />
       </div>
     );
   }

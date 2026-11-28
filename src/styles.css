@@ -2932,7 +2932,7 @@ html .wish-editor-screen .wish-editor__layout {
 }
 html .wish-editor-screen .wish-editor__image { height: auto; aspect-ratio: 1; border-radius: 18px; }
 html .wish-editor-screen .wish-editor__panel { min-width: 0; padding-top: 0; }
-/* Adding a wish uses the shared responsive drawer instead of a full-screen workspace. */
+/* Wish creation and editing share one responsive drawer surface. */
 html .wish-editor-drawer .wish-editor-screen--drawer {
   width: 100%;
   height: auto;
@@ -3920,6 +3920,18 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   display: inline-flex;
   flex: none;
 }
+.storefront-profile-hero .wishes-page__identity {
+  width: 100%;
+  margin-inline: auto;
+  align-items: center;
+  text-align: center;
+}
+.storefront-profile-hero :is(.sphere-share-avatars, .profile-portrait) {
+  margin-inline: auto;
+}
+.storefront-profile-hero :is([data-slot="avatar-image"], [data-company-logo]) {
+  object-position: center;
+}
 .profile-portrait > .wishes-page__hero-avatar:has(> [data-slot="avatar-image"]) {
   border: 0;
 }
@@ -4001,6 +4013,44 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   font-size: var(--text-xs);
   line-height: var(--text-xs--line-height);
   overflow-wrap: anywhere;
+}
+.business-catalog-card__map-link {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.business-catalog-card__map-link:hover { color: var(--foreground); }
+.business-catalog-card__map-link:focus-visible {
+  border-radius: var(--radius-xs);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.place-listing-gallery {
+  min-width: 0;
+}
+.place-listing-gallery__item {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--foreground) 10%, transparent);
+  border-radius: var(--radius-xl);
+  background: var(--muted);
+}
+.place-listing-gallery__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.place-listing-gallery__item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
 }
 .business-access-card__scope {
   display: grid;

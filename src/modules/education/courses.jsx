@@ -150,6 +150,14 @@ function CourseCard({
       title={course.title}
       media={{ sources: courseLogoUrls(course), icon: GraduationCap }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
+      contact={{
+        kind: "course",
+        description: course.description,
+        emptyDescription: "Описание курса пока не добавлено",
+        url: course.url,
+        actionLabel: "Перейти к курсу",
+        missingActionLabel: "Ссылка не добавлена",
+      }}
       openButton={{
         "data-card-drag-trigger": draggable ? "" : undefined,
         "aria-describedby": dragDescriptionId,
@@ -187,7 +195,6 @@ function CourseCard({
       }
     >
       {course.provider && <span className="w-full truncate" title={course.provider}>{course.provider}</span>}
-      {course.description && <p className="line-clamp-3 text-pretty">{course.description}</p>}
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4" aria-hidden="true" />
         <span>{courseDateLabel(course)}</span>

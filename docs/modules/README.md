@@ -29,7 +29,7 @@
 | 17 | [Друзья и подписки](17-social.md) | Подписки, подписчики, поиск людей и дни рождения | [Клиент](../../src/modules/social/) · [Сервер](../../server/modules/social/) |
 | 18 | [Задачи и пространства](18-planning.md) | Единая модель задач, связей и редактор | [Клиент](../../src/modules/planning/) · [Сервер](../../server/modules/planning/) · [Общий код](../../shared/modules/planning/) |
 | 19 | [Ежедневный To Do](19-daily-todo.md) | Список задач выбранного дня и пересмотр покупок | [Клиент](../../src/modules/daily-todo/) |
-| 20 | [Календарь](20-calendar.md) | События, расписание, отображение повторов | [Клиент](../../src/modules/calendar/) · [Общий код](../../shared/modules/calendar/) |
+| 20 | [Календарь](20-calendar.md) | События, расписание, отображение повторов и разметка слотов бронирования | [Клиент](../../src/modules/calendar/) · [Общий код](../../shared/modules/calendar/) |
 | 21 | [Kanban](21-kanban.md) | Карточки, колонки и порядок на доске | [Клиент](../../src/modules/kanban/) |
 | 22 | [Идентичность](22-identity.md) | Личные документы, стратегия, Gallup, Hogan и другие тесты | [Клиент](../../src/modules/identity/) · [Сервер](../../server/modules/identity/) · [Общий код](../../shared/modules/identity/) |
 | 23 | [Карьера](23-career.md) | Профессиональные документы, CV, перфоманс и ИПР | [Клиент](../../src/modules/career/) · [Сервер](../../server/modules/career/) |
@@ -40,7 +40,7 @@
 | 28 | [Медиа и импорт](28-media-import.md) | Загрузки, распознавание ссылок, адаптеры файлов | [Клиент](../../src/modules/media-import/) · [Сервер](../../server/modules/media-import/) · [Общий код](../../shared/modules/media-import/) |
 | 29 | [Оболочка приложения](29-shell.md) | Маршруты, общая панель сфер, пустые состояния, формы и адаптивное размещение | [Клиент](../../src/modules/shell/) |
 | 30 | [Запуск и эксплуатация](30-runtime.md) | API-транспорт, БД, health, фоновые процессы и выпуск | [Клиент](../../src/modules/runtime/) · [Сервер](../../server/modules/runtime/) |
-| 31 | [Оповещения](../notifications.md) | Свои напоминания, расписания, статус прочтения и обработчик eve | [Клиент](../../src/modules/notifications/) · [Сервер](../../server/modules/notifications/) · [Обработчик](../../eve/) |
+| 31 | [Оповещения](../notifications.md) | Напоминания, запросы на запись, in-app/email/web-push, статус прочтения и обработчик eve | [Клиент](../../src/modules/notifications/) · [Сервер](../../server/modules/notifications/) · [Обработчик](../../eve/) |
 | 32 | [Карта друзей и мест](32-friend-map.md) | Избранные места, добровольная геопозиция взаимных друзей и proximity-оповещения | [Клиент](../../src/modules/map/) · [Сервер](../../server/modules/map/) |
 
 ## Работа с модулем

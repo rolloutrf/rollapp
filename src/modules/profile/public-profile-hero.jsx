@@ -24,7 +24,8 @@ export function PublicProfileHero({
   const storefront = publicSpacePath(profile, activeSpace);
   return (
     <section
-      className={cn("wishes-page__hero public-collection-page__hero", !isOwner && "friend-profile-page__hero")}
+      className={cn("wishes-page__hero public-collection-page__hero", businessStorefront && "storefront-profile-hero", !isOwner && "friend-profile-page__hero")}
+      data-storefront-profile={businessStorefront ? "" : undefined}
       data-friend-profile={!isOwner && !shared ? "" : undefined}
       aria-labelledby="public-profile-name"
     >

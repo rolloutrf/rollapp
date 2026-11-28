@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { TaskContactPicker } from "@/modules/planning/task-contact-picker.jsx";
+import { TaskAttendeePicker } from "@/modules/planning/task-attendee-picker.jsx";
 import { planningApi } from "@/modules/planning/planning-api.js";
 import { usePlanningAssistantDraft } from "@/modules/assistant/planning-assistant.js";
 import { loadRelatedContacts, loadRelatedItems, RELATED_KINDS, relatedKindLabel } from "@/modules/planning/planning-related-items.js";
@@ -45,7 +46,7 @@ export const PLANNING_TABS = [
   { id: "calendar", label: "Календарь", icon: CalendarDays },
   { id: "todo", label: "To Do на каждый день", icon: ListTodo },
 ];
-const EMPTY_TASK = { contactIds: [], title: "", description: "", expectedResult: "", actualResult: "", status: "todo", dueOn: "", startTime: "", durationMinutes: 60, recurrence: null, relatedItems: [] };
+const EMPTY_TASK = { contactIds: [], attendeeUserIds: [], location: "", title: "", description: "", expectedResult: "", actualResult: "", status: "todo", dueOn: "", startTime: "", durationMinutes: 60, recurrence: null, relatedItems: [] };
 function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts }) {
   const id = useId();
   const mobile = useIsMobile();
@@ -90,12 +91,12 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts }
   const save = async (event) => {
     event.preventDefault();
     if (busy) return;
-    const invalid = scheduleError({ ...form, startTime: form.dueOn ? form.startTime : "" }) || recurrenceError(form);
+    const invalid = (form.attendeeUserIds.length && !form.dueOn ? "Укажите дату встречи с участниками" : "") || scheduleError({ ...form, startTime: form.dueOn ? form.startTime : "" }) || recurrenceError(form);
     if (invalid) { setError(invalid); return; }
     setBusy(true);
     setError("");
     try {
-      await onSave(task.id, { title: form.title.trim(), description: form.description.trim(), expectedResult: form.expectedResult.trim(), actualResult: form.actualResult.trim(), columnId: form.columnId || columns[0]?.id, completed: form.completed ?? false, dueOn: form.dueOn, startTime: form.dueOn ? form.startTime : "", durationMinutes: form.durationMinutes || 60, recurrence: form.recurrence, contactIds: form.contactIds, relatedItems: (form.relatedItems || []).map(({ kind, id, title }) => ({ kind, id, title })) });
+      await onSave(task.id, { title: form.title.trim(), description: form.description.trim(), location: form.location.trim(), expectedResult: form.expectedResult.trim(), actualResult: form.actualResult.trim(), columnId: form.columnId || columns[0]?.id, completed: form.completed ?? false, dueOn: form.dueOn, startTime: form.dueOn ? form.startTime : "", durationMinutes: form.durationMinutes || 60, recurrence: form.recurrence, contactIds: form.contactIds, attendeeUserIds: form.attendeeUserIds, relatedItems: (form.relatedItems || []).map(({ kind, id, title }) => ({ kind, id, title })) });
       task.onCreated?.();
       onClose();
     } catch (cause) { setError(cause.message); } finally { setBusy(false); }
@@ -143,6 +144,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts }
             <FieldGroup>
               <Field><FieldLabel htmlFor={`${id}-title`}>Название</FieldLabel><Input id={`${id}-title`} required maxLength={200} placeholder="Что нужно сделать?" value={form.title} onChange={(e) => change("title", e.target.value)} /></Field>
               <Field><FieldLabel htmlFor={`${id}-description`}>Описание</FieldLabel><Textarea id={`${id}-description`} maxLength={5000} rows={4} placeholder="Детали и заметки" value={form.description} onChange={(e) => change("description", e.target.value)} /></Field>
+              <Field><FieldLabel htmlFor={`${id}-location`}>Локация</FieldLabel><Input id={`${id}-location`} maxLength={500} placeholder="Адрес, кабинет или ссылка на звонок" value={form.location} onChange={(e) => change("location", e.target.value)} /></Field>
               <Field><FieldLabel htmlFor={`${id}-expected-result`}>Ожидаемый результат</FieldLabel><Textarea id={`${id}-expected-result`} maxLength={5000} rows={4} placeholder="Какой результат нужно получить?" value={form.expectedResult} onChange={(e) => change("expectedResult", e.target.value)} /></Field>
               <Field><FieldLabel htmlFor={`${id}-actual-result`}>Факт</FieldLabel><Textarea id={`${id}-actual-result`} maxLength={5000} rows={4} placeholder="Что получилось на самом деле?" value={form.actualResult} onChange={(e) => change("actualResult", e.target.value)} /></Field>
               <Field className="planning-related">
@@ -156,6 +158,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts }
                 {(form.relatedItems || []).length > 0 && <div className="planning-related__selected" role="group" aria-label="Выбранные объекты">{form.relatedItems.map((item) => <RelatedChoiceCard key={`${item.kind}:${item.id}`} item={choices.find(({ kind, id }) => kind === item.kind && id === item.id) || item} selected removable onToggle={toggleRelated} />)}</div>}
               </Field>
               <TaskContactPicker searchContacts={searchContacts} value={form.contactIds} contacts={task.contacts} onChange={(value) => change("contactIds", value)} disabled={busy} />
+              <TaskAttendeePicker value={form.attendeeUserIds} attendees={task.attendees} onChange={(value) => change("attendeeUserIds", value)} disabled={busy} />
               <Field><FieldLabel htmlFor={`${id}-status`}>Список</FieldLabel><Select value={form.columnId || columns[0]?.id} onValueChange={(value) => { change("columnId", value); change("completed", columns.find((column) => column.id === value)?.complete || false); }}><SelectTrigger id={`${id}-status`}><SelectValue>{columns.find((column) => column.id === (form.columnId || columns[0]?.id))?.title}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{columns.map((column) => <SelectItem key={column.id} value={column.id}>{column.title}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
               <Field><FieldLabel htmlFor={`${id}-date`}>{form.recurrence ? "Начало серии" : "Дата"}</FieldLabel><PlanningDatePicker id={`${id}-date`} value={form.dueOn} onChange={(date) => { change("dueOn", date); if (!date) { change("recurrence", null); } }} label="Дата задачи" clearable className="w-full" /></Field>
             {form.dueOn && <>
@@ -216,7 +219,7 @@ function PlanningBoardStart() {
 
 function PlanningSpaceContent({ spaceId, activeTab }) {
   const createSpace = usePlanningSpaceSelection()?.createAction;
-  const api = planningApi(spaceId);
+  const api = planningApi(spaceId, activeTab);
   const [tasks, setTasks] = useState([]);
   const [columns, setColumns] = useState([]);
   const [loading, setLoading] = useState(true);

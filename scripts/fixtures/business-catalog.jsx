@@ -1,7 +1,8 @@
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { useRef } from "react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { BusinessCatalogList, BusinessCatalogProvider } from "@/modules/catalog-marketplace/catalog-brands.jsx";
-import { PlaceListingDetailsPage, PlaceListingsList } from "@/modules/catalog-marketplace/place-listings.jsx";
+import { PlaceListingDetailsDrawer, PlaceListingsList, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
 import { api } from "@/modules/runtime/api.js";
 import "../../src/styles.css";
 import "../../src/index.css";
@@ -31,9 +32,9 @@ api.post = async (path, body) => {
   return { granted: body.granted };
 };
 const places = [
-  { slug: "hong", name: "ХОНГ", category: "restaurant", categoryLabel: "Ресторан", subcategory: "лапшичная", description: "Лапшичная в контейнере «Третьего кластера».", addresses: ["8-я Советская ул."], links: [], waitCount: 7, isWaiting: false },
-  { slug: "af-brew", name: "AF Brew", category: "bar", categoryLabel: "Бар", subcategory: "пивоварня и тапрум", description: "", addresses: ["Курляндская ул., 48"], links: [], waitCount: 0, isWaiting: true },
-  { slug: "no-button", name: "Место без кнопки", category: "cinema", categoryLabel: "Кино", subcategory: "", description: "", addresses: [], links: [], waitCount: 3, isWaiting: null },
+  { slug: "hong", name: "ХОНГ", category: "restaurant", categoryLabel: "Ресторан", subcategory: "лапшичная", description: "Лапшичная в контейнере «Третьего кластера».", addresses: ["8-я Советская ул."], imageUrl: "/art/coffee.svg", links: [{ type: "yandex-maps", url: "https://yandex.ru/maps/org/hong/1/" }], yandex: { url: "https://yandex.ru/maps/org/hong/1/", galleryUrl: "https://yandex.ru/maps/org/hong/1/gallery/", rating: 4.9, reviewCount: 321, workingTimeText: "ежедневно, 12:00–23:00", phones: ["+7 (812) 000-00-00"], photos: ["/art/coffee.svg", "/art/cozy.svg", "/art/pottery.svg"] }, waitCount: 7, isWaiting: false },
+  { slug: "af-brew", name: "AF Brew", category: "bar", categoryLabel: "Бар", subcategory: "пивоварня и тапрум", description: "Пивоварня и тапрум в Санкт-Петербурге. Адрес: Курляндская ул., 48.", addresses: ["Курляндская ул., 48"], links: [], waitCount: 0, isWaiting: true },
+  { slug: "no-button", name: "Место без кнопки", category: "cinema", categoryLabel: "Кино", subcategory: "", description: "Кино в подборке мест Санкт-Петербурга.", addresses: [], links: [], waitCount: 3, isWaiting: null },
 ];
 api.get = ((originalGet) => async (path) => {
   if (path === "/wishlist-business/products/places") return { places: query.has("empty") ? [] : places };
@@ -59,16 +60,35 @@ function Fixture() {
   return <div className="app-layout app-layout--dark">
     <main className="app-main">
       <section className="app-page app-page--collection page-stack">
-        {placeSlug
-          ? <PlaceListingDetailsPage space="products" slug={placeSlug} />
-          : <BusinessCatalogProvider {...(query.has("sphere") ? { sphere: "career" } : { space: "products" })}>
-            <BusinessCatalogList />
-            {!query.has("sphere") && <PlaceListingsList />}
-          </BusinessCatalogProvider>}
+        {query.has("sphere") ? <BusinessCatalogProvider sphere="career"><BusinessCatalogList /></BusinessCatalogProvider> : <PlaceCatalogFixture placeSlug={placeSlug} />}
         <output hidden data-location>{pathname}</output>
+        <output hidden data-search>{search}</output>
       </section>
     </main>
   </div>;
+}
+
+function PlaceCatalogFixture({ placeSlug }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openerRef = useRef(null);
+  const listings = usePlaceListings("products");
+  const openPlace = (place, opener) => {
+    openerRef.current = opener;
+    const search = new URLSearchParams(location.search);
+    search.set("place", place.slug);
+    navigate({ pathname: location.pathname, search: `?${search}` });
+  };
+  const closePlace = () => {
+    const search = new URLSearchParams(location.search);
+    search.delete("place");
+    navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
+  };
+  return <BusinessCatalogProvider space="products">
+    <BusinessCatalogList />
+    <PlaceListingsList listings={listings} onOpenPlace={openPlace} />
+    {placeSlug && <PlaceListingDetailsDrawer space="products" slug={placeSlug} listings={listings} onClose={closePlace} returnFocusRef={openerRef} />}
+  </BusinessCatalogProvider>;
 }
 
 createRoot(document.getElementById("root")).render(<MemoryRouter><Fixture /></MemoryRouter>);

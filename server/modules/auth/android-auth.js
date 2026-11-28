@@ -4,18 +4,21 @@ import { createSessionToken, hashToken } from "./security.js";
 import { sessionCookie } from "./account-sessions.js";
 
 const route = "/api/auth/android";
-const grantPurpose = "android-app";
+const nativePlatforms = ["android", "ios", "macos"];
+const grantPurpose = platform => `${platform}-app`;
 const grantLifetimeMs = 2 * 60 * 1000;
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const authorizeSchema = z.object({
   challenge: token,
   state: token,
   client: z.enum(["release", "debug"]),
+  platform: z.enum(nativePlatforms).default("android"),
 }).strict();
 const approveSchema = authorizeSchema.extend({ proof: token });
 const exchangeSchema = z.object({
   code: token,
   verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
+  platform: z.enum(nativePlatforms).default("android"),
 }).strict();
 
 export function androidChallenge(verifier) {
@@ -23,16 +26,18 @@ export function androidChallenge(verifier) {
 }
 
 export function androidApprovalProof(browserSession, request) {
+  const platform = request.platform && request.platform !== "android" ? `\0${request.platform}` : "";
   return createHmac("sha256", browserSession)
-    .update(`rollapp:android:approve:v1\0${request.client}\0${request.state}\0${request.challenge}`)
+    .update(`rollapp:android:approve:v1\0${request.client}\0${request.state}\0${request.challenge}${platform}`)
     .digest("base64url");
 }
 
 const escapeHtml = text => String(text ?? "").replace(/[&<>"']/g, character =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
-export function androidCallback(client, code, state) {
-  const scheme = client === "debug" ? "ru.rollapp.android.debug" : "ru.rollapp.android";
+export function androidCallback(client, code, state, platform = "android") {
+  const scheme = platform === "ios" ? "rf.rollapp.ios" : platform === "macos" ? "rf.rollapp.desktop" :
+    client === "debug" ? "ru.rollapp.android.debug" : "ru.rollapp.android";
   return `${scheme}:/authorize?${new URLSearchParams({ code, state })}`;
 }
 
@@ -76,13 +81,13 @@ export function registerAndroidAuthRoutes(app, {
       !timingSafeEqual(Buffer.from(request.data.proof), Buffer.from(androidApprovalProof(browserSession, request.data)))) {
       return res.status(403).send(page("Вход не подтверждён", "<p>Начните вход заново из приложения.</p>"));
     }
-    const { client, state, challenge } = request.data;
+    const { client, state, challenge, platform } = request.data;
     const code = createSessionToken();
     await query(`INSERT INTO yandex_oauth_attempts
       (state_hash,code_verifier,next_path,purpose,user_id,expires_at) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [hashToken(code), challenge, "", grantPurpose, req.user.id, new Date(Date.now() + grantLifetimeMs)]);
+    [hashToken(code), challenge, "", grantPurpose(platform), req.user.id, new Date(Date.now() + grantLifetimeMs)]);
     res.send(page("Вход разрешён",
-      `<p><a href="${escapeHtml(androidCallback(client, code, state))}">Вернуться в Rollapp</a></p>`));
+      `<p><a href="${escapeHtml(androidCallback(client, code, state, platform))}">Вернуться в Rollapp</a></p>`));
   }));
   app.post(`${route}/exchange`, limit, asyncRoute(async (req, res) => {
     const request = exchangeSchema.safeParse(req.body);
@@ -92,7 +97,7 @@ export function registerAndroidAuthRoutes(app, {
     const result = await transaction(async client => {
       const grant = await client.query(`DELETE FROM yandex_oauth_attempts
         WHERE state_hash=$1 AND code_verifier=$2 AND purpose=$3 AND expires_at>CURRENT_TIMESTAMP RETURNING user_id`,
-      [hashToken(request.data.code), androidChallenge(request.data.verifier), grantPurpose]);
+      [hashToken(request.data.code), androidChallenge(request.data.verifier), grantPurpose(request.data.platform)]);
       const userId = grant.rows[0]?.user_id;
       return userId ? { userId, session: await createSessionRecord(client, userId) } : null;
     });

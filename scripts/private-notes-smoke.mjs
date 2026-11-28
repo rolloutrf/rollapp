@@ -30,6 +30,18 @@ const browser = await chromium.launch(browserLaunchOptions());
 const screenshotDirectory = process.env.ROLLAPP_NOTES_SCREENSHOTS;
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const viewports = [[320, 844], [390, 844], [390, 400], [768, 844], [820, 844], [1024, 844], [1440, 900], [1920, 1080]];
+const handleApiRoute = (route, errors) => {
+  const pathname = new URL(route.request().url()).pathname;
+  if (pathname === "/api/friend-map/status") {
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ preferences: { shareLocation: false } }),
+    });
+  }
+  errors.push(`Unexpected API request: ${pathname}`);
+  return route.abort();
+};
 try {
   for (const [width, height] of viewports) {
     const errors = [];
@@ -64,10 +76,7 @@ try {
     const openPage = async () => {
       const page = await browser.newPage({ viewport: { width, height } });
       page.on("pageerror", (error) => errors.push(error.message));
-      await page.route("**/api/**", route => {
-        errors.push("Unexpected API request");
-        return route.abort();
-      });
+      await page.route("**/api/**", route => handleApiRoute(route, errors));
       await page.exposeFunction("noteFixtureRequest", handler);
       await page.goto(url);
       return page;

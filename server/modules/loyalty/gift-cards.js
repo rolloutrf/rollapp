@@ -6,12 +6,18 @@ import { giftCardCreditLimit } from "./gift-card-balances.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
 
 const key = z.string().uuid();
+export const GIFT_CARD_MAX_OWNED = 100;
+export const GIFT_CARD_MAX_ISSUED = 1000;
 export const giftIssueSchema = z.object({ businessId: z.string().min(1).max(200), idempotencyKey: key }).strict();
 export const giftTopupSchema = z.object({ amount: z.number().int().min(1).max(ROLLS_MAX_TRANSFER), idempotencyKey: key }).strict();
 export const giftSendSchema = z.object({
   recipientId: z.string().min(1).max(200), idempotencyKey: key,
-  expectedBalance: z.number().int().min(1).max(ROLLS_MAX_TRANSFER).optional(),
+  expectedBalance: z.number().int().min(0).max(ROLLS_MAX_TRANSFER),
 }).strict();
+// Previously committed sends may have been submitted by an older client without
+// a balance confirmation. Accept that shape only long enough to replay the
+// existing idempotent result; every new ownership change uses giftSendSchema.
+const giftSendReplaySchema = giftSendSchema.extend({ expectedBalance: giftSendSchema.shape.expectedBalance.optional() });
 const operationParams = z.object({ kind: z.enum(["issue", "topup", "send"]), requestKey: key }).strict();
 
 function parse(schema, input) {
@@ -28,6 +34,18 @@ async function findIssuedGiftCard(client, userId, requestKey) {
 async function findGiftCardEvent(client, userId, requestKey) {
   const { rows: [event] } = await client.query("SELECT * FROM business_gift_card_events WHERE actor_id=$1 AND request_key=$2", [userId, requestKey]);
   return event;
+}
+
+async function readGiftCardCapacity(client, userId) {
+  // Serialize capacity changes for the destination independently from wallet
+  // locks. A send never locks the recipient wallet, so opposite-direction sends
+  // cannot form a wallet lock cycle or mint a welcome grant as a side effect.
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`rollapp:gift-card-owner:${userId}`]);
+  const { rows: [capacity] } = await client.query(`SELECT
+    COUNT(*) FILTER (WHERE owner_id=$1)::int AS owned,
+    COUNT(*) FILTER (WHERE creator_id=$1)::int AS issued
+    FROM business_gift_cards WHERE owner_id=$1 OR creator_id=$1`, [userId]);
+  return { owned: Number(capacity.owned), issued: Number(capacity.issued) };
 }
 
 export async function readGiftCardOperation(client, userId, input) {
@@ -57,6 +75,13 @@ export async function issueGiftCard(client, userId, input) {
     if (previous.business_id !== businessId) throw new RollsError("Запрос уже использован", "IDEMPOTENCY_CONFLICT", 409);
     return { id: previous.id, replayed: true };
   }
+  const capacity = await readGiftCardCapacity(client, userId);
+  if (capacity.owned >= GIFT_CARD_MAX_OWNED) {
+    throw new RollsError(`В профиле может быть не больше ${GIFT_CARD_MAX_OWNED} подарочных карт`, "GIFT_CARD_OWNERSHIP_LIMIT", 409);
+  }
+  if (capacity.issued >= GIFT_CARD_MAX_ISSUED) {
+    throw new RollsError(`Один аккаунт может выпустить не больше ${GIFT_CARD_MAX_ISSUED} подарочных карт`, "GIFT_CARD_ISSUE_LIMIT", 409);
+  }
   const id = randomUUID();
   await client.query("INSERT INTO business_gift_cards(id,business_id,creator_id,owner_id,issue_key) VALUES($1,$2,$3,$3,$4)", [id, businessId, userId, idempotencyKey]);
   return { id, replayed: false };
@@ -76,7 +101,7 @@ export async function recordGiftEvent(client, { id = randomUUID(), cardId, userI
 
 export async function changeGiftCard(client, userId, cardId, kind, input) {
   if (!["topup", "send"].includes(kind)) throw new RollsError("Неизвестное действие", "INVALID_GIFT_CARD");
-  const data = parse(kind === "topup" ? giftTopupSchema : giftSendSchema, input);
+  const data = parse(kind === "topup" ? giftTopupSchema : giftSendReplaySchema, input);
   await ensureRollWallet(client, userId);
   const event = await findGiftCardEvent(client, userId, data.idempotencyKey);
   if (event) {
@@ -84,6 +109,9 @@ export async function changeGiftCard(client, userId, cardId, kind, input) {
       throw new RollsError("Запрос уже использован для другого действия", "IDEMPOTENCY_CONFLICT", 409);
     }
     return { id: cardId, replayed: true };
+  }
+  if (kind === "send" && data.expectedBalance === undefined) {
+    throw new RollsError("Обновите карту и подтвердите сумму подарка снова", "GIFT_BALANCE_CONFIRMATION_REQUIRED", 409);
   }
   const card = await lockOwnedGiftCard(client, userId, cardId);
   if (kind === "topup") {
@@ -93,12 +121,16 @@ export async function changeGiftCard(client, userId, cardId, kind, input) {
     await client.query("UPDATE business_gift_cards SET balance=balance+$1 WHERE id=$2", [data.amount, cardId]);
   } else {
     if (data.recipientId === userId) throw new RollsError("Выберите другого человека", "SELF_TRANSFER");
-    if (data.expectedBalance !== undefined && Number(card.balance) !== data.expectedBalance) {
+    if (Number(card.balance) !== data.expectedBalance) {
       throw new RollsError("Остаток карты изменился. Проверьте сумму подарка и подтвердите отправку снова.", "GIFT_BALANCE_CHANGED", 409);
     }
     if (Number(card.balance) === 0) throw new RollsError("Сначала пополните карту", "EMPTY_GIFT_CARD", 409);
     const recipient = await client.query("SELECT id FROM users WHERE id=$1", [data.recipientId]);
     if (!recipient.rowCount) throw new RollsError("Получатель не найден", "RECIPIENT_NOT_FOUND", 404);
+    const capacity = await readGiftCardCapacity(client, data.recipientId);
+    if (capacity.owned >= GIFT_CARD_MAX_OWNED) {
+      throw new RollsError("У получателя достигнут лимит подарочных карт", "RECIPIENT_GIFT_CARD_LIMIT", 409);
+    }
     await client.query("UPDATE business_gift_cards SET owner_id=$1 WHERE id=$2", [data.recipientId, cardId]);
   }
   await recordGiftEvent(client, { cardId, userId, kind, amount: data.amount, recipientId: data.recipientId, requestKey: data.idempotencyKey });

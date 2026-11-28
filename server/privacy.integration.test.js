@@ -444,6 +444,14 @@ test("private lists stay private while link lists remain reservable", async (t) 
   const fulfilledAgainResponse = await post(`/wishes/${countedWish.id}/fulfilled`, { fulfilled: true }, ownerCookie);
   assert.equal(fulfilledAgainResponse.status, 200);
   assert.deepEqual(await fulfilledAgainResponse.json(), { status: "fulfilled" });
+  const publicFulfilledProfileResponse = await fetch(`${baseUrl}/profile/alisa`);
+  assert.equal(publicFulfilledProfileResponse.status, 200);
+  const publicFulfilledProfile = await publicFulfilledProfileResponse.json();
+  assert.equal(publicFulfilledProfile.wishes.find((wish) => wish.id === countedWish.id)?.status, "fulfilled");
+  assert.equal(publicFulfilledProfile.lists.find((list) => list.id === countList.id)?.wishCount, 1);
+  const fulfilledSharedListResponse = await fetch(`${baseUrl}/shared/${countList.shareToken}`);
+  assert.equal(fulfilledSharedListResponse.status, 200);
+  assert.equal((await fulfilledSharedListResponse.json()).wishes.some((wish) => wish.id === countedWish.id), false);
   const countListPatchResponse = await patch(`/lists/${countList.id}`, { description: "Count active only" }, ownerCookie);
   assert.equal(countListPatchResponse.status, 200);
   assert.equal((await countListPatchResponse.json()).list.wishCount, 0);

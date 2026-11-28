@@ -22,6 +22,7 @@ import { deleteOwnedWishGroup, moveOwnedWishGroup, removeWishFromOwnedGroup, syn
 import { externalCatalogItemFromRow } from "../catalog-marketplace/external-catalog.js";
 import { applyWishParticipantChanges, validateWishParticipantChanges } from "../../wish-participants.js";
 import { maxWishParticipants } from "../../../shared/modules/wishlist/wish-participants.js";
+import { MEDIA_NOTE_MAX_LENGTH, mediaNoteContent } from "../../../shared/modules/wishlist/media-note.js";
 import { getOhMyWishesRecommendationsPage } from "../catalog-marketplace/ohmywishes-brands.js";
 import { getStoredCatalogBrands, getStoredCatalogBrandPage } from "../catalog-marketplace/external-catalog-brands.js";
 import { canonicalCatalogUrl, catalogActionKey, catalogIdentityKey, externalCatalogReference, groupCatalogRows, preservedCatalogRow } from "../catalog-marketplace/wish-catalog.js";
@@ -38,7 +39,8 @@ import { findWishMarketplaceOffers } from "../assistant/wish-marketplace-search.
 import { YandexAiError } from "../assistant/yandex-ai.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
 import { canonicalRetailerProductUrl } from "../../../shared/modules/media-import/retailer-previews.js";
-import { bookmateApiUrl, isBookmateUrl, isKinopoiskUrl, isVkVideoUrl, isYandexMapsUrl, isYouTubeUrl, kinopoiskContentUrlError, parseBookmateMetadata, parseKinopoiskMetadata, parseProductMetadata, parseYandexMapsMetadata, parseYouTubeMetadata, parseYouTubeVideoId, youtubeThumbnailUrl } from "../media-import/metadata.js";
+import { isTelegramChannelUrl, telegramChannelUrl } from "../../../shared/modules/media-import/telegram-channel.js";
+import { bookmateApiUrl, isBookmateUrl, isKinopoiskUrl, isVkVideoUrl, isYandexMapsUrl, isYouTubeUrl, kinopoiskContentUrlError, parseBookmateMetadata, parseKinopoiskMetadata, parseProductMetadata, parseTelegramChannelMetadata, parseYandexMapsMetadata, parseYouTubeMetadata, parseYouTubeVideoId, youtubeThumbnailUrl } from "../media-import/metadata.js";
 
 function projectOpenPurchasePlans(openPlans, wishes) {
   const ownedWishes = new Map(wishes.map((wish) => [wish.id, wish]));
@@ -122,6 +124,7 @@ export function registerWishlistRoutes(app, {
 
   function mapWishMediaNote(row) {
     return {
+      content: mediaNoteContent(row),
       summary: row?.summary || "",
       keyIdeas: row?.key_ideas || "",
       quotes: row?.quotes || "",
@@ -934,11 +937,13 @@ export function registerWishlistRoutes(app, {
   const wishPatchSchema = wishFieldsSchema.extend({ listIds: listIdsSchema, participantChanges: wishParticipantChangesSchema.optional() });
 
   const wishMediaNoteSchema = z.object({
+    content: z.string().max(MEDIA_NOTE_MAX_LENGTH),
+  }).strict().or(z.object({
     summary: z.string().max(12000).default(""),
     keyIdeas: z.string().max(40000).default(""),
     quotes: z.string().max(40000).default(""),
     applications: z.string().max(40000).default(""),
-  }).strict();
+  }).strict());
 
   const vehicleModelsQuerySchema = z.object({
     make: z.string().trim().min(1).max(120),
@@ -1218,6 +1223,9 @@ export function registerWishlistRoutes(app, {
     const parsed = wishMediaNoteSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Конспект слишком большой или содержит неверные данные" });
     const data = parsed.data;
+    const fields = "content" in data
+      ? [data.content, "", "", ""]
+      : [data.summary, data.keyIdeas, data.quotes, data.applications];
     const outcome = await withMutationLock(`wish-media-note:${req.params.id}`, () => transaction(async (client) => {
       const owned = await client.query(
         "SELECT id FROM wishes WHERE id=$1 AND user_id=$2 FOR UPDATE",
@@ -1235,7 +1243,7 @@ export function registerWishlistRoutes(app, {
            updated_at=CURRENT_TIMESTAMP
          WHERE wish_book_notes.user_id=EXCLUDED.user_id
          RETURNING summary,key_ideas,quotes,applications,updated_at`,
-        [req.params.id, req.user.id, data.summary, data.keyIdeas, data.quotes, data.applications],
+        [req.params.id, req.user.id, ...fields],
       );
       if (!result.rowCount) return { status: 403, error: "Нет доступа к конспекту" };
       return { note: mapWishMediaNote(result.rows[0]) };
@@ -1456,7 +1464,8 @@ export function registerWishlistRoutes(app, {
         code: "kinopoisk_content_url_required",
       });
     }
-    const cacheUrl = canonicalRetailerProductUrl(metadataUrl) || metadataUrl;
+    const canonicalTelegramUrl = telegramChannelUrl(metadataUrl);
+    const cacheUrl = canonicalTelegramUrl ? new URL(canonicalTelegramUrl) : canonicalRetailerProductUrl(metadataUrl) || metadataUrl;
     const cacheKey = cacheUrl.href;
     const cached = metadataCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return res.json(cached.value);
@@ -1499,6 +1508,9 @@ export function registerWishlistRoutes(app, {
         // public Kinopoisk poster CDN is deterministic by content id, so it is a
         // faster and more reliable preview source than scraping the page shell.
         value = parseKinopoiskMetadata(metadataUrl);
+      } else if (isTelegramChannelUrl(metadataUrl)) {
+        const { html, url } = await fetchPublicHtml(canonicalTelegramUrl);
+        value = parseTelegramChannelMetadata(html, url);
       } else {
         const retailerMetadata = await resolveRetailerMetadata(metadataUrl);
         if (retailerMetadata !== null) {

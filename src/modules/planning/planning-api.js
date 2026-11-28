@@ -1,8 +1,8 @@
 import { api } from "@/modules/runtime/api.js";
 
 // Capture the selected space per render so pending saves cannot cross into another board.
-export function planningApi(spaceId) {
-  const path = (suffix) => `/planning/${suffix}?space=${encodeURIComponent(spaceId)}`;
+export function planningApi(spaceId, view) {
+  const path = (suffix) => `/planning/${suffix}?${new URLSearchParams({ space: spaceId, ...(view === "calendar" ? { view } : {}) })}`;
   return {
     get: (suffix) => api.get(path(suffix)),
     post: (suffix, body) => api.post(path(suffix), body),

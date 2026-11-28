@@ -246,16 +246,17 @@ private fun ListingDetail(
     val operation = rememberNativeMutation()
     val offerId = item.cleanString("offerId")
     var confirm by rememberSaveable { mutableStateOf(false) }
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    val external = resolveImage(item.cleanString("actionUrl"))?.takeIf { !isRollappUrl(it) }
     NativePage(layout, maxWidth = 576.dp, footer = {
         if (section == WishlistSection.Offers && offerId.isNotBlank()) {
             NativeFooter(onBack, "Скрыть предложение", !operation.busy, { confirm = true })
         } else {
-            NativeFooter(onBack, "К продавцу", external != null, { external?.let(uri::openUri) })
+            NativeBackFooter(onBack)
         }
     }) {
         ListingBody(item)
+        resolveImage(item.cleanString("actionUrl"))?.takeIf { !isRollappUrl(it) }?.let {
+            NativeMessage("Позиция показана внутри Rollapp. Переходы на внешние сайты отключены.")
+        }
         item.optJSONObject("personalOffer")?.let { offer ->
             Text("Персональное предложение", style = MaterialTheme.typography.titleLarge)
             itemPrice(offer)?.let { Text(it) }

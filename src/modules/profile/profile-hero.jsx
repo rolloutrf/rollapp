@@ -10,7 +10,7 @@ import { useProfileEditor } from "./profile-editor.jsx";
 import { ProfilePortrait } from "./profile-portrait.jsx";
 import { AppFriendsLink } from "../social/friends-link.jsx";
 
-export function PersistentProfileHero({ user, wishlistChrome = false, sectionNavigation }) {
+export function PersistentProfileHero({ user, wishlistChrome = false, storefront = false, sectionNavigation }) {
   const { openProfileEditor } = useProfileEditor();
   const location = useLocation();
   const wishlistPage = useMatch(APP_HOME);
@@ -20,7 +20,12 @@ export function PersistentProfileHero({ user, wishlistChrome = false, sectionNav
     : user;
   const editable = !access.active || access.isOwner;
   return (
-    <section className="wishes-page__hero persistent-profile-hero" data-persistent-profile aria-labelledby="persistent-profile-name">
+    <section
+      className={`wishes-page__hero persistent-profile-hero${storefront ? " storefront-profile-hero" : ""}`}
+      data-persistent-profile
+      data-storefront-profile={storefront ? "" : undefined}
+      aria-labelledby="persistent-profile-name"
+    >
       <div className="wishes-page__identity wishes-page__identity--readonly">
         <div className="sphere-share-avatars">
           {/^\/app\/friends(?:\/|$)/.test(location.pathname) ? <StoryAvatar user={profile} own={editable} onEditProfile={openProfileEditor}>

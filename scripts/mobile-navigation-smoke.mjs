@@ -26,8 +26,10 @@ async function checkFriendsToggle(page, width) {
  const find = group.getByRole('button', { name: 'Найти друзей', exact: true });
  const followers = group.getByRole('button', { name: 'Подписчики', exact: true });
  const subscriptions = group.getByRole('button', { name: 'Подписки', exact: true });
+ const map = group.getByRole('button', { name: 'Карта', exact: true });
  const pressed = group.locator('[aria-pressed="true"]');
  await find.waitFor();
+ await map.waitFor();
  assert.deepEqual(await group.getByRole('button').allTextContents(), [
   'Подписки', 'Подписчики', 'Найти друзей', 'Карта',
  ]);
@@ -62,6 +64,12 @@ async function checkFriendsToggle(page, width) {
  await page.goBack();
  await page.getByRole('searchbox', { name: 'Имя или @профиль' }).waitFor();
  assert.equal(await pressed.innerText(), 'Найти друзей');
+ await map.click();
+ await page.waitForURL('**/app/friends/map');
+ await page.getByText('Нужен ключ Яндекс Карт', { exact: true }).waitFor();
+ assert.equal(await pressed.innerText(), 'Карта');
+ await page.goBack();
+ await page.getByRole('searchbox', { name: 'Имя или @профиль' }).waitFor();
 }
 try{
  // JS navigation must follow CSS even if the browser reports a different
@@ -82,7 +90,13 @@ try{
  }finally{await viewportPage.close();}
  for(const width of [320,390,640,767,768,820,1024,1440,1920]){
   const page=await browser.newPage({viewport:{width,height:width===820?414:844}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',route=>{errors.push('Unexpected API request');return route.abort();});
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',route=>{
+   if(new URL(route.request().url()).pathname==='/api/friend-map')return route.fulfill({json:{
+    configured:false,notificationsConfigured:true,preferences:{shareLocation:false,nearbyNotifications:false},
+    selfLocation:null,friends:[],favoritePlaces:[],unmappedFavoriteCount:0,locationTtlMinutes:10,
+   }});
+   errors.push('Unexpected API request');return route.abort();
+  });
   for(const route of ['/app/spheres/career?tab=about','/app/wishes?tab=products','/app/spheres/identity?tab=ideal-state','/app/spheres/health?tab=medications','/app/wishes?guest=1']){
    await page.goto(origin+route);
    const sphere=page.getByRole('button',{name:'Открыть переключатель сфер',exact:true}),select=page.locator('.global-service-select');await sphere.waitFor();

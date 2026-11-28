@@ -316,13 +316,14 @@ try {
     await group.getByRole("button", { name: "Закрыть группу", exact: true }).click();
     await group.waitFor({ state: "detached" });
     await page.goto(`${smokeOrigin(server)}/__fundraising?mode=non-product`);
-    await page.getByText("Часы 1", { exact: true }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await group.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), [], "A non-product group must not request fundraiser data");
+    assert.equal(await trigger.count(), 0, "A non-product group must not expose fundraiser actions");
+    assert.equal(await summary.count(), 0, "A non-product group must retain its ordinary count");
     await group.getByText("6 желаний", { exact: true }).waitFor();
-    assert.equal(await trigger.count(), 0);
-    assert.equal(await drawer.count(), 0);
-    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), []);
     assert.deepEqual(errors, []);
-    console.log(`PASS fundraising ${width}: focus, scroll, create/edit/resume, zero-balance issue, Finance, purchases, contributions, retry, access and geometry`);
+    console.log(`PASS fundraising ${width}: product-only, focus, scroll, create/edit/resume, zero-balance issue, Finance, purchases, contributions, retry, access and geometry`);
     await page.close();
   }
 } finally { await browser.close(); await server.close(); }

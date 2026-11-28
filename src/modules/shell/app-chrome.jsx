@@ -10,7 +10,7 @@ import { Button as ShadcnButton } from "@/components/ui/button";
 import { BusinessCatalogSelect } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { canAccessPrivateSpheres } from "./service-navigation.js";
+import { canAccessSphere } from "./service-navigation.js";
 import { isPublicWishDetailPath, APP_BUSINESS_ACCESS_PATH, APP_WISH_CATALOG_PATH } from "./app-routing.js";
 import { matchesProfileAddress, publicSpacePath, publicProfileRoute } from "../../../shared/modules/profile/profile-links.js";
 import { SPACES } from "../categories/wish-spaces.jsx";
@@ -34,7 +34,7 @@ export function GlobalAppChrome() {
   const brandCatalog = location.pathname === APP_WISH_CATALOG_PATH && isBrandCatalogSearch(location.search);
   const requestedService = serviceChromeFromPath(location.pathname);
   const sharedOwner = new URLSearchParams(location.search).get("owner");
-  const service = ["wishlist", "planning"].includes(requestedService?.id) || canAccessPrivateSpheres(user) || sharedOwner
+  const service = ["wishlist", "planning"].includes(requestedService?.id) || canAccessSphere(user, requestedService?.id) || sharedOwner
     ? requestedService
     : null;
   const publicRoute = publicProfileRoute(location.pathname);

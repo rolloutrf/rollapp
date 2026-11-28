@@ -12,11 +12,12 @@
 		A41000000000000000000003 /* RollappURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000003 /* RollappURL.swift */; };
 		A41000000000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000004 /* Assets.xcassets */; };
 		A41000000000000000000005 /* RollappAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000007 /* RollappAPI.swift */; };
-		A41000000000000000000006 /* RollappWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000008 /* RollappWebView.swift */; };
+		A41000000000000000000006 /* NativeModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000008 /* NativeModules.swift */; };
 		A41000000000000000000007 /* WishlistData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000009 /* WishlistData.swift */; };
 		A41000000000000000000008 /* WishlistScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000A /* WishlistScreen.swift */; };
 		A41000000000000000000009 /* WishlistComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000B /* WishlistComponents.swift */; };
 		A4100000000000000000000C /* FriendsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000F /* FriendsScreen.swift */; };
+		A4100000000000000000000D /* PlanningScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000010 /* PlanningScreen.swift */; };
 		A4100000000000000000000A /* Geist.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000C /* Geist.ttf */; };
 		A4100000000000000000000B /* Geist-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000D /* Geist-OFL.txt */; };
 /* End PBXBuildFile section */
@@ -29,11 +30,12 @@
 		A42000000000000000000005 /* Rollapp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Rollapp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A42000000000000000000006 /* Rollapp.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Rollapp.xcconfig; sourceTree = "<group>"; };
 		A42000000000000000000007 /* RollappAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollappAPI.swift; sourceTree = "<group>"; };
-		A42000000000000000000008 /* RollappWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollappWebView.swift; sourceTree = "<group>"; };
+		A42000000000000000000008 /* NativeModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeModules.swift; sourceTree = "<group>"; };
 		A42000000000000000000009 /* WishlistData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WishlistData.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000A /* WishlistScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WishlistScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000B /* WishlistComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WishlistComponents.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000F /* FriendsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FriendsScreen.swift"; sourceTree = "<group>"; };
+		A42000000000000000000010 /* PlanningScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlanningScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000000C /* Geist.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Resources/Geist.ttf"; sourceTree = "<group>"; };
 		A4200000000000000000000D /* Geist-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Geist-OFL.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -65,12 +67,13 @@
 				A42000000000000000000002 /* RollappSession.swift */,
 				A42000000000000000000003 /* RollappURL.swift */,
 				A42000000000000000000007 /* RollappAPI.swift */,
-				A42000000000000000000008 /* RollappWebView.swift */,
+				A42000000000000000000008 /* NativeModules.swift */,
 				A42000000000000000000004 /* Assets.xcassets */,
 				A42000000000000000000009 /* WishlistData.swift */,
 				A4200000000000000000000A /* WishlistScreen.swift */,
 				A4200000000000000000000B /* WishlistComponents.swift */,
 				A4200000000000000000000F /* FriendsScreen.swift */,
+				A42000000000000000000010 /* PlanningScreen.swift */,
 				A4200000000000000000000C /* Geist.ttf */,
 				A4200000000000000000000D /* Geist-OFL.txt */,
 			);
@@ -153,11 +156,12 @@
 				A41000000000000000000002 /* RollappSession.swift in Sources */,
 				A41000000000000000000003 /* RollappURL.swift in Sources */,
 				A41000000000000000000005 /* RollappAPI.swift in Sources */,
-				A41000000000000000000006 /* RollappWebView.swift in Sources */,
+				A41000000000000000000006 /* NativeModules.swift in Sources */,
 				A41000000000000000000007 /* WishlistData.swift in Sources */,
 				A41000000000000000000008 /* WishlistScreen.swift in Sources */,
 				A41000000000000000000009 /* WishlistComponents.swift in Sources */,
 				A4100000000000000000000C /* FriendsScreen.swift in Sources */,
+				A4100000000000000000000D /* PlanningScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

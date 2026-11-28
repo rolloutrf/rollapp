@@ -23,11 +23,11 @@ test("group fundraising uses existing production schema; all test data and trans
       await client.query("INSERT INTO roll_wallets (user_id,balance) VALUES ($1,500)", [id]);
       await client.query("INSERT INTO roll_transactions (id,kind,recipient_id,amount) VALUES ($1,'welcome',$2,100)", [randomUUID(), id]);
     }
-    await client.query("INSERT INTO wishlists (id,user_id,title,share_token,space) VALUES ($1,$2,'Часы',$3,'products')", [listId, owner, randomUUID()]);
-    await client.query("INSERT INTO wishes (id,user_id,title,space) VALUES ($1,$2,'Часы','products')", [wishId, owner]);
+    await client.query("INSERT INTO wishlists (id,user_id,title,share_token,space) VALUES ($1,$2,'Часы',$3,'places')", [listId, owner, randomUUID()]);
+    await client.query("INSERT INTO wishes (id,user_id,title,space) VALUES ($1,$2,'Часы','places')", [wishId, owner]);
     await client.query("INSERT INTO wishlist_wishes (wishlist_id,wish_id) VALUES ($1,$2)", [listId, wishId]);
-    await client.query("INSERT INTO wish_groups (id,wishlist_id,space,title) VALUES ($1,$2,'products','Часы')", [groupId, listId]);
-    await client.query("INSERT INTO wish_group_members (group_id,wishlist_id,space,wish_id) VALUES ($1,$2,'products',$3)", [groupId, listId, wishId]);
+    await client.query("INSERT INTO wish_groups (id,wishlist_id,space,title) VALUES ($1,$2,'places','Часы')", [groupId, listId]);
+    await client.query("INSERT INTO wish_group_members (group_id,wishlist_id,space,wish_id) VALUES ($1,$2,'places',$3)", [groupId, listId, wishId]);
     const app = express(); app.use(express.json());
     app.use((req, res, next) => { if (req.headers["x-test-user"]) req.user = { id: req.headers["x-test-user"] }; next(); });
     let savepoint = 0;
@@ -50,7 +50,7 @@ test("group fundraising uses existing production schema; all test data and trans
       return { status: response.status, ...await response.json() };
     };
     const balances = async () => (await client.query("SELECT user_id,balance::text FROM roll_wallets WHERE user_id=ANY($1::text[]) ORDER BY user_id", [[owner, donor, stranger]])).rows;
-    await t.test("guest reads are read-only; only the owner can open a product-group fundraiser", async () => {
+    await t.test("guest reads are read-only; only the owner can open a fundraiser for a non-product group", async () => {
       assert.equal((await call("GET", endpoint, undefined, null)).fundraiser, null);
       assert.equal((await call("POST", endpoint, { target: 1000 }, null)).status, 401);
       assert.equal((await call("POST", endpoint, { target: 1000 }, stranger)).status, 404);
@@ -58,9 +58,7 @@ test("group fundraising uses existing production schema; all test data and trans
       assert.equal(created.status, 201); assert.equal(created.fundraiser.target, 1000);
       assert.equal((await call("PATCH", endpoint, { target: 2000, accepting: false }, stranger)).status, 404);
       assert.equal((await call("POST", endpoint, { target: 1000 })).fundraiser.id, created.fundraiser.id);
-      await client.query("UPDATE wish_groups SET space='places' WHERE id=$1", [groupId]);
-      assert.equal((await call("GET")).status, 404);
-      await client.query("UPDATE wish_groups SET space='products' WHERE id=$1", [groupId]);
+      assert.equal((await call("GET")).status, 200);
     });
     const input = { amount: 100, idempotencyKey: randomUUID() };
     await t.test("confirmed contribution is atomic, visible in the existing wallet ledger and replayed exactly once", async () => {

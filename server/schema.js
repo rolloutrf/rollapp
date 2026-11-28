@@ -16,6 +16,7 @@ import { personalOffersSchema } from "./personal-offers.js";
 import { giftCardsSchema } from "./modules/loyalty/gift-cards-schema.js";
 import { planningSchema } from "./modules/planning/planning.js";
 import { profileWishlistLinksColumn } from "./modules/profile/profile-wishlists.js";
+import { profileSpheresColumn } from "./modules/profile/profile-spheres.js";
 import { notesSchema } from "./modules/planning/notes.js";
 import { noteGroupsSchema } from "./modules/planning/note-groups.js";
 import { privateDataSchema } from "./private-data-schema.js";
@@ -62,6 +63,7 @@ const schema = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'personal';
   ${profileWishlistLinksColumn};
+  ${profileSpheresColumn};
   ${businessCategorySchema};
   ${wishlistBusinessSchema}
   ${placeListingsSchema}

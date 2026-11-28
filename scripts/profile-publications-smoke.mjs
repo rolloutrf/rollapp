@@ -277,10 +277,17 @@ try {
       const space = page.getByRole("combobox", { name: "Раздел сервиса Вишлист" });
       const listNavigation = page.locator("[data-wishlist-list-navigation]");
       const list = page.getByRole("button", { name: /^Подборка/ });
-      const wish = page.getByRole("button", { name: "Открыть желание «Фильм для вечера»" });
+      const wish = page.getByRole("button", { name: "Редактировать желание «Фильм для вечера»" });
       if (routing === "wishlist") await list.click();
       await wish.waitFor();
       assert.equal(await list.getAttribute("aria-pressed"), "true");
+      await wish.click();
+      const wishEditor = page.getByRole("dialog", { name: "Редактирование желания «Фильм для вечера»", exact: true });
+      await wishEditor.waitFor();
+      assert.equal(await page.getByRole("dialog", { name: "Желание: Фильм для вечера", exact: true }).count(), 0);
+      await wishEditor.getByRole("button", { name: "Закрыть", exact: true }).click();
+      await wishEditor.waitFor({ state: "hidden" });
+      await wish.waitFor();
       const original = await rail.elementHandle();
       const avatar = await profileHeading.elementHandle();
 
@@ -413,6 +420,11 @@ try {
         await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
         const beforeScroll = await rail.evaluate(node => node.getBoundingClientRect().top);
         await page.evaluate(() => scrollTo({ top: 180, behavior: "instant" }));
+        await page.waitForFunction(({ beforeScroll }) => {
+          const node = document.querySelector('.wishlist-section-navigation');
+          return window.scrollY > 0
+            && Math.abs(node.getBoundingClientRect().top - (beforeScroll - window.scrollY)) <= 1;
+        }, { beforeScroll });
         const scrolled = await page.evaluate(() => window.scrollY);
         assert(scrolled > 0);
         assert(Math.abs(await rail.evaluate(node => node.getBoundingClientRect().top) - (beforeScroll - scrolled)) <= 1);

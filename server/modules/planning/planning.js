@@ -5,7 +5,9 @@ import { readAssistantNote } from "../assistant/assistant-note-tasks.js";
 import { defaultPlanningColumns, isPlanningDate, movePlanningTask, orderPlanningTasks, PLANNING_STATUSES } from "../../../shared/modules/planning/planning.js";
 import { scheduleError, timeMinutes } from "../../../shared/modules/calendar/planning-calendar.js";
 import { planningContacts, withPlanningContacts } from "./planning-contacts.js";
+import { planningEventSharingSchema, replacePlanningAttendees, validatePlanningAttendees, withPlanningAttendees } from "./planning-attendees.js";
 import { occursOn, recurrenceError } from "../../../shared/modules/planning/planning-recurrence.js";
+import { maxPlanningAttendees } from "../../../shared/modules/planning/planning-attendees.js";
 
 import { nextReplenishmentDate, openPurchaseItem, plannedPurchaseItem, purchaseTaskId } from "../../../shared/modules/planning/purchase-plan.js";
 import { preserveLegacyPurchaseHistory, recordPurchase } from "./purchase-history.js";
@@ -36,6 +38,7 @@ export const planningSchema = `
   ALTER TABLE planning_tasks ADD COLUMN IF NOT EXISTS contact_ids JSONB NOT NULL DEFAULT '[]';
   ALTER TABLE planning_tasks ADD COLUMN IF NOT EXISTS expected_result TEXT NOT NULL DEFAULT '';
   ALTER TABLE planning_tasks ADD COLUMN IF NOT EXISTS actual_result TEXT NOT NULL DEFAULT '';
+  ${planningEventSharingSchema}
   CREATE TABLE IF NOT EXISTS planning_spaces (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -58,6 +61,8 @@ export const planningSchema = `
 const taskFields = z.object({
   title: z.string().trim().min(1).max(200),
   contactIds: z.array(z.string().trim().min(1).max(100)).max(50).transform((ids) => [...new Set(ids)]),
+  attendeeUserIds: z.array(z.string().trim().min(1).max(150)).max(maxPlanningAttendees).transform((ids) => [...new Set(ids)]),
+  location: z.string().trim().max(500),
   description: z.string().trim().max(5000),
   expectedResult: z.string().trim().max(5000),
   actualResult: z.string().trim().max(5000),
@@ -80,6 +85,8 @@ const taskFields = z.object({
 });
 export const planningTaskSchema = taskFields.omit({ archived: true }).extend({
   contactIds: taskFields.shape.contactIds.default([]),
+  attendeeUserIds: taskFields.shape.attendeeUserIds.default([]),
+  location: taskFields.shape.location.default(""),
   description: taskFields.shape.description.default(""),
   expectedResult: taskFields.shape.expectedResult.default(""),
   actualResult: taskFields.shape.actualResult.default(""),
@@ -100,7 +107,7 @@ const moveSchema = z.object({ beforeId: z.string().min(1).max(100).nullable().de
 const taskColumns = `id, title, description, expected_result AS "expectedResult", actual_result AS "actualResult", status, to_char(due_on, 'YYYY-MM-DD') AS "dueOn",
   COALESCE(column_id,status) AS "columnId", COALESCE(completed,status='done') AS completed, archived,
   to_char(start_time, 'HH24:MI') AS "startTime", duration_minutes AS "durationMinutes",
-  recurrence, recurrence_completed_dates AS "recurrenceCompletedDates", related_items AS "relatedItems", contact_ids AS "contactIds"`;
+  recurrence, recurrence_completed_dates AS "recurrenceCompletedDates", related_items AS "relatedItems", contact_ids AS "contactIds", location`;
 const revisionColumn = `to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS revision`;
 const fail = (status, message) => Object.assign(new Error(message), { planningStatus: status });
 export const planningSpaceSchema = z.object({ kind: z.enum(["kanban", "calendar", "todo"]), title: z.string().trim().min(1).max(100) });
@@ -124,9 +131,9 @@ export function lockPlanningOwner(q, userId) {
 const columnStatus = (column) => column.complete ? "done" : column.id === "doing" ? "doing" : "todo";
 
 async function insertTask(q, userId, board, column, task, id = randomUUID()) {
-  const result = await q(`INSERT INTO planning_tasks (id,user_id,title,description,status,due_on,column_id,completed,start_time,duration_minutes,space_id,recurrence,related_items,contact_ids,expected_result,actual_result)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING ${taskColumns}`,
-  [id, userId, task.title, task.description, columnStatus(column), task.dueOn || null, column.id, task.completed ?? column.complete, task.startTime || null, task.durationMinutes ?? 60, board.spaceId, task.recurrence ? JSON.stringify(task.recurrence) : null, JSON.stringify(task.relatedItems), JSON.stringify(task.contactIds), task.expectedResult ?? "", task.actualResult ?? ""]);
+  const result = await q(`INSERT INTO planning_tasks (id,user_id,title,description,status,due_on,column_id,completed,start_time,duration_minutes,space_id,recurrence,related_items,contact_ids,expected_result,actual_result,location)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING ${taskColumns}`,
+  [id, userId, task.title, task.description, columnStatus(column), task.dueOn || null, column.id, task.completed ?? column.complete, task.startTime || null, task.durationMinutes ?? 60, board.spaceId, task.recurrence ? JSON.stringify(task.recurrence) : null, JSON.stringify(task.relatedItems), JSON.stringify(task.contactIds), task.expectedResult ?? "", task.actualResult ?? "", task.location ?? ""]);
   return result.rows[0];
 }
 
@@ -300,9 +307,30 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
     ? q("UPDATE planning_spaces SET columns_json=$3,task_order=$4 WHERE id=$1 AND user_id=$2", [board.spaceId, userId, JSON.stringify(board.columns), JSON.stringify(board.order)])
     : q(`INSERT INTO planning_boards (user_id,columns_json,task_order) VALUES ($1,$2,$3)
     ON CONFLICT (user_id) DO UPDATE SET columns_json=EXCLUDED.columns_json,task_order=EXCLUDED.task_order,updated_at=CURRENT_TIMESTAMP`, [userId, JSON.stringify(board.columns), JSON.stringify(board.order)]);
-  const readTasks = async (q, userId, board) => {
+  const withTaskPeople = async (q, userId, tasks) => withPlanningAttendees(q, await withPlanningContacts(q, userId, tasks));
+  const readTasks = async (q, userId, board, { includeInvitations = false } = {}) => {
     const result = await q(`SELECT ${taskColumns} FROM planning_tasks WHERE user_id=$1 AND space_id=$2 AND id NOT LIKE 'apple-device:%' ORDER BY created_at,id`, [userId, board.spaceId]);
-    return withPlanningContacts(q, userId, orderPlanningTasks(result.rows, board.order));
+    const owned = orderPlanningTasks(result.rows, board.order);
+    if (!includeInvitations || board.spaceId !== "main") return withTaskPeople(q, userId, owned);
+    const invited = await q(`SELECT shared_task.*,
+        jsonb_build_object('id',organizer.id,'username',organizer.username,'name',organizer.name,'avatarUrl',organizer.avatar_url) AS organizer
+      FROM (SELECT ${taskColumns},user_id AS "organizerId" FROM planning_tasks
+        WHERE archived=false AND due_on IS NOT NULL
+          AND id IN (SELECT task_id FROM planning_task_attendees WHERE user_id=$1)) shared_task
+      JOIN users organizer ON organizer.id=shared_task."organizerId"
+      ORDER BY shared_task."dueOn",shared_task."startTime",shared_task.id`, [userId]);
+    const defaultColumn = board.columns.find(({ complete }) => !complete)?.id || board.columns[0]?.id || "";
+    const shared = invited.rows.map((task) => ({
+      ...task,
+      shared: true,
+      columnId: defaultColumn,
+      contactIds: [],
+      contacts: [],
+      relatedItems: [],
+      expectedResult: "",
+      actualResult: "",
+    }));
+    return withTaskPeople(q, userId, [...owned, ...shared]);
   };
   const responseBoard = async (q, userId, board) => ({ columns: board.columns, tasks: await readTasks(q, userId, board) });
   const ownedColumn = (board, id) => {
@@ -338,7 +366,10 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
   app.get("/api/planning/tasks", requireAuth, asyncRoute(async (req, res) => {
     try {
       const board = await readBoard(query, req.user.id, req.query.space);
-      res.set("Cache-Control", "no-store").json(await responseBoard(query, req.user.id, board));
+      res.set("Cache-Control", "no-store").json({
+        columns: board.columns,
+        tasks: await readTasks(query, req.user.id, board, { includeInvitations: req.query.view === "calendar" }),
+      });
     } catch (error) {
       if (error.planningStatus) return res.status(error.planningStatus).json({ error: error.message });
       throw error;
@@ -373,10 +404,13 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
     const task = planningTaskSchema.parse(req.body);
     const error = scheduleError(task) || recurrenceError(task);
     if (error) throw fail(400, error);
+    if (task.attendeeUserIds.length && !task.dueOn) throw fail(400, "Укажите дату встречи с участниками");
     await planningContacts(q, req.user.id, task.contactIds, { validate: true });
+    await validatePlanningAttendees(q, req.user.id, task.attendeeUserIds);
     const column = ownedColumn(board, task.columnId || task.status);
     const created = await insertTask(q, req.user.id, board, column, task);
-    return { task: (await withPlanningContacts(q, req.user.id, [created]))[0] };
+    await replacePlanningAttendees(q, created.id, task.attendeeUserIds);
+    return { task: (await withTaskPeople(q, req.user.id, [created]))[0] };
   }));
   app.patch("/api/planning/tasks/:id/move", requireAuth, mutate(async (req, q, board) => {
     const { columnId, beforeId } = moveSchema.extend({ columnId: taskFields.shape.columnId }).parse(req.body);
@@ -397,6 +431,7 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
     const patch = planningPatchSchema.parse(req.body);
     const existing = await q(`SELECT ${taskColumns} FROM planning_tasks WHERE id=$1 AND user_id=$2 AND space_id=$3`, [req.params.id, req.user.id, board.spaceId]);
     if (!existing.rowCount) throw fail(404, "Задача не найдена");
+    existing.rows = await withPlanningAttendees(q, existing.rows);
     if (subscriptionItem(existing.rows[0])) throw fail(409, "Измените напоминание через карточку подписки");
     if (purchaseCareItem(existing.rows[0])) throw fail(409, "Измените напоминание через карточку покупки");
     const purchase = plannedPurchaseItem(existing.rows[0]);
@@ -416,13 +451,16 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
       const result = await q(`UPDATE planning_tasks SET recurrence_completed_dates=$4,updated_at=CURRENT_TIMESTAMP
         WHERE id=$1 AND user_id=$2 AND space_id=$3 RETURNING ${taskColumns}`,
       [req.params.id, req.user.id, board.spaceId, JSON.stringify([...dates].sort())]);
-      return { task: (await withPlanningContacts(q, req.user.id, result.rows))[0] };
+      return { task: (await withTaskPeople(q, req.user.id, result.rows))[0] };
     }
     if (["dueOn", "startTime", "durationMinutes", "recurrence"].some((key) => key in patch)) {
       const updated = { ...existing.rows[0], ...patch };
       const error = scheduleError(updated) || recurrenceError(updated);
       if (error) throw fail(400, error);
     }
+    const attendeeUserIds = patch.attendeeUserIds ?? existing.rows[0].attendeeUserIds;
+    const nextDueOn = "dueOn" in patch ? patch.dueOn : existing.rows[0].dueOn;
+    if (attendeeUserIds.length && !nextDueOn) throw fail(400, "Укажите дату встречи с участниками");
     if (patch.columnId || patch.status) {
       const column = ownedColumn(board, patch.columnId || patch.status);
       patch.columnId = column.id;
@@ -430,13 +468,15 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
       if (patch.completed === undefined) patch.completed = column.complete;
     }
     if (patch.contactIds) await planningContacts(q, req.user.id, patch.contactIds, { validate: true });
-    const fields = { contactIds: "contact_ids", title: "title", description: "description", expectedResult: "expected_result", actualResult: "actual_result", status: "status", dueOn: "due_on", columnId: "column_id", completed: "completed", archived: "archived", startTime: "start_time", durationMinutes: "duration_minutes", recurrence: "recurrence", relatedItems: "related_items" };
-    const entries = Object.entries(patch);
-    const result = await q(`UPDATE planning_tasks SET ${entries.map(([key], index) => `${fields[key]}=$${index + 3}`).join(",")}, updated_at=CURRENT_TIMESTAMP
+    if (patch.attendeeUserIds) await validatePlanningAttendees(q, req.user.id, patch.attendeeUserIds);
+    const fields = { contactIds: "contact_ids", location: "location", title: "title", description: "description", expectedResult: "expected_result", actualResult: "actual_result", status: "status", dueOn: "due_on", columnId: "column_id", completed: "completed", archived: "archived", startTime: "start_time", durationMinutes: "duration_minutes", recurrence: "recurrence", relatedItems: "related_items" };
+    const entries = Object.entries(patch).filter(([key]) => key !== "attendeeUserIds");
+    const result = entries.length ? await q(`UPDATE planning_tasks SET ${entries.map(([key], index) => `${fields[key]}=$${index + 3}`).join(",")}, updated_at=CURRENT_TIMESTAMP
       WHERE id=$1 AND user_id=$2 RETURNING ${taskColumns}`,
-    [req.params.id, req.user.id, ...entries.map(([key, value]) => key === "recurrence" ? value && JSON.stringify(value) : ["relatedItems", "contactIds"].includes(key) ? JSON.stringify(value) : ["dueOn", "startTime"].includes(key) ? value || null : value)]);
+    [req.params.id, req.user.id, ...entries.map(([key, value]) => key === "recurrence" ? value && JSON.stringify(value) : ["relatedItems", "contactIds"].includes(key) ? JSON.stringify(value) : ["dueOn", "startTime"].includes(key) ? value || null : value)]) : existing;
     if (!result.rowCount) throw fail(404, "Задача не найдена");
-    return { task: (await withPlanningContacts(q, req.user.id, result.rows))[0] };
+    if (patch.attendeeUserIds) await replacePlanningAttendees(q, req.params.id, patch.attendeeUserIds);
+    return { task: (await withTaskPeople(q, req.user.id, result.rows))[0] };
   }));
   app.delete("/api/planning/tasks/:id", requireAuth, mutate(async (req, q, board) => {
     if (board.spaceId === "main" && /^(subscription-renewal|purchase-care):/.test(req.params.id)) {

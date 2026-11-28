@@ -201,6 +201,7 @@ test("fulfillment sets seven days; dispute decision requires an exact amount and
   const refund = scripted([installed, [/FOR UPDATE/, [dispute]], [/clock_timestamp/, [{ now }]], [/FROM roll_marketplace_order_events/, []],
     installed, [/FROM business_gift_cards WHERE id=\$1 FOR UPDATE/, [{ id: "card" }]],
     [/SUM\(amount\)/, [{ held: "30" }], (args) => assert.deepEqual(args, ["card", fixture.id])],
+    [/unique_refundable/, [{ held: "0" }], (args) => assert.deepEqual(args, ["card", fixture.id])],
     [/UPDATE business_gift_cards SET balance=balance\+/, [{ id: card.id }], (args) => assert.deepEqual(args, [70, "card", 999999900])],
     [/INSERT INTO business_gift_card_events/, [], ([, cardId, actor, amount, , payment]) => assert.deepEqual([cardId, actor, amount, payment], ["card", "buyer", 70, "payment-event"])],
     [/INSERT INTO roll_marketplace_order_events/, [], (args) => assert.deepEqual(args, [fixture.id, "resolve_refund", null, "reviewer", "Причина решения", now])],

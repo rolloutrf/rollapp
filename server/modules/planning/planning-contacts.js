@@ -4,8 +4,8 @@ import { contactFromOverride } from "../contacts/contacts.js";
 export async function planningContacts(query, userId, ids, { validate = false } = {}) {
   const unique = [...new Set(ids)];
   if (!unique.length) return [];
-  // Match the career contacts access gate, including imported source contacts.
-  const access = await query("SELECT user_id FROM default_follow_targets WHERE user_id=$1", [userId]);
+  // Match the independently enabled Career sphere, including imported contacts.
+  const access = await query("SELECT id FROM users WHERE id=$1 AND 'career'=ANY(enabled_spheres)", [userId]);
   if (!access.rows.length) {
     if (validate) throw Object.assign(new Error("Раздел контактов недоступен"), { planningStatus: 403 });
     return [];

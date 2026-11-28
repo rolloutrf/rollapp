@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
-import { changeGiftCard, giftIssueSchema, giftSendSchema, giftTopupSchema, issueGiftCard, registerGiftCardRoutes } from "./gift-cards.js";
+import { changeGiftCard, GIFT_CARD_MAX_ISSUED, GIFT_CARD_MAX_OWNED, giftIssueSchema, giftSendSchema, giftTopupSchema, issueGiftCard, registerGiftCardRoutes } from "./gift-cards.js";
 import { purchaseBusinessMarketplaceItem } from "../catalog-marketplace/business-marketplace.js";
 import { refundRollPurchase } from "../checkout/roll-purchases.js";
 
 const result = (rows = []) => ({ rows, rowCount: rows.length });
 // SQL-boundary unit tests; no database, schema initialization or balance writes.
-function clientFor(handler, { marketplace = false } = {}) {
+function clientFor(handler, { marketplace = false, legacyHeld = 0 } = {}) {
   const statements = [];
   return { statements, async query(sql, params) {
     statements.push({ sql, params });
     if (sql.startsWith("INSERT INTO roll_wallets") || sql.startsWith("SELECT user_id FROM roll_wallets") || sql.includes("VALUES ($1,'welcome'")) return result();
     if (sql.includes("to_regclass('business_gift_card_events')")) return result([{ events: "business_gift_card_events" }]);
     if (sql.includes("to_regclass('roll_marketplace_orders')")) return result([{ orders: marketplace, events: marketplace }]);
+    if (sql.includes(") unique_refundable")) return result([{ held: String(legacyHeld) }]);
     return handler(sql, params);
   } };
 }
@@ -24,6 +25,7 @@ test("gift inputs reject fractional, negative, excessive amounts and client-supp
   assert.equal(giftTopupSchema.safeParse({ amount: 1, idempotencyKey }).success, true);
   assert.equal(giftIssueSchema.safeParse({ businessId: "business", ownerId: "victim", idempotencyKey }).success, false);
   assert.equal(giftSendSchema.safeParse({ recipientId: "friend", amount: 1, idempotencyKey }).success, false);
+  assert.equal(giftSendSchema.safeParse({ recipientId: "friend", expectedBalance: 0, idempotencyKey }).success, true);
 });
 
 test("only an existing business can issue a card", async () => {
@@ -40,6 +42,14 @@ test("replaying a send succeeds after ownership has moved without another mutati
   });
   assert.equal((await changeGiftCard(client, "owner", "card", "send", { recipientId: "friend", idempotencyKey })).replayed, true);
   assert(!client.statements.some(({ sql }) => sql.startsWith("UPDATE")));
+});
+
+test("a new send requires the exact confirmed balance while an old committed send remains replayable", async () => {
+  const client = clientFor((sql) => sql.includes("FROM business_gift_card_events") ? result() : assert.fail(sql));
+  await assert.rejects(changeGiftCard(client, "owner", "card", "send", {
+    recipientId: "friend", idempotencyKey: randomUUID(),
+  }), { code: "GIFT_BALANCE_CONFIRMATION_REQUIRED" });
+  assert(!client.statements.some(({ sql }) => sql.includes("FROM business_gift_cards") || sql.startsWith("UPDATE")));
 });
 
 test("a retry cannot change its card, amount, kind or recipient", async () => {
@@ -78,12 +88,54 @@ test("top-ups preserve capacity reserved for protected refunds before debiting t
   assert(!client.statements.some(({ sql }) => sql.startsWith("UPDATE")));
 });
 
+test("top-ups preserve capacity for refundable legacy card orders", async () => {
+  const client = clientFor((sql) => {
+    if (sql.includes("FROM business_gift_card_events")) return result();
+    if (sql.includes("FROM business_gift_cards")) return result([{ owner_id: "owner", balance: 999999900 }]);
+    assert.fail(sql);
+  }, { legacyHeld: 75 });
+  await assert.rejects(changeGiftCard(client, "owner", "card", "topup", {
+    amount: 30, idempotencyKey: randomUUID(),
+  }), { code: "GIFT_CARD_LIMIT" });
+  assert(!client.statements.some(({ sql }) => sql.startsWith("UPDATE")));
+});
+
 test("empty cards and self-sends cannot move ownership", async () => {
   for (const [recipientId, balance, code] of [["owner", 10, "SELF_TRANSFER"], ["friend", 0, "EMPTY_GIFT_CARD"]]) {
     const client = clientFor((sql) => sql.includes("FROM business_gift_card_events") ? result() : result([{ owner_id: "owner", balance }]));
-    await assert.rejects(changeGiftCard(client, "owner", "card", "send", { recipientId, idempotencyKey: randomUUID() }), { code });
+    await assert.rejects(changeGiftCard(client, "owner", "card", "send", { recipientId, expectedBalance: balance, idempotencyKey: randomUUID() }), { code });
     assert(!client.statements.some(({ sql }) => sql.startsWith("UPDATE")));
   }
+});
+
+test("issuance and receipt fail closed at durable account limits", async () => {
+  for (const [capacity, code] of [
+    [{ owned: GIFT_CARD_MAX_OWNED, issued: 1 }, "GIFT_CARD_OWNERSHIP_LIMIT"],
+    [{ owned: 1, issued: GIFT_CARD_MAX_ISSUED }, "GIFT_CARD_ISSUE_LIMIT"],
+  ]) {
+    const client = clientFor((sql) => {
+      if (sql.startsWith("SELECT id FROM users")) return result([{ id: "business" }]);
+      if (sql.startsWith("SELECT * FROM business_gift_cards")) return result();
+      if (sql.includes("pg_advisory_xact_lock")) return result([{}]);
+      if (sql.includes("COUNT(*) FILTER")) return result([capacity]);
+      assert.fail(sql);
+    });
+    await assert.rejects(issueGiftCard(client, "owner", { businessId: "business", idempotencyKey: randomUUID() }), { code });
+    assert(!client.statements.some(({ sql }) => sql.startsWith("INSERT INTO business_gift_cards")));
+  }
+
+  const fullRecipient = clientFor((sql) => {
+    if (sql.includes("FROM business_gift_card_events")) return result();
+    if (sql.startsWith("SELECT * FROM business_gift_cards")) return result([{ owner_id: "owner", balance: 10 }]);
+    if (sql.startsWith("SELECT id FROM users")) return result([{ id: "friend" }]);
+    if (sql.includes("pg_advisory_xact_lock")) return result([{}]);
+    if (sql.includes("COUNT(*) FILTER")) return result([{ owned: GIFT_CARD_MAX_OWNED, issued: 0 }]);
+    assert.fail(sql);
+  });
+  await assert.rejects(changeGiftCard(fullRecipient, "owner", "card", "send", {
+    recipientId: "friend", expectedBalance: 10, idempotencyKey: randomUUID(),
+  }), { code: "RECIPIENT_GIFT_CARD_LIMIT" });
+  assert(!fullRecipient.statements.some(({ sql }) => sql.startsWith("UPDATE business_gift_cards")));
 });
 
 test("gift cards cannot pay a different business", async () => {
@@ -127,6 +179,7 @@ test("event-backed order refunds restore the card and retain ordinary balance", 
       assert.deepEqual(params, ["order", "owner"]);
       return result([{ id: "order", card_id: "card", amount: 20, purchase: { productId: "business:item", productTitle: "Service", delivery: { giftCardId: "card" } }, refunded_at: null }]);
     }
+    if (sql.startsWith("SELECT id FROM business_gift_cards")) return result([{ id: "card" }]);
     if (sql.startsWith("UPDATE business_gift_cards")) return result([{ balance: 50 }]);
     if (sql.includes("INSERT INTO business_gift_card_events")) {
       assert.equal(params[5], "order");
@@ -145,6 +198,7 @@ test("refunds restore gift balance rather than converting it to unrestricted rol
   const purchase = { id: "order", amount: 10, delivery: { giftCardId: "card" }, refunded_at: null };
   const client = clientFor((sql, params) => {
     if (sql.includes("FROM roll_store_purchases")) return result([purchase]);
+    if (sql.startsWith("SELECT id FROM business_gift_cards")) return result([{ id: "card" }]);
     if (sql.startsWith("UPDATE business_gift_cards")) { assert.deepEqual(params, [10, "card", 999999990]); return result([{ balance: 30 }]); }
     if (sql.includes("INSERT INTO business_gift_card_events")) return result();
     if (sql.startsWith("UPDATE roll_store_purchases")) return result([{ ...purchase, refunded_at: "2026-11-01" }]);

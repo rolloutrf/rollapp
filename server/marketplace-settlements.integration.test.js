@@ -188,7 +188,7 @@ test("protected marketplace orders on the existing production schema", { skip: p
       await t.test("a purchase funded by a card refunds the same card after a change of owner", async () => {
         const card = await issueGiftCard(client, seller, { businessId: seller, idempotencyKey: randomUUID() });
         await changeGiftCard(client, seller, card.id, "topup", { amount: 80, idempotencyKey: randomUUID() });
-        await changeGiftCard(client, seller, card.id, "send", { recipientId: buyer, idempotencyKey: randomUUID() });
+        await changeGiftCard(client, seller, card.id, "send", { recipientId: buyer, expectedBalance: 80, idempotencyKey: randomUUID() });
         const beforeReservation = await totals();
         const purchase = await buy({ ...terms(), giftCardId: card.id });
         const reserved = await totals();
@@ -200,7 +200,7 @@ test("protected marketplace orders on the existing production schema", { skip: p
           amount: 999_999_970, idempotencyKey: randomUUID(),
         }), { code: "GIFT_CARD_LIMIT" });
         await assert.rejects(refundRollPurchase(client, buyer, purchase.id), { code: "ORDER_NOT_FOUND" });
-        await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, idempotencyKey: randomUUID() });
+        await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, expectedBalance: 30, idempotencyKey: randomUUID() });
         assert.equal((await totals()).unaccountedRolls, "0");
         assert.equal((await act(purchase.id, buyer, "cancel")).status, "refunded");
         assert.equal((await act(purchase.id, buyer, "cancel")).replayed, true);

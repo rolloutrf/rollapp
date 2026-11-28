@@ -89,9 +89,9 @@ test("real deployment template renders exact SHA without changing other content"
     .replaceAll("__YC_YANDEX_MAPS_LOCKBOX_SECRET_ID__", ""));
   const withDiskProfile = renderDeploymentCompose(template, { ...config, yandexDiskProfileEnabled: true });
   assert.equal(withDiskProfile, rendered.replace('ROLLAPP_YANDEX_DISK_PROFILE_ENABLED: "false"', 'ROLLAPP_YANDEX_DISK_PROFILE_ENABLED: "true"'));
+  assert.match(rendered, /^      YANDEX_DISK_AUTO_CONNECT: "true"$/m);
   const withPush = renderDeploymentCompose(template, { ...config, webPushEnabled: true });
   assert.equal(withPush, rendered.replace('ROLLAPP_WEB_PUSH_ENABLED: "false"', 'ROLLAPP_WEB_PUSH_ENABLED: "true"'));
-  assert.match(rendered, /^      YANDEX_DISK_AUTO_CONNECT: "true"$/m);
   const withEve = renderDeploymentCompose(template, { ...config, eveNotificationSecretId: "eve-secret-test" });
   assert.equal(withEve, rendered.replaceAll('YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: ""',
     'YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: "eve-secret-test"'));
@@ -159,7 +159,9 @@ test("targeted snippet releases require an explicit manual choice and retain con
   for (const command of ['test:unit', 'test:ui', 'test:controls', 'build']) assert(packageJson.scripts['check:release:ui-copy'].split(' && ').includes(`npm run ${command}`));
   assert.match(workflow, /name: Verify targeted gift card release\s+if: github.event_name == 'workflow_dispatch' && inputs.verification == 'gift-cards'\s+run: npm run check:release:gift-cards/);
   assert(workflow.indexOf('run: npm run check:release:gift-cards') < workflow.indexOf('run: node scripts/deploy-vm-metadata.mjs'));
-  for (const command of ['test:unit', 'test:ui', 'test:controls', 'test:gifts', 'build']) assert(packageJson.scripts['check:release:gift-cards'].split(' && ').includes(`npm run ${command}`));
+  for (const command of ['test:unit', 'test:ui', 'test:controls', 'test:gifts', 'test:profile', 'test:orders', 'test:purchase-history', 'build']) {
+    assert(packageJson.scripts['check:release:gift-cards'].split(' && ').includes(`npm run ${command}`));
+  }
   assert.match(workflow, /name: Verify targeted profile release\s+if: github.event_name == 'workflow_dispatch' && inputs.verification == 'profile'\s+run: npm run check:release:profile/);
   assert(workflow.indexOf('run: npm run check:release:profile') < workflow.indexOf('run: node scripts/deploy-vm-metadata.mjs'));
   for (const command of ['test:unit', 'test:ui', 'test:controls', 'test:profile', 'build']) assert(packageJson.scripts['check:release:profile'].split(' && ').includes(`npm run ${command}`));

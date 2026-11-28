@@ -38,7 +38,7 @@ function Fixture() {
   const image = i===0 ? '/__snippet-assets/good-a.svg' : i===1 ? '/__snippet-assets/broken.svg' : '';
   return {id:`${kind}-${i}`,status,title:i===0?'Go Practive':long,name:i===0?'Название препарата':long,provider:long,coach:long,location:long,
    logoUrl:overrides[`${kind}-${i}`] ?? image,imageUrl:overrides[`${kind}-${i}`] ?? image,
-   url:kind==='courses'||kind==='coaching'?'/snippet-destination':'',description:'Описание '+long+' '+long,
+   url:(kind==='courses'&&i!==1)||kind==='coaching'?'/snippet-destination':'',description:'Описание '+long+' '+long,
    role:'attendee',format:'offline',startsOn:'2026-08-14',endsOn:'2026-10-25',startedOn:i===0?'':'2026-08-14',completedOn:'2026-10-25',
    sessionOn:'2026-10-25',sessionTime:'10:30',durationMinutes:60,workoutOn:'2026-10-25',workoutType:'swimming',
    medicationForm:'capsule',dosage:long,frequency:'custom',scheduleTimes:['08:00','20:00'],purpose:long,prescriber:long,instructions:'Инструкция '+long,notes:'Заметки '+long,...(i===0?{description:'',provider:'',coach:'',location:'',dosage:'',purpose:'',instructions:'',notes:''}:{})};
@@ -57,6 +57,14 @@ function Fixture() {
    </ul>
    <div className="wish-grid snippet-grid mt-6" data-wishlist-reference>
     <WishlistSnippet title="Один сниппет Вишлиста" />
+   </div>
+   <div className="wish-grid snippet-grid mt-6" data-telegram-channel-reference>
+    <WishlistSnippet
+     title="Гриненко про ИИ, бизнес и образование"
+     imageUrl="/__snippet-assets/good-a.svg"
+     contact={{kind:'telegram',description:'Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',emptyDescription:'Описание канала пока не добавлено',url:'/snippet-destination',actionLabel:'Перейти в канал'}}
+     openButton={{'aria-label':'Открыть Telegram-канал',onClick:()=>call('open-channel','telegram-channel')}}
+    />
    </div>
    <div className="mt-6 w-40" data-media-runtime>
     <WishlistSnippet title="Проверка загрузки" mediaClassName="collection-snippet__media" mediaContent={<CollectionSnippetGraphic sources={sources} icon={Waves} />} />

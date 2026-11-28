@@ -4,10 +4,12 @@ import { chromium } from "playwright-core";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { listenSmokeServer, smokeOrigin } from "./smoke-server.mjs";
 import { APP_BUSINESS_ACCESS_PATH, APP_ORDERS_PATH } from "../src/modules/shell/app-routing.js";
+import { BOOKING_CALENDAR_PATH } from "../shared/modules/calendar/booking-calendar.js";
 
 const salesOnly = process.argv.includes("--sales-only");
 const announcementsOnly = process.argv.includes("--announcements-only");
 const storefrontOnly = process.argv.includes("--storefront-only");
+const rolloutStoreOnly = process.argv.includes("--rollout-store-only");
 const profileSectionsOnly = process.argv.includes("--profile-sections-only");
 const cover = { name: "cover.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWOo6D6IFTEMpAQAyI5UwfdZU4cAAAAASUVORK5CYII=", "base64") };
 const cacheDir = announcementsOnly ? "node_modules/.vite-announcements-entry" : salesOnly ? "node_modules/.vite-wish-sales" : "node_modules/.vite-business-profile";
@@ -63,7 +65,31 @@ async function snippetAppearance(card) {
   });
 }
 
-async function checkRolloutStore(width, height) {
+async function assertStorefrontIdentityCentered(page, label) {
+  const hero = page.locator("[data-storefront-profile]").first();
+  await hero.waitFor();
+  const geometry = await hero.evaluate((node) => {
+    const rect = (element) => {
+      const value = element?.getBoundingClientRect();
+      return value && { left: value.left, right: value.right, centerX: value.left + value.width / 2 };
+    };
+    const identity = node.querySelector(":scope > .wishes-page__identity");
+    const avatar = identity?.querySelector('[data-slot="avatar"]');
+    const image = avatar?.querySelector('[data-slot="avatar-image"], [data-company-logo]');
+    return {
+      hero: rect(node),
+      identity: rect(identity),
+      avatar: rect(avatar),
+      imagePosition: image ? getComputedStyle(image).objectPosition : null,
+    };
+  });
+  assert(geometry.hero && geometry.identity && geometry.avatar, `${label} is missing its storefront identity`);
+  assert(Math.abs(geometry.avatar.centerX - geometry.hero.centerX) <= 1, `${label} avatar or company logo is not centered in the storefront header`);
+  assert(Math.abs(geometry.identity.centerX - geometry.hero.centerX) <= 1, `${label} storefront identity is not centered in its header`);
+  if (geometry.imagePosition !== null) assert.equal(geometry.imagePosition, "50% 50%", `${label} image content is not centered inside the avatar or logo frame`);
+}
+
+async function checkRolloutStore(width, height, centeringOnly = false) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: width < 768 ? 3 : 1 });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -72,6 +98,7 @@ async function checkRolloutStore(width, height) {
   const cats = page.locator(".cat-store-card");
   const orders = page.getByRole("button", { name: "Заказы", exact: true });
   const checkLayoutAndSource = async () => {
+    await assertStorefrontIdentityCentered(page, `Rollapp store ${width}x${height}`);
     assert.equal(await orders.count(), 0);
     assert(await page.locator(".cat-store-page").evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -82,6 +109,18 @@ async function checkRolloutStore(width, height) {
   try {
     await page.goto(fixture, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await cats.first().waitFor();
+    if (centeringOnly) {
+      await assertStorefrontIdentityCentered(page, `Rollapp store ${width}x${height}`);
+      await page.goto(`${fixture}&business=studio`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+      await cats.first().waitFor();
+      await assertStorefrontIdentityCentered(page, `Rollapp business store ${width}x${height}`);
+      await page.goto(`${fixture}=food`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+      await page.getByText("В этом разделе магазина пока пусто", { exact: true }).waitFor();
+      await assertStorefrontIdentityCentered(page, `empty Rollapp store ${width}x${height}`);
+      assert.deepEqual(errors, []);
+      console.log(`PASS Rollout store centering ${width}x${height}`);
+      return;
+    }
     assert.equal(await cats.count(), 6);
     const buy = page.getByRole("button", { name: /Купить «Красный кот»/ });
     await buy.click();
@@ -168,7 +207,17 @@ async function checkWishSale(width, height) {
     assert.deepEqual(await page.evaluate(() => giftHarness.calls), []);
 
     await page.goBack();
-    await page.getByRole("button", { name: "Открыть желание «Кофемолка»" }).click();
+    await page.getByRole("button", { name: "Редактировать желание «Кофемолка»" }).click();
+    const wishEditor = page.getByRole("dialog", { name: "Редактирование желания «Кофемолка»", exact: true });
+    await wishEditor.waitFor();
+    assert.equal(await page.locator("[data-slot=wish-actions]").count(), 0, "Authored wish opened details before its editor");
+    await wishEditor.getByRole("button", { name: "Закрыть", exact: true }).click();
+    await wishEditor.waitFor({ state: "hidden" });
+    await page.evaluate(() => {
+      history.pushState({}, "", "/owner/wishes/fulfilled");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.locator("[data-slot=wish-actions]").waitFor();
     await page.locator("[data-slot=wish-actions]").getByRole("button", { name: "Опции желания «Кофемолка»" }).click();
     await sale.click();
     await title.waitFor();
@@ -408,7 +457,7 @@ async function checkPersistentBusinessProfile(width, height) {
     await profileSections.waitFor();
     await page.getByRole("button", { name: width < 768 ? "Назад" : "Закрыть", exact: true }).click();
     await profileSections.waitFor({ state: "hidden" });
-    const original = await hero.elementHandle();
+    let original = await hero.elementHandle();
     const verify = async (active) => {
       assert(await hero.evaluate((element, initial) => element === initial, original), "The same profile hero stays mounted");
       assert(await hero.getByRole("button", { name: /^Редактировать профиль/ }).isVisible());
@@ -447,6 +496,14 @@ async function checkPersistentBusinessProfile(width, height) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.screenshot({ path: `/tmp/rollapp-business-profile-clients-${width}.png` });
     }
+    await open("Календарь");
+    await page.waitForURL((url) => `${url.pathname}${url.search}` === BOOKING_CALENDAR_PATH);
+    await page.getByRole("heading", { name: "Календарь для бронирования", exact: true }).waitFor();
+    await page.goBack();
+    await clients.waitFor();
+    await original.dispose();
+    original = await hero.elementHandle();
+    await verify("Клиенты");
     await open("Доска объявлений");
     await announcement.waitFor();
     await verify("Доска объявлений");
@@ -507,6 +564,10 @@ async function checkPersistentBusinessProfile(width, height) {
 
 try {
   for (const [width, height] of [[320,844],[390,844],[768,900],[820,450],[1024,900],[1440,900],[1920,900],[390,400]]) {
+    if (rolloutStoreOnly) {
+      await checkRolloutStore(width, height, true);
+      continue;
+    }
     if (profileSectionsOnly) {
       await checkPersistentBusinessProfile(width, height);
       continue;
@@ -547,6 +608,7 @@ try {
         const hero = page.locator(".public-collection-page__hero");
         const bio = hero.getByText("Делаем подарки для особых случаев.", { exact: true });
         await bio.waitFor();
+        await assertStorefrontIdentityCentered(page, `business storefront ${mode} ${width}x${height}`);
         assert.equal(await hero.getByText("Бизнес-аккаунт", { exact: true }).count(), 0);
         assert.equal(await bio.count(), 1);
         assert.equal(await page.getByText("Делаем подарки для особых случаев.", { exact: true }).count(), 1);

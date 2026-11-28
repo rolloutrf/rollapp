@@ -346,6 +346,7 @@ internal fun ProfileIdentity(
     onProfile: (() -> Unit)? = null,
 ) {
     Column(
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (avatarSize <= 112.dp) 12.dp else 16.dp),
     ) {

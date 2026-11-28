@@ -32,10 +32,12 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Действия страниц деталей | `ContentPageActions` | `test:details` |
 | Safe area, клавиатура, порталы | `src/overlays.css`, `use-visual-viewport.js` | `docs/mobile-overlays.md`; формы и короткие экраны |
 | Выбор даты во всех формах, включая день рождения и события | `PlanningDatePicker` | `test:dates`: min/max, disabled, очистка, вложенный черновик; затронутые календарь/To Do/формы |
+| Галерея фотографий места | shadcn `Carousel` в `PlaceListingDetailsDrawer` | swipe/snap и стрелки 48px без нативного scrollbar; `test:business-accounts`, `test:ui` |
 | Дневная лента | `PlanningDayRibbon` | `test:todo`, `test:health` |
 | Текстовое редактирование/чтение | `InlineDocument`, `EditableTextBlock`, `InlineTextField`, общий rich reader | `docs/inline-editing.md`; полный `test:text-edit` |
 | Удаление в редакторах | `EditorDeleteAction`, shadcn `AlertDialog` | destructive, ожидание/ошибка/отмена; `test:form-actions` |
 | Drag-and-drop | общие drag hooks/handles и продуктовые адаптеры | `docs/drag-and-drop.md`; полный `test:drag-drop` |
+| Сниппет Telegram-канала в Медиа | вариант `channel` общего `WishlistSnippet`, `src/components/wishlist-snippet.css` | круглый аватар, название, description и нижняя 48px ссылка; `test:ui`, `test:snippets` |
 
 Одинаковая роль означает одинаковую геометрию, семантический вариант цвета,
 состояния hover/focus/open/disabled/loading и поведение клавиатуры. Текстовые
@@ -117,8 +119,8 @@ registry menu/RTL placeholders разрешены конфигурацией neu
 `test:business-accounts` проверяет геометрию и оба действия. Вход в каталог
 сферы находится рядом с аватаром.
 Панель каталога использует `ControlBar` для возврата в сферу и перехода к
-предложениям. Магазин за роллы открывается через `SphereBusinessControls` там,
-где он доступен. В Идентичности доступны каталог и предложения.
+предложениям. В Идентичности и Карьере доступны каталог и предложения без
+отдельного магазина за роллы.
 
 Дневные плитки To Do/питания также используют ListTileContent. Их геометрия, подписи и приглушённый цвет числа (включая выбранное состояние) совпадают с главной Wishlist. Общий horizontal-tile-scroller владеет flex/gap8 и нулевыми вертикальными полями: одна строка стандартных плиток имеет высоту100px. Семантика выбора дня/центрирования и точка «сегодня» остаются в PlanningDayRibbon.
 

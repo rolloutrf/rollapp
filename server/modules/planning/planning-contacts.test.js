@@ -13,7 +13,7 @@ test("task participants are unique, bounded and patchable without erasing them o
 
 test("participant resolution uses only owner overrides, rejects missing/deleted contacts and exposes summaries", async () => {
   const query = async (sql, params) => {
-    if (sql.includes("default_follow_targets")) { assert.deepEqual(params, ["owner"]); return { rows: [{ user_id: "owner" }] }; }
+    if (sql.includes("'career'=ANY(enabled_spheres)")) { assert.deepEqual(params, ["owner"]); return { rows: [{ id: "owner" }] }; }
     assert.match(sql, /WHERE user_id=\$1 AND contact_id=ANY\(\$2::text\[\]\)/);
     assert.deepEqual(params, ["owner", ["custom", "deleted", "missing"]]);
     return { rows: [{ contact_id: "custom", name: "Анна", company: "Компания", notes: "Личная заметка" }, { contact_id: "deleted", name: "Удалён", deleted_at: "2026-10-19" }] };
@@ -38,7 +38,7 @@ test("meeting notes read the owner's current descriptions, including archived hi
 
 test("planning cannot disclose imported contact names or link contacts after private-sphere access is revoked", async () => {
   const query = async (sql, params) => {
-    assert.equal(sql, "SELECT user_id FROM default_follow_targets WHERE user_id=$1");
+    assert.equal(sql, "SELECT id FROM users WHERE id=$1 AND 'career'=ANY(enabled_spheres)");
     assert.deepEqual(params, ["restricted"]);
     return { rows: [] };
   };

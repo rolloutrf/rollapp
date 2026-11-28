@@ -31,7 +31,7 @@ test("planning persists both views and isolates owners on production PostgreSQL"
     const tokens = [randomUUID(), randomUUID()];
     for (const [index, id] of [ownerId, otherId].entries()) {
       await query("INSERT INTO users (id,email,username,name,password_hash) VALUES ($1,$2,$3,$4,$5)", [id, `${id}@planning-test.invalid`, `planning-${id}`, "Planning test", "unusable"]);
-      await query("INSERT INTO default_follow_targets (user_id) VALUES ($1)", [id]);
+      await query("UPDATE users SET enabled_spheres=ARRAY['identity','health','wishlist','education','career']::TEXT[] WHERE id=$1", [id]);
       await query("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,$3)", [hashToken(tokens[index]), id, new Date(Date.now() + 600_000)]);
     }
     const app = express();
@@ -66,6 +66,33 @@ test("planning persists both views and isolates owners on production PostgreSQL"
     for (const field of ["expectedResult", "actualResult"]) {
       assert.equal((await request("PATCH", `/${id}`, { [field]: "x".repeat(5001) })).status, 400);
     }
+    const meeting = await request("POST", "", {
+      title: "Общая встреча",
+      description: "Обсудить план",
+      location: "Переговорная 3",
+      dueOn: localDateKey(new Date()),
+      startTime: "14:00",
+      durationMinutes: 45,
+      attendeeUserIds: [otherId, otherId],
+    });
+    assert.equal(meeting.status, 201);
+    assert.equal(meeting.body.task.location, "Переговорная 3");
+    assert.deepEqual(meeting.body.task.attendeeUserIds, [otherId]);
+    assert.equal(meeting.body.task.attendees[0].id, otherId);
+    assert.equal((await request("POST", "", { title: "Без даты", attendeeUserIds: [otherId] })).status, 400);
+    assert.equal((await request("POST", "", { title: "Сам себе", dueOn: localDateKey(new Date()), attendeeUserIds: [ownerId] })).status, 400);
+    assert.deepEqual((await request("GET", "", undefined, tokens[1])).body.tasks, []);
+    const invited = (await request("GET", "?view=calendar", undefined, tokens[1])).body.tasks.find((task) => task.id === meeting.body.task.id);
+    assert.equal(invited.shared, true);
+    assert.equal(invited.organizer.id, ownerId);
+    assert.equal(invited.location, "Переговорная 3");
+    assert.deepEqual(invited.contactIds, []);
+    assert.deepEqual(invited.relatedItems, []);
+    assert.equal(invited.expectedResult, "");
+    assert.equal((await request("PATCH", `/${meeting.body.task.id}`, { location: "Чужая правка" }, tokens[1])).status, 404);
+    await request("PATCH", `/${meeting.body.task.id}`, { location: "Онлайн", attendeeUserIds: [] });
+    assert.equal((await request("GET", "?view=calendar", undefined, tokens[1])).body.tasks.some((task) => task.id === meeting.body.task.id), false);
+    assert.equal((await request("DELETE", `/${meeting.body.task.id}`)).status, 200);
     const relatedItems = [{ kind: "wishlist", id: "wish-1", title: "Книга" }, { kind: "contact", id: "contact-1", title: "Анна" }];
     assert.deepEqual((await request("PATCH", `/${id}`, { relatedItems })).body.task.relatedItems, relatedItems);
     assert.deepEqual((await request("GET")).body.tasks[0].relatedItems, relatedItems);
@@ -76,10 +103,10 @@ test("planning persists both views and isolates owners on production PostgreSQL"
     assert.equal(linked.status, 200);
     assert.deepEqual(linked.body.task.contactIds, [contactId]);
     assert.equal(linked.body.task.contacts[0].name, "Generated participant");
-    await query("DELETE FROM default_follow_targets WHERE user_id=$1", [ownerId]);
+    await query("UPDATE users SET enabled_spheres=ARRAY['wishlist']::TEXT[] WHERE id=$1", [ownerId]);
     assert.deepEqual((await request("GET")).body.tasks[0].contacts, []);
     assert.equal((await request("PATCH", `/${id}`, { contactIds: [contactId] })).status, 403);
-    await query("INSERT INTO default_follow_targets (user_id) VALUES ($1)", [ownerId]);
+    await query("UPDATE users SET enabled_spheres=ARRAY['wishlist','career']::TEXT[] WHERE id=$1", [ownerId]);
     assert.equal((await contactMeetingNotes(query, ownerId, contactId))[0].description, "Проверить оба представления");
     assert.deepEqual(await contactMeetingNotes(query, otherId, contactId), []);
     await request("PATCH", `/${id}`, { description: "Обновлённые договорённости" });

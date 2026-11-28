@@ -59,7 +59,7 @@ The [Android client](android/README.md) uses Jetpack Compose. The [Android workf
 
 ## macOS app
 
-Rollapp for macOS opens [the production service](https://роллапп.рф) in a standalone window with a Dock icon, native menus and its own persistent sign-in session. It requires macOS 12 or later and an internet connection. The same account and data are available in the web and macOS apps.
+Rollapp for macOS is a native AppKit/SwiftUI client of the production JSON API. It has a Dock icon, native menus, Keychain-backed session storage and native screens for Wishlist, catalog, planning, personal spheres, orders and rolls. Product navigation does not embed WebKit or open external HTTP pages. Yandex ID is shown only by the system `ASWebAuthenticationSession` with PKCE. The app requires macOS 12 or later and an internet connection.
 
 Build the universal Apple Silicon and Intel app on a Mac with Xcode Command Line Tools:
 
@@ -231,8 +231,10 @@ continues to use `OPENROUTER_MODEL`. No paid completion is made when saving sett
 
 Yandex ID uses the server-side Authorization Code flow with PKCE S256. The
 browser receives only a short-lived, HTTP-only state cookie; authorization
-attempts are consumed once from PostgreSQL. Refresh tokens are never stored;
-access tokens are discarded after profile lookup or the current Disk backup.
+attempts are consumed once from PostgreSQL. When automatic Disk storage is
+enabled, its refresh token is encrypted server-side with the per-user credential
+secret; the browser never receives it. Otherwise provider tokens are discarded
+after profile lookup.
 For an existing account, connect Yandex ID in profile settings from an active
 Rollapp session. Linking requires control of the Rollapp session and of the
 Yandex account. New accounts register with Yandex ID using an invitation.
@@ -242,19 +244,24 @@ email/password, password recovery, phone OTP, Telegram sign-in and demo sign-in.
 To restore the previous methods, set `ROLLAPP_LEGACY_SIGN_IN=true` in the
 server environment and restart. Each method still requires its own configuration.
 
-Create a Yandex OAuth application of type **For user authentication** with the
-web platform, enable login/name and email access (avatar may be optional), and
-register the exact callback:
+Create exactly one Yandex OAuth application named **Rollapp** of type **For user
+authentication** with the web platform. Enable login/name, email and
+`cloud_api:disk.app_folder` access (avatar may be optional), and register every
+exact callback used by Rollapp:
 
 ```text
 https://xn--80avakiab.xn--p1ai/api/auth/yandex/callback
+https://xn--80avakiab.xn--p1ai/api/private-notes/connection/callback
+http://127.0.0.1:5172/api/auth/yandex/callback
+http://127.0.0.1:5172/api/private-notes/connection/callback
+http://127.0.0.1:8090/auth/yandex/callback
 ```
 
-For local development, register a separate application with
-`http://127.0.0.1:5172/api/auth/yandex/callback`. Set
-`YANDEX_OAUTH_CLIENT_ID` and `YANDEX_OAUTH_CLIENT_SECRET`; the callback is
-derived from `PUBLIC_APP_URL` unless `YANDEX_OAUTH_REDIRECT_URI` is set. In
-production, store `client_id` and `client_secret` in Yandex Lockbox and set
+Local development and the no-database experiment reuse this same client ID;
+do not create `Local`, `Disk` or notes applications. Set `YANDEX_OAUTH_CLIENT_ID`
+and `YANDEX_OAUTH_CLIENT_SECRET`; the sign-in callback is derived from
+`PUBLIC_APP_URL` unless `YANDEX_OAUTH_REDIRECT_URI` is set. In production,
+store `client_id` and `client_secret` in Yandex Lockbox and set
 `YC_YANDEX_OAUTH_LOCKBOX_SECRET_ID`. The runtime reads those values without
 putting the client secret in the compose file. With
 `YANDEX_DISK_AUTO_CONNECT=true`, that same Rollapp application also requests
@@ -263,13 +270,12 @@ sign-in; a second Yandex OAuth application is not used.
 
 ### Backups to Yandex Disk
 
-In **Yandex ID → Синхронизация копии**, the account owner can enable scheduled
-backup to the private Rollapp application folder on Yandex Disk. The first
-backup is queued on enablement. After a successful update, the next one is due
-in an hour. **Обновить сейчас** queues an immediate update, and the settings
-show when Disk last confirmed the copy. Disabling future updates leaves the
-latest confirmed file on Disk. Signing in and connecting personal notes do
-not enable full-account backup.
+With `YANDEX_DISK_AUTO_CONNECT=true`, the same consent used for Yandex sign-in
+also connects the private Rollapp application folder and immediately queues a
+full-account copy. After a successful update, the next one is due in an hour.
+**Обновить сейчас** queues an immediate update, and the settings show when Disk
+last confirmed the copy. Disabling future updates leaves the latest confirmed
+file on Disk; a later Yandex sign-in reconnects and resumes scheduled copies.
 
 The versioned JSON contains the account's saved content, including documents,
 wishlists and their groups, planning and notes, contacts, education, health,
@@ -282,15 +288,19 @@ and the Git history bundle. The worker writes `rollapp-latest.json.gz` and
 checks its size and SHA-256 before marking the update complete. Data edits
 flow from Rollapp into the archive. Editing the archive does not import changes.
 
-Synchronization uses the dedicated app-folder OAuth configuration from the
+Synchronization uses the single Rollapp OAuth grant described in the
 [Disk notes integration](docs/yandex-disk-notes.md). Install
 [yandex-disk-sync.sql](scripts/sql/yandex-disk-sync.sql) separately on the
 verified target, then release the application. Startup verifies the schema
-read-only. Without the table the previous optional one-shot backup remains
-available through `YANDEX_DISK_BACKUP_ENABLED`. Existing dated backups are
-retained. OAuth and file transfer follow the
+read-only and never creates it during sign-in or deployment. Existing dated
+backups are retained. OAuth and file transfer follow the
 [OAuth consent](https://yandex.ru/dev/id/doc/ru/codes/code-url) and
 [Disk REST API](https://yandex.ru/dev/disk/rest/) documentation.
+
+The isolated [personal-mode experiment](docs/yandex-personal-mode-experiment.md)
+uses the same OAuth application but runs without PostgreSQL and keeps its test
+profile and note only on the user's Disk. It is not a no-database switch for the
+full production product.
 
 ### Password recovery
 

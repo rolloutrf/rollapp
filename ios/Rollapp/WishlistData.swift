@@ -12,6 +12,7 @@ struct RollappAccount: Decodable, Identifiable {
     let accountType: String?
     let businessCategory: String?
     let sellerSpace: String?
+    let enabledSpheres: [String]?
     let canDiscoverSpheres: Bool?
 
     var address: String { profileSlug ?? username }

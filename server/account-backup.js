@@ -16,7 +16,7 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 // are intentionally absent. Each relationship checks its owning endpoint(s).
 const sources = [
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",
-    "bio", "birthday", "avatar_url", "wishlist_links", "member_number", "created_at")],
+    "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "member_number", "created_at")],
   ...[
     "profile_username_aliases", "wishes", "wish_book_notes", "catalog_item_likes",
     "education_lists", "education_courses", "education_course_groups", "education_item_groups",
@@ -30,6 +30,10 @@ const sources = [
   ].map((table) => [table, owned]),
   ["wishlists", owned, pick("id", "user_id", "title", "description", "privacy", "occasion_date", "color", "created_at", "space")],
   ["wish_participants", `(${owned} OR ${ownedWish})`, pick("wish_id", "user_id", "created_at")],
+  // An attendee exports the participation edge, while the organizer-owned task
+  // remains in the organizer's planning_tasks export.
+  ["planning_task_attendees", `(t.user_id=$1 OR EXISTS (SELECT 1 FROM planning_tasks p
+    WHERE p.id=t.task_id AND p.user_id=$1))`, pick("task_id", "user_id", "created_at")],
   ["account_invites", "t.created_by=$1", pick("id", "recipient_email", "created_at", "expires_at", "delivery_status", "consumed_by", "consumed_at")],
   ["membership_receipts", owned, pick("user_id", "member_number", "nonce", "receipt_hash", "created_at", "chain", "chain_transaction", "chain_status")],
   ["wish_groups", ownedList],

@@ -42,7 +42,7 @@ internal data class NativeUser(
     val username: String,
     val avatarUrl: String?,
     val memberNumber: String?,
-    val canDiscoverSpheres: Boolean,
+    val enabledSpheres: Set<String>,
     val mood: Int?,
 )
 
@@ -262,13 +262,18 @@ internal class AndroidSession(application: Application) : AndroidViewModel(appli
             vault.clear()
             LoginState.Guest
         } else {
+            val enabledSpheres = json.optJSONArray("enabledSpheres")?.let { values ->
+                (0 until values.length()).mapNotNull { index -> values.optString(index).takeIf(String::isNotBlank) }.toSet()
+            } ?: if (json.optBoolean("canDiscoverSpheres")) {
+                setOf("identity", "health", "wishlist", "education", "career")
+            } else setOf("wishlist")
             val user = NativeUser(
                 id = json.getString("id"),
                 name = json.getString("name"),
                 username = json.getString("username"),
                 avatarUrl = resolveImage(json.optString("avatarUrl")),
                 memberNumber = json.optString("memberNumber").takeIf { it.isNotBlank() && it != "null" },
-                canDiscoverSpheres = json.optBoolean("canDiscoverSpheres"),
+                enabledSpheres = enabledSpheres,
                 mood = (json.opt("moodLevel") as? Number)?.toInt() ?: (json.opt("publicMood") as? Number)?.toInt(),
             )
             LoginState.Open(NativeCredential(cookie, user))

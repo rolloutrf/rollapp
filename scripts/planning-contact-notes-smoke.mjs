@@ -22,7 +22,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/api/**", (route) => { errors.push("Unexpected API request"); return route.abort(); });
     await page.goto(`${origin}/__contact-notes`);
-    const search = page.getByRole("textbox", { name: "Участники встречи", exact: true });
+    const search = page.getByRole("textbox", { name: "Контакты встречи", exact: true });
     await search.fill("Анна");
     await page.getByRole("button", { name: /Анна с длинным/ }).click();
     await page.getByRole("button", { name: /Убрать участника Анна/ }).waitFor();
@@ -48,10 +48,10 @@ try {
     assert.deepEqual(saved.contactIds, ["anna"]);
     assert.equal(saved.description, "Договорились о следующем шаге.");
     await page.goto(`${origin}/__contact-notes`);
-    await page.getByRole("textbox", { name: "Участники встречи", exact: true }).fill("Анна");
+    await page.getByRole("textbox", { name: "Контакты встречи", exact: true }).fill("Анна");
     await page.getByRole("button", { name: /Анна с длинным/ }).click();
     await page.getByRole("button", { name: width < 768 ? "Назад" : "Закрыть задачу", exact: true }).click();
-    await page.getByRole("textbox", { name: "Участники встречи", exact: true }).waitFor({ state: "hidden" });
+    await page.getByRole("textbox", { name: "Контакты встречи", exact: true }).waitFor({ state: "hidden" });
     assert.equal(JSON.parse(await page.locator("[data-saved]").textContent()), null, "Cancel saved participants");
     await page.waitForURL((url) => !url.searchParams.has("formScreen"));
     await page.goto(`${origin}/__contact-notes?contact`);

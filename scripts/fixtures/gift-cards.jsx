@@ -15,7 +15,7 @@ const business = { id: "business", name: "Мастерская подарков 
 const user = { id: "owner", name: "Владелец" };
 const friend = { id: "friend", name: "Получатель подарочной карты", username: "friend" };
 const params = new URLSearchParams(location.search);
-const state = { balance: 100, cards: params.has("offers") ? [{id:"card", balance:25, business}, {id:"other-card", balance:100, business:{id:"other",name:"Другой бизнес",username:"other"}}] : params.has("cards") ? [{id:"first-card",balance:25,business},{id:"second-card",balance:50,business}] : [], calls: [], checkoutChecks: [], giftChecks: [], requests: new Map(), lost: false };
+const state = { balance: 100, cards: params.has("offers") ? [{id:"card-111111", balance:25, business}, {id:"card-222222", balance:25, business}, {id:"other-card", balance:100, business:{id:"other",name:"Другой бизнес",username:"other"}}] : params.has("cards") ? [{id:"first-card",balance:25,business},{id:"second-card",balance:50,business}] : [], calls: [], checkoutChecks: [], giftChecks: [], requests: new Map(), lost: false };
 const reloadGiftState = sessionStorage.getItem("gift-fixture-reload");
 if (reloadGiftState) {
   const previous = JSON.parse(reloadGiftState);
@@ -206,7 +206,11 @@ api.post = async (path, payload) => {
   } else if (path.endsWith("/send")) {
     kind = "send";
     card = state.cards.find((entry) => path === `/rolls/gift-cards/${entry.id}/send`);
-    if (payload.expectedBalance !== undefined && payload.expectedBalance !== card.balance) {
+    if (payload.expectedBalance === undefined) {
+      throw Object.assign(new Error("Обновите карту и подтвердите сумму подарка снова"),
+        { status: 409, code: "GIFT_BALANCE_CONFIRMATION_REQUIRED" });
+    }
+    if (payload.expectedBalance !== card.balance) {
       throw Object.assign(new Error("Остаток карты изменился. Проверьте сумму подарка и подтвердите отправку снова."),
         { status: 409, code: "GIFT_BALANCE_CHANGED" });
     }

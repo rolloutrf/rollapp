@@ -19,11 +19,11 @@ test("the application catalog route wins over the clean public wish route", () =
   assert.equal(matches?.at(-1)?.route.id, "catalog");
 });
 
-test("sphere business routes expose stores, while catalog stays in Wishlist", () => {
-  for (const sphere of ["career", "contacts"]) {
-    assert.equal(businessMarketplacePath(sphere, "catalog"), null);
-    assert.equal(businessMarketplacePath(sphere), `/app/spheres/${sphere}/business/store`);
-  }
+test("career keeps business catalogs and offers without exposing a standalone store", () => {
+  assert.equal(businessMarketplacePath("career", "catalog"), null);
+  assert.equal(businessMarketplacePath("career"), null);
+  assert.equal(businessMarketplacePath("contacts", "catalog"), null);
+  assert.equal(businessMarketplacePath("contacts"), null);
   assert.equal(businessMarketplacePath("health"), null);
   assert.equal(businessMarketplacePath("health", "store"), null);
   assert.equal(businessMarketplacePath("education"), null);

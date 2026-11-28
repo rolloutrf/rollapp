@@ -232,7 +232,7 @@ export async function refundGiftCardOrder(client, userId, purchaseId) {
   const amount = Number(row.amount);
   const credit = await client.query(
     "UPDATE business_gift_cards SET balance=balance+$1 WHERE id=$2 AND balance <= $3 RETURNING balance",
-    [amount, row.card_id, await giftCardCreditLimit(client, row.card_id, amount)],
+    [amount, row.card_id, await giftCardCreditLimit(client, row.card_id, amount, { refundedOrderId: row.id })],
   );
   if (!credit.rowCount) throw new RollsError("Баланс карты достиг лимита", "BALANCE_LIMIT", 409);
   const refund = await client.query(

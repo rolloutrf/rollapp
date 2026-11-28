@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,7 +26,7 @@ class RollappActivity : ComponentActivity() {
                     sharedInput = sharedInput,
                     onShareConsumed = { sharedInput = null },
                     session = session.state,
-                    startLogin = { session.startLogin { url -> CustomTabsIntent.Builder().build().launchUrl(this, url) } },
+                    startLogin = { session.startLogin { url -> startActivity(Intent(Intent.ACTION_VIEW, url)) } },
                     retrySession = session::restore,
                     signOut = session::signOut,
                     share = { url ->

@@ -94,7 +94,7 @@ test("production gift-card lifecycle is atomic, scoped, replayable and rollback-
     await client.query("UPDATE business_marketplace_items SET active=FALSE,price_rolls=30 WHERE id=$1", [offer]);
     assert.equal((await purchaseBusinessMarketplaceItem(client, recipient, "career", pay)).replayed, true);
     assert.equal((await listGiftCards(client.query.bind(client), recipient))[0].balance, 30);
-    await changeGiftCard(client, recipient, card.id, "send", { recipientId: onward, idempotencyKey: randomUUID() });
+    await changeGiftCard(client, recipient, card.id, "send", { recipientId: onward, expectedBalance: 30, idempotencyKey: randomUUID() });
     const refund = await refundRollPurchase(client, recipient, purchase.id);
     assert.equal(refund.balance, 100);
     assert.equal((await listGiftCards(client.query.bind(client), onward))[0].balance, 50);
@@ -109,7 +109,7 @@ test("production gift-card lifecycle is atomic, scoped, replayable and rollback-
     // The business owner can fund and send a card for its own storefront.
     const ownCard = await issueGiftCard(client, business, { businessId: business, idempotencyKey: randomUUID() });
     await changeGiftCard(client, business, ownCard.id, "topup", { amount: 25, idempotencyKey: randomUUID() });
-    await changeGiftCard(client, business, ownCard.id, "send", { recipientId: recipient, idempotencyKey: randomUUID() });
+    await changeGiftCard(client, business, ownCard.id, "send", { recipientId: recipient, expectedBalance: 25, idempotencyKey: randomUUID() });
     assert.equal((await listGiftCards(client.query.bind(client), business)).length, 0);
     const companyGift = (await listGiftCards(client.query.bind(client), recipient)).find((entry) => entry.id === ownCard.id);
     assert.equal(companyGift.balance, 25);

@@ -1,6 +1,6 @@
 import Foundation
+import Security
 import SwiftUI
-import WebKit
 
 private struct AccountResponse: Decodable {
     let user: RollappAccount?
@@ -14,6 +14,8 @@ private struct Success: Decodable { let ok: Bool }
 private struct EmptyBody: Encodable {}
 private struct PeopleResponse: Decodable { let people: [RollappPerson] }
 private struct FollowState: Codable { let following: Bool }
+private struct PlanningTaskResponse: Decodable { let task: PlanningTask }
+private struct PlanningCompletion: Encodable { let completed: Bool }
 
 private struct APIErrorResponse: Decodable { let error: String? }
 
@@ -55,7 +57,7 @@ private final class DirectResponse: NSObject, URLSessionTaskDelegate, Sendable {
 
 @MainActor
 final class RollappAPI {
-    static let cookieStore = WKWebsiteDataStore.default().httpCookieStore
+    private static let sessionVault = NativeSessionVault()
     private let session: URLSession
 
     init() {
@@ -69,14 +71,38 @@ final class RollappAPI {
     }
 
     func sessionCookie() async -> HTTPCookie? {
-        let cookies = await Self.cookieStore.allCookies()
-        let firstParty = cookies.filter {
-            let domain = $0.domain.hasPrefix(".") ? String($0.domain.dropFirst()) : $0.domain
-            return URL(string: "https://\(domain)")?.host()?.lowercased() == RollappURL.host && $0.path == "/" &&
-            ($0.expiresDate.map { $0 > Date() } ?? true)
+        Self.sessionVault.cookie()
+    }
+
+    func nativeAuthEnabled() async throws -> Bool {
+        var request = URLRequest(url: RollappURL.page("api/auth/android/config"))
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await direct(request)
+        guard response.statusCode == 200,
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let enabled = payload["enabled"] as? Bool else { throw RollappAPIError.invalidResponse }
+        return enabled
+    }
+
+    func exchangeNativeAuth(code: String, verifier: String, platform: String) async throws {
+        var request = URLRequest(url: RollappURL.page("api/auth/android/exchange"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "code": code, "verifier": verifier, "platform": platform
+        ])
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
+        let (data, response) = try await direct(request)
+        guard (200..<300).contains(response.statusCode) else {
+            let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+            throw RollappAPIError.response(response.statusCode, error?.error)
         }
-        return firstParty.first { $0.name == "__Secure-rollapp-session" && $0.isSecure } ??
-            firstParty.first { $0.name == "rw_session" }
+        guard let header = response.value(forHTTPHeaderField: "Set-Cookie"),
+              let cookie = Self.sessionVault.store(setCookie: header) else {
+            throw RollappAPIError.invalidResponse
+        }
+        _ = cookie
     }
 
     func account(cookie: HTTPCookie) async throws -> RollappAccount? {
@@ -98,6 +124,58 @@ final class RollappAPI {
 
     func publicProfile(address: String, cookie: HTTPCookie, accountID: String) async throws -> RollappPublicProfile {
         try await request("profile", segment: address, cookie: cookie, accountID: accountID)
+    }
+
+    func nativeData(path: String, cookie: HTTPCookie, accountID: String) async throws -> Data {
+        guard path.hasPrefix("/api/"), !path.contains("#"),
+              let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
+              RollappURL.isFirstParty(url) else { throw RollappAPIError.invalidResponse }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accountID, forHTTPHeaderField: "X-Rollapp-Account")
+        for (key, value) in HTTPCookie.requestHeaderFields(with: [cookie]) {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        let (data, response) = try await direct(request)
+        if response.statusCode == 401 { throw RollappAPIError.signedOut }
+        guard (200..<300).contains(response.statusCode) else {
+            let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+            throw RollappAPIError.response(response.statusCode, error?.error)
+        }
+        guard response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("application/json") == true,
+              data.count <= 8 * 1024 * 1024 else { throw RollappAPIError.invalidResponse }
+        return data
+    }
+
+    func planningBoard(space: String, calendar: Bool, cookie: HTTPCookie,
+                       accountID: String) async throws -> PlanningBoard {
+        var query = [URLQueryItem(name: "space", value: space)]
+        if calendar { query.append(URLQueryItem(name: "view", value: "calendar")) }
+        return try await request("planning/tasks", query: query, cookie: cookie, accountID: accountID)
+    }
+
+    func savePlanningTask(_ draft: PlanningTaskDraft, id: String?, space: String,
+                          cookie: HTTPCookie, accountID: String) async throws -> PlanningTask {
+        let result: PlanningTaskResponse = try await request(id.map { "planning/tasks/" + $0 } ?? "planning/tasks",
+            query: [URLQueryItem(name: "space", value: space)], method: id == nil ? "POST" : "PATCH",
+            body: JSONEncoder().encode(draft), cookie: cookie, accountID: accountID)
+        return result.task
+    }
+
+    func setPlanningTaskCompleted(_ id: String, completed: Bool, space: String,
+                                  cookie: HTTPCookie, accountID: String) async throws -> PlanningTask {
+        let result: PlanningTaskResponse = try await request("planning/tasks/" + id,
+            query: [URLQueryItem(name: "space", value: space)], method: "PATCH",
+            body: JSONEncoder().encode(PlanningCompletion(completed: completed)),
+            cookie: cookie, accountID: accountID)
+        return result.task
+    }
+
+    func deletePlanningTask(_ id: String, space: String, cookie: HTTPCookie,
+                            accountID: String) async throws {
+        let _: Success = try await request("planning/tasks/" + id,
+            query: [URLQueryItem(name: "space", value: space)], method: "DELETE",
+            cookie: cookie, accountID: accountID)
     }
 
     func setFollowing(_ following: Bool, address: String, cookie: HTTPCookie, accountID: String) async throws {
@@ -133,7 +211,21 @@ final class RollappAPI {
         let _: Success = try await request("auth/logout", method: "POST", body: JSONEncoder().encode(EmptyBody()),
                                             cookie: cookie, accountID: accountID)
         if await sessionCookie()?.value == cookie.value {
-            await Self.cookieStore.deleteCookie(cookie)
+            Self.sessionVault.clear()
+        }
+    }
+
+    private func direct(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw RollappAPIError.invalidResponse }
+            return (data, http)
+        } catch let error as RollappAPIError {
+            throw error
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw RollappAPIError.connectionError(error)
         }
     }
 
@@ -180,8 +272,54 @@ final class RollappAPI {
     }
 }
 
+private final class NativeSessionVault {
+    private let service = "rf.rollapp.ios.native-session"
+    private let account = "session"
+
+    func cookie() -> HTTPCookie? {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data, let value = String(data: data, encoding: .utf8) else { return nil }
+        return makeCookie(value: value)
+    }
+
+    @discardableResult
+    func store(setCookie: String) -> HTTPCookie? {
+        let pair = setCookie.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let pieces = pair.split(separator: "=", maxSplits: 1).map(String.init)
+        guard pieces.count == 2, ["__Secure-rollapp-session", "rw_session"].contains(pieces[0]),
+              let cookie = makeCookie(value: pieces[1]) else { return nil }
+        let data = Data(cookie.value.utf8)
+        SecItemDelete(baseQuery as CFDictionary)
+        var insert = baseQuery
+        insert[kSecValueData as String] = data
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { return nil }
+        return cookie
+    }
+
+    func clear() { SecItemDelete(baseQuery as CFDictionary) }
+
+    private var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    private func makeCookie(value: String) -> HTTPCookie? {
+        guard value.range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else { return nil }
+        return HTTPCookie(properties: [
+            .name: "__Secure-rollapp-session", .value: value, .domain: RollappURL.host,
+            .path: "/", .secure: true
+        ])
+    }
+}
+
 @MainActor
-final class RollappStore: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
+final class RollappStore: ObservableObject {
     enum Session {
         case checking, signedOut, signedIn(RollappAccount), failed(String)
     }
@@ -196,25 +334,6 @@ final class RollappStore: NSObject, ObservableObject, WKHTTPCookieStoreObserver 
     private let api = RollappAPI()
     private var observedCookie: HTTPCookie?
     private var needsRefresh = false
-
-    override init() {
-        super.init()
-        RollappAPI.cookieStore.add(self)
-    }
-
-    isolated deinit {
-        RollappAPI.cookieStore.remove(self)
-    }
-
-    func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
-        // Other sign-in cookies can change throughout OAuth. Refresh only when the app session changes.
-        Task { [weak self] in
-            guard let self else { return }
-            let cookie = await api.sessionCookie()
-            guard !Task.isCancelled, cookie?.value != observedCookie?.value else { return }
-            await refresh()
-        }
-    }
 
     func refresh() async {
         guard !isRefreshing, !isSaving else {
@@ -279,6 +398,39 @@ final class RollappStore: NSObject, ObservableObject, WKHTTPCookieStoreObserver 
     func publicProfile(address: String) async throws -> RollappPublicProfile {
         try await read { cookie, account in
             try await api.publicProfile(address: address, cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func nativeData(path: String) async throws -> Data {
+        try await read { cookie, account in
+            try await api.nativeData(path: path, cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func planningBoard(space: String, calendar: Bool) async throws -> PlanningBoard {
+        try await read { cookie, account in
+            try await api.planningBoard(space: space, calendar: calendar,
+                                        cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func savePlanningTask(_ draft: PlanningTaskDraft, id: String?, space: String) async throws -> PlanningTask {
+        try await mutate { cookie, account in
+            try await api.savePlanningTask(draft, id: id, space: space,
+                                           cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func setPlanningTaskCompleted(_ id: String, completed: Bool, space: String) async throws -> PlanningTask {
+        try await mutate { cookie, account in
+            try await api.setPlanningTaskCompleted(id, completed: completed, space: space,
+                                                   cookie: cookie, accountID: account.id)
+        }
+    }
+
+    func deletePlanningTask(_ id: String, space: String) async throws {
+        try await mutate { cookie, account in
+            try await api.deletePlanningTask(id, space: space, cookie: cookie, accountID: account.id)
         }
     }
 

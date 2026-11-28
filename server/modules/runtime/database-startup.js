@@ -4,8 +4,10 @@ import { isReservedProfileUsername } from "../profile/profile-paths.js";
 import { verifyAccountBackupSchema } from "../../account-backup.js";
 import { profileDiskEnabled } from "../profile/yandex-disk-profile.js";
 import { verifyNoteGroupsSql } from "../planning/note-groups.js";
+import { verifyPlanningEventSharingSchema } from "../planning/planning-attendees.js";
 import { verifyNotificationSchema } from "../notifications/notification-schema.js";
 import { verifyProfilePublicationsSchema } from "../profile/profile-publications.js";
+import { verifyGiftCardSchema } from "../loyalty/gift-cards-schema.js";
 
 // Development reconnects to an existing production database. A reconnect must
 // never run the normal schema/data migration and reservation cleanup routine.
@@ -39,7 +41,8 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT account_type,business_category,seller_space FROM users LIMIT 0");
     await client.query("SELECT username,user_id FROM profile_username_aliases LIMIT 0");
     await verifyProfilePublicationsSchema(client);
-    await client.query("SELECT user_id,contact_ids,description,expected_result,actual_result,due_on,start_time FROM planning_tasks LIMIT 0");
+    await client.query("SELECT user_id,contact_ids,description,expected_result,actual_result,due_on,start_time,location FROM planning_tasks LIMIT 0");
+    await verifyPlanningEventSharingSchema(client);
     await client.query("SELECT token_hash,user_id,expires_at FROM sessions LIMIT 0");
     await client.query("SELECT member_number,can_invite FROM users LIMIT 0");
     await client.query("SELECT token_hash,recipient_email,expires_at,delivery_status,consumed_by FROM account_invites LIMIT 0");
@@ -54,6 +57,7 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT user_id,section,content_json,updated_at FROM identity_content LIMIT 0");
     await client.query("SELECT user_id,section,content_json,updated_at FROM career_content LIMIT 0");
     await client.query("SELECT wishlist_links FROM users LIMIT 0");
+    await client.query("SELECT enabled_spheres FROM users LIMIT 0");
     await client.query("SELECT id,user_id,image_url FROM health_medications LIMIT 0");
     if (notificationToken) await verifyNotificationSchema(client);
     await client.query("SELECT id,user_id,title,content,created_at,updated_at FROM planning_notes LIMIT 0");
@@ -70,6 +74,7 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT id,business_user_id,recipient_id,item_id,wishlist_item_id,item_title,price_rolls,fulfillment_terms,expires_at,created_at,idempotency_key,purchase_id FROM business_personal_offers LIMIT 0");
     await client.query("SELECT follower_id,following_id FROM follows LIMIT 0");
     await client.query("SELECT id,business_user_id,sphere FROM business_marketplace_items LIMIT 0");
+    await verifyGiftCardSchema(client);
 
     await client.query("SELECT id,group_id,owner_id,title,target,accepting,created_at FROM wish_group_fundraisers LIMIT 0");
     await client.query("SELECT transaction_id,fundraiser_id,sender_id,idempotency_key FROM wish_group_contributions LIMIT 0");

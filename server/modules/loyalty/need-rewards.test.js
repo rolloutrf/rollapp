@@ -60,6 +60,7 @@ test("enabled production startup checks rewards read-only and never migrates mis
     migrate() { assert.fail("Startup must not migrate"); }, transaction: fn => fn({ query: async sql => {
       calls.push(sql);
       if (missingOffers && sql.includes("reward_need_offers")) throw new Error("missing offers");
+      if (sql.includes("to_regclass('business_gift_cards')")) return { rows: [{ cards: false, events: false }] };
       if (sql.includes("to_regclass('roll_marketplace_orders')")) return { rows: [{ orders: false, events: false }] };
       if (sql.includes("profile_session_bookings_active_slot")) return { rows: [{
         indisunique: true, indisvalid: true, indisready: true, indislive: true,

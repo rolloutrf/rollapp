@@ -198,7 +198,7 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
     return <>
       <div className="app-drawer-body wish-group-fundraiser flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[max(var(--layout-item-gap),env(safe-area-inset-bottom))]">
         {!data && !loadError && <p role="status">Загрузка сбора…</p>}
-        {data && !fund && !editing && <p>{data.isOwner ? "Откройте общий сбор на товары из этой группы." : "Для этой группы пока нет сбора."}</p>}
+        {data && !fund && !editing && <p>{data.isOwner ? "Откройте общий сбор для этой группы." : "Для этой группы пока нет сбора."}</p>}
         {fund && <>
           <p className="text-xs text-muted-foreground">{fund.status === "completed" ? "Цель достигнута" : fund.status === "closed" ? "Приостановлен" : "Сбор открыт"}</p>
           <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">

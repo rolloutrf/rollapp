@@ -31,7 +31,9 @@ import { registerYouTubeThumbnailRoutes } from "./modules/media-import/youtube-t
 import { imageIsInUse } from "./modules/media-import/image-usage.js";
 import { lockProfileUsernames, preserveProfileUsername, findProfileByUsername } from "./modules/profile/profile-aliases.js";
 import { profileWishlistLinksPatchSchema } from "./modules/profile/profile-wishlists.js";
+import { privateSphereFromRequest, profileSpheresPatchSchema } from "./modules/profile/profile-spheres.js";
 import { externalWishlistLinks } from "../shared/modules/profile/external-wishlists.js";
+import { hasEnabledOptionalSpheres, isSphereEnabled, normalizeEnabledSpheres } from "../shared/modules/profile/profile-spheres.js";
 
 import "dotenv/config";
 import compression from "compression";
@@ -110,7 +112,7 @@ import {
   resolvePreviewBackfillMetadata,
   selectPreviewBackfillCandidates,
 } from "./modules/wishlist/preview-backfill.js";
-import { parseVkVideoEmbedThumbnail, parseVkVideoEmbedUrl, parseVkVideoMetadata, parseYandexMapsMetadata, vkVideoOembedUrl } from "./modules/media-import/metadata.js";
+import { parseTelegramChannelMetadata, parseVkVideoEmbedThumbnail, parseVkVideoEmbedUrl, parseVkVideoMetadata, parseYandexMapsMetadata, vkVideoOembedUrl } from "./modules/media-import/metadata.js";
 import {
   createOtpCode,
   digestIp,
@@ -391,6 +393,18 @@ async function backfillWishPreviews(userId) {
                JOIN wishlists l ON l.id=ww.wishlist_id
                WHERE ww.wish_id=w.id AND l.space='places'
              )
+             OR (
+               (w.url ILIKE 'https://t.me/%' OR w.url ILIKE 'http://t.me/%' OR w.url ILIKE 'https://telegram.me/%' OR w.url ILIKE 'http://telegram.me/%')
+               AND (
+                 w.space='media'
+                 OR EXISTS (
+                   SELECT 1
+                   FROM wishlist_wishes ww
+                   JOIN wishlists l ON l.id=ww.wishlist_id
+                   WHERE ww.wish_id=w.id AND l.space='media'
+                 )
+               )
+             )
            )
          )
        )
@@ -422,6 +436,7 @@ async function backfillWishPreviews(userId) {
           fetchPublicHtml,
           parseYandexMapsMetadata,
           resolveVkVideoMetadata,
+          parseTelegramChannelMetadata,
         });
         const patch = previewBackfillPatch(row, metadata);
         if (!patch.changed) continue;
@@ -442,12 +457,14 @@ async function backfillWishPreviews(userId) {
 
 function cleanUser(row) {
   if (!row) return null;
+  const accountType = row.account_type || "personal";
+  const enabledSpheres = normalizeEnabledSpheres(row.enabled_spheres, accountType);
   return {
     id: row.id,
     email: row.email,
     username: row.username,
     name: row.name,
-    accountType: row.account_type || "personal",
+    accountType,
     businessCategory: row.business_category ?? null,
     sellerSpace: row.seller_space ?? null,
     memberNumber: formatMemberNumber(row.member_number),
@@ -461,7 +478,8 @@ function cleanUser(row) {
     phoneMasked: row.phone_hash && row.phone_verified_at ? maskPhone(row.phone_last4) : null,
     hasYandex: Boolean(row.has_yandex),
     ...(row.disk_profile_head && { diskProfile: true }),
-    canDiscoverSpheres: Boolean(row.can_discover_spheres),
+    enabledSpheres,
+    canDiscoverSpheres: hasEnabledOptionalSpheres({ enabledSpheres }),
     createdAt: row.created_at,
   };
 }
@@ -475,13 +493,10 @@ async function cleanAuthenticatedUser(row) {
     ...(friendMapAvailable && { friendMapLocationEnabled: true }),
   };
   const waitlistCapability = canViewTelegramWaitlist(row) ? { canViewTelegramWaitlist: true } : {};
-  const hasCapabilities = ["has_yandex", "can_discover_spheres"]
-    .every((property) => Object.prototype.hasOwnProperty.call(row, property));
+  const hasCapabilities = Object.prototype.hasOwnProperty.call(row, "has_yandex");
   if (hasCapabilities) return { ...cleanUser(row), moodLevel, profileSlug, ...featureCapabilities, ...waitlistCapability };
   const capabilities = await query(
-    `SELECT
-       EXISTS(SELECT 1 FROM yandex_identities WHERE user_id=$1) AS has_yandex,
-       EXISTS(SELECT 1 FROM default_follow_targets WHERE user_id=$1) AS can_discover_spheres`,
+    `SELECT EXISTS(SELECT 1 FROM yandex_identities WHERE user_id=$1) AS has_yandex`,
     [row.id],
   );
   return { ...cleanUser({ ...row, ...capabilities.rows[0] }), moodLevel, profileSlug, ...featureCapabilities, ...waitlistCapability };
@@ -559,12 +574,10 @@ async function optionalAuth(req, _res, next) {
   if (!token && !mcpHashes) return next();
   const result = await query(
     `SELECT u.*,
-       (yi.yandex_user_id IS NOT NULL) AS has_yandex,
-       (dft.user_id IS NOT NULL) AS can_discover_spheres
+       (yi.yandex_user_id IS NOT NULL) AS has_yandex
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      LEFT JOIN yandex_identities yi ON yi.user_id=u.id
-     LEFT JOIN default_follow_targets dft ON dft.user_id=u.id
      WHERE s.token_hash = ANY($1::text[]) AND s.expires_at > $2`,
     [mcpHashes || [hashToken(token)], new Date()],
   );
@@ -578,8 +591,9 @@ function requireAuth(req, res, next) {
 }
 
 function requirePrivateSphereOwner(req, res, next) {
-  if (!req.user?.can_discover_spheres) {
-    return res.status(403).json({ error: "Раздел доступен только владельцу профиля" });
+  const sphere = privateSphereFromRequest(req);
+  if (!sphere || !isSphereEnabled(req.user, sphere)) {
+    return res.status(403).json({ error: "Включите эту сферу в настройках профиля", code: "SPHERE_DISABLED" });
   }
   const requestedOwner = String(req.query.owner || "").trim().toLowerCase();
   if (requestedOwner && requestedOwner !== req.user.username) {
@@ -639,16 +653,14 @@ async function sphereShareOwner(viewer, requestedOwner, sphere, section) {
   ({ sphere, section } = sphereSectionStorageScope(sphere, section));
   const ownerUsername = String(requestedOwner || "").trim().toLowerCase();
   if (!ownerUsername || ownerUsername === viewer.username) {
-    if (!viewer.can_discover_spheres && !(sphere === "wishlist" && viewer.account_type === "personal")) return { status: 403, error: "Раздел доступен только владельцу профиля" };
+    if (!isSphereEnabled(viewer, sphere)) return { status: 403, error: "Включите эту сферу в настройках профиля", code: "SPHERE_DISABLED" };
     return { owner: viewer, isOwner: true };
   }
   const resolved = await findProfileForAddress(query, ownerUsername);
   if (!resolved.rowCount) return { status: 404, error: "Владелец раздела не найден" };
   const owner = await query(
-    `SELECT u.*,(dft.user_id IS NOT NULL) AS can_discover_spheres
-     FROM users u
-     LEFT JOIN default_follow_targets dft ON dft.user_id=u.id
-     WHERE u.id=$1 AND (dft.user_id IS NOT NULL OR ($2='wishlist' AND u.account_type='personal'))`,
+    `SELECT u.* FROM users u
+     WHERE u.id=$1 AND $2=ANY(u.enabled_spheres)`,
     [resolved.rows[0].id, sphere],
   );
   if (!owner.rowCount) return { status: 404, error: "Владелец раздела не найден" };
@@ -2028,7 +2040,17 @@ registerAndroidAuthRoutes(app, {
   limit: authRateLimit,
   asyncRoute,
   requireAuth,
-  parseForm: express.urlencoded({ extended: false, limit: "2kb", parameterLimit: 4 }),
+  parseForm: express.urlencoded({ extended: false, limit: "2kb", parameterLimit: 5 }),
+  query,
+  transaction,
+  createSessionRecord,
+  setSession: setAuthenticatedSession,
+});
+registerNativeDeviceAuthRoutes(app, {
+  enabled: isProduction && process.env.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED === "true",
+  limit: authRateLimit,
+  asyncRoute,
+  requireAuth,
   query,
   transaction,
   createSessionRecord,
@@ -2264,12 +2286,16 @@ async function saveProfile(userId, patch, prepare) {
     await preserveProfileUsername(client, userId, previous.username);
     await preserveProfileUsername(client, userId, next.username);
     if (next.name !== previous.name) await saveProfileAddress(client, { ...previous, name: next.name }, previous);
+    const enabledSpheres = patch.enabledSpheres === undefined
+      ? null
+      : normalizeEnabledSpheres(patch.enabledSpheres, previous.account_type);
     const params = [next.name, next.username, next.bio, next.birthday, next.avatar_url, userId,
-      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null];
+      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null, enabledSpheres];
     if (storage) params.push(storage.nextHead);
     return (await client.query(
       `UPDATE users SET name=$1,username=$2,bio=$3,birthday=$4,avatar_url=$5,
-       wishlist_links=COALESCE($7::jsonb,wishlist_links)${storage ? ",disk_profile_head=$8" : ""} WHERE id=$6 RETURNING *`,
+       wishlist_links=COALESCE($7::jsonb,wishlist_links),enabled_spheres=COALESCE($8::text[],enabled_spheres)
+       ${storage ? ",disk_profile_head=$9" : ""} WHERE id=$6 RETURNING *`,
       params,
     )).rows[0];
   });
@@ -2317,8 +2343,12 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     birthday: birthdaySchema.nullable().optional(),
     avatarUrl: avatarUrlSchema.optional(),
     wishlistLinks: profileWishlistLinksPatchSchema.optional(),
+    enabledSpheres: profileSpheresPatchSchema.optional(),
   }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте формат полей" });
+  if (parsed.data.enabledSpheres && req.user.account_type !== "personal") {
+    return res.status(403).json({ error: "Сферы настраиваются только в личном аккаунте" });
+  }
   if (parsed.data.username && isReservedProfileUsername(parsed.data.username)) {
     return res.status(409).json({ error: "Этот адрес зарезервирован сервисом — выберите другое имя профиля" });
   }
@@ -2637,17 +2667,20 @@ app.get("/api/profile/:username", asyncRoute(async (req, res) => {
   const lists = allLists.filter((list) => canViewFullWishlist || grantedSpaces.includes(list.space) || list.privacy === "public" || (list.privacy === "followers" && follower));
   const allowedIds = new Set(lists.map((list) => list.id));
   const wishes = (await getWishes(owner.id, req.user?.id, canViewFullWishlist, grantedSpaces))
-    .filter((wish) => isOwner || wish.status === "active")
+    .filter((wish) => isOwner || wish.status === "active" || wish.status === "fulfilled")
     .filter((wish) => canViewFullWishlist || wish.listIds.length === 0 || wish.listIds.some((id) => allowedIds.has(id)))
     .map((wish) => isOwner ? wish : { ...wish, listIds: wish.listIds.filter((id) => allowedIds.has(id)) });
   const stats = await Promise.all([
     query("SELECT COUNT(*) AS count FROM follows WHERE following_id=$1", [owner.id]),
     query("SELECT COUNT(*) AS count FROM follows WHERE follower_id=$1", [owner.id]),
   ]);
-  const visibleLists = isOwner ? lists : lists.map(({ shareToken: _shareToken, ...list }) => ({
-    ...list,
-    wishCount: wishes.filter((wish) => wish.status === "active" && wish.listIds.includes(list.id)).length,
-  }));
+  const visibleLists = lists.map((list) => {
+    const { shareToken: _shareToken, ...publicList } = list;
+    return {
+      ...(isOwner ? list : publicList),
+      wishCount: wishes.filter((wish) => wish.listIds.includes(list.id)).length,
+    };
+  });
   const { addresses } = await profileDirectory(query);
   res.json({
     profile: { ...shareUser(owner, addresses), bio: owner.bio, birthday: owner.birthday, wishlistLinks: externalWishlistLinks(owner.wishlist_links) }, lists: visibleLists, wishes,
@@ -3229,7 +3262,7 @@ app.get("/api/people", asyncRoute(async (req, res) => {
        JOIN wishes w ON w.user_id=vu.user_id
        LEFT JOIN wishlist_wishes ww ON ww.wish_id=w.id
        LEFT JOIN wishlists l ON l.id=ww.wishlist_id
-       WHERE w.status='active' AND w.privacy<>'private'
+       WHERE w.status IN ('active','fulfilled') AND w.privacy<>'private'
          AND w.id NOT IN (
            SELECT secret_ww.wish_id FROM wishlist_wishes secret_ww
            JOIN wishlists secret_list ON secret_list.id=secret_ww.wishlist_id

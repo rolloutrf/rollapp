@@ -36,8 +36,16 @@ export const ASSISTANT_SECTIONS = {
   })),
 };
 
-export function assistantSectionKeys(canDiscoverSpheres) {
-  return Object.keys(ASSISTANT_SECTIONS).filter(key => canDiscoverSpheres === true || !ASSISTANT_SECTIONS[key].private);
+export function assistantSectionEnabled(key, enabledSpheres) {
+  const section = ASSISTANT_SECTIONS[key];
+  if (!section) return false;
+  if (!section.private) return true;
+  if (enabledSpheres === true) return true;
+  return Array.isArray(enabledSpheres) && enabledSpheres.includes(key.split(":", 1)[0]);
+}
+
+export function assistantSectionKeys(enabledSpheres) {
+  return Object.keys(ASSISTANT_SECTIONS).filter(key => assistantSectionEnabled(key, enabledSpheres));
 }
 
 const title = z.string().trim().min(1).max(200);

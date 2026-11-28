@@ -201,17 +201,22 @@ try {
     await page.goto(`${smokeOrigin(server)}/__gift-cards?offers&public`);
     const actions = page.locator(".public-collection-page__hero .horizontal-action-scroller");
     const giftAction = actions.getByRole("button", { name: /^Выпустить подарочную карту/ });
+    const contactCardAction = actions.getByRole("button", { name: "Визитка", exact: true });
     await giftAction.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.deepEqual(await actions.locator("[data-page-action]").allTextContents(), ["Подписаться", "Визитка"]);
+    assert.deepEqual(await actions.locator("[data-page-action]").allTextContents(), ["Подписаться"]);
+    assert.deepEqual(await contactCardAction.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return { width: box.width, height: box.height, text: button.textContent.trim(), iconOnly: button.hasAttribute("data-control-icon") };
+    }), { width: 48, height: 48, text: "", iconOnly: true });
     const publicationLinks = actions.locator(":scope > a[data-control-icon]");
     assert.deepEqual(await publicationLinks.evaluateAll(links => links.map(link => link.getAttribute("aria-label"))), ["Календарь", "Доска объявлений"]);
     const rail = await actions.evaluate((element) => {
       const { left, right } = element.getBoundingClientRect();
       const buttons = [...element.querySelectorAll(":scope > :is([data-page-action], [data-control-icon])")];
       const controls = buttons.map((button) => {
-        const { left, top, height } = button.getBoundingClientRect();
-        return { left, top, height };
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return { left, top, width, height, iconOnly: button.hasAttribute("data-control-icon"), text: button.textContent.trim() };
       });
       const gutter = parseFloat(getComputedStyle(element).paddingInlineEnd);
       const overflow = element.scrollWidth > element.clientWidth;
@@ -222,6 +227,8 @@ try {
     });
     assert.equal(rail.controls.length, 5);
     assert(rail.controls.every(({ top, height }) => top === rail.controls[0].top && height === 48), `${width}: all five actions share one 48px row`);
+    assert.equal(rail.controls.filter(({ iconOnly }) => !iconOnly).length, 1, `${width}: only the follow action may keep a visible label`);
+    assert(rail.controls.filter(({ iconOnly }) => iconOnly).every(({ width, text }) => width === 48 && text === ""), `${width}: secondary profile actions must be round icon-only controls`);
     if (width <= 390) assert(rail.overflow, `${width}: the profile actions must scroll`);
     if (rail.overflow) {
       assert(Math.abs(rail.controls[0].left - rail.left - rail.gutter) < 1);
@@ -259,7 +266,8 @@ try {
     assert((await page.getByRole("link", { name: /^Открыть бизнес-профиль/ }).boundingBox()).height >= 48);
     await page.getByRole("button", { name: "Купить", exact: true }).click();
     await page.getByRole("combobox", { name: "Оплатить покупку" }).click();
-    await page.getByRole("option", { name: "Карта · 25 роллов", exact: true }).click();
+    await page.getByRole("option", { name: "Карта 111111 · 25 роллов", exact: true }).click();
+    assert.equal(await page.getByRole("option", { name: "Карта 222222 · 25 роллов", exact: true }).count(), 1);
     assert.equal(await page.getByRole("option", { name: /100 роллов/ }).count(), 0);
     await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
     await page.getByRole("button", { name: "Позже", exact: true }).click();

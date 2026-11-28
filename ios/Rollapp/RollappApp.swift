@@ -93,22 +93,23 @@ private struct RollappSignInScreen: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                RollappWebView(session: session)
-                    .opacity(session.state == .ready ? 1 : 0)
-                    .accessibilityHidden(session.state != .ready)
+            Group {
                 switch session.state {
                 case .loading:
-                    ProgressView("Загрузка…")
+                    ProgressView("Готовим защищённый вход…")
                 case .ready:
-                    EmptyView()
+                    ContentUnavailableView {
+                        Label("Вход через Яндекс ID", systemImage: "person.badge.key")
+                    } description: {
+                        Text("Завершите вход в открытом системном окне авторизации.")
+                    }
                 case .verifying:
                     signInVerification
                 case .unavailable:
                     ContentUnavailableView {
-                        Label("Страница недоступна", systemImage: "wifi.exclamationmark")
+                        Label("Не удалось войти", systemImage: "wifi.exclamationmark")
                     } description: {
-                        Text(session.problem ?? "Попробуйте открыть страницу снова.")
+                        Text(session.problem ?? "Попробуйте начать вход снова.")
                     } actions: {
                         Button("Повторить", action: session.load)
                             .buttonStyle(.borderedProminent)
@@ -124,7 +125,6 @@ private struct RollappSignInScreen: View {
             }
         }
         .onAppear(perform: session.start)
-        .rollappError($session.linkProblem)
         .task(id: session.state) {
             if session.state == .verifying { await verifySignIn() }
         }

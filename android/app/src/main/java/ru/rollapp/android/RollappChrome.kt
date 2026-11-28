@@ -97,15 +97,15 @@ internal data class ChromeState(
     val onSpace: (WishSpace) -> Unit,
 )
 
-private data class Service(val label: String, val path: String)
+private data class Service(val id: String, val label: String, val path: String)
 
-private val wishlistService = Service("Вишлист", WEB_HOME)
+private val wishlistService = Service("wishlist", "Вишлист", WEB_HOME)
 private val privateServices = listOf(
-    Service("Идентичность", PersonalPage.Identity.webPath),
-    Service("Здоровье", PersonalPage.Health.webPath),
+    Service("identity", "Идентичность", PersonalPage.Identity.webPath),
+    Service("health", "Здоровье", PersonalPage.Health.webPath),
     wishlistService,
-    Service("Образование", PersonalPage.Education.webPath),
-    Service("Карьера", PersonalPage.Career.webPath),
+    Service("education", "Образование", PersonalPage.Education.webPath),
+    Service("career", "Карьера", PersonalPage.Career.webPath),
 )
 
 @Composable
@@ -189,8 +189,7 @@ internal fun ChromeIconButton(
 private fun SphereSwitcher(chrome: ChromeState, docked: Boolean, panelWidth: Dp) {
     var expanded by remember { mutableStateOf(false) }
     val services = when {
-        chrome.user?.canDiscoverSpheres == true -> privateServices
-        chrome.user != null -> listOf(wishlistService, Service("Роллы", "/app/rolls"))
+        chrome.user != null -> privateServices.filter { it.id in chrome.user.enabledSpheres } + Service("rolls", "Роллы", "/app/rolls")
         else -> listOf(wishlistService)
     }
     Box {

@@ -27,7 +27,7 @@ try {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/api/**", route => { errors.push("Unexpected real API request"); return route.abort(); });
-    const sphere = width >= 768;
+    const sphere = width >= 768 && ![1024, 1440].includes(width);
     const name = sphere ? "Студия" : "Витрина студии";
     await page.goto(`${origin}?${sphere ? "sphere" : "wishlist"}${width === 320 || width === 1920 ? "&light" : ""}`);
     const grid = page.getByRole("list", { name: "Бизнес-аккаунты" });
@@ -89,12 +89,26 @@ try {
       await placesGrid.waitFor();
       const placeCards = placesGrid.getByRole("listitem");
       assert.equal(await placeCards.count(), 3);
+      const placeColumns = await placesGrid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+      assert.equal(placeColumns, width <= 350 ? 1 : width <= 760 ? 2 : width <= 1080 ? 3 : 4);
+      const expectedAvatarSize = width <= 560 ? 54 : 60;
+      for (const placeCard of await placeCards.all()) {
+        assert.equal(Math.round(await placeCard.locator('[data-slot="avatar"]').evaluate(node => node.getBoundingClientRect().width)), expectedAvatarSize);
+        assert.match(await placeCard.evaluate(node => getComputedStyle(node).getPropertyValue("--contact-accent")), /^#[0-9a-f]{6}$/);
+      }
+      assert.match(await placeCards.first().locator('[data-slot="avatar"] img').getAttribute("src"), /\/art\/coffee\.svg$/);
+      assert.equal(await placeCards.nth(1).locator('[data-slot="avatar-fallback"]').textContent(), "AB");
+      assert.equal(await placeCards.first().getByRole("link", { name: "Яндекс Карты: ХОНГ" }).getAttribute("href"), "https://yandex.ru/maps/org/hong/1/");
+      assert.equal(await placeCards.nth(1).getByRole("link", { name: /Яндекс Карты/ }).count(), 0);
+      if ((width === 390 && height === 844) || [1024, 1440].includes(width)) {
+        await page.locator('ul[aria-label="Места рядом"]').screenshot({ path: join(output, `${width}x${height}-place-cards.png`), animations: "disabled" });
+      }
       assert.equal(await placeCards.last().getByRole("button", { name: /Роллапп/ }).count(), 0);
       assert.match(await placeCards.first().getByRole("button", { name: "Жду на Роллапп · ХОНГ" }).textContent(), /Жду на Роллапп \(7\)/);
       assert.match(await placeCards.nth(1).getByRole("button", { name: "Ждёте на Роллапп · AF Brew" }).textContent(), /Ждёте на Роллапп/);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (width === 1024) {
-        const waitButton = placeCards.first().getByRole("button", { name: /Жду на Роллапп · ХОНГ/ });
+        const waitButton = placeCards.first().getByRole("button", { name: /Роллапп · ХОНГ/ });
         const completePlaceWait = () => page.evaluate(() => {
           const complete = window.completePlaceWait;
           window.completePlaceWait = undefined;
@@ -116,10 +130,52 @@ try {
         await completePlaceWait();
         await waitButton.waitFor();
         assert.deepEqual(await page.evaluate(() => window.waitCalls), [true, true, false]);
-        await placeCards.first().getByRole("button", { name: "Открыть карточку места ХОНГ" }).click();
-        await page.getByText("Лапшичная в контейнере «Третьего кластера».").waitFor();
-        await page.getByRole("button", { name: /Назад/ }).click();
+      }
+      if ((width === 1024 || (width === 390 && height === 844))) {
+        const placeOpener = placeCards.first().getByRole("button", { name: "Открыть карточку места ХОНГ" });
+        await placeOpener.click();
+        const drawer = page.locator("[data-slot=drawer-popup].place-listing-details");
+        await drawer.getByRole("heading", { name: "Описание" }).waitFor();
+        await drawer.getByText("Лапшичная в контейнере «Третьего кластера».").waitFor();
+        await drawer.getByText("Рейтинг 4,9 · 321 отзывов").waitFor();
+        const gallery = drawer.getByRole("region", { name: "Галерея ХОНГ" });
+        assert.equal(await gallery.getByRole("link").count(), 3);
+        assert.equal(await gallery.getByRole("img", { name: "ХОНГ, фото 1" }).getAttribute("src"), "/art/coffee.svg");
+        assert.equal(await gallery.getByRole("link", { name: "Открыть фото 1 места ХОНГ в Яндекс Картах" }).getAttribute("href"), "https://yandex.ru/maps/org/hong/1/gallery/");
+        const previousPhoto = gallery.getByRole("button", { name: "Предыдущее фото" });
+        const nextPhoto = gallery.getByRole("button", { name: "Следующее фото" });
+        await nextPhoto.waitFor();
+        assert(await previousPhoto.isDisabled());
+        assert.equal(await gallery.locator('[data-slot="carousel-content"]').evaluate(node => getComputedStyle(node).overflowX), "hidden");
+        await nextPhoto.click();
+        await page.waitForFunction(() => !document.querySelector('[data-slot="carousel-previous"]').disabled);
+        assert.equal(await previousPhoto.isDisabled(), false);
+        assert.equal(await drawer.getByText("ежедневно, 12:00–23:00").count(), 1);
+        assert.equal(await drawer.getByRole("link", { name: "+7 (812) 000-00-00" }).getAttribute("href"), "tel:+78120000000");
+        assert.equal(await drawer.getByRole("link", { name: "Яндекс Карты: ХОНГ" }).getAttribute("href"), "https://yandex.ru/maps/org/hong/1/");
+        assert.equal(await drawer.getAttribute("data-swipe-direction"), width < 768 ? "down" : "right");
+        const mountedPlacesGrid = page.locator('ul[aria-label="Места рядом"]');
+        assert.equal(await mountedPlacesGrid.count(), 1);
+        assert(await mountedPlacesGrid.evaluate(node => node.isConnected));
+        assert.equal(new URLSearchParams(await page.locator("[data-search]").textContent()).get("place"), "hong");
+        await page.screenshot({ path: join(output, `${width}x${height}-place-drawer.png`), animations: "disabled" });
+        await drawer.getByRole("button", { name: "Закрыть" }).click();
+        await drawer.waitFor({ state: "detached" });
+        assert.equal(new URLSearchParams(await page.locator("[data-search]").textContent()).has("place"), false);
         await placesGrid.waitFor();
+        assert(await placeOpener.evaluate(node => document.activeElement === node));
+        if (width === 1024) {
+          await placeCards.nth(1).getByRole("button", { name: "Открыть карточку места AF Brew" }).click();
+          await drawer.getByRole("heading", { name: "Описание" }).waitFor();
+          await drawer.getByText("Пивоварня и тапрум в Санкт-Петербурге. Адрес: Курляндская ул., 48.").waitFor();
+          await drawer.getByRole("button", { name: "Закрыть" }).click();
+          await drawer.waitFor({ state: "detached" });
+          await placeCards.last().getByRole("button", { name: "Открыть карточку места Место без кнопки" }).click();
+          await drawer.getByRole("heading", { name: "Описание" }).waitFor();
+          await drawer.getByText("Кино в подборке мест Санкт-Петербурга.").waitFor();
+          await drawer.getByRole("button", { name: "Закрыть" }).click();
+          await drawer.waitFor({ state: "detached" });
+        }
       }
     }
     const completeFollow = () => page.evaluate(() => {

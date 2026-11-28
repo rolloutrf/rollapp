@@ -37,9 +37,7 @@ import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx"
 import { WishParticipantField } from "@/modules/wishlist/wish-participant-field.jsx";
 import { wishParticipantChanges } from "../../../shared/modules/wishlist/wish-participants.js";
 import { MobileFormFooter } from "@/components/mobile-form-pages";
-import { ControlBar } from "@/components/control-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { FullscreenDialog } from "@/components/fullscreen-dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { findAssistantWishLists, isGeneralList, listDisplayTitle } from "../categories/list-navigation.js";
@@ -47,6 +45,7 @@ import { initialWishListIds } from "./wish-lists.js";
 import { isKinopoiskHost, isKinopoiskUrl, kinopoiskContentUrlError, wishPreviewImageUrl } from "../../../shared/modules/media-import/kinopoisk.js";
 import { retailerPreview } from "../../../shared/modules/media-import/retailer-previews.js";
 import { isVkVideoUrl, isYouTubeUrl } from "../../../shared/modules/media-import/video-links.js";
+import { isTelegramChannelUrl } from "../../../shared/modules/media-import/telegram-channel.js";
 import { requestRetailerBrowserMetadata } from "../media-import/retailer-browser-import.js";
 import { withWishReward } from "../loyalty/wish-reward.jsx";
 import { applyRetailerPreviewFallback } from "./wish-preview.jsx";
@@ -242,6 +241,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
   const isYouTube = isMedia && isYouTubeUrl(form.url.trim());
   const isVkVideo = isMedia && isVkVideoUrl(form.url.trim());
   const isVideo = isYouTube || isVkVideo;
+  const isTelegramChannel = isMedia && isTelegramChannelUrl(form.url.trim());
   const videoProviderLabel = isVkVideo ? "VK Видео" : "YouTube";
   const isKinopoiskSite = isMedia && isKinopoiskHost(form.url.trim());
   const isKinopoisk = isMedia && isKinopoiskUrl(form.url.trim());
@@ -321,7 +321,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
     const requestId = ++metadataRequestRef.current;
     const retailer = retailerPreview(url);
     const usesBrowserHelper = ["samokat", "lavka", "lenta"].includes(retailer?.id);
-    setMetadata({ status: "loading", message: isPlaces ? "Ищем название и адрес места в Яндекс Картах…" : isVideo ? `Читаем видео в ${videoProviderLabel}…` : isKinopoisk ? "Загружаем постер с Кинопоиска…" : isMedia ? "Ищем название и обложку…" : isTransport ? "Читаем объявление и определяем марку с моделью…" : usesBrowserHelper ? "Открываем товар в обычном браузере и автоматически забираем фото…" : "Ищем название, фотографию и цену на странице магазина…" });
+    setMetadata({ status: "loading", message: isPlaces ? "Ищем название и адрес места в Яндекс Картах…" : isTelegramChannel ? "Загружаем название, описание и аватар канала…" : isVideo ? `Читаем видео в ${videoProviderLabel}…` : isKinopoisk ? "Загружаем постер с Кинопоиска…" : isMedia ? "Ищем название и обложку…" : isTransport ? "Читаем объявление и определяем марку с моделью…" : usesBrowserHelper ? "Открываем товар в обычном браузере и автоматически забираем фото…" : "Ищем название, фотографию и цену на странице магазина…" });
     try {
       let helperError = null;
       let meta = null;
@@ -369,7 +369,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
       };
       const foundFields = ["title", "description", "imageUrl", "price", "vehicleMake", "vehicleModel"].filter((field) => values[field] !== "");
       if (foundFields.length === 0 && !usesFallbackPreview) {
-        setMetadata({ status: "error", message: isPlaces ? "Не удалось прочитать страницу Яндекс Карт. Заполните карточку вручную." : isVideo ? `Не удалось прочитать видео в ${videoProviderLabel}. Заполните карточку вручную.` : isKinopoisk ? "Не удалось получить постер Кинопоиска. Добавьте изображение вручную." : isMedia ? "Не удалось получить данные и обложку. Добавьте их вручную." : isTransport ? "Не удалось определить автомобиль по объявлению. Марку и модель можно выбрать вручную." : "Магазин не отдал данные товара. Можно повторить попытку или заполнить карточку вручную." });
+        setMetadata({ status: "error", message: isPlaces ? "Не удалось прочитать страницу Яндекс Карт. Заполните карточку вручную." : isTelegramChannel ? "Не удалось получить данные Telegram-канала. Заполните карточку вручную." : isVideo ? `Не удалось прочитать видео в ${videoProviderLabel}. Заполните карточку вручную.` : isKinopoisk ? "Не удалось получить постер Кинопоиска. Добавьте изображение вручную." : isMedia ? "Не удалось получить данные и обложку. Добавьте их вручную." : isTransport ? "Не удалось определить автомобиль по объявлению. Марку и модель можно выбрать вручную." : "Магазин не отдал данные товара. Можно повторить попытку или заполнить карточку вручную." });
         return false;
       }
       const appliedFields = Object.keys(values).filter((field) => values[field] !== "" && !editedMetadataFieldsRef.current.has(field));
@@ -380,11 +380,11 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
         return next;
       });
       const complete = ["title", "imageUrl", "price"].every((field) => values[field] !== "");
-      setMetadata({ status: "success", message: usesFallbackPreview ? (usesBrowserHelper ? (helperError?.code === "helper_unavailable" ? `Нужно один раз подключить помощник Rollapp — после этого фото из «${retailer.label}» будут загружаться автоматически.` : helperError?.message || `${retailer.label} не отдал фото товара.`) : "Магазин не отдал фото товара — показываем превью сервиса. Название и цену можно заполнить вручную.") : isPlaces ? "Название и адрес подставили — проверьте карточку" : isVideo ? `Название и превью видео из ${videoProviderLabel} уже в карточке — осталось всё проверить.` : isKinopoisk ? "Постер Кинопоиска уже в карточке — осталось всё проверить." : appliedFields.length === 0 ? "Данные страницы найдены, а ваши ручные правки оставлены без изменений." : isMedia && values.imageUrl ? "Название и обложка уже в карточке — осталось всё проверить." : isTransport && values.vehicleMake ? `Объявление прочитано: ${[values.vehicleMake, values.vehicleModel].filter(Boolean).join(" ")}. Проверьте марку и модель.` : isTransport ? "Объявление прочитано. Марку и модель можно выбрать вручную." : isFood && complete ? "Название, фото и цена уже в карточке. Цена зависит от адреса и магазина — проверьте её перед сохранением." : complete ? "Название, фото и цена уже в карточке — осталось всё проверить." : "Подставили всё, что удалось найти на странице. Проверьте карточку." });
+      setMetadata({ status: "success", message: usesFallbackPreview ? (usesBrowserHelper ? (helperError?.code === "helper_unavailable" ? `Нужно один раз подключить помощник Rollapp — после этого фото из «${retailer.label}» будут загружаться автоматически.` : helperError?.message || `${retailer.label} не отдал фото товара.`) : "Магазин не отдал фото товара — показываем превью сервиса. Название и цену можно заполнить вручную.") : isPlaces ? "Название и адрес подставили — проверьте карточку" : isTelegramChannel ? "Название, описание и аватар канала уже в карточке — осталось всё проверить." : isVideo ? `Название и превью видео из ${videoProviderLabel} уже в карточке — осталось всё проверить.` : isKinopoisk ? "Постер Кинопоиска уже в карточке — осталось всё проверить." : appliedFields.length === 0 ? "Данные страницы найдены, а ваши ручные правки оставлены без изменений." : isMedia && values.imageUrl ? "Название и обложка уже в карточке — осталось всё проверить." : isTransport && values.vehicleMake ? `Объявление прочитано: ${[values.vehicleMake, values.vehicleModel].filter(Boolean).join(" ")}. Проверьте марку и модель.` : isTransport ? "Объявление прочитано. Марку и модель можно выбрать вручную." : isFood && complete ? "Название, фото и цена уже в карточке. Цена зависит от адреса и магазина — проверьте её перед сохранением." : complete ? "Название, фото и цена уже в карточке — осталось всё проверить." : "Подставили всё, что удалось найти на странице. Проверьте карточку." });
       return true;
     } catch (error) {
       if (requestId !== metadataRequestRef.current) return false;
-      setMetadata({ status: "error", message: error.message || (isPlaces ? "Не удалось прочитать страницу Яндекс Карт. Заполните карточку вручную." : isVideo ? `Не удалось прочитать видео в ${videoProviderLabel}. Заполните карточку вручную.` : isKinopoisk ? "Не удалось получить постер Кинопоиска." : isMedia ? "Не удалось получить обложку по ссылке." : "Не удалось прочитать страницу магазина.") });
+      setMetadata({ status: "error", message: error.message || (isPlaces ? "Не удалось прочитать страницу Яндекс Карт. Заполните карточку вручную." : isTelegramChannel ? "Не удалось получить данные Telegram-канала." : isVideo ? `Не удалось прочитать видео в ${videoProviderLabel}. Заполните карточку вручную.` : isKinopoisk ? "Не удалось получить постер Кинопоиска." : isMedia ? "Не удалось получить обложку по ссылке." : "Не удалось прочитать страницу магазина.") });
       return false;
     }
   };
@@ -496,7 +496,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
       ? (current.listIds.includes(id) ? current.listIds : [...current.listIds, id])
       : current.listIds.filter((item) => item !== id),
   }));
-  const metadataNotice = metadata.status !== "idle" && <div className={`metadata-status metadata-status--${metadata.status}`} role="status" aria-live="polite"><span className="metadata-status__icon">{["waiting", "loading"].includes(metadata.status) ? <LoaderCircle className="spin" /> : metadata.status === "success" ? <CheckCircle2 /> : <X />}</span><div><strong>{metadata.status === "waiting" ? "Готовим автозаполнение" : metadata.status === "loading" ? (isPlaces ? "Читаем место в Яндекс Картах" : isVideo ? `Читаем видео в ${videoProviderLabel}` : isKinopoisk ? "Загружаем постер Кинопоиска" : isMedia ? "Загружаем обложку" : isTransport ? "Читаем объявление автомобиля" : "Читаем карточку товара") : metadata.status === "success" ? "Готово" : "Не получилось автоматически"}</strong><span>{metadata.message}</span></div>{metadata.status === "error" && metadata.retryable !== false && form.url && <ShadcnButton variant="ghost" type="button" onClick={() => recognize(form.url)}>Повторить</ShadcnButton>}</div>;
+  const metadataNotice = metadata.status !== "idle" && <div className={`metadata-status metadata-status--${metadata.status}`} role="status" aria-live="polite"><span className="metadata-status__icon">{["waiting", "loading"].includes(metadata.status) ? <LoaderCircle className="spin" /> : metadata.status === "success" ? <CheckCircle2 /> : <X />}</span><div><strong>{metadata.status === "waiting" ? "Готовим автозаполнение" : metadata.status === "loading" ? (isPlaces ? "Читаем место в Яндекс Картах" : isTelegramChannel ? "Читаем Telegram-канал" : isVideo ? `Читаем видео в ${videoProviderLabel}` : isKinopoisk ? "Загружаем постер Кинопоиска" : isMedia ? "Загружаем обложку" : isTransport ? "Читаем объявление автомобиля" : "Читаем карточку товара") : metadata.status === "success" ? "Готово" : "Не получилось автоматически"}</strong><span>{metadata.message}</span></div>{metadata.status === "error" && metadata.retryable !== false && form.url && <ShadcnButton variant="ghost" type="button" onClick={() => recognize(form.url)}>Повторить</ShadcnButton>}</div>;
   const requestClose = () => {
     if (loading || deleting || imageUploading || listCreatorOpen || deleteConfirm) return;
     cleanupUploadedImages();
@@ -509,10 +509,12 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
 
   const fieldId = (name) => `wish-editor-${name}-${wish?.id || "new"}`;
   const editorContent = <>
-        <ControlBar className="contents"><ShadcnButton data-control-icon type="button" variant="ghost" className="wish-editor-screen__close" size="icon" disabled={loading || deleting || imageUploading} onClick={requestClose}>
-          <X />
+        <DrawerClose
+          render={<ShadcnButton data-control-icon type="button" variant="ghost" className="wish-editor-screen__close" size="icon" disabled={loading || deleting || imageUploading} />}
+        >
+          <X aria-hidden="true" />
           <span className="sr-only">Закрыть</span>
-        </ShadcnButton></ControlBar>
+        </DrawerClose>
         <form
           className={`wish-editor mx-auto flex w-full flex-col ${editing ? "wish-editor--edit" : "wish-editor--create"}`}
           onSubmit={submit}
@@ -525,9 +527,6 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
             uploadImage(imageFile);
           }}
         >
-          <h2 id={fieldId("dialog-title")} className="sr-only">{editing ? `Редактирование желания «${wish.title}»` : "Создание желания"}</h2>
-          <p id={fieldId("dialog-description")} className="sr-only">{editing ? "Обновите информацию, изображение и списки желания." : "Добавьте изображение и заполните основную информацию о желании."}</p>
-
           <div className="wish-editor-screen__content px-4" role="group" aria-label="Поля желания">
             {requestedListName && listsError && <Alert variant="destructive" role="alert">
               <AlertDescription>Не удалось загрузить списки.</AlertDescription>
@@ -656,7 +655,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
                   <span>{metadata.status === "loading" ? "Заполняем…" : "Заполнить по ссылке"}</span>
                 </ShadcnButton>
                 {isPlaces && <p className="wish-editor__link-hint col-span-2 row-start-3 m-0 flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" /> Ссылка на место из Яндекс Карт — подставим название и адрес</p>}
-                {isMedia && <p className="wish-editor__link-hint col-span-2 row-start-3 m-0 flex items-center gap-1.5"><Clapperboard size={14} aria-hidden="true" /> {isKinopoisk ? "Ссылка на фильм или сериал с Кинопоиска — подставим постер" : isKinopoiskSite ? "Нужна ссылка на карточку фильма или сериала, а не на поиск Кинопоиска" : isVideo ? `Ссылка на видео в ${videoProviderLabel} — подставим название и превью` : "Ссылка на книгу с Bookmate, Альпины или МИФа — подставим название и обложку"}</p>}
+                {isMedia && <p className="wish-editor__link-hint col-span-2 row-start-3 m-0 flex items-center gap-1.5"><Clapperboard size={14} aria-hidden="true" /> {isTelegramChannel ? "Ссылка на Telegram-канал — подставим название, описание и аватар" : isKinopoisk ? "Ссылка на фильм или сериал с Кинопоиска — подставим постер" : isKinopoiskSite ? "Нужна ссылка на карточку фильма или сериала, а не на поиск Кинопоиска" : isVideo ? `Ссылка на видео в ${videoProviderLabel} — подставим название и превью` : "Ссылка на книгу с Bookmate, Альпины или МИФа — подставим название и обложку"}</p>}
                 {isFood && <p className="wish-editor__link-hint col-span-2 row-start-3 m-0 flex items-center gap-1.5"><UtensilsCrossed size={14} aria-hidden="true" /> {browserRetailer ? `${browserRetailer.label} — помощник браузера автоматически подставит название, фото и доступную цену` : "Подставим название, фото и цену для выбранного магазином региона"}</p>}
               </Field>
 
@@ -738,31 +737,27 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
           </MobileFormFooter>
         </form>
     </>;
-  const editorSurface = editing ? <FullscreenDialog
-    className="wish-editor-screen"
-    id={fieldId("dialog-content")}
-    aria-labelledby={fieldId("dialog-title")}
-    aria-describedby={fieldId("dialog-description")}
-    busy={loading || deleting || imageUploading}
-    suspended={listCreatorOpen || deleteConfirm}
-    onClose={requestClose}
-  >
-    {editorContent}
-  </FullscreenDialog> : <Drawer
+  const editorSurface = <Drawer
     open
+    mobileDrawer={editing}
     onAfterClose={onAfterClose}
-    modal={!listCreatorOpen}
-    disablePointerDismissal={listCreatorOpen}
+    modal={!listCreatorOpen && !deleteConfirm}
+    disablePointerDismissal={listCreatorOpen || deleteConfirm}
     showSwipeHandle={!isMobile}
     swipeDirection={isMobile ? "down" : "right"}
     onOpenChange={(nextOpen) => { if (!nextOpen) requestClose(); }}
   >
-    <DrawerContent className="wish-editor-drawer app-mobile-screen rollapp-body app-drawer--form">
+    <DrawerContent
+      id={fieldId("dialog-content")}
+      className="wish-editor-drawer app-mobile-screen rollapp-body app-drawer--form"
+      aria-labelledby={fieldId("dialog-title")}
+      aria-describedby={fieldId("dialog-description")}
+    >
       <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle>Добавить желание</DrawerTitle>
-        <DrawerDescription>Добавьте изображение и заполните основную информацию.</DrawerDescription>
+        <DrawerTitle id={fieldId("dialog-title")}>{editing ? `Редактирование желания «${wish.title}»` : "Добавить желание"}</DrawerTitle>
+        <DrawerDescription id={fieldId("dialog-description")}>{editing ? "Обновите информацию, изображение и списки желания." : "Добавьте изображение и заполните основную информацию."}</DrawerDescription>
       </DrawerHeader>
-      <section id={fieldId("dialog-content")} data-slot="wish-editor-content" className="wish-editor-screen wish-editor-screen--drawer">
+      <section data-slot="wish-editor-content" className="wish-editor-screen--drawer">
         {editorContent}
       </section>
     </DrawerContent>

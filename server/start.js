@@ -6,6 +6,7 @@ import { loadLockboxValue } from "./modules/runtime/lockbox.js";
 import { loadNotificationDeliverySecrets, loadNotificationWorkerToken } from "./modules/notifications/worker-token.js";
 
 dotenv.config({ path: ".env.local", override: false, quiet: true });
+dotenv.config({ path: ".env.oauth.local", override: true, quiet: true });
 
 async function loadDatabaseLockboxSecret() {
   const secretId = process.env.YC_LOCKBOX_SECRET_ID;

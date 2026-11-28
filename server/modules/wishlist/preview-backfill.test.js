@@ -7,6 +7,7 @@ import {
   resolvePreviewBackfillMetadata,
   RETAILER_PREVIEW_BACKFILL_BUDGET,
   selectPreviewBackfillCandidates,
+  TELEGRAM_CHANNEL_PREVIEW_BACKFILL_BUDGET,
   VK_VIDEO_PREVIEW_BACKFILL_BUDGET,
   YANDEX_MAPS_PREVIEW_BACKFILL_BUDGET,
 } from "./preview-backfill.js";
@@ -49,6 +50,38 @@ test("place backfill adds a metadata address without replacing saved content", (
   );
 });
 
+test("Telegram backfill adds missing public metadata without replacing authored content", () => {
+  const metadata = {
+    description: "Публичное описание канала",
+    imageUrl: "https://cdn4.telesco.pe/file/avatar.jpg",
+  };
+  assert.deepEqual(
+    previewBackfillPatch({
+      image_url: "",
+      description: "",
+      previewBackfillKind: PREVIEW_BACKFILL_KIND.TELEGRAM_CHANNEL,
+    }, metadata),
+    {
+      imageUrl: "https://cdn4.telesco.pe/file/avatar.jpg",
+      description: "Публичное описание канала",
+      changed: true,
+    },
+  );
+
+  assert.deepEqual(
+    previewBackfillPatch({
+      image_url: "https://cdn.example/authored-avatar.jpg",
+      description: "Моя заметка о канале",
+      previewBackfillKind: PREVIEW_BACKFILL_KIND.TELEGRAM_CHANNEL,
+    }, metadata),
+    {
+      imageUrl: "https://cdn.example/authored-avatar.jpg",
+      description: "Моя заметка о канале",
+      changed: false,
+    },
+  );
+});
+
 test("classifies only matching URLs with explicit food or place membership", () => {
   assert.equal(
     classifyPreviewBackfillCandidate({ url: "https://lavka.yandex.ru/good/coffee", isFood: true }),
@@ -62,17 +95,40 @@ test("classifies only matching URLs with explicit food or place membership", () 
     classifyPreviewBackfillCandidate({ url: "https://vk.com/video-4829_456240230", is_media: true }),
     PREVIEW_BACKFILL_KIND.VK_VIDEO,
   );
+  assert.equal(
+    classifyPreviewBackfillCandidate({ url: "https://t.me/devspotting", isMedia: true }),
+    PREVIEW_BACKFILL_KIND.TELEGRAM_CHANNEL,
+  );
 
   const rejected = [
     { url: "https://lavka.yandex.ru/good/coffee", isPlace: true },
     { url: "https://yandex.ru/maps/org/coffee/123/", isFood: true },
     { url: "https://vk.com/video-4829_456240230", isPlace: true },
     { url: "https://vkvideo.ru/@channel", isMedia: true },
+    { url: "https://t.me/devspotting", isPlace: true },
+    { url: "https://t.me/devspotting/42", isMedia: true },
     { url: "https://example.com/place", isPlace: true },
     { url: "https://lavka.yandex.ru/good/coffee", isFood: 1 },
     { url: "https://yandex.ru/maps/org/coffee/123/", isPlace: "true" },
   ];
   for (const row of rejected) assert.equal(classifyPreviewBackfillCandidate(row), "", row.url);
+});
+
+test("Telegram channels have an independent backfill budget", () => {
+  const rows = Array.from({ length: TELEGRAM_CHANNEL_PREVIEW_BACKFILL_BUDGET + 3 }, (_, index) => ({
+    id: `telegram-${index}`,
+    url: `telegram:${index}`,
+    isMedia: true,
+  }));
+  const selected = selectPreviewBackfillCandidates(rows, {
+    retailerSupportsAutomaticMetadata: () => false,
+    isYandexMapsUrl: () => false,
+    isVkVideoUrl: () => false,
+    isTelegramChannelUrl: (url) => url.startsWith("telegram:"),
+  });
+
+  assert.equal(selected.length, TELEGRAM_CHANNEL_PREVIEW_BACKFILL_BUDGET);
+  assert(selected.every(({ previewBackfillKind }) => previewBackfillKind === PREVIEW_BACKFILL_KIND.TELEGRAM_CHANNEL));
 });
 
 test("VK Video candidates have an independent backfill budget", () => {
@@ -199,6 +255,31 @@ test("VK Video metadata resolution uses the injected high-resolution resolver", 
 
   assert.equal(result, metadata);
   assert.deepEqual(calls, [["resolve", videoUrl]]);
+});
+
+test("Telegram metadata resolution parses the public channel page", async () => {
+  const channelUrl = "https://t.me/devspotting";
+  const metadata = { title: "Канал", description: "Описание", imageUrl: "https://cdn.example/avatar.jpg", kind: "telegram-channel" };
+  const calls = [];
+  const result = await resolvePreviewBackfillMetadata(
+    { url: channelUrl, previewBackfillKind: PREVIEW_BACKFILL_KIND.TELEGRAM_CHANNEL },
+    {
+      fetchPublicHtml: async (url) => {
+        calls.push(["fetch", url]);
+        return { html: "<meta property=\"og:title\" content=\"Канал\">", url: channelUrl };
+      },
+      parseTelegramChannelMetadata: (html, url) => {
+        calls.push(["parse", html, url]);
+        return metadata;
+      },
+    },
+  );
+
+  assert.equal(result, metadata);
+  assert.deepEqual(calls, [
+    ["fetch", channelUrl],
+    ["parse", "<meta property=\"og:title\" content=\"Канал\">", channelUrl],
+  ]);
 });
 
 test("metadata resolution rejects an unclassified candidate", async () => {

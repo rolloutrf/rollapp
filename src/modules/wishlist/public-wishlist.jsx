@@ -52,6 +52,7 @@ import { WishDetailsModal } from "../card/wish-details.jsx";
 import { ListModal, WishModal } from "./wish-editor.jsx";
 import { ProfilePublicationsPage } from "../profile/public-pages.jsx";
 import { PublicProfileHero } from "../profile/public-profile-hero.jsx";
+import { WISH_OPEN_MODE, resolveWishOpenMode } from "./wish-opening.js";
 
 export function SharedWishes({ wishes, profile, onOpen, onChanged }) {
   const titleId = useId();
@@ -183,9 +184,7 @@ export function PublicProfile({ shared = false }) {
   if (error && !data) return renderCollectionState({ title: "Такой список не нашёлся", text: error.message });
 
   const lists = shared ? [data.list] : data.lists;
-  const visibleWishes = data.isOwner
-    ? data.wishes
-    : data.wishes.filter((wish) => wish.status === "active");
+  const visibleWishes = data.wishes;
   const sharedWishes = data.isOwner && !shared ? data.sharedWishes || [] : [];
   const detailWishes = [...visibleWishes, ...sharedWishes];
   const routeWish = params.wishId ? detailWishes.find((wish) => wish.id === params.wishId) : null;
@@ -237,6 +236,12 @@ export function PublicProfile({ shared = false }) {
   };
 
   const openWish = (id, opener = null, groupId = null) => {
+    const wish = detailWishes.find((item) => item.id === id);
+    const isAuthor = Boolean(data.isOwner && data.wishes.some((item) => item.id === id));
+    if (resolveWishOpenMode({ wish, isAuthor }) === WISH_OPEN_MODE.EDIT) {
+      editWish(id);
+      return;
+    }
     lastWishOpenerRef.current = opener;
     setSelectedWishId(id);
     navigate(`${profileBasePath}/wishes/${encodeURIComponent(id)}`, { state: { listId: selectedList?.id, collectionSpace: activeSpace, collectionPath: currentCollectionPath, groupId } });

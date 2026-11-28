@@ -880,6 +880,7 @@
 
   .wish-details-dialog [data-slot="drawer-close"],
   .catalog-wish-details [data-slot="drawer-close"],
+  .place-listing-details [data-slot="drawer-close"],
   .profile-settings-dialog [data-slot="drawer-close"] {
     top: max(0.5rem, env(safe-area-inset-top));
     right: max(0.5rem, env(safe-area-inset-right));

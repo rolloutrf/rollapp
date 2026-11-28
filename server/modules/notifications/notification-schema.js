@@ -82,7 +82,7 @@ WITH clock AS (
   ) AS scheduled_at
 ), slots AS (
   SELECT p.user_id, p.medication_reminders AND EXISTS (
-    SELECT 1 FROM default_follow_targets f WHERE f.user_id = p.user_id
+    SELECT 1 FROM users u WHERE u.id = p.user_id AND 'health'=ANY(u.enabled_spheres)
   ) AS medication_reminders,
     p.daily_overview, p.updated_at, c.scheduled_at,
     c.scheduled_at AT TIME ZONE p.time_zone AS local_at

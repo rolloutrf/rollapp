@@ -10,6 +10,11 @@ if [[ "$(uname -s)" != Darwin ]]; then
   exit 1
 fi
 
+if rg -n 'import WebKit|WKWebView|SFSafariViewController|NSWorkspace\.shared\.open' "$root/macos" --glob '*.swift'; then
+  echo 'macOS target must not contain embedded web views or external product navigation.' >&2
+  exit 1
+fi
+
 mkdir -p "$output"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/rollapp-macos.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -19,8 +24,9 @@ cp "$root/macos/Info.plist" "$app/Contents/Info.plist"
 
 sdk="$(xcrun --show-sdk-path --sdk macosx)"
 for architecture in arm64 x86_64; do
-  xcrun --sdk macosx swiftc -sdk "$sdk" -target "$architecture-apple-macosx12.0" -O \
-    "$root/macos/Navigation.swift" "$root/macos/Downloads.swift" "$root/macos/BrowserWindow.swift" "$root/macos/RollappApplication.swift" \
+  xcrun --sdk macosx swiftc -parse-as-library -sdk "$sdk" -target "$architecture-apple-macosx12.0" -O \
+    "$root/macos/RollappApplication.swift" \
+    "$root/macos/Planning.swift" \
     -o "$stage/Rollapp-$architecture"
 done
 xcrun lipo -create "$stage/Rollapp-arm64" "$stage/Rollapp-x86_64" -output "$app/Contents/MacOS/Rollapp"
@@ -31,7 +37,9 @@ for size in 16 32 128 256 512; do
   retina=$((size * 2))
   sips -z "$retina" "$retina" "$stage/AppIcon.png" --out "$stage/AppIcon.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+xcrun --sdk macosx swift "$root/macos/MakeIcns.swift" "$app/Contents/Resources/AppIcon.icns" \
+  "$stage/AppIcon.iconset/icon_128x128.png" "$stage/AppIcon.iconset/icon_128x128@2x.png" \
+  "$stage/AppIcon.iconset/icon_256x256@2x.png" "$stage/AppIcon.iconset/icon_512x512@2x.png"
 
 signing_options=(--force --sign "$identity")
 if [[ "$identity" != - ]]; then signing_options+=(--options runtime --timestamp); fi

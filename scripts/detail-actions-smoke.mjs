@@ -22,7 +22,7 @@ const server = await createServer({ cacheDir: "node_modules/.vite-detail-actions
 await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser = await chromium.launch({ ...browserLaunchOptions(), executablePath });
-const variants = ["kind=product", "kind=owner", "kind=owner&fulfilled=1", "kind=guest", "kind=guest&reserved=1", "kind=guest&reserved=1&mine=1", "kind=shared", "kind=catalog", "kind=catalog&added=1", "kind=catalog&pending=1"];
+const variants = ["kind=product", "kind=media", "kind=owner", "kind=owner&fulfilled=1", "kind=guest", "kind=guest&fulfilled=1", "kind=guest&reserved=1", "kind=guest&reserved=1&mine=1", "kind=shared", "kind=catalog", "kind=catalog&added=1", "kind=catalog&pending=1"];
 async function mobileGeometry(page, count) {
   const nav = page.getByRole("navigation", { name: "Навигация страницы" });
   const row = await nav.locator('button[class~="group/button"]').evaluateAll(elements => elements.map(element => {
@@ -51,7 +51,13 @@ try {
       page.on("pageerror", error => errors.push(error.message));
       // Owner marketplace metadata is a read effect. Abort it, with no replacement
       // response/database; any mutation from this layout check is a test failure.
-      await page.route("**/api/**", route => { if (route.request().method() !== "GET") errors.push("Unexpected API mutation"); return route.abort(); });
+      await page.route("**/api/**", route => {
+        if (route.request().method() !== "GET") errors.push("Unexpected API mutation");
+        if (route.request().method() === "GET" && route.request().url().endsWith("/api/wishes/fixture/media-note")) {
+          return route.fulfill({ json: { note: { content: "Единый текст конспекта", updatedAt: "2026-11-26T16:00:00.000Z" } } });
+        }
+        return route.abort();
+      });
       for (const variant of variants) {
         const shared = variant === "kind=shared";
         await page.goto(`${origin}/__detail-actions?${variant}${shared ? "&board" : ""}`);
@@ -68,6 +74,18 @@ try {
         await page.evaluate(() => document.fonts.ready);
         const catalog = variant.includes("catalog");
         const marketplaceSearch = variant === "kind=product";
+        if (variant === "kind=media") {
+          const noteRow = page.getByRole("button", { name: /Конспект/ });
+          assert.equal(await page.getByRole("textbox", { name: "Текст конспекта" }).count(), 0, "The note field must not expand inline");
+          await noteRow.click();
+          const noteField = page.getByRole("textbox", { name: "Текст конспекта" });
+          await noteField.waitFor();
+          assert.equal(await noteField.inputValue(), "Единый текст конспекта");
+          assert.equal(await page.getByRole("textbox").count(), 1, "Media notes must use one text field");
+          assert.equal(await page.getByText(/Краткое резюме|Ключевые идеи|Цитаты и фрагменты|Как применить/).count(), 0, "Legacy note sections must not remain visible");
+          await page.getByRole("button", { name: "Назад" }).last().click();
+          await noteRow.waitFor();
+        }
         if (marketplaceSearch) {
           const search = page.getByRole("button", { name: "Найти лучшие", exact: true });
           const colors = await search.evaluate(button => {
@@ -94,6 +112,12 @@ try {
           assert(radii.length >= 2, "Wish primary and overflow actions missing");
           assert(radii.every(corners => corners.every(radius => radius === 24)), "Wish actions must retain the shared pill/circle corners on desktop and mobile");
         }
+        if (variant === "kind=guest&fulfilled=1") {
+          const fulfilledAction = page.getByRole("button", { name: "Исполнено", exact: true });
+          assert.equal(await fulfilledAction.count(), 1, "A public fulfilled wish must retain its marked primary action");
+          assert.equal(await fulfilledAction.isDisabled(), true, "A public fulfilled wish must not remain reservable");
+          assert.equal(await page.getByText(/обязательно забронируйте/).count(), 0, "A public fulfilled wish still asks the visitor to reserve it");
+        }
         if (width < 768) {
           const before = await mobileGeometry(page, catalog || shared ? 2 : 3);
           await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
@@ -104,7 +128,10 @@ try {
           assert(body.y + body.height <= after[0].y + 1, "Final content cannot scroll above footer");
           if (!catalog && !shared) {
             await page.getByRole("button", { name: /^Опции желания/ }).click();
-            await page.getByRole("menuitem", { name: variant.includes("guest") ? /Лайкнуть и добавить к себе/ : variant.includes("fulfilled") ? /Не исполнено/ : /^Исполнено$/ }).waitFor();
+            await page.getByRole("menuitem", { name: variant === "kind=guest&fulfilled=1" ? "Поделиться" : variant.includes("guest") ? /Лайкнуть и добавить к себе/ : variant.includes("fulfilled") ? /Не исполнено/ : /^Исполнено$/ }).waitFor();
+            if (variant === "kind=guest&fulfilled=1") {
+              assert.equal(await page.getByRole("menuitem", { name: /Забронировать|Лайкнуть и добавить к себе/ }).count(), 0, "A public fulfilled wish exposes active-only actions");
+            }
             await page.keyboard.press("Escape");
             await page.getByRole("menu").waitFor({ state: "hidden" });
             await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Опции желания"));
@@ -127,7 +154,7 @@ try {
         console.log(`PASS ${width}x${height} ${variant}: detail actions, scroll, Back`);
       }
       if (width >= 768) {
-        for (const kind of ["catalog", "owner", "guest"]) {
+        for (const kind of ["catalog", "media", "owner", "guest"]) {
           await page.goto(`${origin}/__detail-actions?kind=${kind}&drawer=1`);
           await page.getByRole("link", { name: "Открыть карточку" }).click();
           const drawer = page.locator('[data-slot="drawer-popup"]');
@@ -141,6 +168,15 @@ try {
           const bodyBox = await body.boundingBox();
           assert(bodyBox.y + bodyBox.height <= before.y + 1, "Drawer footer overlaps the content");
           assert(before.y + before.height <= height + 1, "Drawer footer is outside the visible viewport");
+          if (kind === "media") {
+            await page.getByRole("button", { name: /Конспект/ }).click();
+            await page.getByRole("textbox", { name: "Текст конспекта" }).waitFor();
+            assert.equal(await page.locator('[data-slot="drawer-popup"]').count(), 2, "The note must open as the next nested drawer level");
+            assert.notEqual(await page.locator('[data-slot="drawer-popup"]').first().getAttribute("data-nested-drawer-open"), null, "The wish drawer must become the parent of the note drawer");
+            assert.equal(await page.getByRole("textbox").count(), 1, "The nested note drawer must contain one text field");
+            await page.locator('[data-slot="drawer-popup"]').last().getByRole("button", { name: "Назад" }).click();
+            await page.waitForFunction(() => document.querySelectorAll('[data-slot="drawer-popup"]').length === 1);
+          }
           if (kind === "owner") {
             const primary = await footer.getByRole("button", { name: "Отметить исполненным" }).boundingBox();
             const trash = footer.getByRole("button", { name: "Удалить желание" });

@@ -18,32 +18,26 @@ async function checkSphereCatalog(page, sphere, section) {
   assert.deepEqual(await catalog.evaluate(link => [link.offsetWidth, link.offsetHeight]), [48, 48]);
   if (sphere === "career" && section === "contacts") {
     const store = rail.getByRole("link", { name: "Открыть магазин за роллы", exact: true });
+    const offers = rail.getByRole("link", { name: "Предложения", exact: true });
     assert.equal(await catalog.count(), 1);
+    assert.equal(await store.count(), 0);
     assert.deepEqual(await rail.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("aria-label"))), [
-      "Карьера", "Открыть каталог брендов", "Открыть магазин за роллы", "Предложения",
+      "Карьера", "Открыть каталог брендов", "Предложения",
     ]);
     assert.equal(await catalog.getAttribute("href"), "/app/spheres/career/business/catalog?tab=contacts");
-    assert.equal(await store.getAttribute("href"), "/app/spheres/career/business/store?tab=contacts");
-    const [catalogBox, storeBox] = await Promise.all([catalog.boundingBox(), store.boundingBox()]);
-    assert.deepEqual([storeBox.width, storeBox.height], [48, 48]);
-    assert.equal(catalogBox.y, storeBox.y);
-    assert.equal(storeBox.x - (catalogBox.x + catalogBox.width), 8);
+    const [catalogBox, offersBox] = await Promise.all([catalog.boundingBox(), offers.boundingBox()]);
+    assert.deepEqual([offersBox.width, offersBox.height], [48, 48]);
+    assert.equal(catalogBox.y, offersBox.y);
+    assert.equal(offersBox.x - (catalogBox.x + catalogBox.width), 8);
     const [first, last] = await Promise.all([rail.getByRole("link").first().boundingBox(), rail.getByRole("link").last().boundingBox()]);
     assert.equal((first.x + last.x + last.width) / 2, (await page.viewportSize()).width / 2);
     const { width, height } = page.viewportSize();
     if ((width === 390 && height === 844) || width === 1440) {
       await rail.screenshot({
-        path: `${output}/contacts-catalog-store-${width}.png`,
+        path: `${output}/contacts-catalog-offers-${width}.png`,
         animations: "disabled",
       });
     }
-    await store.click();
-    await page.waitForURL(url => url.pathname === "/app/spheres/career/business/store");
-    await page.getByText("В магазине пока пусто").waitFor();
-    assert.equal(await store.getAttribute("aria-current"), "page");
-    await page.goBack();
-    await page.waitForURL(url => url.pathname === "/app/spheres/career" && url.searchParams.get("tab") === section);
-    await catalog.waitFor();
   }
   await catalog.click();
   await page.waitForURL(url => url.pathname.endsWith("/business/catalog") && url.searchParams.get("tab") === section);
@@ -171,7 +165,7 @@ try {
       await page.close();
       continue;
     }
-    for (const [sphere, section] of [["health", "sport"], ["education", "courses"], ["career", "contacts"], ["identity", "identity-reports"]]) {
+    for (const [sphere, section] of [["health", "sport"], ["education", "courses"], ["career", "contacts"]]) {
       try {
         await checkSphereCatalog(page, sphere, section);
       } catch (error) {

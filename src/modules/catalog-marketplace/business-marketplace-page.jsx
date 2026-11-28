@@ -21,6 +21,7 @@ import { publicProfilePath } from "../../../shared/modules/profile/profile-links
 import { MARKETPLACE_REVIEW_DAYS } from "../../../shared/modules/checkout/marketplace-settlements.js";
 import { formatRolls } from "../../../shared/modules/payments/rolls.js";
 import { Spinner } from "@/components/ui/spinner";
+import { giftCertificateReference } from "@/modules/loyalty/gift-certificate.jsx";
 
 function initials(value = "") {
   return value.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -170,8 +171,13 @@ export function BusinessMarketplacePage({ sphere, kind = "store", businessUserna
             {!pending && giftLoading && <p role="status">Загружаем способы оплаты…</p>}
             {!pending && giftError && <p role="alert">{giftError}</p>}
             {!pending && <Select value={giftCardId} onValueChange={setGiftCardId} disabled={busy}>
-              <SelectTrigger className="w-full" aria-label="Оплатить покупку"><SelectValue>{() => giftCardId === "wallet" ? "Мой баланс роллов" : `Подарочная карта · ${formatRolls(giftCards.find((card) => card.id === giftCardId)?.balance || 0)}`}</SelectValue></SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}><SelectItem value="wallet">Мой баланс роллов</SelectItem>{giftCards.map((card) => <SelectItem key={card.id} value={card.id} disabled={card.balance < (selected?.priceRolls || 0)}>Карта · {formatRolls(card.balance)}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-full" aria-label="Оплатить покупку"><SelectValue>{() => {
+                const card = giftCards.find((entry) => entry.id === giftCardId);
+                return giftCardId === "wallet" ? "Мой баланс роллов" : card
+                  ? `Подарочная карта ${giftCertificateReference(card.id)} · ${formatRolls(card.balance)}`
+                  : "Подарочная карта недоступна";
+              }}</SelectValue></SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}><SelectItem value="wallet">Мой баланс роллов</SelectItem>{giftCards.map((card) => <SelectItem key={card.id} value={card.id} disabled={card.balance < (selected?.priceRolls || 0)}>Карта {giftCertificateReference(card.id)} · {formatRolls(card.balance)}</SelectItem>)}</SelectContent>
             </Select>}
           </div>
           <AlertDialogFooter className="shrink-0 flex-row flex-wrap justify-end">

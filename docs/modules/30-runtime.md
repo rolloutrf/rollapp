@@ -14,3 +14,12 @@ Health подтверждает флаг защищённого расчёта �
 **Приёмка.** Штатная проверка схемы без записи, понятная ошибка недоступности, активный dev keepalive, health с ожидаемым SHA после релиза и проверка затронутого UI на production API. Используйте `npm test`, `npm run check:release` и последовательность выпуска из [регламента](../verification.md).
 
 [Проверка БД](../../server/modules/runtime/database-startup.js) · [Подключение Диска после входа](../../server/modules/runtime/yandex-disk-login.js) · [Клиентский транспорт](../../src/modules/runtime/api.js) · [Контейнер](../../deploy/docker-compose.template.yml) · [Выпуск](../../.github/workflows/deploy-yandex-cloud.yml) · [Telegram worker](../../.github/workflows/telegram-bot.yml)
+
+Изолированный [эксперимент personal-mode](../yandex-personal-mode-experiment.md)
+запускается отдельным процессом без импорта PostgreSQL и не является режимом
+основного приложения или способом обхода production `verify`.
+
+Production и personal-mode используют один OAuth-сервис `Rollapp`. Production
+получает его реквизиты из существующего Yandex OAuth Lockbox, а
+`YANDEX_DISK_AUTO_CONNECT=true` включает `app_folder` и очередь копирования без
+отдельного Disk/Local Lockbox или второго client ID.

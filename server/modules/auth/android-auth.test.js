@@ -27,6 +27,15 @@ test("Android callbacks target their fixed client scheme and encode opaque value
   assert.equal(debug.searchParams.get("code"), "code&");
   assert.equal(debug.searchParams.get("state"), "state+");
   assert.equal(new URL(androidCallback("release", "code", "state")).protocol, "ru.rollapp.android:");
+  assert.equal(new URL(androidCallback("release", "code", "state", "ios")).protocol, "rf.rollapp.ios:");
+  assert.equal(new URL(androidCallback("release", "code", "state", "macos")).protocol, "rf.rollapp.desktop:");
+});
+
+test("Apple approval proof is bound to its native platform", () => {
+  const request = { client: "release", platform: "ios", state: "state-value", challenge: "challenge-value" };
+  const cookie = "long-opaque-browser-session";
+  assert.notEqual(androidApprovalProof(cookie, request),
+    androidApprovalProof(cookie, { ...request, platform: "macos" }));
 });
 
 test("disabled Android auth advertises no capability and leaves exchange unavailable", async context => {

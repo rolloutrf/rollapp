@@ -75,7 +75,6 @@ struct WishlistScreen: View {
     @State private var path: [WishlistRoute] = []
     @State private var menu: DockMenu?
     @State private var editor: WishlistEditorRoute?
-    @State private var shouldRefreshAfterWeb = false
     @State private var error: String?
     @State private var confirmSignOut = false
 
@@ -159,13 +158,7 @@ struct WishlistScreen: View {
                     }
                 }
             }
-            .sheet(item: $editor, onDismiss: {
-                menu = nil
-                if shouldRefreshAfterWeb {
-                    shouldRefreshAfterWeb = false
-                    Task { await store.refresh() }
-                }
-            }) { route in
+            .sheet(item: $editor, onDismiss: { menu = nil }) { route in
                 switch route {
                 case let .wish(wish, space, list):
                     WishForm(wish: wish, space: space, list: list)
@@ -175,8 +168,8 @@ struct WishlistScreen: View {
                     profile
                 case .friends:
                     FriendsScreen()
-                case let .web(page):
-                    InAppWebScreen(page).onAppear { shouldRefreshAfterWeb = true }
+                case let .module(page):
+                    NativeModuleScreen(page: page)
                 case let .publicProfile(address, space):
                     NavigationStack { PublicWishlistScreen(address: address, initialSpace: space, close: { editor = nil }) }
                 }
@@ -273,7 +266,7 @@ struct WishlistScreen: View {
                     .accessibilityLabel("Вишлист")
                 ForEach(sectionLinks) { link in
                     Button {
-                        editor = .web(.init(title: link.title, url: link.url(space: space)))
+                        editor = .module(link.nativePage(space: space))
                     } label: {
                         RollappControl(symbol: link.symbol)
                     }
@@ -437,7 +430,7 @@ struct WishlistScreen: View {
                     let isWishlist = link.path == "app/wishes"
                     menuRow(link.title, icon: link.symbol, selected: isWishlist) {
                         self.menu = nil
-                        if !isWishlist { editor = .web(.init(title: link.title, url: link.url())) }
+                        if !isWishlist { editor = .module(link.nativePage(space: space)) }
                     }
                 }
             case .add:
@@ -519,6 +512,58 @@ struct WishlistScreen: View {
             if let space { url = url.appending(queryItems: [URLQueryItem(name: "tab", value: space.rawValue)]) }
             if let parameter { url = url.appending(queryItems: [parameter]) }
             return url
+        }
+
+        func nativePage(space: WishSpace) -> NativeModulePage {
+            let endpoint: String
+            let collection: String?
+            let intro: String
+            switch title {
+            case "Лента":
+                endpoint = "/api/catalog?source=community&space=\(space.rawValue)&limit=24&offset=0"
+                collection = "items"; intro = "Публикации сообщества"
+            case "Каталог брендов":
+                endpoint = "/api/wishlist-business/\(space.rawValue)/accounts"
+                collection = "accounts"; intro = "Бренды и авторы каталога"
+            case "Магазин":
+                endpoint = "/api/rolls/orders"
+                collection = "orders"; intro = "Нативные покупки и заказы Rollapp"
+            case "Предложения":
+                endpoint = "/api/wishlist-business/\(space.rawValue)/offers"
+                collection = "offers"; intro = "Персональные предложения"
+            case "Мои продажи":
+                endpoint = "/api/wishlist-business/\(space.rawValue)/sales"
+                collection = "sales"; intro = "Продажи и исполнения"
+            case "Календарь":
+                endpoint = "/api/planning/tasks?view=calendar"
+                collection = "tasks"; intro = "События и задачи"
+            case "Доска объявлений":
+                endpoint = "/api/catalog?source=community&space=\(space.rawValue)&limit=24&offset=0"
+                collection = "items"; intro = "Объявления сообщества"
+            case "Идентичность":
+                endpoint = "/api/identity/content/principles"
+                collection = nil; intro = "Ваши принципы"
+            case "Здоровье":
+                endpoint = "/api/health/workouts"
+                collection = "workouts"; intro = "Ваши тренировки"
+            case "Образование":
+                endpoint = "/api/education/courses"
+                collection = "courses"; intro = "Ваши курсы"
+            case "Карьера":
+                endpoint = "/api/career/content/about"
+                collection = nil; intro = "Профессиональный профиль"
+            case "Планирование":
+                endpoint = "/api/planning/tasks?space=main"
+                collection = "tasks"; intro = "Задачи основного пространства"
+            case "Роллы":
+                endpoint = "/api/rolls?offset=0"
+                collection = "transactions"; intro = "Баланс и история операций"
+            default:
+                endpoint = "/api/dashboard"
+                collection = "wishes"; intro = "Данные Rollapp"
+            }
+            return NativeModulePage(title: title, symbol: symbol, endpoint: endpoint,
+                                    collection: collection, intro: intro)
         }
     }
 

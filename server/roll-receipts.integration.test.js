@@ -61,7 +61,7 @@ async function checkReceipts(db) {
     await recordGiftEvent(client, { id: giftOrder, cardId: card.id, userId: buyer, kind: "spend", amount: 12,
       requestKey: randomUUID(), purchase: { productId: "business:stored", productTitle: "Card item", delivery: { giftCardId: card.id } } });
     assert.equal((await receipt(buyer, "order", giftOrder)).source, "gift");
-    await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, idempotencyKey: randomUUID() });
+    await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, expectedBalance: 8, idempotencyKey: randomUUID() });
     await refundRollPurchase(client, buyer, giftOrder);
     const cardReturn = await receipt(buyer, "order", giftOrder);
     assert.equal(cardReturn.status, "refunded");

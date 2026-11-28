@@ -1,10 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { X } from "lucide-react";
+import { QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
 import { ControlBar } from "@/components/control-bar";
 import { DrawerFooter } from "@/components/form-surface";
-import { PageActionButton } from "@/components/page-action-button";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Spinner } from "@/components/ui/spinner";
@@ -25,7 +24,17 @@ function downloadCard(card, format) {
 export function ContactCardButton({ profile, canSign = false }) {
   const [open, setOpen] = useState(false);
   return <>
-    <PageActionButton type="button" variant="outline" onClick={() => setOpen(true)}>Визитка</PageActionButton>
+    <Button
+      data-control-icon
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label="Визитка"
+      title="Визитка"
+      onClick={() => setOpen(true)}
+    >
+      <QrCode aria-hidden="true" />
+    </Button>
     {open && <ContactCardDialog key={profile.username} profile={profile} canSign={canSign} onClose={() => setOpen(false)} />}
   </>;
 }

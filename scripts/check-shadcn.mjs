@@ -45,6 +45,7 @@ const appSources = [
   "src/modules/card/wish-card.jsx",
   "src/modules/card/wish-details.jsx",
   "src/modules/catalog-marketplace/catalog-scope.jsx",
+  "src/modules/catalog-marketplace/place-listings.jsx",
   "src/modules/catalog-marketplace/store-cats.jsx",
   "src/modules/catalog-marketplace/wish-catalog.jsx",
   "src/modules/categories/collection-navigation.jsx",
@@ -748,6 +749,11 @@ for (const source of [catalogWishCardSource, businessItemSource, storeSnippetSou
 assert.equal((catalogWishCardSource.match(/<ShadcnButton\b/g) || []).length, 1, "Catalog cards must supply one independent Wishlist action");
 assert.equal((catalogWishCardSource.match(/catalog-wish-card__action\b/g) || []).length, 1, "Catalog cards must expose exactly one Wishlist action");
 assert.match(wishlistSnippetSource, /<Button \{\.\.\.openButton\}[^>]+className=\{cn\("wish-card__open/, "The shared snippet must use an official shadcn overlay button for details");
+assert(/data-contact-card/.test(wishlistSnippetSource) && /wish-card__contact-avatar/.test(wishlistSnippetSource), "WishlistSnippet must own the shared contact-card composition and avatar");
+assert(/data-telegram-channel-card/.test(wishlistSnippetSource) && /contact\.description/.test(wishlistSnippetSource), "Telegram channels must use the shared contact-card description");
+assert(/contact=\{channelUrl \? \{[\s\S]*?kind: "telegram"[\s\S]*?description: wish\.description[\s\S]*?actionLabel: "Перейти в канал"/.test(ownerSnippetSource), "Media wishes must select the shared Telegram contact variant from their canonical URL");
+assert(/contact=\{\{[\s\S]*?kind: "course"[\s\S]*?actionLabel: "Перейти к курсу"/.test(coursesSource), "Courses must select the shared contact-card variant and visible course action");
+assert(/\.wish-card__contact-link\[data-slot="button"\][\s\S]*?min-height: var\(--layout-control-size\)/.test(wishlistSnippetStyles), "Contact-card actions must retain the shared 48px control size");
 for (const className of ["absolute", "inset-0", "h-full", "w-full", "bg-transparent", "hover:bg-transparent"]) {
   assert(wishlistSnippetSource.includes(className), `The shared detail trigger must cover the card and keep ${className}`);
 }
@@ -797,6 +803,19 @@ assert(/disabled=\{wishlistDisabled\}/.test(catalogWishDetailsSource) && /aria-p
 assert(/Убрать из вишлиста/.test(catalogWishDetailsSource) && /Добавить в вишлист/.test(catalogWishDetailsSource), "Catalog details must label both Wishlist toggle directions");
 assert(!/onLike|likedByMe|likeLabel/.test(catalogWishDetailsSource), "Catalog details must not expose an independent Like action");
 assert(!/useWishActions|\breserve\b|\bfulfilled\b|\bremove\b|\brepeat\b|WishDeleteAlert|MediaNotesPanel|DropdownMenu|\bapi\./.test(catalogWishDetailsSource), "Catalog details must remain read-only apart from the delegated Wishlist toggle");
+const placeDetailsDrawerSource = appComponentSource("src/modules/catalog-marketplace/place-listings.jsx", "PlaceListingDetailsDrawer", "PlaceListingsList");
+for (const component of ["Drawer", "DrawerContent", "DrawerHeader", "DrawerTitle", "DrawerDescription", "DrawerFooter"]) {
+  assert(new RegExp(`<${component}\\b`).test(placeDetailsDrawerSource), `Place details must compose the shared ${component}`);
+}
+assert(/<Drawer open mobileDrawer\b/.test(placeDetailsDrawerSource), "Place details must use a real bottom drawer on mobile and side drawer on desktop");
+assert(/finalFocus=\{returnFocusRef\}/.test(placeDetailsDrawerSource), "Place details must restore focus to the opened card");
+assert(/className="place-listing-details app-drawer--compact rollapp-body"/.test(placeDetailsDrawerSource), "Place details must use the compact Rollapp drawer surface");
+assert(/className="app-drawer-body [^"]*overflow-y-auto/.test(placeDetailsDrawerSource), "Place details must keep one bounded scrolling drawer body");
+const placeListingsSource = surfaces["src/modules/catalog-marketplace/place-listings.jsx"];
+assert(/className="contacts-grid rollapp-body/.test(placeListingsSource), "Place cards must share the business-directory grid");
+assert(/className="business-catalog-card"[^>]*--contact-accent[^>]*profileCardAccent/.test(placeListingsSource), "Place cards must share the business-card accent owner");
+assert(/className="contact-card__avatar-wrap"/.test(placeListingsSource) && /<ProfileAvatar\b[^>]*className="contact-card__avatar"/.test(placeListingsSource), "Place cards must share the business-card avatar composition");
+assert(!/business-catalog-card__avatar|line-clamp-3/.test(placeListingsSource), "Place cards must not restore their former bespoke avatar or long description layout");
 const wishCatalogPageSource = appComponentSource("src/modules/catalog-marketplace/wish-catalog.jsx", "WishCatalogPage");
 assert(/api\.post\("\/catalog\/items\/add", \{ itemId: item\.id \}\)/.test(wishCatalogPageSource), "Catalog Heart must persist through the Wishlist add endpoint");
 assert(wishCatalogPageSource.includes('api.post("/catalog/items/remove", { itemId: item.id, wishId })'), "Catalog Heart must preserve the catalog entry while removing the current user's Wishlist item");
@@ -853,11 +872,13 @@ for (const className of ["flex", "w-full", "max-w-(--layout-compact-width)", "fl
 }
 assert(/role="group"/.test(wishActionsTag) && /aria-label="Действия с желанием"/.test(wishActionsTag), "WishDetailsModal action group must keep its accessible group name");
 assert(!/(?:border-t|bg-muted\/50|p-4|rounded-b-xl|-mx-4|-mb-4)/.test(wishActionsTag), "WishDetailsModal action group must not restore footer chrome");
+const activeGuestNotice = '{!owner && !sharedBy && wish.status === "active" && <Alert';
 assert(
   primaryWishDetailsDialog.indexOf("wish-buy-action") < primaryWishDetailsDialog.indexOf("{screen && !marketplacePrimary && renderActions()}")
-    && primaryWishDetailsDialog.indexOf("{screen && !marketplacePrimary && renderActions()}") < primaryWishDetailsDialog.indexOf("{!owner && !sharedBy && <Alert"),
+    && primaryWishDetailsDialog.indexOf("{screen && !marketplacePrimary && renderActions()}") < primaryWishDetailsDialog.indexOf(activeGuestNotice),
   "WishDetailsModal page actions must follow the buy action and precede the guest notice",
 );
+assert(primaryWishDetailsDialog.includes(activeGuestNotice), "WishDetailsModal must not ask visitors to reserve fulfilled wishes");
 assert(!/<Modal\b/.test(primaryWishDetailsDialog), "WishDetailsModal must not wrap its primary detail view in the legacy Modal adapter");
 assert(/<DrawerClose\b/.test(primaryWishDetailsDialog), "WishDetailsModal must render an explicit DrawerClose action (the shadcn Drawer has no built-in close button)");
 assert(!/<DialogClose\b/.test(primaryWishDetailsDialog), "WishDetailsModal must use DrawerClose instead of the retired DialogClose");
@@ -871,7 +892,7 @@ for (const className of ["whitespace-nowrap", "tabular-nums", "text-3xl", "leadi
 }
 assert(!/\btext-lg\b/.test(wishPriceTag), "WishDetailsModal price must not return to the small text-lg size");
 assert(
-  /\.wish-details-dialog\s+\[data-slot="drawer-close"\]\s*,\s*\.catalog-wish-details\s+\[data-slot="drawer-close"\]\s*,\s*\.profile-settings-dialog\s+\[data-slot="drawer-close"\]\s*\{[^}]*safe-area-inset-top[^}]*safe-area-inset-right[^}]*\}/s.test(theme),
+  /\.wish-details-dialog\s+\[data-slot="drawer-close"\]\s*,\s*\.catalog-wish-details\s+\[data-slot="drawer-close"\]\s*,\s*\.place-listing-details\s+\[data-slot="drawer-close"\]\s*,\s*\.profile-settings-dialog\s+\[data-slot="drawer-close"\]\s*\{[^}]*safe-area-inset-top[^}]*safe-area-inset-right[^}]*\}/s.test(theme),
   "Drawer close actions must stay inside the viewport safe area",
 );
 assert(!/\[data-slot="dialog-close"\]/.test(theme), "Theme must not keep retired Dialog close-action overrides");
@@ -904,19 +925,20 @@ assert(/checked=\{form\.privacy === "private"\}/.test(listModalSource), "ListMod
 assert(/privacy: checked \? "private" : "public"/.test(listModalSource), "ListModal switch must map directly to private/public privacy");
 const wishModalSource = appComponentSource("src/modules/wishlist/wish-editor.jsx", "WishModal");
 const primaryWishEditorDialog = wishModalSource.slice(wishModalSource.indexOf("const fieldId"), wishModalSource.indexOf("{listCreatorOpen &&"));
-assert(/<FullscreenDialog[\s\S]*?className="wish-editor-screen"/.test(primaryWishEditorDialog), "WishModal editing must compose the shared fullscreen shadcn Dialog");
-assert(/className="wish-editor-screen wish-editor-screen--drawer"/.test(primaryWishEditorDialog), "WishModal creation must retain its drawer content layout");
+assert(!/<FullscreenDialog\b/.test(primaryWishEditorDialog), "WishModal must not split editing into a fullscreen Dialog");
+assert(/className="wish-editor-screen--drawer"/.test(primaryWishEditorDialog), "WishModal must retain its shared drawer content layout");
 assert(!/<Modal\b/.test(primaryWishEditorDialog), "WishModal must not wrap its primary editor in the legacy Modal adapter");
-assert(/<\/FullscreenDialog> : <Drawer\b/.test(primaryWishEditorDialog), "WishModal creation must render in the shared Drawer");
-assert(/swipeDirection=\{isMobile \? "down" : "right"\}/.test(primaryWishEditorDialog), "WishModal creation must use a bottom drawer on mobile and a right drawer on desktop");
-assert(/<DrawerContent\b[\s\S]*?className="wish-editor-drawer app-mobile-screen rollapp-body app-drawer--form"/.test(primaryWishEditorDialog), "WishModal creation drawer must use the Rollapp drawer surface");
+assert((primaryWishEditorDialog.match(/<Drawer\b/g) || []).length === 1, "WishModal creation and editing must share one Drawer");
+assert(/<Drawer\b[\s\S]*?mobileDrawer=\{editing\}/.test(primaryWishEditorDialog), "WishModal editing must stay a Drawer on mobile instead of becoming a local fullscreen page");
+assert(/swipeDirection=\{isMobile \? "down" : "right"\}/.test(primaryWishEditorDialog), "WishModal must use a bottom drawer on mobile and a right drawer on desktop");
+assert(/<DrawerContent\b[\s\S]*?className="wish-editor-drawer app-mobile-screen rollapp-body app-drawer--form"/.test(primaryWishEditorDialog), "WishModal must use the Rollapp drawer surface");
 const primaryWishEditorContentTag = primaryWishEditorDialog.match(/<DrawerContent\b[^>]*className="wish-editor-drawer app-mobile-screen rollapp-body app-drawer--form"[^>]*>/)?.[0] || "";
-assert(!/--drawer-content-width/.test(primaryWishEditorContentTag), "WishModal creation drawer must inherit the shared form drawer width");
-assert(!/<DialogClose\b/.test(primaryWishEditorDialog), "WishModal must use DrawerClose instead of the retired DialogClose");
+assert(!/--drawer-content-width/.test(primaryWishEditorContentTag), "WishModal drawer must inherit the shared form drawer width");
+assert(/<DrawerClose\b/.test(primaryWishEditorDialog) && !/<DialogClose\b/.test(primaryWishEditorDialog), "WishModal must close through the shared DrawerClose action");
 assert(!/viewportClassName=/.test(primaryWishEditorDialog), "WishModal must use the native shadcn Drawer overlay and positioning");
 assert(!/showCloseButton=/.test(primaryWishEditorDialog), "WishModal must not re-enable the retired Dialog close API");
 assert(!/modal(?:-backdrop)?--wish-editor/.test(primaryWishEditorDialog), "WishModal must not restore the legacy fullscreen editor shell");
-assert(/className="wish-editor-screen__close"[^>]*onClick=\{requestClose\}/.test(primaryWishEditorDialog), "WishModal must keep its requestClose-guarded close action");
+assert(/onOpenChange=\{\(nextOpen\) => \{ if \(!nextOpen\) requestClose\(\); \}\}/.test(primaryWishEditorDialog), "WishModal must keep its requestClose-guarded Drawer close path");
 assert(
   !/<Tabs\b/.test(app) || /<TabsContent\b/.test(app),
   "Tabs must render associated TabsContent panels; use ToggleGroup for filters and route selectors",

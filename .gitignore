@@ -4,6 +4,8 @@ dist/
 /dist-macos/
 .env
 .env.local
+.env.oauth.local
+.env.personal.local
 .DS_Store
 coverage/
 npm-debug.log*

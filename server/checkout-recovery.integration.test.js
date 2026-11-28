@@ -50,7 +50,7 @@ async function checkSources(db) {
     await assert.rejects(purchaseBusinessMarketplaceItem(client, buyer, "career", { ...giftParams, giftCardId: undefined }), { code: "IDEMPOTENCY_CONFLICT" });
     await assert.rejects(purchaseBusinessMarketplaceItem(client, buyer, "career", { ...giftParams, expectedPrice: 39 }), { code: "IDEMPOTENCY_CONFLICT" });
     assert.deepEqual(await snapshot(), cardSnapshot);
-    await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, idempotencyKey: randomUUID() });
+    await changeGiftCard(client, buyer, card.id, "send", { recipientId: other, expectedBalance: 30, idempotencyKey: randomUUID() });
     await refundRollPurchase(client, buyer, giftOrder.id);
     assert.equal((await check(giftParams.idempotencyKey)).status, "refunded");
     assert.equal(await check(giftParams.idempotencyKey, other), null);

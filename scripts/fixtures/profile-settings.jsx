@@ -11,6 +11,7 @@ import "../../src/index.css";
 const mode = new URLSearchParams(location.search).get("state");
 const fixtureUser = {
   id: "unsaved-profile", name: "Имя профиля", username: "profile", bio: "", hasYandex: mode !== "error", canInvite: true, memberNumber: null,
+  accountType: "personal", enabledSpheres: ["wishlist"],
   canViewTelegramWaitlist: mode === "telegram-waitlist",
   ...(mode === "business-card" && {
     accountType: "business", name: "Пример бизнеса", username: "example-business", profileSlug: "пример-бизнеса",
@@ -205,6 +206,11 @@ api.uploadImage = async (file) => {
   return { id: avatarId, imageUrl: avatarUrl };
 };
 api.patch = async (path, data) => {
+  if (path === "/me" && Array.isArray(data.enabledSpheres)) {
+    window.profileSphereSaves = [...(window.profileSphereSaves || []), data.enabledSpheres];
+    fixtureUser.enabledSpheres = [...data.enabledSpheres];
+    return { user: { ...fixtureUser } };
+  }
   if (mode === "avatar" && path === "/me" && JSON.stringify(data) === JSON.stringify({ avatarUrl })) {
     if (window.rejectAvatarSave) throw Object.assign(new Error("Fixture rejected photo"), { status: 400 });
     return { user: { id: "unsaved-profile", name: "Имя профиля", username: "profile", bio: "", hasYandex: true, avatarUrl } };

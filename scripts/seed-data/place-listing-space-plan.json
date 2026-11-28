@@ -1,0 +1,89 @@
+{
+  "reviewedAt": "2026-11-27",
+  "sourceSpace": "places",
+  "targetSpace": "products",
+  "expectedCount": 63,
+  "sourceCategories": ["brand", "shop", "market"],
+  "additional": [
+    {
+      "slug": "shozhu-0056",
+      "reason": "Ремесленная пекарня и сыроварня с собственной лавкой и каталогом продукции.",
+      "evidence": "https://lavkabrod.ru/"
+    },
+    {
+      "slug": "shozhu-0136",
+      "reason": "Цветочная мастерская, магазин антиквариата и предметов домашнего декора с кофейней.",
+      "evidence": "https://nuzhnonezhno.ru/"
+    },
+    {
+      "slug": "shozhu-0137",
+      "reason": "Книжный магазин, совмещённый с кофейней.",
+      "evidence": "https://yandex.ru/maps/org/paradoks/65947006358/"
+    },
+    {
+      "slug": "shozhu-0175",
+      "reason": "Салон кухонь, предметов интерьера и аксессуаров с выставочной программой.",
+      "evidence": "https://bulthaup.com/ru/partner/st-petersburg/design-gallery-petrogradskaya/"
+    },
+    {
+      "slug": "shozhu-0176",
+      "reason": "Постоянная винтажно-букинистическая лавка.",
+      "evidence": "https://t.me/enter_petersburg"
+    },
+    {
+      "slug": "shozhu-0182",
+      "reason": "Магазин одежды с зонами кофе и искусства.",
+      "evidence": "https://irnby.com/magaziny"
+    },
+    {
+      "slug": "shozhu-0186",
+      "reason": "Открытое арт-хранилище с постоянной лавкой работ, зинов и мерча.",
+      "evidence": "https://shop.street-art-storage.com/"
+    },
+    {
+      "slug": "shozhu-0247",
+      "reason": "Офлайн-магазин бренда украшений и подарков.",
+      "evidence": "https://www.alvaar.one/page/contacts"
+    },
+    {
+      "slug": "shozhu-0302",
+      "reason": "Производитель и продавец керамической посуды с собственным каталогом.",
+      "evidence": "https://zorcaceramics.ru/"
+    },
+    {
+      "slug": "shozhu-0303",
+      "reason": "Авторский керамический бренд и продавец изделий.",
+      "evidence": "https://botanicajewelry.ru/page22135293.html"
+    }
+  ],
+  "reviewedExclusions": [
+    {
+      "slug": "shozhu-0047",
+      "reason": "Совпадение с магазином Zara ошибочно; исходная карточка относится к бару «Зара 90-х»."
+    },
+    {
+      "slug": "shozhu-0123",
+      "reason": "Совпадение с ювелирным Avgvst ошибочно; исходная карточка относится к Avgvst Кофе."
+    },
+    {
+      "slug": "shozhu-0168",
+      "reason": "Основной профиль — обучение на ювелирных курсах."
+    },
+    {
+      "slug": "shozhu-0300",
+      "reason": "Основной профиль — реставрационная услуга."
+    },
+    {
+      "slug": "shozhu-0305",
+      "reason": "Основной профиль — ювелирные ретриты и мастер-классы."
+    },
+    {
+      "slug": "shozhu-0318",
+      "reason": "Основной профиль — волонтёрская реставрация, а не продажа товаров."
+    },
+    {
+      "slug": "shozhu-0336",
+      "reason": "Выставочный проект о зинах и фотокнигах, не магазин."
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { codexKeychainCommand, codexMacConfig, rollappMcpUrl } from "../../../shared/modules/profile/mcp-setup.js";
+import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexKeychainCommand, codexMacConfig, rollappMcpUrl } from "../../../shared/modules/profile/mcp-setup.js";
 
 const scopeLabels = { read: "Только чтение", write: "Чтение и запись" };
 const expiryFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
@@ -41,10 +41,15 @@ function McpSetupGuide() {
     <section aria-labelledby="mcp-setup-heading" className="typeset typeset-rollapp" data-typeset-group>
       <h3 id="mcp-setup-heading">Как подключить</h3>
       <ol>
-        <li>Нажмите «Создать ключ» и скопируйте его. Полный ключ показывается только при создании и действует 30 дней. Не отправляйте его в чат.</li>
-        <li>Для Codex выберите свою версию ниже. В других клиентах добавьте сервер <strong>Streamable HTTP</strong> по адресу <code className="wrap-anywhere">{serverUrl}</code> с ключом в поле <strong>Bearer token</strong>.</li>
-        <li>Откройте новый чат после подключения и попросите ассистента показать списки To Do в Роллаппе.</li>
+        <li>Нажмите «Создать ключ». Полный ключ показывается только при создании и действует 30 дней.</li>
+        <li>Нажмите «Скопировать ключ и инструкцию» и отправьте агенту весь скопированный текст одним сообщением. В других клиентах можно добавить сервер <strong>Streamable HTTP</strong> по адресу <code className="wrap-anywhere">{serverUrl}</code> с ключом в поле <strong>Bearer token</strong>.</li>
+        <li>Если агент попросит перезапустить Codex, полностью закройте приложение, откройте новый чат и отправьте ту же инструкцию ещё раз. Агент проверит подключение, не изменяя данные.</li>
       </ol>
+    </section>
+    <section aria-labelledby="mcp-agent-instruction-heading" className="typeset typeset-rollapp" data-typeset-group>
+      <h4 id="mcp-agent-instruction-heading">Инструкция для агента</h4>
+      <p>После создания ключа кнопка добавит его в конец этого текста. Скопированный букет содержит активный секрет: отправляйте его только доверенному агенту, который настраивает Codex на этом компьютере.</p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{codexAgentMcpSetupPrompt}</p>
     </section>
     <Accordion>
       <AccordionItem value="codex-mac">
@@ -131,10 +136,10 @@ export function ProfileMcpKeys({ onBusyChange }) {
 
   const copyKey = async () => {
     try {
-      await navigator.clipboard.writeText(issuedKey.token);
-      setCopyStatus("Ключ скопирован");
+      await navigator.clipboard.writeText(codexAgentMcpSetupBundle(issuedKey.token));
+      setCopyStatus("Ключ и инструкция скопированы");
     } catch {
-      setCopyStatus("Выделите и скопируйте ключ из поля.");
+      setCopyStatus("Не удалось скопировать. Выделите ключ из поля и добавьте его к инструкции выше.");
     }
   };
 
@@ -169,10 +174,10 @@ export function ProfileMcpKeys({ onBusyChange }) {
           {issueError && <p role="alert" className="text-destructive">{issueError}</p>}
           {issuedKey && <Field>
             <FieldLabel htmlFor="mcp-issued-key">Новый ключ MCP</FieldLabel>
-            <FieldDescription>Скопируйте ключ сейчас и укажите его только в настройках клиента или в скрытом вводе терминала.</FieldDescription>
+            <FieldDescription>Кнопка скопирует готовое сообщение агенту: инструкцию и этот ключ одним блоком.</FieldDescription>
             <Input id="mcp-issued-key" readOnly value={issuedKey.token} spellCheck={false} autoComplete="off" onFocus={(event) => event.currentTarget.select()} />
             <Button type="button" variant="outline" className="min-h-12 w-fit rounded-full" onClick={copyKey}>
-              Скопировать ключ
+              Скопировать ключ и инструкцию
             </Button>
             {copyStatus && <p role="status">{copyStatus}</p>}
           </Field>}
