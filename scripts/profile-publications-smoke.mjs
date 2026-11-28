@@ -135,6 +135,44 @@ try {
     ]);
     await geometry();
 
+    if ((width === 390 && height === 844) || width === 1440) {
+      for (const method of ["link", "qr"]) {
+        await open("calendar", "visitor", `&payment=${method}`);
+        await book();
+        await page.getByText(/2\s?500\s?₽/, { exact: false }).first().waitFor();
+        const bank = page.getByRole("link", { name: "Перейти к оплате", exact: true });
+        const qr = page.getByRole("img", { name: "QR-код для перевода эксперту", exact: true });
+        assert.equal(await bank.count(), 0);
+        assert.equal(await qr.count(), 0);
+        await confirm.click();
+        await page.getByRole("heading", { name: /Перевод эксперту/ }).waitFor();
+        assert.deepEqual(await page.evaluate(() => window.publicationTransport.calls), [
+          ["POST", "/profile/host/calendar/open/book", { acceptedPriceRub: 2500 }],
+        ]);
+        const checkInstructions = async () => {
+          await qr.waitFor();
+          assert.match(await qr.getAttribute("src"), /^data:image\/png;base64,/);
+          if (method === "link") {
+            assert.equal(await bank.getAttribute("href"), "https://qr.nspk.ru/fixture-consultation");
+          } else {
+            assert.equal(await bank.count(), 0);
+            assert.equal(await page.getByRole("link", { name: "Скачать QR-код" }).getAttribute("href"), await qr.getAttribute("src"));
+          }
+          await geometry();
+        };
+        await checkInstructions();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await checkInstructions();
+        await open("calendar", "visitor", `&payment=${method}&slot=open`);
+        await page.locator('[aria-labelledby="booking-complete"]').getByRole("img", { name: "QR-код для перевода эксперту" }).waitFor();
+        await page.getByRole("button", { name: /Отменить запрос: Первая встреча/ }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Отменить запрос" }).click();
+        await page.getByRole("status").getByText("Запрос отменён").waitFor();
+        assert.equal(await bank.count(), 0);
+        assert.equal(await qr.count(), 0);
+      }
+    }
+
     await open("calendar", "owner");
     await page.waitForURL(`${origin}/app/planning?tab=calendar&space=booking`);
     assert.equal(await page.locator("[data-host-slot-editor]").count(), 0, "Owner stayed in the retired slot editor");

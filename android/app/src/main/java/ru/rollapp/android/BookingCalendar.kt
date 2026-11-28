@@ -29,10 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+internal fun JSONObject.bookingPriceLabel(): String? = optLong("priceRub", 0).takeIf { it > 0 }?.let {
+    NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(it) + " ₽"
+}
 
 internal fun parseTimestamp(value: String): Date? = runCatching {
     if (value.length != 24) null else java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
@@ -49,6 +54,7 @@ internal fun BookingCalendar(
     busy: Boolean,
     book: (JSONObject) -> Unit,
     cancel: (JSONObject) -> Unit,
+    openPaidSlot: (JSONObject) -> Unit,
 ) {
     val locale = Locale.forLanguageTag("ru-RU")
     val dayFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT) }
@@ -104,7 +110,14 @@ internal fun BookingCalendar(
                     Text("Данные участника", style = MaterialTheme.typography.headlineMedium)
                     Text(displayDate(slot.row.cleanString("startsAt")))
                     if (viewer != null) Text(viewer.name)
-                    if (slot.row.optBoolean("bookedByMe")) {
+                    val price = slot.row.bookingPriceLabel()
+                    val bookedByMe = slot.row.optBoolean("bookedByMe")
+                    if (price != null) {
+                        Text(price)
+                        Button(onClick = { openPaidSlot(slot.row) }, enabled = !busy, modifier = Modifier.heightIn(min = ControlSize)) {
+                            Text(if (bookedByMe) "Открыть запись в браузере" else "Продолжить запись в браузере")
+                        }
+                    } else if (bookedByMe) {
                         Text("Вы записаны на сессию")
                         OutlinedButton(onClick = { cancel(slot.row) }, enabled = !busy) { Text("Отменить запись") }
                     } else {
@@ -149,7 +162,7 @@ internal fun BookingCalendar(
                     NativeMessage(java.util.TimeZone.getDefault().id)
                     days[dayKey].orEmpty().forEach { time ->
                         OutlinedButton(onClick = { selected = time.row.getString("id") }, enabled = !busy, modifier = Modifier.heightIn(min = ControlSize)) {
-                            Text(clock.format(time.start))
+                            Text(listOfNotNull(clock.format(time.start), time.row.bookingPriceLabel()).joinToString(" · "))
                         }
                     }
                 }

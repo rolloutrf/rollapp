@@ -15,6 +15,7 @@ test("booking slots round-trip through the local calendar schedule", () => {
   assert.deepEqual(bookingSlotSchedule(slot), {
     id: "slot",
     title: "Консультация",
+    priceRub: null,
     dueOn: schedule.dueOn,
     startTime: schedule.startTime,
     durationMinutes: schedule.durationMinutes,

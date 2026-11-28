@@ -59,13 +59,28 @@ try {
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor({ state: "hidden" });
     assert.equal(await page.locator('[data-calendar-event="booked"]').count(), 1, "Cancelling a booking removed its slot");
 
+    await page.locator('[data-calendar-event="paid"] .schedule-event').click();
+    await requestDialog.getByText(/Ярик.*Разбор проекта.*перевод на 900/).waitFor();
+    assert.equal(await requestDialog.getByRole("button", { name: "Подтвердить", exact: true }).count(), 0);
+    await requestDialog.getByRole("button", { name: "Перевод получен", exact: true }).click();
+    await page.locator('[data-calendar-event="paid"][data-booking-status="confirmed"]').waitFor();
+
     const dateLabel = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(preliminary);
     await page.getByRole("button", { name: `Добавить слот ${dateLabel}, 14:00`, exact: true }).click();
+    const editor = page.locator("[data-booking-slot-editor]");
+    await editor.getByLabel("Название сессии").fill("Консультация");
+    await editor.getByRole("switch", { name: "Платная консультация" }).click();
+    await editor.getByLabel("Стоимость, ₽").fill("900");
+    await editor.getByLabel("Платёжная ссылка").fill("https://qr.nspk.ru/fixture");
+    await editor.getByRole("button", { name: "Опубликовать слот" }).click();
+    await editor.waitFor({ state: "hidden" });
     await page.getByText("Слот доступен для бронирования", { exact: true }).waitFor();
     const calls = await page.evaluate(() => window.bookingCalendarTransport.calls);
     const creation = calls.find(([method]) => method === "POST");
     assert.deepEqual(creation.slice(0, 2), ["POST", "/profile/host/calendar"]);
-    assert.equal(creation[2].slots[0].title, "Встреча");
+    assert.equal(creation[2].slots[0].title, "Консультация");
+    assert.equal(creation[2].slots[0].priceRub, 900);
+    assert.equal(creation[2].slots[0].paymentUrl, "https://qr.nspk.ru/fixture");
     assert.equal(creation[2].slots[0].duration, 60);
     const createdId = creation[2].slots[0].id;
     await page.locator(`[data-calendar-event="${createdId}"] .schedule-event`).click();

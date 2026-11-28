@@ -12,6 +12,7 @@ export function bookingSlotSchedule(slot) {
   return {
     id: slot.id,
     title: slot.title,
+    priceRub: slot.priceRub ?? null,
     dueOn: localDateKey(start),
     startTime: minutesTime(start.getHours() * 60 + start.getMinutes()),
     durationMinutes: Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000)),

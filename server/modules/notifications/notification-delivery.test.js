@@ -60,6 +60,17 @@ test("a booking request creates the private inbox item and queues opted-in email
   assert.equal(payload.kind, "booking_request");
   assert.match(payload.text, /Анна/);
   assert.doesNotMatch(JSON.stringify(payload), /host@example\.com/);
+
+  calls.length = 0;
+  await queueBookingNotification(client, {
+    kind: "booking_request", recipientId: "host", bookingId: "paid-id", slotTitle: "Консультация",
+    actorName: "Анна", startsAt: "2030-01-02T08:00:00.000Z", priceRub: 850,
+    actionPath: "/app/planning?tab=calendar&space=booking&booking=paid-id",
+  }, { origin: "https://rollapp.example", emailEnabled: true, pushEnabled: true });
+  const paid = JSON.parse(calls.find(call => call.sql.includes("INSERT INTO notification_delivery_outbox")).args[4]);
+  assert.match(paid.subject, /платную встречу/);
+  assert.match(paid.text, /Проверьте в банке поступление 850/);
+  assert.match(paid.pushBody, /Проверьте поступление 850/);
 });
 
 test("the delivery worker leases and sends a queued push before marking it sent", async () => {

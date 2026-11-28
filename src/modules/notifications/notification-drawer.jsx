@@ -324,8 +324,12 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
   if (bookingRequest) return <li className="min-w-0"><div className={`${className} flex-wrap`}>
     {content}
     {notice.bookingStatus === 'pending' && <div className="flex w-full flex-wrap gap-2 pl-8">
-      <Button type="button" disabled={busy} onClick={() => void onBookingResponse(notice, 'confirm')}>Подтвердить</Button>
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void onBookingResponse(notice, 'decline')}>Отклонить</Button>
+      {notice.bookingPriceRub > 0
+        ? <Button nativeButton={false} role="link" render={<Link to={notice.actionPath} />} onClick={onSelect}>Проверить перевод</Button>
+        : <>
+          <Button type="button" disabled={busy} onClick={() => void onBookingResponse(notice, 'confirm')}>Подтвердить</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void onBookingResponse(notice, 'decline')}>Отклонить</Button>
+        </>}
     </div>}
   </div></li>;
   const bookingDestination = booking && notice.actionPath ? notice.actionPath : destination;
