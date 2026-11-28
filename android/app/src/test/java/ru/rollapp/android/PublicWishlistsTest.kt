@@ -114,6 +114,21 @@ class PublicWishlistsTest {
         assertNull(parsePublication("$ROLLAPP_ORIGIN/Anna%2Fother/calendar"))
     }
 
+    @Test
+    fun keepsFreeSlotsNativeAndPreservesPaidSlotAndBookingInBrowserLinks() {
+        assertNull(JSONObject().bookingPriceLabel())
+        assertNull(JSONObject().put("priceRub", JSONObject.NULL).bookingPriceLabel())
+        assertNull(JSONObject().put("priceRub", 0).bookingPriceLabel())
+        assertEquals("750 ₽", JSONObject().put("priceRub", 750).bookingPriceLabel())
+        assertEquals(
+            "$ROLLAPP_ORIGIN/%D0%90%D0%BD%D0%BD%D0%B0/calendar/book?slot=id%26other",
+            guestBookingWebUrl("Анна", "id&other"),
+        )
+        val planner = "$ROLLAPP_ORIGIN/app/planning?tab=calendar&space=booking"
+        assertEquals(planner, bookingPlannerWebUrl())
+        assertEquals("$planner&booking=id%26other", bookingPlannerWebUrl("id&other"))
+    }
+
     private fun profileResponse(): JSONObject = JSONObject()
         .put("profile", JSONObject().put("name", "Анна").put("username", "anna"))
 

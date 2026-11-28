@@ -1,5 +1,9 @@
 package ru.rollapp.android
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +53,14 @@ internal data class PublicationTarget(val profile: String, val section: Publicat
     val endpoint get() = "/api/profile/${segment(profile)}/${section.segment}"
 }
 
+internal fun guestBookingWebUrl(profile: String, slotId: String): String =
+    "${WishlistTarget(profile = profile).webUrl()}/calendar/book?slot=${segment(slotId)}"
+
+internal fun bookingPlannerWebUrl(bookingId: String = ""): String {
+    val planner = "$ROLLAPP_ORIGIN/app/planning?tab=calendar&space=booking"
+    return if (bookingId.isBlank()) planner else "$planner&booking=${segment(bookingId)}"
+}
+
 internal fun parsePublication(input: String): PublicationTarget? {
     val url = Regex("https://[^\\s<>]+", RegexOption.IGNORE_CASE).find(input)?.value
         ?.trimEnd('.', ',', ')', ']', '!', ';') ?: return null
@@ -88,6 +100,14 @@ internal fun PublicationsScreen(
     var revision by remember { mutableIntStateOf(0) }
     val snapshot by nativeData(target.endpoint, credential, revision)
     val operation = rememberNativeMutation()
+    val browser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { revision++ }
+    fun openWebCalendar(url: String) {
+        operation.run {
+            val intent = CustomTabsIntent.Builder().build().intent
+            intent.data = Uri.parse(url)
+            browser.launch(intent)
+        }
+    }
     var form by remember { mutableStateOf<JSONObject?>(null) }
     var remove by remember { mutableStateOf<String?>(null) }
     val calendar = target.section == Publication.Calendar
@@ -122,7 +142,12 @@ internal fun PublicationsScreen(
         DataContent(snapshot, { revision++ }) { response ->
             if (owner) {
                 Button(onClick = { form = JSONObject() }, enabled = !operation.busy, modifier = Modifier.heightIn(min = ControlSize)) {
-                    Text(if (calendar) "Добавить слот" else "Добавить объявление")
+                    Text(if (calendar) "Добавить бесплатный слот" else "Добавить объявление")
+                }
+                if (calendar) {
+                    OutlinedButton(onClick = { openWebCalendar(bookingPlannerWebUrl()) }, enabled = !operation.busy) {
+                        Text("Добавить платный слот в браузере")
+                    }
                 }
             }
             val entries = response.rows(target.section.collection)
@@ -174,6 +199,7 @@ internal fun PublicationsScreen(
                     cancel = { entry ->
                         remove = "${target.endpoint}/${segment(entry.getString("id"))}/bookings/${segment(entry.getString("bookingId"))}"
                     },
+                    openPaidSlot = { entry -> openWebCalendar(guestBookingWebUrl(target.profile, entry.getString("id"))) },
                 )
             }
             entries.filter { !calendar || owner }.forEach { entry ->
@@ -185,7 +211,12 @@ internal fun PublicationsScreen(
                         if (calendar) {
                             Text(displayDate(entry.cleanString("startsAt")))
                             entry.cleanString("guestName").takeIf(String::isNotBlank)?.let { NativeMessage(it) }
+                            val price = entry.bookingPriceLabel()
+                            if (price != null) Text(price)
                             when {
+                                price != null -> OutlinedButton(onClick = { openWebCalendar(bookingPlannerWebUrl(booking)) }, enabled = !operation.busy) {
+                                    Text(if (booking.isBlank()) "Открыть календарь в браузере" else "Открыть запись в браузере")
+                                }
                                 booking.isNotBlank() ->
                                     OutlinedButton(onClick = { remove = "${target.endpoint}/$id/bookings/${segment(booking)}" }, enabled = !operation.busy) {
                                         Text("Отменить запись")

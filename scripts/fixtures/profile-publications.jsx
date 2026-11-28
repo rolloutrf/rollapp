@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { api } from "../../src/modules/runtime/api.js";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import QRCode from "qrcode";
 import { MobileFormPages } from "../../src/components/mobile-form-pages.jsx";
 import { ProfilePublications } from "../../src/modules/profile/profile-publications.jsx";
 import { useVisualViewport } from "../../src/hooks/use-visual-viewport.js";
@@ -24,7 +25,15 @@ const future = new Date();
 future.setUTCDate(future.getUTCDate() + 2);
 const date = future.toISOString().slice(0, 10);
 const baseSlot = { startsAt: `${date}T09:00:00Z`, endsAt: `${date}T10:00:00Z` };
-const open = { ...baseSlot, id: "open", title: "Первая встреча" };
+const paymentMethod = params.get("payment");
+const paymentUrl = "https://qr.nspk.ru/fixture-consultation";
+const payment = paymentMethod === "link" ? { paymentUrl }
+  : paymentMethod === "qr" ? { paymentQr: await QRCode.toDataURL(paymentUrl) } : null;
+const open = { ...baseSlot, id: "open", title: "Первая встреча", ...(payment && { priceRub: 2500 }) };
+const reservation = { bookingId: "open-booking", bookingStatus: "pending", bookedByMe: true };
+const paymentStateKey = `consultation-fixture-${paymentMethod}`;
+const initialSlot = payment && mode === "visitor" && sessionStorage.getItem(paymentStateKey)
+  ? { ...open, ...payment, ...reservation } : open;
 const booked = {
   startsAt: `${date}T10:00:00Z`, endsAt: `${date}T11:00:00Z`, id: "booked", bookingId: "booking", bookingStatus: "confirmed", title: "Встреча по итогам недели",
   bookedByMe: !owner, ...(owner && { guestName: "Светлана" }),
@@ -36,7 +45,7 @@ const announcement = {
 let snapshot = loading || failed ? null : {
   profile,
   isOwner: owner,
-  slots: empty ? [] : guest ? [open] : [open, booked],
+  slots: empty ? [] : guest ? [open] : [initialSlot, booked],
   announcements: empty ? [] : [announcement],
 };
 
@@ -66,7 +75,9 @@ if (routing) {
     if (path === "/wishlist-business/" + spaceId + "/accounts") return { accounts: [] };
     if (path === "/personal-offers") return { offers: [], nextOffset: null };
     if (path === `/wishlist-business/${spaceId}/offers` || path === `/wishlist-business/${spaceId}/sales`) return { items: [] };
-    if (path === "/profile/host/calendar" || path === "/profile/host/announcements") return { ...snapshot, isOwner: routing !== "booking" };
+    if (path === "/profile/host/calendar" || path === "/profile/host/calendar?summary=1" || path === "/profile/host/announcements") {
+      return { ...snapshot, isOwner: routing !== "booking" };
+    }
     throw new Error(`Unexpected GET ${path}`);
   };
   const wishlistTabs = {
@@ -89,12 +100,13 @@ api.post = async (path, body) => {
       snapshot = { ...snapshot, slots: snapshot.slots.filter(slot => slot.id !== "open") };
       throw Object.assign(new Error("Это время больше недоступно. Выберите другой слот."), { status: 409 });
     }
+    if (payment) sessionStorage.setItem(paymentStateKey, "reserved");
     snapshot = {
       ...snapshot,
       slots: snapshot.slots.map(slot => slot.id === "open"
-        ? { ...slot, bookingId: "open-booking", bookingStatus: "pending", bookedByMe: true } : slot),
+        ? { ...slot, ...payment, ...reservation } : slot),
     };
-    return { bookingId: "open-booking", bookingStatus: "pending" };
+    return { bookingId: reservation.bookingId, bookingStatus: reservation.bookingStatus, ...(payment && { priceRub: open.priceRub, ...payment }) };
   }
   if (owner && path === endpoint && section === "calendar") {
     const newSlots = body.slots.filter(slot => !snapshot.slots.some(saved => saved.id === slot.id)).map(slot => ({
@@ -129,6 +141,7 @@ api.patch = async (path, body) => {
 api.delete = async path => {
   transport.calls.push(["DELETE", path]);
   if (!owner && !guest && section === "calendar" && path === openBooking) {
+    if (payment) sessionStorage.removeItem(paymentStateKey);
     snapshot = { ...snapshot, slots: snapshot.slots.map(slot => slot.id === "open" ? open : slot) };
     return { ok: true };
   }

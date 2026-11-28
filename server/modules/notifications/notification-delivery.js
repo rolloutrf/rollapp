@@ -54,6 +54,15 @@ function eventCopy(kind, payload) {
   const time = new Intl.DateTimeFormat("ru-RU", {
     dateStyle: "long", timeStyle: "short", timeZone: payload.timeZone || "Europe/Moscow",
   }).format(new Date(payload.startsAt));
+  if (kind === "booking_request" && payload.priceRub > 0) {
+    const amount = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(payload.priceRub);
+    return {
+      subject: `Запрос на платную встречу: ${payload.slotTitle}`,
+      text: `${payload.actorName} хочет записаться на «${payload.slotTitle}» — ${time}. Проверьте в банке поступление ${amount} и подтвердите встречу в Rollapp.`,
+      pushTitle: "Запрос на платную встречу",
+      pushBody: `${payload.slotTitle} · ${time}. Проверьте поступление ${amount} перед подтверждением.`,
+    };
+  }
   if (kind === "booking_request") return {
     subject: `Новый запрос на встречу: ${payload.slotTitle}`,
     text: `${payload.actorName} хочет записаться на «${payload.slotTitle}» — ${time}. Подтвердите или отклоните запрос в Rollapp.`,
@@ -84,6 +93,7 @@ export async function queueBookingNotification(client, event, config = notificat
   if (!bookingKinds.has(event.kind)) throw new Error("Unsupported booking notification kind");
   const actionPath = String(event.actionPath || "");
   const payload = {
+    ...(event.priceRub > 0 ? { priceRub: event.priceRub } : {}),
     slotTitle: String(event.slotTitle || "Встреча"),
     actorName: String(event.actorName || "Участник Rollapp"),
     startsAt: new Date(event.startsAt).toISOString(),

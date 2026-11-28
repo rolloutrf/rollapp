@@ -88,6 +88,8 @@ const sources = [
 async function accountBackupSources(client) {
   const { rows: [schema] } = await client.query(`SELECT to_regclass('user_mood_entries') IS NOT NULL AS mood_ready,
     to_regclass('profile_session_slots') IS NOT NULL AS slots_ready,
+    EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('profile_session_slots')
+      AND attname='price_rub' AND NOT attisdropped) AS slot_payments_ready,
     to_regclass('profile_announcements') IS NOT NULL AS announcements_ready,
     to_regclass('roll_marketplace_orders') IS NOT NULL AS marketplace_orders,
     to_regclass('roll_marketplace_order_events') IS NOT NULL AS marketplace_events,
@@ -126,9 +128,15 @@ async function accountBackupSources(client) {
       WHERE o.id=t.order_id AND (o.buyer_id=$1 OR o.seller_id=$1))`, strip("operator_label")],
   ] : [];
   const [userSource, ...remaining] = sources;
+  const slotDetails = pick("id", "owner_id", "starts_at", "ends_at", "title");
+  // The price belongs in both participants' booking history. Only the expert
+  // archives their reusable bank link and uploaded QR image.
+  const slotProjection = schema.slot_payments_ready
+    ? `${slotDetails} || ${pick("price_rub")} || CASE WHEN t.owner_id=$1 THEN ${pick("payment_url", "payment_qr")} ELSE '{}'::jsonb END`
+    : slotDetails;
   const bookings = schema.slots_ready ? [
     ["profile_session_slots", `(t.owner_id=$1 OR EXISTS (SELECT 1 FROM profile_session_bookings b
-      WHERE b.slot_id=t.id AND b.guest_id=$1))`, pick("id", "owner_id", "starts_at", "ends_at", "title")],
+      WHERE b.slot_id=t.id AND b.guest_id=$1))`, slotProjection, schema.slot_payments_ready ? 1 : 100],
     ["profile_session_bookings", `(t.guest_id=$1 OR EXISTS (SELECT 1 FROM profile_session_slots s
       WHERE s.id=t.slot_id AND s.owner_id=$1))`, pick("id", "slot_id", "guest_id", "status", "created_at", "responded_at")],
   ] : [];
