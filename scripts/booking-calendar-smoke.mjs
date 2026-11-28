@@ -71,7 +71,9 @@ try {
     await editor.getByLabel("Название сессии").fill("Консультация");
     await editor.getByRole("switch", { name: "Платная консультация" }).click();
     await editor.getByLabel("Стоимость, ₽").fill("900");
-    await editor.getByLabel("Платёжная ссылка").fill("https://qr.nspk.ru/fixture");
+    const paymentUrl = "https://pay.vtb.ru/?order-id=fixture%2Fconsultation";
+    await editor.getByLabel("Платёжная ссылка").fill(paymentUrl);
+    await editor.getByRole("img", { name: "QR-код для перевода эксперту" }).waitFor();
     await editor.getByRole("button", { name: "Опубликовать слот" }).click();
     await editor.waitFor({ state: "hidden" });
     await page.getByText("Слот доступен для бронирования", { exact: true }).waitFor();
@@ -80,7 +82,7 @@ try {
     assert.deepEqual(creation.slice(0, 2), ["POST", "/profile/host/calendar"]);
     assert.equal(creation[2].slots[0].title, "Консультация");
     assert.equal(creation[2].slots[0].priceRub, 900);
-    assert.equal(creation[2].slots[0].paymentUrl, "https://qr.nspk.ru/fixture");
+    assert.equal(creation[2].slots[0].paymentUrl, paymentUrl);
     assert.equal(creation[2].slots[0].duration, 60);
     const createdId = creation[2].slots[0].id;
     await page.locator(`[data-calendar-event="${createdId}"] .schedule-event`).click();

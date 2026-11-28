@@ -26,7 +26,7 @@ future.setUTCDate(future.getUTCDate() + 2);
 const date = future.toISOString().slice(0, 10);
 const baseSlot = { startsAt: `${date}T09:00:00Z`, endsAt: `${date}T10:00:00Z` };
 const paymentMethod = params.get("payment");
-const paymentUrl = "https://qr.nspk.ru/fixture-consultation";
+const paymentUrl = "https://pay.vtb.ru/?order-id=fixture%2Fconsultation";
 const payment = paymentMethod === "link" ? { paymentUrl }
   : paymentMethod === "qr" ? { paymentQr: await QRCode.toDataURL(paymentUrl) } : null;
 const open = { ...baseSlot, id: "open", title: "Первая встреча", ...(payment && { priceRub: 2500 }) };
@@ -165,7 +165,16 @@ function Fixture() {
         data={data}
         loading={loading}
         error={failed ? new Error("Раздел пока недоступен") : null}
-        reload={async () => { setData(snapshot); return snapshot; }}
+        reload={async () => {
+          if (transport.holdBookingRefresh) {
+            transport.holdBookingRefresh = false;
+            await new Promise((_, reject) => {
+              transport.failBookingRefresh = () => reject(new Error("Не удалось обновить календарь"));
+            });
+          }
+          setData(snapshot);
+          return snapshot;
+        }}
       />
     </main>
   </div>;

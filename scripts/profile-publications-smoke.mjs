@@ -144,8 +144,10 @@ try {
         const qr = page.getByRole("img", { name: "QR-код для перевода эксперту", exact: true });
         assert.equal(await bank.count(), 0);
         assert.equal(await qr.count(), 0);
+        if (method === "link") await page.evaluate(() => { window.publicationTransport.holdBookingRefresh = true; });
         await confirm.click();
-        await page.getByRole("heading", { name: /Перевод эксперту/ }).waitFor();
+        const receipt = page.locator('[aria-labelledby="booking-complete"]');
+        await receipt.getByRole("img", { name: "QR-код для перевода эксперту" }).waitFor();
         assert.deepEqual(await page.evaluate(() => window.publicationTransport.calls), [
           ["POST", "/profile/host/calendar/open/book", { acceptedPriceRub: 2500 }],
         ]);
@@ -153,7 +155,7 @@ try {
           await qr.waitFor();
           assert.match(await qr.getAttribute("src"), /^data:image\/png;base64,/);
           if (method === "link") {
-            assert.equal(await bank.getAttribute("href"), "https://qr.nspk.ru/fixture-consultation");
+            assert.equal(await bank.getAttribute("href"), "https://pay.vtb.ru/?order-id=fixture%2Fconsultation");
           } else {
             assert.equal(await bank.count(), 0);
             assert.equal(await page.getByRole("link", { name: "Скачать QR-код" }).getAttribute("href"), await qr.getAttribute("src"));
@@ -161,6 +163,17 @@ try {
           await geometry();
         };
         await checkInstructions();
+        if (method === "link") {
+          await page.evaluate(() => window.publicationTransport.failBookingRefresh());
+          await page.waitForFunction(() => {
+            const cancel = document.querySelector('[aria-labelledby="booking-complete"] button[aria-label^="Отменить запрос"]');
+            return cancel && !cancel.disabled;
+          });
+          await checkInstructions();
+          await receipt.getByRole("button", { name: "К календарю", exact: true }).click();
+          await page.locator('[aria-labelledby="booking-complete"]').waitFor({ state: "hidden" });
+          await checkInstructions();
+        }
         await page.reload({ waitUntil: "domcontentloaded" });
         await checkInstructions();
         await open("calendar", "visitor", `&payment=${method}&slot=open`);

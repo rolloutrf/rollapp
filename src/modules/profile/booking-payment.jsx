@@ -96,8 +96,9 @@ export function BookingPaymentFields({ value, onChange, disabled = false }) {
       {value.method === "link" ? <Field key="payment-link">
         <FieldLabel htmlFor={`${id}-url`}>Платёжная ссылка</FieldLabel>
         <Input id={`${id}-url`} type="url" inputMode="url" placeholder="https://" maxLength={MAX_BOOKING_PAYMENT_URL_LENGTH}
-          required disabled={disabled} value={value.url} onChange={event => change({ url: event.target.value })} />
-        <FieldDescription>Участник получит ссылку и QR-код после запроса на запись.</FieldDescription>
+          required disabled={disabled} value={value.url} aria-describedby={`${id}-url-help`}
+          onChange={event => change({ url: event.target.value })} />
+        <FieldDescription id={`${id}-url-help`}>Вставьте ссылку ВТБ QR, СБП или другого поддерживаемого банка. Участник увидит QR-код сразу после бронирования.</FieldDescription>
         {isBookingPaymentUrl(value.url.trim()) && <PaymentQr url={value.url.trim()} />}
       </Field> : <Field key="payment-qr">
         <FieldLabel htmlFor={`${id}-qr`}>QR-код из банка</FieldLabel>

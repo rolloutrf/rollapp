@@ -523,7 +523,7 @@ function HostSlotEditor({ slots, busy, onSave, onClose }) {
   </Card>;
 }
 
-export function ProfileBookingCalendar({ profile, slots, owner, user, busy, notice, loginPath, sharePath, onRemove, onPublish, onBook, clearNotice, booked, previewOnly = false }) {
+export function ProfileBookingCalendar({ profile, slots: calendarSlots, owner, user, busy, notice, loginPath, sharePath, onRemove, onPublish, onBook, clearNotice, bookingReceipt, previewOnly = false }) {
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState(previewOnly);
   const [copied, setCopied] = useState(null);
@@ -537,16 +537,21 @@ export function ProfileBookingCalendar({ profile, slots, owner, user, busy, noti
   });
   const addButton = useRef(null);
   const format = useMemo(() => bookingFormats(zone), [zone]);
+  const booked = bookingReceipt?.slot;
+  // A successful POST is authoritative until a newer calendar snapshot arrives.
+  const postedBooking = bookingReceipt?.previousSlots === calendarSlots ? booked : null;
+  const slots = useMemo(() => postedBooking
+    ? calendarSlots.map(slot => slot.id === postedBooking.id ? postedBooking : slot)
+    : calendarSlots, [calendarSlots, postedBooking]);
   const types = useMemo(() => bookingTypes(slots), [slots]);
   const requestedSlot = query.get("slot");
   const linkedType = types.find(type => type.slots.some(slot => slot.id === requestedSlot));
   const type = types.find(item => item.id === typeId) || (typeId === null ? linkedType : null) || (types.length === 1 ? types[0] : null);
   const linkedSlot = !owner && typeId === null ? linkedType?.slots.find(slot => slot.id === requestedSlot) : null;
   const [dismissedBookingId, setDismissedBookingId] = useState(null);
-  const refreshedBooking = booked && slots.find(slot => slot.bookedByMe && slot.bookingId === booked.bookingId);
+  const savedBooking = booked && slots.find(slot => slot.bookedByMe && slot.bookingId === booked.bookingId);
   const linkedBooking = requestedSlot && slots.find(slot => slot.id === requestedSlot && slot.bookedByMe && slot.bookingId && slot.priceRub > 0);
-  // The POST can finish before reload. Once it finishes, show only current reservations.
-  const recentBooking = booked?.bookingId !== dismissedBookingId ? refreshedBooking || (busy ? booked : null) : null;
+  const recentBooking = savedBooking?.bookingId !== dismissedBookingId ? savedBooking : null;
   const activeBooking = !preview && !owner && user ? linkedBooking || recentBooking : null;
   const ownBookings = slots.filter(slot => slot.bookedByMe && slot.bookingId !== activeBooking?.bookingId);
 

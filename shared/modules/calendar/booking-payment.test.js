@@ -36,7 +36,7 @@ test("paid bookings accept a bank link, QR image, or both, and enforce whole rou
 });
 
 test("bank link hostname checks reject spoofed origins and preserve bank-issued parameters", () => {
-  for (const value of [link, "https://online.vtb.ru/transfer?token=x%2FY", "https://www.tbank.ru/cf/example"]) {
+  for (const value of [link, "https://pay.vtb.ru/?order-id=x%2FY", "https://online.vtb.ru/transfer?token=x%2FY", "https://www.tbank.ru/cf/example"]) {
     assert.equal(isBookingPaymentUrl(value), true, value);
   }
   for (const value of [
