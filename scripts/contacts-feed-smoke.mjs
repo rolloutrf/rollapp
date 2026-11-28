@@ -57,24 +57,35 @@ try {
       assert.equal(await page.locator('.contact-card').count(), 0);
       const input = graph.locator('input[type=file]');
       const graphFile = (ownerId) => ({ name: 'graph.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
-        format: 'rollapp-contact-graph', version: 1, ownerId, contacts: [{ id: '0', name: 'Контакт 000' }, { id: '1', name: 'Контакт 001' }],
+        format: 'rollapp-contact-graph', version: 1, ownerId, contacts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 134].map(id => ({ id: String(id), name: `Контакт ${String(id).padStart(3, '0')}` })),
       })) });
       await input.setInputFiles(graphFile('other-owner'));
       await graph.getByRole('alert').getByText('Граф подготовлен для другого аккаунта Rollapp.').waitFor();
       await input.setInputFiles(graphFile('PRIVATE-ID'));
-      await graph.getByText('Прямые связи Facebook: 2', { exact: true }).waitFor();
+      await graph.getByText('Прямые связи Facebook: 10', { exact: true }).waitFor();
+      const plot = graph.getByRole('group', { name: 'Подтверждённые прямые связи' });
+      assert.equal(await plot.locator('line').count(), 8);
+      const fits = await plot.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const nodes = [...element.querySelectorAll('button')].map(node => node.getBoundingClientRect());
+        return nodes.every(node => node.height >= 47.5 && node.left >= bounds.left && node.top >= bounds.top && node.right <= bounds.right && node.bottom <= bounds.bottom);
+      });
+      assert(fits, 'Graph nodes must remain inside the plot with 48px targets');
+      if ((width === 390 || width === 1440) && height === 844) await plot.screenshot({ path: `/tmp/rollapp-contacts-graph-${width}.png`, animations: 'disabled' });
+      await graph.getByRole('button', { name: 'Далее', exact: true }).click();
+      assert.equal(await plot.locator('line').count(), 2);
       const search = graph.getByRole('searchbox');
-      await search.fill('000');
-      await graph.getByText('Прямые связи Facebook: 1 из 2', { exact: true }).waitFor();
-      const node = graph.getByRole('button', { name: 'Открыть контакт Контакт 000', exact: true });
+      await search.fill('134');
+      await graph.getByText('Прямые связи Facebook: 1 из 10', { exact: true }).waitFor();
+      const node = graph.getByRole('button', { name: 'Открыть контакт Контакт 134', exact: true });
       await node.focus();
       await node.press('Enter');
-      await page.locator('.contact-detail__identity').getByRole('heading', { name: 'Контакт 000', exact: true }).waitFor();
+      await page.locator('.contact-detail__identity').getByRole('heading', { name: 'Контакт 134', exact: true }).waitFor();
       await page.getByRole('button', { name: width < 768 ? 'Назад' : 'Закрыть карточку контакта', exact: true }).click();
       await view.getByRole('button', { name: 'Список', exact: true }).click();
       await page.locator('.contact-card').first().waitFor();
       await view.getByRole('button', { name: 'Граф', exact: true }).click();
-      assert.equal(await search.inputValue(), '000');
+      assert.equal(await search.inputValue(), '134');
       await view.getByRole('button', { name: 'Список', exact: true }).click();
     }
     for (const index of [0, 1]) {

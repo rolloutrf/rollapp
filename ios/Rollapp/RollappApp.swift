@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+@MainActor
+private enum RollappDevice {
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    static var name: String { isPad ? "iPad" : "iPhone" }
+    static var symbol: String { isPad ? "ipad" : "iphone.gen3.badge.checkmark" }
+}
+
 @main
 struct RollappApp: App {
     var body: some Scene {
@@ -65,7 +72,7 @@ private struct RollappScreen: View {
                     .font(.largeTitle.bold())
             }
         } description: {
-            Text("Подключите iPhone к своему аккаунту, чтобы открыть все разделы Rollapp.")
+            Text("Подключите \(RollappDevice.name) к своему аккаунту, чтобы открыть все разделы Rollapp.")
         } actions: {
             if #available(iOS 26.0, *) {
                 signInButton.buttonStyle(.glassProminent)
@@ -76,7 +83,7 @@ private struct RollappScreen: View {
     }
 
     private var signInButton: some View {
-        Button("Подключить iPhone") { showingSignIn = true }
+        Button("Подключить \(RollappDevice.name)") { showingSignIn = true }
             .controlSize(.large)
     }
 
@@ -132,13 +139,13 @@ private struct RollappSignInScreen: View {
         if let pairing = session.pairing {
             ScrollView {
                 VStack(spacing: 24) {
-                    Image(systemName: "iphone.gen3.badge.checkmark")
+                    Image(systemName: RollappDevice.symbol)
                         .font(.system(size: 42, weight: .medium))
                         .frame(width: 88, height: 88)
                         .background(.primary.opacity(0.1), in: .rect(cornerRadius: 28))
                         .accessibilityHidden(true)
                     VStack(spacing: 8) {
-                        Text("Подтвердите iPhone")
+                        Text("Подтвердите \(RollappDevice.name)")
                             .font(.title.bold())
                         Text("На другом устройстве откройте Rollapp → Профиль → Приложение iPhone и введите код.")
                             .foregroundStyle(.secondary)
@@ -186,7 +193,7 @@ private struct RollappSignInScreen: View {
                 }
             case .signedOut:
                 ContentUnavailableView {
-                    Label("iPhone не подтверждён", systemImage: "person.crop.circle.badge.exclamationmark")
+                    Label("\(RollappDevice.name) не подтверждён", systemImage: "person.crop.circle.badge.exclamationmark")
                 } actions: {
                     Button("Получить новый код", action: session.load)
                         .buttonStyle(.borderedProminent)

@@ -35,7 +35,7 @@ final class RollappSession: ObservableObject {
     private func begin() async {
         do {
             guard try await api.nativeDeviceAuthEnabled() else {
-                return fail("Подключение iPhone ещё не включено на сервере Rollapp.")
+                return fail("Подключение устройства ещё не включено на сервере Rollapp.")
             }
             let verifier = Self.randomKey(count: 64)
             let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL

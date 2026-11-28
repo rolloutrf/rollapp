@@ -18,7 +18,7 @@
 
 .contact-graph__plot {
   position: relative;
-  min-block-size: 19rem;
+  min-block-size: max(19rem, calc((var(--graph-rows) + 1) * (var(--layout-control-size) + 8px)));
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--muted);
@@ -39,7 +39,7 @@
 }
 
 .contact-graph__self {
-  inset-inline-start: 50%;
+  inset-inline-start: var(--graph-center);
   inset-block-start: 50%;
   display: grid;
   place-items: center;
@@ -55,8 +55,17 @@
   inline-size: min(33%, 15rem);
   border-radius: var(--radius-xl);
   background: var(--card);
+  translate: 0 -50%;
+}
+
+.contact-graph__plot .contact-graph__node[data-side="left"] {
+  translate: -100% -50%;
 }
 
 .contact-graph__plot .contact-graph__node:hover {
   background: var(--accent);
+}
+
+.contact-graph__plot[data-mobile] .contact-graph__node {
+  inline-size: min(66%, 22rem);
 }
