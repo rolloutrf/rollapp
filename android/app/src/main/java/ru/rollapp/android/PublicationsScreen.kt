@@ -1,9 +1,9 @@
 package ru.rollapp.android
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import org.json.JSONObject
@@ -100,12 +101,12 @@ internal fun PublicationsScreen(
     var revision by remember { mutableIntStateOf(0) }
     val snapshot by nativeData(target.endpoint, credential, revision)
     val operation = rememberNativeMutation()
-    val browser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { revision++ }
-    fun openWebCalendar(url: String) {
-        operation.run {
-            val intent = CustomTabsIntent.Builder().build().intent
-            intent.data = Uri.parse(url)
-            browser.launch(intent)
+    val context = LocalContext.current
+    fun copyCalendarLink(url: String) {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("Календарь Rollapp", url))
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
         }
     }
     var form by remember { mutableStateOf<JSONObject?>(null) }
@@ -145,8 +146,9 @@ internal fun PublicationsScreen(
                     Text(if (calendar) "Добавить бесплатный слот" else "Добавить объявление")
                 }
                 if (calendar) {
-                    OutlinedButton(onClick = { openWebCalendar(bookingPlannerWebUrl()) }, enabled = !operation.busy) {
-                        Text("Добавить платный слот в браузере")
+                    NativeMessage("Платные слоты можно добавить в веб-календаре.")
+                    OutlinedButton(onClick = { copyCalendarLink(bookingPlannerWebUrl()) }, enabled = !operation.busy, modifier = Modifier.heightIn(min = ControlSize)) {
+                        Text("Скопировать ссылку на календарь")
                     }
                 }
             }
@@ -199,7 +201,7 @@ internal fun PublicationsScreen(
                     cancel = { entry ->
                         remove = "${target.endpoint}/${segment(entry.getString("id"))}/bookings/${segment(entry.getString("bookingId"))}"
                     },
-                    openPaidSlot = { entry -> openWebCalendar(guestBookingWebUrl(target.profile, entry.getString("id"))) },
+                    copyPaidSlotLink = { entry -> copyCalendarLink(guestBookingWebUrl(target.profile, entry.getString("id"))) },
                 )
             }
             entries.filter { !calendar || owner }.forEach { entry ->
@@ -214,8 +216,8 @@ internal fun PublicationsScreen(
                             val price = entry.bookingPriceLabel()
                             if (price != null) Text(price)
                             when {
-                                price != null -> OutlinedButton(onClick = { openWebCalendar(bookingPlannerWebUrl(booking)) }, enabled = !operation.busy) {
-                                    Text(if (booking.isBlank()) "Открыть календарь в браузере" else "Открыть запись в браузере")
+                                price != null -> OutlinedButton(onClick = { copyCalendarLink(bookingPlannerWebUrl(booking)) }, enabled = !operation.busy, modifier = Modifier.heightIn(min = ControlSize)) {
+                                    Text(if (booking.isBlank()) "Скопировать ссылку на календарь" else "Скопировать ссылку на запись")
                                 }
                                 booking.isNotBlank() ->
                                     OutlinedButton(onClick = { remove = "${target.endpoint}/$id/bookings/${segment(booking)}" }, enabled = !operation.busy) {

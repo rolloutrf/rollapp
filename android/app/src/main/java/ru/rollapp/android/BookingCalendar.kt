@@ -54,7 +54,7 @@ internal fun BookingCalendar(
     busy: Boolean,
     book: (JSONObject) -> Unit,
     cancel: (JSONObject) -> Unit,
-    openPaidSlot: (JSONObject) -> Unit,
+    copyPaidSlotLink: (JSONObject) -> Unit,
 ) {
     val locale = Locale.forLanguageTag("ru-RU")
     val dayFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT) }
@@ -114,8 +114,9 @@ internal fun BookingCalendar(
                     val bookedByMe = slot.row.optBoolean("bookedByMe")
                     if (price != null) {
                         Text(price)
-                        Button(onClick = { openPaidSlot(slot.row) }, enabled = !busy, modifier = Modifier.heightIn(min = ControlSize)) {
-                            Text(if (bookedByMe) "Открыть запись в браузере" else "Продолжить запись в браузере")
+                        NativeMessage(if (bookedByMe) "Детали платной записи доступны в веб-календаре." else "Платную запись можно оформить в веб-календаре.")
+                        Button(onClick = { copyPaidSlotLink(slot.row) }, enabled = !busy, modifier = Modifier.heightIn(min = ControlSize)) {
+                            Text("Скопировать ссылку на запись")
                         }
                     } else if (bookedByMe) {
                         Text("Вы записаны на сессию")
