@@ -30,18 +30,22 @@ export function GiftSuggestionsPanel({ items = [], onOpenWish }) {
       <p className="text-sm text-muted-foreground">Ваши исполненные желания сейчас есть в публичных вишлистах других участников.</p>
     </div>
     <div className="grid gap-3 md:grid-cols-2">
-      {items.map((item) => <Card key={item.wishId} className="gap-3 p-3">
-        <ShadcnButton data-content-control="" type="button" variant="ghost" className="h-auto min-w-0 justify-start gap-3 rounded-xl px-0 py-0 text-left hover:bg-transparent" aria-label={`Редактировать желание «${item.title}»`} onClick={() => onOpenWish(item.wishId)}>
-          <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted text-muted-foreground">
-            {item.imageUrl ? <img className="size-full object-cover" src={item.imageUrl} alt="" loading="lazy" /> : <Gift className="size-5" aria-hidden="true" />}
-          </span>
-          <span className="min-w-0">
-            <strong className="block truncate font-semibold">{item.title}</strong>
-            <span className="block text-sm text-muted-foreground">Есть у {participantCountLabel(item.participantCount)}</span>
-          </span>
-        </ShadcnButton>
-        <GiftSuggestionPeople suggestion={item} />
-      </Card>)}
+      {items.map((item) => {
+        const availability = `Есть у ${participantCountLabel(item.participantCount)}`;
+        return <Card key={item.wishId} className="gap-3 p-3">
+          <ShadcnButton data-content-control="" type="button" variant="ghost" className="h-auto min-w-0 justify-start gap-3 rounded-xl px-0 py-0 text-left hover:bg-transparent"
+            aria-label={`${item.title} ${availability}. Редактировать желание`} onClick={() => onOpenWish(item.wishId)}>
+            <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted text-muted-foreground">
+              {item.imageUrl ? <img className="size-full object-cover" src={item.imageUrl} alt="" loading="lazy" /> : <Gift className="size-5" aria-hidden="true" />}
+            </span>
+            <span className="min-w-0">
+              <strong className="block truncate font-semibold">{item.title}</strong>
+              <span className="block text-sm text-muted-foreground">{availability}</span>
+            </span>
+          </ShadcnButton>
+          <GiftSuggestionPeople suggestion={item} />
+        </Card>;
+      })}
     </div>
   </section>;
 }
