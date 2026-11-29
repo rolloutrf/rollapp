@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CatalogWishDetailsContent, CatalogWishDetailsDrawer } from "@/modules/catalog-marketplace/wish-catalog.jsx";
 import { ContentPage } from "@/components/content-page";
 import { Button } from "@/components/ui/button";
 import { StorePage } from "@/modules/checkout/store-page.jsx";
-import { PlaceListingDetailsPage, PlaceListingsList } from "@/modules/catalog-marketplace/place-listings.jsx";
+import { PlaceListingDetailsDrawer, PlaceListingsList, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
 import { BusinessCatalogContext } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { Page, Scenario, owner, noop } from "../support.jsx";
 import { sampleWish, seller, wallet, cities, points } from "../samples.js";
@@ -41,14 +41,31 @@ const samplePlaces = [
     addresses: [], links: [], waitCount: 1, isWaiting: true },
 ];
 
+const placeSpace = "products";
+
+function PlacesPreview({ detail }) {
+  const [slug, setSlug] = useState(detail ? samplePlaces[0].slug : null);
+  const opener = useRef(null);
+  const listings = usePlaceListings(placeSpace);
+  return <BusinessCatalogContext.Provider value={{ space: placeSpace }}>
+    <Page><PlaceListingsList listings={listings} onOpenPlace={(place, button) => {
+      opener.current = button;
+      setSlug(place.slug);
+    }} /></Page>
+    {slug && <PlaceListingDetailsDrawer space={placeSpace} slug={slug} listings={listings}
+      onClose={() => setSlug(null)} returnFocusRef={opener} />}
+  </BusinessCatalogContext.Provider>;
+}
+
 function Places({ detail }) {
   const routes = {
-    "GET /wishlist-business/wishlist/places": { places: samplePlaces },
-    "POST /wishlist-business/wishlist/places/shozhu-0050/wait": { waiting: true, waitCount: 4 },
+    [`GET /wishlist-business/${placeSpace}/places`]: { places: samplePlaces },
+    ...Object.fromEntries(samplePlaces.map(place => [
+      `POST /wishlist-business/${placeSpace}/places/${place.slug}/wait`,
+      (_, { waiting }) => ({ waiting, waitCount: place.waitCount + Number(waiting) - Number(place.isWaiting) }),
+    ])),
   };
-  return <Scenario routes={routes} path="/app/wishes">{detail
-    ? <PlaceListingDetailsPage space="wishlist" slug="shozhu-0050" />
-    : <BusinessCatalogContext.Provider value={{ space: "wishlist" }}><PlaceListingsList /></BusinessCatalogContext.Provider>}</Scenario>;
+  return <Scenario routes={routes} path="/app/wishes"><PlacesPreview detail={detail} /></Scenario>;
 }
 export const PlacesGrid = { name: "Места рядом — сетка", render: Places, args: { detail: false } };
 export const PlaceDetail = { ...PlacesGrid, name: "Карточка места", args: { detail: true } };
