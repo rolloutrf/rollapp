@@ -1,6 +1,6 @@
 import { APP_HOME } from "../shell/home-path.jsx";
 import { wishSalesPath, wishlistSpace } from "@/modules/wishlist/wishlist-business.jsx";
-import { canManageWishSales, canManageWishlistSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
+import { canManageWishSales, canManageWishlistSpace, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { isBrandCatalogSearch } from "../../../shared/modules/catalog-marketplace/catalog-links.js";
 import { useLocation } from "react-router-dom";
 import { Gift, Newspaper, Send, ShoppingBag, Store, Tag } from "lucide-react";
@@ -36,7 +36,7 @@ export function WishlistSectionNavigation({ user }) {
     ...(marketplaceSpace ? [{ to: `${APP_STORE_PATH}?${tab}`, active: path === APP_STORE_PATH || path === APP_ORDERS_PATH, label: "Открыть магазин", title: "Магазин", icon: Store }] : []),
     { to: `${APP_WISH_OFFERS_PATH}?${tab}`, active: path === APP_WISH_OFFERS_PATH, label: "Открыть предложения", title: "Предложения", icon: Send },
   ];
-  if (marketplaceSpace && canManageWishSales(user, space)) {
+  if (isWishSaleSpace(space) && canManageWishSales(user, space)) {
     links.push({ to: wishSalesPath(space), active: path === APP_WISH_SALES_PATH, label: "Мои продажи", title: "Мои продажи", icon: Tag });
   }
   return (

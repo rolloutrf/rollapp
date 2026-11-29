@@ -66,6 +66,7 @@ import { checkRewardProofRuntime, startRewardProofWorker } from "./modules/loyal
 
 import { formatEventDate, mapWish } from "./modules/wishlist/wish-projection.js";
 import { wishSaleIdForWish, wishSaleStateByWishId } from "./modules/wishlist/wish-sales.js";
+import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js";
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
@@ -2401,7 +2402,9 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
   const wishIds = wishes.map((wish) => wish.id);
   const wishIdPlaceholders = wishIds.map((_, index) => `$${index + 1}`).join(",");
   const likedWishIdPlaceholders = wishIds.map((_, index) => `$${index + 2}`).join(",");
-  const saleIds = wishIds.map(wishSaleIdForWish);
+  const saleWishIds = wishes
+    .filter(({ status, space }) => status === "fulfilled" && (space === null || isWishSaleSpace(space)))
+    .map(({ id }) => id);
   const [links, reservations, likes, participants, sales] = await Promise.all([
     query(
       `SELECT wish_id,wishlist_id FROM wishlist_wishes WHERE wish_id IN (${wishIdPlaceholders})`,
@@ -2429,14 +2432,14 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
         [userId],
       )
       : Promise.resolve({ rows: [] }),
-    query(
+    saleWishIds.length ? query(
       `SELECT i.id,i.space,i.active,p.published AS page_published
        FROM wishlist_business_items i
        JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space
        WHERE i.business_user_id=$1 AND i.id=ANY($2::text[])
          ${viewerId === userId ? "" : "AND i.active AND p.published"}`,
-      [userId, saleIds],
-    ),
+      [userId, saleWishIds.map(wishSaleIdForWish)],
+    ) : Promise.resolve({ rows: [] }),
   ]);
   const listIdsByWish = new Map();
   for (const row of links.rows) {
@@ -2449,7 +2452,7 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
     reservationsByWish.get(row.wish_id).push(row.user_id);
   }
   const likedWishIds = new Set(likes.rows.map((row) => row.source_wish_id));
-  const saleByWishId = wishSaleStateByWishId(wishIds, sales.rows);
+  const saleByWishId = wishSaleStateByWishId(saleWishIds, sales.rows);
   const participantsByWish = new Map();
   for (const row of participants.rows) {
     if (!participantsByWish.has(row.wish_id)) participantsByWish.set(row.wish_id, []);

@@ -266,7 +266,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
               placeholderClassName="grid aspect-[4/3] w-full place-items-center text-muted-foreground [&>svg]:size-6"
               alt={`Фото желания «${wish.title}»`}
             />
-            <WishStatusBadge wish={wish} className="absolute left-3 top-3" />
+            <WishStatusBadge wish={wish} space={resolvedSpace} className="absolute left-3 top-3" />
           </Card>
 
           <DrawerHeader className="mx-auto w-full max-w-(--layout-compact-width) p-0 text-left!">

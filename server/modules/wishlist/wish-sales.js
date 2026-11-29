@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
+import { isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 
 export const wishSalePrefix = "wish-sale:";
+export const wishLinkedSalePattern = `^${wishSalePrefix}[0-9a-f]{64}$`;
+const wishLinkedSaleId = new RegExp(wishLinkedSalePattern);
+export const isWishLinkedSaleId = (id) => wishLinkedSaleId.test(id);
 
 export function wishSaleIdForWish(wishId) {
   return wishSalePrefix + createHash("sha256").update(wishId).digest("hex");
@@ -10,7 +14,7 @@ export function wishSaleStateByWishId(wishIds, rows) {
   const wishIdBySaleId = new Map(wishIds.map((wishId) => [wishSaleIdForWish(wishId), wishId]));
   return new Map(rows.flatMap((row) => {
     const wishId = wishIdBySaleId.get(row.id);
-    if (!wishId) return [];
+    if (!wishId || !isWishSaleSpace(row.space)) return [];
     return [[wishId, {
       id: row.id,
       space: row.space,
