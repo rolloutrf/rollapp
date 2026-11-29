@@ -1,7 +1,15 @@
 # Бюджет соединений PostgreSQL
 
-Production и постоянные preview используют одну настроенную PostgreSQL и роль.
-Odyssey ограничивает `rollapp.rollapp_app` двадцатью соединениями. Лимит одного
+Production и постоянные preview используют PostgreSQL 17 на ВМ Rollapp.
+Сервис `postgresql@17-rollapp` хранит данные на отдельном SSD
+`/srv/rollapp-postgres`. Контейнеры Compose используют примонтированный
+Unix-сокет `/srv/rollapp-postgres/socket` и пароль роли из Lockbox. Для preview
+PostgreSQL принимает TLS-соединения только на `127.0.0.1:5432` через штатный
+SSH-туннель. В локальном env включите `ROLLAPP_DATABASE_CONNECTION=tunnel`
+и задайте loopback-адрес, `sslmode=verify-full` и путь к доверенному
+сертификату ВМ в `sslrootcert` для `DATABASE_URL`.
+
+Роль `rollapp_app` ограничена двадцатью соединениями. Лимит одного
 node-postgres Pool не является общим лимитом всех процессов.
 
 Production Compose задаёт `PG_POOL_SIZE=2`; один managed development preview —
@@ -11,7 +19,7 @@ Production Compose задаёт `PG_POOL_SIZE=2`; один managed development p
 
 Применение настройки требует штатного rolling restart соответствующего сервиса.
 Постоянные preview после изменения оставляются включёнными. Сохранять индивидуальные
-PORT/frontend port, direct TLS, production target и startup `verify`; не менять
+PORT/frontend port, проверку TLS, production target и startup `verify`; не менять
 общий env через symlink. Конфигурационные backups содержат секреты: хранить вне Git
 с правами 0600. Отсутствующий checkout не является разрешением убить его процесс
 или удалить PID-файл. Не завершать сессии PostgreSQL, не менять managed user pool,
