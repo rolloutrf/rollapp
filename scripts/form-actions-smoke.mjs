@@ -15,7 +15,7 @@ const port = smokePort(process.env.FORM_ACTION_PORT);
 const server = await createServer({
   optimizeDeps: {
     entries: ["scripts/fixtures/form-actions.jsx", "scripts/fixtures/mobile-form-flow.jsx"],
-    include: [...smokeBaseUiDependencies, "date-fns/locale", "react-day-picker", "lucide-react", "qrcode", "sonner", "next-themes", "zod"],
+    include: [...smokeBaseUiDependencies, "date-fns/locale", "embla-carousel-react", "react-day-picker", "lucide-react", "qrcode", "sonner", "next-themes", "zod"],
   },
   cacheDir: "node_modules/.vite-form-actions", server: { host: "127.0.0.1", port, strictPort: true, hmr: false, watch: null }, plugins: [{
   name: "form-actions-fixture",
