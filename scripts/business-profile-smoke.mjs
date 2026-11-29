@@ -241,6 +241,11 @@ async function checkWishSale(width, height) {
     await card.waitFor();
     assert.equal(await page.evaluate(() => giftHarness.sales[0].active), true);
     await salesPage.getByRole("button", { name: "Добавить товар", exact: true }).waitFor();
+    await page.goBack();
+    await page.getByText("Продаю", { exact: true }).first().waitFor();
+    await page.locator("[data-slot=wish-actions]").getByRole("button", { name: "Опции желания «Кофемолка»" }).click();
+    await page.getByRole("menuitem", { name: "Изменить объявление", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.goto(`${smokeOrigin(server)}/__business-profile?sale-buyer=owner`);
     await page.getByRole("button", { name: "Открыть «Товар участника»" }).click();
     await page.getByRole("link", { name: "Страница продавца · Владелец" }).waitFor();

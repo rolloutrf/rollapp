@@ -4,6 +4,7 @@ import { createPersonalOffer, personalOfferFulfillmentSchema, personalOfferStatu
 import { RollsError } from "../payments/rolls.js";
 import { WISHLIST_SPACE_IDS, canManageWishSales, canManageWishlistSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { brandOfferScope } from "../access/brand-offer-consent.js";
+import { wishSaleIdForWish, wishSalePrefix } from "./wish-sales.js";
 
 const spacesSql = WISHLIST_SPACE_IDS.map(id => `'${id}'`).join(",");
 // Explicit additive migration only; never invoked by runtime startup.
@@ -48,8 +49,6 @@ const createSaleSchema = z.union([
   saleFields.extend({ wishId: wishIdSchema }),
   saleFields.extend({ requestId: z.uuid() }),
 ]);
-const wishSalePrefix = "wish-sale:";
-const saleIdForWish = (wishId) => wishSalePrefix + createHash("sha256").update(wishId).digest("hex");
 const manualSaleId = (userId, space, requestId) =>
   `${wishSalePrefix}manual:${createHash("sha256").update(JSON.stringify([userId, space, requestId])).digest("hex")}`;
 const wishSale = `starts_with(i.id, '${wishSalePrefix}')`;
@@ -142,7 +141,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    const parsed = wishIdSchema.optional().safeParse(req.query.wish);
    if (!parsed.success) return fail(res, 400, "Проверьте ссылку на желание");
    const wishId = parsed.data;
-   const saleId = wishId ? saleIdForWish(wishId) : null;
+   const saleId = wishId ? wishSaleIdForWish(wishId) : null;
    const result = await query(
      `${itemSelect} WHERE i.business_user_id=$1 AND ${wishSale} AND (i.space=$2 OR i.id=$3)
       ORDER BY i.created_at DESC,i.id`,
@@ -167,7 +166,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    const input = parsed.data;
    const { wishId, requestId } = input;
    const id = req.params.itemId || (sale
-     ? wishId ? saleIdForWish(wishId) : manualSaleId(req.user.id, req.params.space, requestId)
+     ? wishId ? wishSaleIdForWish(wishId) : manualSaleId(req.user.id, req.params.space, requestId)
      : requestId || randomUUID());
    if (sale && !id.startsWith(wishSalePrefix)) return fail(res, 404, "Продажа не найдена");
    const personal = sale && req.user.account_type === "personal";

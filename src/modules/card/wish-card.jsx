@@ -98,11 +98,25 @@ function WishGroupingSubmenu({ wish, groups = [], busy = false, onCreate, onAdd 
 export function WishSaleMenuItem({ wish, space, disabled }) {
   const { user } = useSession();
   if (!canManageWishSales(user, space)) return null;
+  const label = wish.sale?.active
+    ? "Изменить объявление"
+    : wish.sale
+      ? "Продолжить продажу"
+      : "Выставить на продажу";
   return <DropdownMenuItem
     className="min-h-12 gap-2 px-3 py-2 text-base"
     disabled={disabled}
     render={<Link to={wishSalesPath(space, wish.id)} />}
-  ><Tag aria-hidden="true" /> Выставить на продажу</DropdownMenuItem>;
+  ><Tag aria-hidden="true" /> {label}</DropdownMenuItem>;
+}
+
+export function WishStatusBadge({ wish, className }) {
+  if (wish.status !== "fulfilled") return null;
+  const selling = wish.sale?.active;
+  return <Badge variant="secondary" className={className}>
+    {selling ? <Tag data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}
+    {selling ? "Продаю" : "Исполнено"}
+  </Badge>;
 }
 
 export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPlanPurchase, onCreateList, groupOptions = [], onCreateGroup, onAddToGroup, onRemoveFromGroup, groupBusy = false, profile, lists = [], shareToken = "", draggable = false, nativeDraggable = draggable, dragGroupId = "", onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onPointerDown, isDropTarget = false, isDragging = false }) {
@@ -192,9 +206,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
         url: channelUrl,
         actionLabel: "Перейти в канал",
       } : null}
-      mediaBadge={wish.status === "fulfilled" && (
-        <Badge variant="secondary"><Check data-icon="inline-start" aria-hidden="true" />Исполнено</Badge>
-      )}
+      mediaBadge={wish.status === "fulfilled" ? <WishStatusBadge wish={wish} /> : null}
       openButton={onOpen && {
         draggable: nativeDraggable,
         "data-wish-id": wish.id,
