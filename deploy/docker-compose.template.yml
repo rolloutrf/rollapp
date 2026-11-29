@@ -117,6 +117,7 @@ services:
     environment: &sphere-environment
       <<: *platform-environment
       ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED: "false"
+      ROLLAPP_WEB_PUSH_ENABLED: "false"
       PUBLIC_HOST: ""
       PG_POOL_SIZE: "2"
       ROLLAPP_APPLICATION: "identity"
