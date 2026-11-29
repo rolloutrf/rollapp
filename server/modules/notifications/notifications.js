@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { dueNotifications } from './notification-schema.js';
+import { subscriptionReminderSourcePrefix } from '../calendar/subscription-reminders.js';
 import { readAssistantPlanningContext } from '../assistant/messenger-assistant.js';
 import { isSphereEnabled } from '../../../shared/modules/profile/profile-spheres.js';
 import { browserPushEndpoint, deliverNotificationOutbox, notificationDeliveryConfig } from './notification-delivery.js';
@@ -39,7 +40,8 @@ const pushSubscriptionInput = z.object({
   }).strict(),
 }).strict();
 const pushDeviceInput = z.object({ endpoint: pushEndpointInput }).strict();
-const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",n.title,
+const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",
+    n.kind='custom' AND n.source_id LIKE '${subscriptionReminderSourcePrefix}%' AS "subscriptionCharge",n.title,
     n.action_path AS "actionPath",n.scheduled_at AS "scheduledAt",b.status AS "bookingStatus",s.price_rub AS "bookingPriceRub",
     CASE WHEN n.kind='booking_request' THEN n.source_id END AS "bookingId",
     to_char(n.local_day, 'YYYY-MM-DD') AS "localDay",to_char(n.local_time, 'HH24:MI') AS "localTime",n.read_at IS NOT NULL AS read
@@ -56,9 +58,9 @@ const reminderFields = `r.id, r.title, to_char(r.start_on, 'YYYY-MM-DD') AS "sta
 const activeReminders = `FROM notification_reminders r JOIN notification_preferences p ON p.user_id=r.user_id
   WHERE r.user_id=$1 AND (r.repeats_daily OR r.start_on+r.remind_at >=
     date_trunc('minute', statement_timestamp() AT TIME ZONE p.time_zone)-interval '4 minutes')`;
-const flushQuery = `${dueNotifications}
-  INSERT INTO user_notifications (user_id, kind, source_id, title, scheduled_at, local_day, local_time)
-  SELECT user_id, kind, source_id, title, scheduled_at, local_day, local_time
+export const flushNotificationsQuery = `${dueNotifications}
+  INSERT INTO user_notifications (user_id, kind, source_id, title, scheduled_at, local_day, local_time, action_path)
+  SELECT user_id, kind, source_id, title, scheduled_at, local_day, local_time, action_path
   FROM due ORDER BY scheduled_at, user_id, kind, source_id
   ON CONFLICT (user_id, kind, source_id, local_day, local_time) DO NOTHING`;
 
@@ -227,7 +229,7 @@ export function registerNotificationRoutes(app, {
     if (!secretHash || !timingSafeEqual(secretHash, digest(req.get('authorization') || ''))) {
       return res.sendStatus(404);
     }
-    await query(flushQuery);
+    await query(flushNotificationsQuery);
     await deliverNotificationOutbox({
       transaction, query, config: deliveryConfig,
       ...(sendPushNotification ? { sendNotification: sendPushNotification } : {}),

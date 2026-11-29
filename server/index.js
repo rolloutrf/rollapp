@@ -75,6 +75,7 @@ import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, 
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
 import { registerNotesRoutes } from "./modules/planning/notes.js";
 import { registerCalendarDeviceRoutes } from "./modules/calendar/calendar-device.js";
+import { registerSubscriptionExchangeRates } from "./modules/calendar/subscription-exchange-rates.js";
 import { registerProfilePublicationRoutes } from "./modules/profile/profile-publications.js";
 import { notificationDeliveryConfig, queueBookingNotification } from "./modules/notifications/notification-delivery.js";
 import { getEmailConfig, sendPasswordResetEmail } from "./modules/auth/email.js";
@@ -761,6 +762,7 @@ registerAssistantWishlistSortRoute(app, { requireAuth, asyncRoute, transaction }
 registerMessengerRoutes(app, { requireAuth, query, transaction, asyncRoute });
 registerNotesRoutes(app, { requireAuth, query, asyncRoute });
 registerCalendarDeviceRoutes(app, { requireAuth, query, transaction, asyncRoute });
+registerSubscriptionExchangeRates(app, { requireAuth, asyncRoute });
 registerProfilePublicationRoutes(app, {
   requireAuth, query, transaction, asyncRoute,
   notifyBooking: notificationsConfigured

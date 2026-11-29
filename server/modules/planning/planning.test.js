@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calendarDays, isPlanningDate, localDateKey } from "../../../shared/modules/planning/planning.js";
-import { planningTaskSchema, planningPatchSchema } from "./planning.js";
+import { SUBSCRIPTION_CALENDAR_COLUMNS, SUBSCRIPTION_CALENDAR_ID, subscriptionCalendarTaskError } from "../../../shared/modules/calendar/subscription-calendar.js";
+import { planningTaskSchema, planningPatchSchema, readBoard } from "./planning.js";
 
 test("calendar starts on Monday and covers month boundaries without UTC date shifts", () => {
   const days = calendarDays(new Date(2026, 2, 1, 12));
@@ -29,6 +30,20 @@ test("calendar events accept a bounded location and unique account attendees", (
   assert.deepEqual(planningPatchSchema.parse({ location: "Переговорная" }), { location: "Переговорная" });
   assert.deepEqual(planningPatchSchema.parse({ attendeeUserIds: [] }), { attendeeUserIds: [] });
   assert.equal(planningTaskSchema.safeParse({ title: "Встреча", location: "x".repeat(501) }).success, false);
+});
+
+test("the subscription calendar keeps a focused synthetic space and validates service links", async () => {
+  assert.equal(SUBSCRIPTION_CALENDAR_ID, "subscriptions");
+  assert.deepEqual(SUBSCRIPTION_CALENDAR_COLUMNS, [{ id: "active", title: "Активна", complete: false, collapsed: false }]);
+  assert.equal(subscriptionCalendarTaskError({ dueOn: "", location: "" }), "Укажите дату следующего списания");
+  assert.equal(subscriptionCalendarTaskError({ dueOn: "2026-12-01", location: "" }), "");
+  assert.equal(subscriptionCalendarTaskError({ dueOn: "2026-12-01", location: "https://example.com/account" }), "");
+  assert.equal(subscriptionCalendarTaskError({ dueOn: "2026-12-01", location: "example.com" }), "Укажите полную ссылку на сервис");
+  assert.equal(subscriptionCalendarTaskError({ dueOn: "2026-12-01", location: "javascript:alert(1)" }), "Ссылка на сервис должна начинаться с http:// или https://");
+  let queried = false;
+  const board = await readBoard(() => { queried = true; }, "owner", SUBSCRIPTION_CALENDAR_ID);
+  assert.deepEqual(board, { spaceId: SUBSCRIPTION_CALENDAR_ID, columns: SUBSCRIPTION_CALENDAR_COLUMNS, order: [] });
+  assert.equal(queried, false, "Synthetic subscription space must not depend on a planning_spaces row");
 });
 
 test("task outcomes are independent optional text fields with bounded create and patch values", () => {

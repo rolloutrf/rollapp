@@ -58,6 +58,9 @@ try {
       throw cause;
     }
     await page.locator('[data-calendar-mode="booking"]').waitFor();
+    await page.getByRole("button", { name: "Выбрать календарь: Календарь для бронирования", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Подписки", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor();
     assert.equal(await page.getByRole("button", { name: "Копировать ссылку на бронирование" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: "Открыть страницу бронирования" }).getAttribute("href"), "/host/calendar/book");

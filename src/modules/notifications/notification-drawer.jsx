@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlarmClock, Bell, CalendarCheck, CalendarDays, Mail, MapPin, Pill, Smartphone } from 'lucide-react';
+import { AlarmClock, Bell, CalendarCheck, CalendarDays, CreditCard, Mail, MapPin, Pill, Smartphone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MessageDrawer, MessageDrawerHeading } from '@/components/messenger';
 import { Button } from '@/components/ui/button';
@@ -300,9 +300,10 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
   const booking = notice.kind.startsWith('booking_');
   const bookingRequest = notice.kind === 'booking_request';
   const nearbyFriend = custom && notice.nearbyFriend === true;
-  const Icon = booking ? CalendarCheck : nearbyFriend ? MapPin : custom ? Bell : medication ? Pill : CalendarDays;
+  const subscriptionCharge = custom && notice.subscriptionCharge === true;
+  const Icon = booking ? CalendarCheck : nearbyFriend ? MapPin : subscriptionCharge ? CreditCard : custom ? Bell : medication ? Pill : CalendarDays;
   const title = booking ? notice.title : custom ? notice.title : medication ? 'Напоминание о приёме препаратов' : 'Утренний обзор';
-  const category = booking ? 'Запись' : nearbyFriend ? 'Друзья' : custom ? 'Напоминание' : medication ? 'Здоровье' : 'Обзор дня';
+  const category = booking ? 'Запись' : nearbyFriend ? 'Друзья' : subscriptionCharge ? 'Подписки' : custom ? 'Напоминание' : medication ? 'Здоровье' : 'Обзор дня';
   const destination = nearbyFriend ? '/app/friends/map' : medication ? '/app/spheres/health?tab=medications' : `/app/planning?tab=todo&date=${notice.localDay}`;
   const className = `flex min-h-12 items-start gap-3 rounded-xl border p-3 ${notice.read ? '' : 'bg-muted/40'}`;
   const responseLabel = bookingRequest && notice.bookingStatus !== 'pending'
@@ -332,8 +333,8 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
         </>}
     </div>}
   </div></li>;
-  const bookingDestination = booking && notice.actionPath ? notice.actionPath : destination;
-  return <li className="min-w-0">{custom && !nearbyFriend ? <div className={className}>{content}</div> :
-    <Link to={bookingDestination} onClick={onSelect} className={`${className} hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring`}>{content}</Link>}
+  const actionDestination = (booking || subscriptionCharge) && notice.actionPath ? notice.actionPath : destination;
+  return <li className="min-w-0">{custom && !nearbyFriend && !(subscriptionCharge && notice.actionPath) ? <div className={className}>{content}</div> :
+    <Link to={actionDestination} onClick={onSelect} className={`${className} hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring`}>{content}</Link>}
   </li>;
 }

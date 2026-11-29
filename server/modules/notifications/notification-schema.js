@@ -1,3 +1,5 @@
+import { subscriptionReminderSchedule } from "../calendar/subscription-reminders.js";
+
 export const notificationSchema = `
 CREATE TABLE IF NOT EXISTS notification_preferences (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -74,13 +76,15 @@ CREATE INDEX IF NOT EXISTS notification_delivery_outbox_ready
 `;
 
 // Use the same SELECT for read-only production preflight and reminder delivery.
-export const dueNotifications = `
-WITH clock AS (
+const notificationClock = `clock AS (
   SELECT generate_series(
     date_trunc('minute', statement_timestamp()) - interval '4 minutes',
     date_trunc('minute', statement_timestamp()), interval '1 minute'
   ) AS scheduled_at
-), slots AS (
+)`;
+
+export const dueNotifications = `
+WITH ${notificationClock}, slots AS (
   SELECT p.user_id, p.medication_reminders AND EXISTS (
     SELECT 1 FROM users u WHERE u.id = p.user_id AND 'health'=ANY(u.enabled_spheres)
   ) AS medication_reminders,
@@ -91,9 +95,9 @@ WITH clock AS (
     SELECT 1 FROM notification_reminders r WHERE r.user_id = p.user_id
       AND (r.repeats_daily OR r.start_on >= (c.scheduled_at AT TIME ZONE p.time_zone)::date)
   )
-), due AS (
+), ${subscriptionReminderSchedule}, due AS (
   SELECT s.user_id, 'medication' AS kind, '' AS source_id, NULL::text AS title, s.scheduled_at,
-    s.local_at::date AS local_day, s.local_at::time AS local_time
+    s.local_at::date AS local_day, s.local_at::time AS local_time, NULL::text AS action_path
   FROM slots s
   WHERE s.medication_reminders AND s.scheduled_at >= s.updated_at AND EXISTS (
     SELECT 1 FROM health_medications m
@@ -108,13 +112,15 @@ WITH clock AS (
         THEN m.schedule_times_json::jsonb ? to_char(s.local_at, 'HH24:MI') ELSE false END
   )
   UNION ALL
-  SELECT user_id, 'daily_overview', '', NULL, scheduled_at, local_at::date, local_at::time
+  SELECT user_id, 'daily_overview', '', NULL, scheduled_at, local_at::date, local_at::time, NULL
   FROM slots WHERE daily_overview AND scheduled_at >= updated_at AND local_at::time = time '08:00'
   UNION ALL
-  SELECT s.user_id, 'custom', r.id::text, r.title, s.scheduled_at, s.local_at::date, s.local_at::time
+  SELECT s.user_id, 'custom', r.id::text, r.title, s.scheduled_at, s.local_at::date, s.local_at::time, NULL
   FROM slots s JOIN notification_reminders r ON r.user_id=s.user_id
     AND r.remind_at=s.local_at::time AND r.updated_at<=s.scheduled_at
     AND (r.start_on=s.local_at::date OR (r.repeats_daily AND r.start_on<s.local_at::date))
+  UNION ALL
+  SELECT user_id,kind,source_id,title,scheduled_at,local_day,local_time,action_path FROM subscription_due
 )
 `;
 
