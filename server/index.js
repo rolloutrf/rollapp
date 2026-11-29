@@ -32,8 +32,10 @@ import { imageIsInUse } from "./modules/media-import/image-usage.js";
 import { lockProfileUsernames, preserveProfileUsername, findProfileByUsername } from "./modules/profile/profile-aliases.js";
 import { profileWishlistLinksPatchSchema } from "./modules/profile/profile-wishlists.js";
 import { privateSphereFromRequest, profileSpheresPatchSchema } from "./modules/profile/profile-spheres.js";
+import { profilePlanningSectionsPatchSchema, saveProfilePlanningSections } from "./modules/profile/profile-planning.js";
 import { externalWishlistLinks } from "../shared/modules/profile/external-wishlists.js";
 import { hasEnabledOptionalSpheres, isSphereEnabled, normalizeEnabledSpheres } from "../shared/modules/profile/profile-spheres.js";
+import { normalizeEnabledPlanningSections } from "../shared/modules/profile/profile-planning.js";
 
 import "dotenv/config";
 import compression from "compression";
@@ -495,6 +497,7 @@ async function cleanAuthenticatedUser(row) {
   const moodLevel = profileMoodAvailable && row.account_type !== "business" ? row.mood_level ?? null : null;
   const profileSlug = await profileAddress(query, row.id);
   const featureCapabilities = {
+    enabledPlanningSections: normalizeEnabledPlanningSections(row.enabled_planning_sections),
     ...(notificationsConfigured && { notificationsEnabled: true }),
     ...(friendMapAvailable && { friendMapLocationEnabled: true }),
   };
@@ -2296,13 +2299,17 @@ async function saveProfile(userId, patch, prepare) {
     const enabledSpheres = patch.enabledSpheres === undefined
       ? null
       : normalizeEnabledSpheres(patch.enabledSpheres, previous.account_type);
+    const enabledPlanningSections = patch.enabledPlanningSections === undefined
+      ? null
+      : normalizeEnabledPlanningSections(patch.enabledPlanningSections);
     const params = [next.name, next.username, next.bio, next.birthday, next.avatar_url, userId,
-      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null, enabledSpheres];
+      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null, enabledSpheres, enabledPlanningSections];
     if (storage) params.push(storage.nextHead);
     return (await client.query(
       `UPDATE users SET name=$1,username=$2,bio=$3,birthday=$4,avatar_url=$5,
-       wishlist_links=COALESCE($7::jsonb,wishlist_links),enabled_spheres=COALESCE($8::text[],enabled_spheres)
-       ${storage ? ",disk_profile_head=$9" : ""} WHERE id=$6 RETURNING *`,
+       wishlist_links=COALESCE($7::jsonb,wishlist_links),enabled_spheres=COALESCE($8::text[],enabled_spheres),
+       enabled_planning_sections=COALESCE($9::text[],enabled_planning_sections)
+       ${storage ? ",disk_profile_head=$10" : ""} WHERE id=$6 RETURNING *`,
       params,
     )).rows[0];
   });
@@ -2351,6 +2358,7 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     avatarUrl: avatarUrlSchema.optional(),
     wishlistLinks: profileWishlistLinksPatchSchema.optional(),
     enabledSpheres: profileSpheresPatchSchema.optional(),
+    enabledPlanningSections: profilePlanningSectionsPatchSchema.optional(),
   }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте формат полей" });
   if (parsed.data.enabledSpheres && req.user.account_type !== "personal") {
@@ -2365,7 +2373,12 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     if (!uploadedAvatar.rowCount) return res.status(400).json({ error: "Загруженное изображение не найдено" });
   }
   try {
-    const row = await diskProfiles.save(req.user, parsed.data);
+    const { enabledPlanningSections } = parsed.data;
+    const onlyPlanning = enabledPlanningSections !== undefined && Object.keys(parsed.data).length === 1;
+    const row = onlyPlanning
+      ? await saveProfilePlanningSections(query, req.user.id, enabledPlanningSections)
+      : await diskProfiles.save(req.user, parsed.data);
+    if (!row) return res.status(401).json({ error: "Сначала войдите в аккаунт" });
     res.json({ user: await cleanAuthenticatedUser(row) });
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "Такое имя профиля уже занято" });

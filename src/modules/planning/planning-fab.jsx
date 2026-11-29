@@ -22,6 +22,7 @@ import { APP_HOME } from "../shell/home-path.jsx";
 import { useProfileEditor } from "../profile/profile-editor.jsx";
 import { PLANNING_SERVICE, isAssistantPath } from "../shell/service-menu.jsx";
 import { WishModal } from "../wishlist/wish-editor.jsx";
+import { hasEnabledPlanningSections, isPlanningSectionEnabled, resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
 export function PlanningFab() {
   const { user } = useSession();
@@ -52,7 +53,8 @@ function PlanningControls({ user }) {
   const pageParams = new URLSearchParams(location.search);
   pageParams.delete("formScreen");
   const pageLocation = `${location.pathname}?${pageParams}`;
-  const openNoteId = location.pathname === PLANNING_SERVICE.path && pageParams.get("tab") === "notes" ? pageParams.get("note") : null;
+  const openNoteId = location.pathname === PLANNING_SERVICE.path && pageParams.get("tab") === "notes"
+    && isPlanningSectionEnabled(user, "notes") ? pageParams.get("note") : null;
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [initialConversationId, setInitialConversationId] = useState(null);
   const [assistantWish, setAssistantWish] = useState(null);
@@ -144,10 +146,12 @@ function PlanningControls({ user }) {
     return () => window.removeEventListener(NOTE_TASKS_REQUEST_EVENT, openTasks);
   }, [openNoteId]);
   if (isAssistantPath(location.pathname) || location.pathname.startsWith("/app/messenger") || location.pathname.startsWith(`${APP_WISH_CATALOG_PATH}/item/`) || (isMobile && isPublicWishDetailPath(location.pathname))) return null;
-  const inPlanning = location.pathname === PLANNING_SERVICE.path;
+  const planningEnabled = hasEnabledPlanningSections(user);
+  const inPlanning = planningEnabled && location.pathname === PLANNING_SERVICE.path;
   const search = new URLSearchParams(location.search);
   const requestedTab = search.get("tab");
-  const currentTab = PLANNING_TABS.some(({ id }) => id === requestedTab) ? requestedTab : "kanban";
+  const planningTabs = PLANNING_TABS.filter(({ id }) => isPlanningSectionEnabled(user, id));
+  const currentTab = resolvePlanningSectionId(user, requestedTab);
   const noteGroupId = search.get("noteGroup");
   const backToNotes = inPlanning && currentTab === "notes" && Boolean(search.get("note") || noteGroupId);
   const backNotesSearch = new URLSearchParams({ tab: "notes" });
@@ -201,7 +205,7 @@ function PlanningControls({ user }) {
         title={backLabel}
       ><ArrowLeft aria-hidden="true" /></Link>}
       {inPlanning && isMobile && <div className="planning-fab-space"><PlanningSpaceSwitcher /></div>}
-    <Popover open={open} onOpenChange={value => {
+    {planningEnabled && <Popover open={open} onOpenChange={value => {
       setOpen(value);
       if (value) {
         setAssistantOpen(false);
@@ -219,7 +223,7 @@ function PlanningControls({ user }) {
       <PopoverContent className="planning-fab__panel app-navigation-popup rollapp-body w-80 max-w-(--available-width) !rounded-2xl !p-2" side="top" align="end" sideOffset={12}>
         <PopoverTitle className="sr-only">Планирование</PopoverTitle>
         <nav className="flex flex-col gap-1" aria-label="Инструменты планирования">
-          {PLANNING_TABS.map(({ id, label }) => (
+          {planningTabs.map(({ id, label }) => (
             <Link key={id} to={`${PLANNING_SERVICE.path}?tab=${id}`}
               className={buttonVariants({ variant: inPlanning && currentTab === id ? "secondary" : "ghost", className: "!h-auto !min-h-12 !justify-start !gap-3 !rounded-xl !px-3 !py-3" })}
               aria-current={inPlanning && currentTab === id ? "page" : undefined}
@@ -228,7 +232,7 @@ function PlanningControls({ user }) {
           ))}
         </nav>
       </PopoverContent>
-    </Popover>
+    </Popover>}
     </ControlBar>
   );
 }

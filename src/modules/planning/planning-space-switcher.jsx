@@ -10,6 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useSession } from "@/modules/auth/session.jsx";
+import { resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
 const PlanningSpacesContext = createContext(null);
 const SPACE_COPY = {
@@ -21,10 +23,12 @@ const SPACE_COPY = {
 
 export function PlanningSpacesProvider({ children, enabled = true }) {
   const { pathname, search } = useLocation();
+  const user = useSession()?.user;
   const params = new URLSearchParams(search);
-  const tab = params.get("tab");
+  const requestedTab = params.get("tab");
+  const tab = resolvePlanningSectionId(user, requestedTab);
   let kind = null;
-  if (enabled && pathname === "/app/planning" && tab !== "notes" && tab !== "canvas") {
+  if (enabled && pathname === "/app/planning" && tab && (!requestedTab || requestedTab === tab) && tab !== "notes" && tab !== "canvas") {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }
@@ -64,8 +68,9 @@ export function usePlanningSpaceSelection() {
 export function PlanningSpaceSwitcher() {
   const state = usePlanningSpaceSelection();
   const [search] = useSearchParams();
-  if (search.get("tab") === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
-  if (search.get("tab") === "canvas") return <Link to="?tab=canvas" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="Холст планирования"><Network aria-hidden="true" /><span className="space-select__label">Холст</span></Link>;
+  const activeTab = resolvePlanningSectionId(useSession()?.user, search.get("tab"));
+  if (activeTab === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
+  if (activeTab === "canvas") return <Link to="?tab=canvas" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="Холст планирования"><Network aria-hidden="true" /><span className="space-select__label">Холст</span></Link>;
   return state && <PlanningSpaceMenu {...state} />;
 }
 

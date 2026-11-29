@@ -39,6 +39,7 @@ test("existing production startup verifies document/auth columns in a read-only 
   for(const table of ["wish_participants","wish_group_fundraisers","wish_group_contributions","stories","users","sessions","identity_content","career_content","planning_tasks","planning_task_attendees","planning_notes","health_tracker_entries","health_medications","wishlist_business_pages","wishlist_business_items","wishlist_business_offers"])assert(calls.some(sql=>sql.includes(`FROM ${table} LIMIT 0`)));
   assert(calls.includes("SELECT wishlist_links FROM users LIMIT 0"));
   assert(calls.includes("SELECT enabled_spheres FROM users LIMIT 0"));
+  assert(calls.includes("SELECT enabled_planning_sections FROM users LIMIT 0"));
   assert(calls.includes("SELECT user_id,revision,layout FROM planning_note_layouts LIMIT 0"));
   for(const table of ["account_invites","membership_receipts"])assert(calls.some(sql=>sql.includes(`FROM ${table} LIMIT 0`)));
   assert(!calls.includes("MIGRATE"));

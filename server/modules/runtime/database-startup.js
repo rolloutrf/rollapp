@@ -58,6 +58,7 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT user_id,section,content_json,updated_at FROM career_content LIMIT 0");
     await client.query("SELECT wishlist_links FROM users LIMIT 0");
     await client.query("SELECT enabled_spheres FROM users LIMIT 0");
+    await client.query("SELECT enabled_planning_sections FROM users LIMIT 0");
     await client.query("SELECT id,user_id,image_url FROM health_medications LIMIT 0");
     if (notificationToken) await verifyNotificationSchema(client);
     await client.query("SELECT id,user_id,title,content,created_at,updated_at FROM planning_notes LIMIT 0");

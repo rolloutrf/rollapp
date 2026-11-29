@@ -21,6 +21,7 @@
     "db:migrate-account-invites": "node scripts/migrate-account-invites.mjs",
     "db:migrate-place-listings": "node scripts/migrate-place-listings.mjs",
     "db:migrate-profile-spheres": "node scripts/migrate-profile-spheres.mjs",
+    "db:migrate-profile-planning": "node scripts/migrate-profile-planning.mjs",
     "db:migrate-friend-map": "node scripts/migrate-friend-map.mjs",
     "db:migrate-planning-events": "node scripts/migrate-planning-events.mjs",
     "place-listings:seed": "node scripts/seed-place-listings.mjs",

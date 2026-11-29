@@ -1,6 +1,9 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { useEffect, useId, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useSession } from "@/modules/auth/session.jsx";
+import { APP_HOME } from "@/modules/shell/home-path.jsx";
+import { isPlanningSectionEnabled, resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Network, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { TaskContactPicker } from "@/modules/planning/task-contact-picker.jsx";
@@ -190,7 +193,13 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts }
 
 export function PlanningSpace() {
   const [search] = useSearchParams();
-  const activeTab = PLANNING_TABS.some(({ id }) => id === search.get("tab")) ? search.get("tab") : "kanban";
+  const user = useSession()?.user;
+  const requestedTab = search.get("tab");
+  const activeTab = resolvePlanningSectionId(user, requestedTab);
+  if (!activeTab) return <Navigate to={APP_HOME} replace />;
+  if (requestedTab && !isPlanningSectionEnabled(user, requestedTab)) {
+    return <Navigate to={`?tab=${activeTab}`} replace />;
+  }
   const spaceId = search.get("space") || "main";
   if (activeTab === "canvas") return <PlanningCanvas />;
   if (activeTab === "notes") return <PlanningNotes />;
