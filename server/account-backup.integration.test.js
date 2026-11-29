@@ -4,6 +4,7 @@ import { Writable } from "node:stream";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { verifyAccountBackupSchema, writeAccountBackup } from "./account-backup.js";
+import { readPlanningCanvas, savePlanningCanvas, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
 
 test("Yandex Disk snapshots scope wishes, appointments, announcements, invites and reminders by account", {
   skip: process.env.ROLLAPP_TEST_ACCOUNT_BACKUP !== "1",
@@ -29,6 +30,22 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
           "INSERT INTO users (id,email,username,name,password_hash) VALUES ($1,$2,$3,'Account backup test','unusable')",
           [id, `${id}@backup-test.invalid`, `backup-${id.slice(0, 18)}`],
         );
+      }
+      const canvasSchemaPresent = await verifyPlanningCanvasSchema(client);
+      const canvasDocument = { version: 1, nodes: [{ id: "root", kind: "idea", x: 10.5, y: -20, text: "Личная мысль ✨", color: "violet" }], edges: [] };
+      if (canvasSchemaPresent) {
+        const query = client.query.bind(client);
+        const first = await savePlanningCanvas(query, owner, { revision: 0, document: canvasDocument });
+        assert.equal(first.revision, 1);
+        assert.equal(await savePlanningCanvas(query, owner, { revision: 0, document: canvasDocument }), undefined);
+        const edits = await Promise.all([canvasDocument, canvasDocument].map(document => savePlanningCanvas(query, owner, { revision: 1, document })));
+        assert.equal(edits.filter(Boolean).length, 1);
+        assert.equal((await readPlanningCanvas(query, owner)).revision, 2);
+        assert.deepEqual((await readPlanningCanvas(query, participant)).document.nodes, []);
+        assert.equal(await savePlanningCanvas(query, participant, { revision: 2, document: canvasDocument }), undefined);
+        const empty = { version: 1, nodes: [], edges: [] };
+        assert.equal((await savePlanningCanvas(query, otherParticipant, { revision: 0, document: empty })).revision, 1);
+        assert.deepEqual((await readPlanningCanvas(query, otherParticipant)).document, empty);
       }
       const wishId = randomUUID();
       await client.query("INSERT INTO wishes (id,user_id,title,privacy) VALUES ($1,$2,'Private shared wish','private')", [wishId, owner]);
@@ -108,6 +125,14 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const ownerSnapshot = await snapshot(owner);
       const memberSnapshot = await snapshot(participant);
       const outsiderSnapshot = await snapshot(outsider);
+      if (canvasSchemaPresent) {
+        const [canvas] = ownerSnapshot.planning_canvases;
+        assert.deepEqual(Object.keys(canvas).sort(), ["document", "updated_at", "user_id"]);
+        assert.deepEqual(canvas.document, canvasDocument);
+        assert.equal(canvas.user_id, owner);
+        assert.deepEqual(memberSnapshot.planning_canvases, []);
+        assert.deepEqual(outsiderSnapshot.planning_canvases, []);
+      }
       assert.deepEqual(ownerSnapshot.wish_participants.map(({ user_id }) => user_id).sort(), [participant, otherParticipant].sort());
       for (const row of ownerSnapshot.wish_participants) {
         assert.deepEqual(Object.keys(row).sort(), ["created_at", "user_id", "wish_id"]);

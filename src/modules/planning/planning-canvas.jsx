@@ -1,0 +1,681 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Check, Download, FileUp, Focus, Hand, Link2, Maximize2, MoreHorizontal, MousePointer2,
+  Network, Plus, Redo2, RotateCcw, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useSession } from "@/modules/auth/session.jsx";
+import { ControlBar } from "@/components/control-bar";
+import { PageActionButton } from "@/components/page-action-button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  CANVAS_COLORS, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, canvasBounds, canvasEdgePath, canvasNodeSize,
+  childCanvasPosition, createCanvasId, createCanvasNode, emptyCanvasDocument, fitCanvasViewport,
+  freeCanvasPosition, mindMapCanvasDocument, nodesInCanvasRect, normalizeCanvasDocument,
+} from "./planning-canvas-model.js";
+import { usePlanningCanvasSync } from "./use-planning-canvas-sync.js";
+import "./planning-canvas.css";
+
+const COLOR_LABELS = {
+  violet: "Фиолетовый", blue: "Синий", mint: "Мятный", amber: "Жёлтый", rose: "Розовый", slate: "Серый",
+};
+const HISTORY_LIMIT = 100;
+
+function canvasFileName() {
+  return `rollapp-canvas-${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+function downloadCanvas(value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = canvasFileName();
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function MiniMap({ nodes, viewport, size, onCenter }) {
+  const bounds = canvasBounds(nodes);
+  if (!bounds) return null;
+  const padding = 100;
+  const x = bounds.minX - padding;
+  const y = bounds.minY - padding;
+  const width = Math.max(400, bounds.maxX - bounds.minX + padding * 2);
+  const height = Math.max(280, bounds.maxY - bounds.minY + padding * 2);
+  const visible = {
+    x: -viewport.x / viewport.zoom,
+    y: -viewport.y / viewport.zoom,
+    width: size.width / viewport.zoom,
+    height: size.height / viewport.zoom,
+  };
+  return <Button type="button" variant="outline" data-content-control className="planning-canvas__minimap" aria-label="Переместиться по миникарте"
+    onClick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      onCenter(x + event.nativeEvent.offsetX / rect.width * width, y + event.nativeEvent.offsetY / rect.height * height);
+    }}>
+    <svg viewBox={`${x} ${y} ${width} ${height}`} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      {nodes.map((node) => {
+        const nodeSize = canvasNodeSize(node);
+        return <rect key={node.id} x={node.x} y={node.y} width={nodeSize.width} height={nodeSize.height} rx="18" data-color={node.color} />;
+      })}
+      <rect className="planning-canvas__minimap-viewport" {...visible} />
+    </svg>
+  </Button>;
+}
+
+function CanvasNode({ node, selected, editing, connecting, onPointerDown, onPointerMove, onPointerUp, onSelect,
+  onEdit, onTextChange, onFinishEdit, onCancelEdit, onAddChild }) {
+  return <article className="planning-canvas-node" data-kind={node.kind} data-color={node.color}
+    data-selected={selected || undefined} data-connecting={connecting || undefined}
+    style={{ transform: `translate3d(${node.x}px, ${node.y}px, 0)` }} tabIndex={editing ? -1 : 0}
+    aria-label={`${node.kind === "sticky" ? "Стикер" : node.kind === "text" ? "Текст" : "Узел"}: ${node.text || "Без текста"}`}
+    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+    onDoubleClick={(event) => { event.stopPropagation(); onEdit(); }}
+    onClick={(event) => { event.stopPropagation(); onSelect(event); }}
+    onKeyDown={(event) => {
+      if (event.target !== event.currentTarget) return;
+      if (event.key === "Enter") { event.preventDefault(); onEdit(); }
+      if (event.key === " " && !editing) { event.preventDefault(); onSelect(event); }
+    }}>
+    <div className="planning-canvas-node__accent" aria-hidden="true" />
+    {editing ? <Textarea className="planning-canvas-node__editor" autoFocus value={node.text} maxLength={500}
+      aria-label="Текст узла" onPointerDown={(event) => event.stopPropagation()}
+      onFocus={(event) => { event.currentTarget.select(); }}
+      onChange={(event) => onTextChange(event.target.value)}
+      onBlur={onFinishEdit}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") { event.preventDefault(); onCancelEdit(); }
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); onFinishEdit(); }
+      }} /> : <div className="planning-canvas-node__text">{node.text || "Без текста"}</div>}
+    {selected && !editing && <>
+      {[
+        ["left", "Добавить ветвь слева"], ["right", "Добавить ветвь справа"],
+        ["up", "Добавить ветвь сверху"], ["down", "Добавить ветвь снизу"],
+      ].map(([direction, label]) => <Button key={direction} type="button" variant="outline" size="icon" className="planning-canvas-node__branch"
+        data-direction={direction} aria-label={label} title={label}
+        onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onAddChild(direction); }}>
+        <Plus aria-hidden="true" />
+      </Button>)}
+    </>}
+  </article>;
+}
+
+export function PlanningCanvas() {
+  const { user } = useSession();
+  return user?.id ? <AccountCanvas key={user.id} accountId={user.id} /> : null;
+}
+
+function AccountCanvas({ accountId }) {
+  const interaction = useRef({});
+  const sync = usePlanningCanvasSync(accountId, interaction);
+  return <section className="app-page planning-space planning-space--canvas rollapp-body" aria-label="Холст планирования">
+    {sync.board && sync.status !== "loading"
+      ? <CanvasEditor syncedCanvas={sync.board} sync={sync} interaction={interaction} />
+      : <div className="planning-canvas__load">
+        {sync.status === "error"
+          ? <Alert variant="destructive">
+            <AlertTitle>Не удалось открыть холст</AlertTitle>
+            <AlertDescription>{sync.message}</AlertDescription>
+            <div className="planning-canvas__sync-actions"><PageActionButton type="button" variant="outline" onClick={sync.retry}>Повторить</PageActionButton></div>
+          </Alert>
+          : <div className="planning-space__status" role="status"><Spinner />Загружаем холст…</div>}
+      </div>}
+  </section>;
+}
+
+function CanvasEditor({ syncedCanvas, sync, interaction }) {
+  const [canvas, setCanvas] = useState(() => normalizeCanvasDocument(syncedCanvas));
+  const canvasRef = useRef(canvas);
+  canvasRef.current = canvas;
+  const [selectedNodes, setSelectedNodes] = useState([]);
+  const [selectedEdge, setSelectedEdge] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [tool, setTool] = useState("select");
+  const [connectingFrom, setConnectingFrom] = useState(null);
+  const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 });
+  const [lasso, setLasso] = useState(null);
+  const [pastCount, setPastCount] = useState(0);
+  const [futureCount, setFutureCount] = useState(0);
+  const [clearConfirm, setClearConfirm] = useState(false);
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const surfaceRef = useRef(null);
+  const importRef = useRef(null);
+  const pastRef = useRef([]);
+  const futureRef = useRef([]);
+  const gestureRef = useRef(null);
+  const editingSnapshotRef = useRef(null);
+  const textSaveTimer = useRef(null);
+  const initializedViewportRef = useRef(false);
+  const spacePressedRef = useRef(false);
+  const menuRef = useRef(null);
+  const resolveButtonRef = useRef(null);
+  const appliedEpoch = useRef(sync.epoch);
+  interaction.current = {
+    active: Boolean(editingId || gestureRef.current || clearConfirm || conflictOpen),
+    unsavedText: () => {
+      const id = editingId;
+      const before = editingSnapshotRef.current;
+      return id && before && before !== canvasRef.current ? canvasRef.current : null;
+    },
+  };
+
+  const syncHistoryCounts = () => {
+    setPastCount(pastRef.current.length);
+    setFutureCount(futureRef.current.length);
+  };
+  const recordPast = (snapshot) => {
+    pastRef.current = [...pastRef.current.slice(-(HISTORY_LIMIT - 1)), snapshot];
+    futureRef.current = [];
+    syncHistoryCounts();
+  };
+  const replaceCanvas = (nextValue, { record = true, snapshot = canvasRef.current } = {}) => {
+    const value = normalizeCanvasDocument(typeof nextValue === "function" ? nextValue(canvasRef.current) : nextValue);
+    value.updatedAt = new Date().toISOString();
+    if (record) recordPast(snapshot);
+    canvasRef.current = value;
+    setCanvas(value);
+    sync.commit(value);
+  };
+  const setCanvasTransient = (nextValue) => {
+    const value = normalizeCanvasDocument(typeof nextValue === "function" ? nextValue(canvasRef.current) : nextValue);
+    canvasRef.current = value;
+    setCanvas(value);
+  };
+  const undo = () => {
+    const previous = pastRef.current.pop();
+    if (!previous) return;
+    futureRef.current.push(canvasRef.current);
+    canvasRef.current = previous;
+    setCanvas(previous);
+    sync.commit(previous);
+    setSelectedNodes([]); setSelectedEdge(null); setEditingId(null); setConnectingFrom(null);
+    syncHistoryCounts();
+  };
+  const redo = () => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(canvasRef.current);
+    canvasRef.current = next;
+    setCanvas(next);
+    sync.commit(next);
+    setSelectedNodes([]); setSelectedEdge(null); setEditingId(null); setConnectingFrom(null);
+    syncHistoryCounts();
+  };
+
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const measure = () => setSurfaceSize({ width: surface.clientWidth, height: surface.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(surface);
+    return () => observer.disconnect();
+  }, []);
+
+  const fitView = (nodes = canvasRef.current.nodes) => {
+    if (!surfaceSize.width || !surfaceSize.height) return;
+    const padding = surfaceSize.height < 520 ? 54 : surfaceSize.width < 640 ? 48 : 112;
+    setViewport(fitCanvasViewport(nodes, surfaceSize, padding));
+  };
+  useLayoutEffect(() => {
+    if (appliedEpoch.current === sync.epoch) return;
+    appliedEpoch.current = sync.epoch;
+    const next = normalizeCanvasDocument(syncedCanvas);
+    if (!canvasRef.current.nodes.length && next.nodes.length) fitView(next.nodes);
+    canvasRef.current = next;
+    setCanvas(next);
+    setSelectedNodes([]);
+    setSelectedEdge(null);
+    setConnectingFrom(null);
+    pastRef.current = [];
+    futureRef.current = [];
+    syncHistoryCounts();
+  }, [sync.epoch]);
+  useEffect(() => {
+    if (initializedViewportRef.current || !surfaceSize.width) return;
+    initializedViewportRef.current = true;
+    fitView();
+  }, [surfaceSize.width, surfaceSize.height]);
+
+  const clientToWorld = (clientX, clientY) => {
+    const rect = surfaceRef.current.getBoundingClientRect();
+    const current = viewportRef.current;
+    return { x: (clientX - rect.left - current.x) / current.zoom, y: (clientY - rect.top - current.y) / current.zoom };
+  };
+  const centerOn = (worldX, worldY) => setViewport((current) => ({
+    ...current, x: surfaceSize.width / 2 - worldX * current.zoom, y: surfaceSize.height / 2 - worldY * current.zoom,
+  }));
+  const zoomAt = (nextZoom, clientX, clientY) => {
+    const rect = surfaceRef.current.getBoundingClientRect();
+    const pointX = clientX - rect.left;
+    const pointY = clientY - rect.top;
+    setViewport((current) => {
+      const zoom = Math.max(CANVAS_MIN_ZOOM, Math.min(CANVAS_MAX_ZOOM, nextZoom));
+      const worldX = (pointX - current.x) / current.zoom;
+      const worldY = (pointY - current.y) / current.zoom;
+      return { zoom, x: pointX - worldX * zoom, y: pointY - worldY * zoom };
+    });
+  };
+  const zoomFromCenter = (factor) => {
+    const rect = surfaceRef.current.getBoundingClientRect();
+    zoomAt(viewportRef.current.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
+  const startEditing = (id) => {
+    if (editingId) return;
+    interaction.current.active = true;
+    editingSnapshotRef.current = canvasRef.current;
+    setEditingId(id);
+  };
+  useEffect(() => () => window.clearTimeout(textSaveTimer.current), []);
+  const changeText = (id, text) => {
+    setCanvasTransient(current => ({ ...current, nodes: current.nodes.map(node => node.id === id ? { ...node, text } : node) }));
+    window.clearTimeout(textSaveTimer.current);
+    textSaveTimer.current = window.setTimeout(() => sync.commit(canvasRef.current), 650);
+  };
+  const finishEditing = () => {
+    window.clearTimeout(textSaveTimer.current);
+    if (editingId && editingSnapshotRef.current) {
+      const before = editingSnapshotRef.current.nodes.find(({ id }) => id === editingId)?.text;
+      const after = canvasRef.current.nodes.find(({ id }) => id === editingId)?.text;
+      if (before !== after) replaceCanvas(canvasRef.current, { snapshot: editingSnapshotRef.current });
+    }
+    editingSnapshotRef.current = null;
+    setEditingId(null);
+  };
+  const cancelEditing = () => {
+    window.clearTimeout(textSaveTimer.current);
+    if (editingSnapshotRef.current) {
+      canvasRef.current = editingSnapshotRef.current;
+      setCanvas(editingSnapshotRef.current);
+      sync.commit(editingSnapshotRef.current);
+    }
+    editingSnapshotRef.current = null;
+    setEditingId(null);
+  };
+
+  const addNode = (kind = "idea", position) => {
+    const center = position || clientToWorld(
+      surfaceRef.current.getBoundingClientRect().left + surfaceSize.width / 2,
+      surfaceRef.current.getBoundingClientRect().top + surfaceSize.height / 2,
+    );
+    const size = canvasNodeSize({ kind });
+    let node = createCanvasNode({ kind, x: Math.round((center.x - size.width / 2) / 20) * 20,
+      y: Math.round((center.y - size.height / 2) / 20) * 20,
+      text: kind === "sticky" ? "Заметка" : kind === "text" ? "Текст" : "Новая идея",
+      color: kind === "sticky" ? "amber" : kind === "text" ? "slate" : "violet" });
+    node = { ...node, ...freeCanvasPosition(node, canvasRef.current.nodes) };
+    replaceCanvas((current) => ({ ...current, nodes: [...current.nodes, node] }));
+    setSelectedNodes([node.id]); setSelectedEdge(null); setConnectingFrom(null); setTool("select");
+    window.setTimeout(() => startEditing(node.id), 0);
+    return node;
+  };
+  const addChild = (node, direction) => {
+    const position = childCanvasPosition(node, direction, canvasRef.current.nodes);
+    const child = createCanvasNode({ ...position, text: "Новая ветвь", color: node.color });
+    const edge = { id: createCanvasId("edge"), from: node.id, to: child.id };
+    replaceCanvas((current) => ({ ...current, nodes: [...current.nodes, child], edges: [...current.edges, edge] }));
+    setSelectedNodes([child.id]); setSelectedEdge(null);
+    window.setTimeout(() => startEditing(child.id), 0);
+  };
+  const deleteSelection = () => {
+    if (!selectedNodes.length && !selectedEdge) return;
+    const selected = new Set(selectedNodes);
+    replaceCanvas((current) => ({
+      ...current,
+      nodes: current.nodes.filter(({ id }) => !selected.has(id)),
+      edges: current.edges.filter(({ id, from, to }) => id !== selectedEdge && !selected.has(from) && !selected.has(to)),
+    }));
+    setSelectedNodes([]); setSelectedEdge(null); setConnectingFrom(null);
+  };
+  const duplicateSelection = () => {
+    if (!selectedNodes.length) return;
+    const selected = new Set(selectedNodes);
+    const idMap = new Map();
+    const nodes = canvasRef.current.nodes.filter(({ id }) => selected.has(id)).map((node) => {
+      const id = createCanvasId("node");
+      idMap.set(node.id, id);
+      return { ...node, id, x: node.x + 40, y: node.y + 40 };
+    });
+    const edges = canvasRef.current.edges.filter(({ from, to }) => selected.has(from) && selected.has(to))
+      .map((edge) => ({ ...edge, id: createCanvasId("edge"), from: idMap.get(edge.from), to: idMap.get(edge.to) }));
+    replaceCanvas((current) => ({ ...current, nodes: [...current.nodes, ...nodes], edges: [...current.edges, ...edges] }));
+    setSelectedNodes(nodes.map(({ id }) => id)); setSelectedEdge(null);
+  };
+  const connectNode = (id) => {
+    if (!connectingFrom || connectingFrom === "pick") { setConnectingFrom(id); setSelectedNodes([id]); return; }
+    if (connectingFrom === id) { setConnectingFrom(null); return; }
+    const exists = canvasRef.current.edges.some((edge) => (edge.from === connectingFrom && edge.to === id) || (edge.from === id && edge.to === connectingFrom));
+    if (!exists) replaceCanvas((current) => ({ ...current, edges: [...current.edges, { id: createCanvasId("edge"), from: connectingFrom, to: id }] }));
+    setConnectingFrom(null); setSelectedNodes([id]);
+  };
+
+  const onNodePointerDown = (event, node) => {
+    if (event.button !== 0 || editingId) return;
+    event.stopPropagation();
+    if (connectingFrom) { event.preventDefault(); connectNode(node.id); return; }
+    const currentSelection = event.shiftKey
+      ? selectedNodes.includes(node.id) ? selectedNodes.filter((id) => id !== node.id) : [...selectedNodes, node.id]
+      : selectedNodes.includes(node.id) ? selectedNodes : [node.id];
+    setSelectedNodes(currentSelection); setSelectedEdge(null);
+    const moving = new Set(currentSelection.length ? currentSelection : [node.id]);
+    const positions = new Map(canvasRef.current.nodes.filter(({ id }) => moving.has(id)).map((item) => [item.id, { x: item.x, y: item.y }]));
+    gestureRef.current = { type: "nodes", pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+      snapshot: canvasRef.current, positions, moved: false };
+    interaction.current.active = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onNodePointerMove = (event) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.type !== "nodes" || gesture.pointerId !== event.pointerId) return;
+    const dx = (event.clientX - gesture.startX) / viewportRef.current.zoom;
+    const dy = (event.clientY - gesture.startY) / viewportRef.current.zoom;
+    if (!gesture.moved && Math.abs(dx) + Math.abs(dy) <= 2) return;
+    gesture.moved = true;
+    setCanvasTransient((current) => ({ ...current, nodes: current.nodes.map((node) => {
+      const start = gesture.positions.get(node.id);
+      if (!start) return node;
+      return { ...node, x: event.altKey ? start.x + dx : Math.round((start.x + dx) / 20) * 20,
+        y: event.altKey ? start.y + dy : Math.round((start.y + dy) / 20) * 20 };
+    }) }));
+  };
+  const onNodePointerUp = (event) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.type !== "nodes" || gesture.pointerId !== event.pointerId) return;
+    gestureRef.current = null;
+    interaction.current.active = false;
+    if (gesture.moved && canvasRef.current.nodes.some(node => {
+      const start = gesture.positions.get(node.id);
+      return start && (node.x !== start.x || node.y !== start.y);
+    })) replaceCanvas(canvasRef.current, { snapshot: gesture.snapshot });
+  };
+
+  const cancelGesture = (pointerId) => {
+    const gesture = gestureRef.current;
+    if (!gesture || pointerId !== gesture.pointerId) return;
+    if (gesture.type === "nodes") setCanvasTransient(gesture.snapshot);
+    setLasso(null);
+    gestureRef.current = null;
+    interaction.current.active = false;
+  };
+
+  const onSurfacePointerDown = (event) => {
+    if (event.button !== 0 && event.button !== 1) return;
+    if (editingId) finishEditing();
+    interaction.current.active = true;
+    setConnectingFrom(null);
+    const pan = event.button === 1 || tool === "pan" || spacePressedRef.current || event.pointerType === "touch";
+    if (pan) {
+      gestureRef.current = { type: "pan", pointerId: event.pointerId, x: event.clientX, y: event.clientY, viewport: viewportRef.current };
+    } else {
+      const point = clientToWorld(event.clientX, event.clientY);
+      gestureRef.current = { type: "lasso", pointerId: event.pointerId, start: point };
+      setLasso({ x1: point.x, y1: point.y, x2: point.x, y2: point.y });
+      if (!event.shiftKey) { setSelectedNodes([]); setSelectedEdge(null); }
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onSurfacePointerMove = (event) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.type === "pan") {
+      setViewport({ ...gesture.viewport, x: gesture.viewport.x + event.clientX - gesture.x, y: gesture.viewport.y + event.clientY - gesture.y });
+    } else if (gesture.type === "lasso") {
+      const point = clientToWorld(event.clientX, event.clientY);
+      setLasso({ x1: gesture.start.x, y1: gesture.start.y, x2: point.x, y2: point.y });
+    }
+  };
+  const onSurfacePointerUp = (event) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.type === "lasso" && lasso) {
+      const ids = nodesInCanvasRect(canvasRef.current.nodes, lasso);
+      setSelectedNodes((current) => event.shiftKey ? [...new Set([...current, ...ids])] : ids);
+    }
+    setLasso(null);
+    gestureRef.current = null;
+    interaction.current.active = false;
+  };
+
+  useEffect(() => {
+    const keyDown = (event) => {
+      const target = event.target;
+      if (event.defaultPrevented || clearConfirm || conflictOpen || target?.closest?.('[data-slot="dropdown-menu-content"],[data-slot="dialog-content"],[data-slot="alert-dialog-content"]')) return;
+      const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable;
+      const control = target?.closest?.("button, a");
+      if (control && (event.code === "Space" || event.key === "Enter")) return;
+      if (event.code === "Space" && !typing) { spacePressedRef.current = true; event.preventDefault(); }
+      if (typing) return;
+      const command = event.metaKey || event.ctrlKey;
+      if (command && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? redo() : undo(); return; }
+      if (command && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); return; }
+      if (command && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelection(); return; }
+      if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); deleteSelection(); return; }
+      if (event.key === "Escape") { cancelGesture(gestureRef.current?.pointerId); setConnectingFrom(null); setSelectedNodes([]); setSelectedEdge(null); setTool("select"); return; }
+      if (event.key === "Enter" && selectedNodes.length === 1) { event.preventDefault(); startEditing(selectedNodes[0]); return; }
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && selectedNodes.length) {
+        event.preventDefault();
+        const step = event.shiftKey ? 20 : 4;
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        const selected = new Set(selectedNodes);
+        replaceCanvas((current) => ({ ...current, nodes: current.nodes.map((node) => selected.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node) }));
+        return;
+      }
+      if (command || event.altKey) return;
+      if (event.key === "1") fitView();
+      else if (event.key === "0") setViewport((current) => ({ ...current, zoom: 1 }));
+      else if (event.key.toLowerCase() === "v") setTool("select");
+      else if (event.key.toLowerCase() === "h") setTool("pan");
+      else if (event.key.toLowerCase() === "n") addNode("idea");
+      else if (event.key.toLowerCase() === "s") addNode("sticky");
+      else if (event.key.toLowerCase() === "t") addNode("text");
+      else if (event.key.toLowerCase() === "l") setConnectingFrom(selectedNodes[0] || "pick");
+    };
+    const keyUp = (event) => { if (event.code === "Space") spacePressedRef.current = false; };
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    return () => { window.removeEventListener("keydown", keyDown); window.removeEventListener("keyup", keyUp); };
+  });
+
+  const startTemplate = () => {
+    const next = mindMapCanvasDocument();
+    replaceCanvas(next);
+    setSelectedNodes(["root"]);
+    window.requestAnimationFrame(() => fitView(next.nodes));
+  };
+  const clearCanvas = () => {
+    replaceCanvas(emptyCanvasDocument());
+    setSelectedNodes([]); setSelectedEdge(null);
+    setClearConfirm(false);
+  };
+  const importCanvas = async (file) => {
+    if (!file) return;
+    try {
+      const next = normalizeCanvasDocument(JSON.parse(await file.text()));
+      if (!next.nodes.length) { toast.error("Файл не содержит элементов холста"); return; }
+      replaceCanvas(next);
+      setSelectedNodes([]); setSelectedEdge(null);
+      window.requestAnimationFrame(() => fitView(next.nodes));
+      toast.success("Холст импортирован");
+    } catch {
+      toast.error("Не удалось прочитать файл холста");
+    } finally {
+      if (importRef.current) importRef.current.value = "";
+    }
+  };
+  const selectedSet = new Set(selectedNodes);
+  const nodesById = new Map(canvas.nodes.map((node) => [node.id, node]));
+  const saveLabel = {
+    saving: "Сохраняем в аккаунте…",
+    error: sync.pending ? "Изменения ждут синхронизации" : "Не удалось обновить холст",
+    conflict: "Есть две версии холста",
+    saved: "Сохранено в аккаунте",
+  }[sync.status];
+  const syncProblem = sync.status === "conflict" || sync.status === "error";
+  const resolveSync = (choice) => {
+    sync.resolve(choice);
+    setConflictOpen(false);
+  };
+
+  return <>
+    <div className="planning-canvas" data-tool={tool} data-connecting={Boolean(connectingFrom) || undefined}>
+      <div className="planning-canvas__identity" aria-live="polite">
+        <span className="planning-canvas__identity-mark"><Network aria-hidden="true" /></span>
+        <span><strong>Холст идей</strong><small data-error={syncProblem || undefined}>{saveLabel}</small></span>
+      </div>
+
+      <ControlBar className="planning-canvas__toolbar" aria-label="Инструменты холста">
+        <div className="planning-canvas__tool-group">
+          <Button type="button" variant={tool === "select" ? "secondary" : "outline"} size="icon" data-control-icon
+            aria-pressed={tool === "select"} aria-label="Выделение" title="Выделение (V)" onClick={() => { setTool("select"); setConnectingFrom(null); }}><MousePointer2 aria-hidden="true" /></Button>
+          <Button type="button" variant={tool === "pan" ? "secondary" : "outline"} size="icon" data-control-icon
+            aria-pressed={tool === "pan"} aria-label="Перемещение холста" title="Рука (H)" onClick={() => { setTool("pan"); setConnectingFrom(null); }}><Hand aria-hidden="true" /></Button>
+        </div>
+        <div className="planning-canvas__tool-group">
+          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить идею" title="Идея (N)" onClick={() => addNode("idea")}><Network aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить стикер" title="Стикер (S)" onClick={() => addNode("sticky")}><StickyNote aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить текст" title="Текст (T)" onClick={() => addNode("text")}><Type aria-hidden="true" /></Button>
+          <Button type="button" variant={connectingFrom ? "secondary" : "outline"} size="icon" data-control-icon aria-pressed={Boolean(connectingFrom)}
+            aria-label="Соединить узлы" title="Связь (L)" onClick={() => setConnectingFrom((current) => current ? null : selectedNodes[0] || "pick")}><Link2 aria-hidden="true" /></Button>
+        </div>
+        <div className="planning-canvas__tool-group planning-canvas__history">
+          <Button type="button" variant="outline" size="icon" data-control-icon disabled={!pastCount} aria-label="Отменить" title="Отменить (⌘Z)" onClick={undo}><Undo2 aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon disabled={!futureCount} aria-label="Повторить" title="Повторить (⇧⌘Z)" onClick={redo}><Redo2 aria-hidden="true" /></Button>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button ref={menuRef} type="button" variant="outline" size="icon" data-control-icon aria-label="Другие действия" title="Другие действия" />}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
+          <DropdownMenuContent className="rollapp-body min-w-56" align="end">
+            <DropdownMenuLabel>{saveLabel}</DropdownMenuLabel>
+            <DropdownMenuItem onClick={() => downloadCanvas(canvas)}><Download aria-hidden="true" />Экспортировать JSON</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => importRef.current?.click()}><FileUp aria-hidden="true" />Импортировать JSON</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={startTemplate}><RotateCcw aria-hidden="true" />Шаблон майндмэпа</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => setClearConfirm(true)}><Trash2 aria-hidden="true" />Очистить холст</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Input ref={importRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => importCanvas(event.target.files?.[0])} />
+      </ControlBar>
+
+      {selectedNodes.length > 0 && <div className="planning-canvas__selection-bar" aria-label="Оформление выделения">
+        <span>{selectedNodes.length === 1 ? "Цвет" : `Выбрано: ${selectedNodes.length}`}</span>
+        {CANVAS_COLORS.map((color) => <Button key={color} type="button" variant="ghost" size="icon" className="planning-canvas__swatch" data-color={color}
+          aria-label={COLOR_LABELS[color]} title={COLOR_LABELS[color]}
+          aria-pressed={selectedNodes.every((id) => nodesById.get(id)?.color === color)}
+          onClick={() => {
+            const ids = new Set(selectedNodes);
+            replaceCanvas((current) => ({ ...current, nodes: current.nodes.map((node) => ids.has(node.id) ? { ...node, color } : node) }));
+          }}>{selectedNodes.every((id) => nodesById.get(id)?.color === color) && <Check aria-hidden="true" />}</Button>)}
+        <Button type="button" variant="ghost" size="icon" aria-label="Удалить выделение" title="Удалить" onClick={deleteSelection}><Trash2 aria-hidden="true" /></Button>
+      </div>}
+
+      {connectingFrom && <div className="planning-canvas__hint" role="status">
+        <Link2 aria-hidden="true" /><span>{connectingFrom === "pick" ? "Выберите первый узел" : "Теперь выберите второй узел"}</span><Button type="button" variant="ghost" onClick={() => setConnectingFrom(null)}>Отмена</Button>
+      </div>}
+
+      <div ref={surfaceRef} className="planning-canvas__surface" role="application" aria-label="Рабочая область холста"
+        style={{ "--canvas-grid-size": `${20 * viewport.zoom}px`, "--canvas-grid-x": `${viewport.x}px`, "--canvas-grid-y": `${viewport.y}px` }}
+        onPointerDown={onSurfacePointerDown} onPointerMove={onSurfacePointerMove} onPointerUp={onSurfacePointerUp}
+        onPointerCancel={(event) => cancelGesture(event.pointerId)}
+        onLostPointerCapture={(event) => cancelGesture(event.pointerId)}
+        onWheel={(event) => {
+          event.preventDefault();
+          if (event.ctrlKey || event.metaKey) zoomAt(viewportRef.current.zoom * Math.exp(-event.deltaY * 0.006), event.clientX, event.clientY);
+          else setViewport((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
+        }}>
+        <div className="planning-canvas__world" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})` }}>
+          <svg className="planning-canvas__edges" aria-hidden="true">
+            <defs><marker id="planning-canvas-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+            {canvas.edges.map((edge) => {
+              const from = nodesById.get(edge.from); const to = nodesById.get(edge.to);
+              if (!from || !to) return null;
+              const path = canvasEdgePath(from, to);
+              return <g key={edge.id} data-selected={selectedEdge === edge.id || undefined}
+                onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setSelectedEdge(edge.id); setSelectedNodes([]); }}>
+                <path className="planning-canvas__edge-hit" d={path} />
+                <path className="planning-canvas__edge" d={path} markerEnd="url(#planning-canvas-arrow)" />
+              </g>;
+            })}
+          </svg>
+          {canvas.nodes.map((node) => <CanvasNode key={node.id} node={node} selected={selectedSet.has(node.id)} editing={editingId === node.id}
+            connecting={Boolean(connectingFrom)}
+            onPointerDown={(event) => onNodePointerDown(event, node)} onPointerMove={onNodePointerMove} onPointerUp={onNodePointerUp}
+            onSelect={(event) => {
+              if (connectingFrom) { connectNode(node.id); return; }
+              setSelectedEdge(null);
+              setSelectedNodes((current) => event.shiftKey ? current.includes(node.id) ? current.filter((id) => id !== node.id) : [...current, node.id] : [node.id]);
+            }}
+            onEdit={() => startEditing(node.id)}
+            onTextChange={(text) => changeText(node.id, text)}
+            onFinishEdit={finishEditing} onCancelEdit={cancelEditing} onAddChild={(direction) => addChild(node, direction)} />)}
+          {lasso && <div className="planning-canvas__lasso" style={{ left: Math.min(lasso.x1, lasso.x2), top: Math.min(lasso.y1, lasso.y2),
+            width: Math.abs(lasso.x2 - lasso.x1), height: Math.abs(lasso.y2 - lasso.y1) }} />}
+        </div>
+
+        {!canvas.nodes.length && <div className="planning-canvas__welcome" onPointerDown={(event) => event.stopPropagation()}>
+          <span className="planning-canvas__welcome-icon"><Network aria-hidden="true" /></span>
+          <div><h1>Разложите идею по полочкам</h1><p>Создайте майндмэп, соединяйте мысли и свободно двигайтесь по бесконечному холсту.</p></div>
+          <div className="planning-canvas__welcome-actions">
+            <PageActionButton type="button" onClick={startTemplate}>Начать с майндмэпа</PageActionButton>
+            <PageActionButton type="button" variant="outline" onClick={() => addNode("idea")}>Пустая идея</PageActionButton>
+          </div>
+          <small>Колесо — перемещение · Ctrl/⌘ + колесо — масштаб · двойной клик — текст</small>
+        </div>}
+      </div>
+
+      <MiniMap nodes={canvas.nodes} viewport={viewport} size={surfaceSize} onCenter={centerOn} />
+      {syncProblem && <Alert variant={sync.status === "error" ? "destructive" : "default"} className="planning-canvas__sync" data-canvas-sync-state={sync.status}>
+        <AlertTitle>{saveLabel}</AlertTitle>
+        <AlertDescription>{sync.status === "conflict" ? "Выберите, какую версию сохранить." : sync.message}</AlertDescription>
+        <div className="planning-canvas__sync-actions">
+          <PageActionButton ref={resolveButtonRef} type="button" variant="outline" onClick={sync.status === "conflict" ? () => setConflictOpen(true) : sync.retry}>
+            {sync.status === "conflict" ? "Выбрать версию" : "Повторить синхронизацию"}
+          </PageActionButton>
+        </div>
+      </Alert>}
+      <ControlBar className="planning-canvas__zoom" aria-label="Масштаб холста">
+        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Уменьшить" title="Уменьшить" onClick={() => zoomFromCenter(0.8)}><ZoomOut aria-hidden="true" /></Button>
+        <Button type="button" variant="outline" className="planning-canvas__zoom-value" onClick={() => setViewport((current) => ({ ...current, zoom: 1 }))} aria-label={`Масштаб ${Math.round(viewport.zoom * 100)} процентов. Установить 100 процентов`}>{Math.round(viewport.zoom * 100)}%</Button>
+        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Увеличить" title="Увеличить" onClick={() => zoomFromCenter(1.25)}><ZoomIn aria-hidden="true" /></Button>
+        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Показать всё" title="Показать всё (1)" onClick={() => fitView()}>{canvas.nodes.length ? <Focus aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</Button>
+      </ControlBar>
+    </div>
+    <AlertDialog open={clearConfirm} onOpenChange={setClearConfirm}>
+      <AlertDialogContent className="rollapp-body">
+        <AlertDialogHeader><AlertDialogTitle>Очистить весь холст?</AlertDialogTitle><AlertDialogDescription>Все узлы и связи исчезнут. Сразу после очистки действие можно отменить.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>Отмена</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={clearCanvas}>Очистить</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    <AlertDialog open={conflictOpen} onOpenChange={setConflictOpen}>
+      <AlertDialogContent className="rollapp-body" finalFocus={() => resolveButtonRef.current || menuRef.current}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Какую версию холста оставить?</AlertDialogTitle>
+          <AlertDialogDescription>{sync.localConflict
+            ? "В этом браузере остался предыдущий холст, а в аккаунте уже есть другая версия. Можно скачать текущий холст в JSON перед выбором."
+            : "Холст изменился на другом устройстве. Можно скачать текущую версию в JSON перед выбором."}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-wrap">
+          <Button type="button" variant="outline" onClick={() => downloadCanvas(canvas)}>Скачать JSON</Button>
+          <AlertDialogCancel>Отмена</AlertDialogCancel>
+          <AlertDialogAction variant="outline" onClick={() => resolveSync("account")}>Открыть из аккаунта</AlertDialogAction>
+          <AlertDialogAction onClick={() => resolveSync("local")}>Сохранить этот холст</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>;
+}

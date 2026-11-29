@@ -1,7 +1,7 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Network, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { TaskContactPicker } from "@/modules/planning/task-contact-picker.jsx";
 import { TaskAttendeePicker } from "@/modules/planning/task-attendee-picker.jsx";
@@ -29,6 +29,7 @@ import { BOOKING_CALENDAR_ID } from "../../../shared/modules/calendar/booking-ca
 import { RECURRENCE_OPTIONS, recurrenceError } from "../../../shared/modules/planning/planning-recurrence.js";
 import { PlanningKanban } from "@/modules/kanban/planning-kanban.jsx";
 import { PlanningNotes } from "@/modules/planning/planning-notes.jsx";
+import { PlanningCanvas } from "@/modules/planning/planning-canvas.jsx";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePlanningSpaceSelection } from "@/modules/planning/planning-space-switcher.jsx";
 import { AddFab } from "@/components/add-fab";
@@ -41,6 +42,7 @@ import { plannedPurchaseItem } from "../../../shared/modules/planning/purchase-p
 import "./planning-space.css";
 
 export const PLANNING_TABS = [
+  { id: "canvas", label: "Холст", icon: Network },
   { id: "notes", label: "Заметки", icon: FileText },
   { id: "kanban", label: "Kanban-доска", icon: Columns3 },
   { id: "calendar", label: "Календарь", icon: CalendarDays },
@@ -190,6 +192,7 @@ export function PlanningSpace() {
   const [search] = useSearchParams();
   const activeTab = PLANNING_TABS.some(({ id }) => id === search.get("tab")) ? search.get("tab") : "kanban";
   const spaceId = search.get("space") || "main";
+  if (activeTab === "canvas") return <PlanningCanvas />;
   if (activeTab === "notes") return <PlanningNotes />;
   if (activeTab === "kanban" && spaceId === "main") return <PlanningBoardStart />;
   if (activeTab === "calendar" && spaceId === BOOKING_CALENDAR_ID) return <BookingPlanningCalendar />;

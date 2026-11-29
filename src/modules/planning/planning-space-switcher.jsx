@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CalendarDays, Check, ChevronDown, Columns3, FileText, ListTodo } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Columns3, FileText, ListTodo, Network } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { usePlanningSpaces } from "@/modules/planning/use-planning-spaces.js";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -24,7 +24,7 @@ export function PlanningSpacesProvider({ children, enabled = true }) {
   const params = new URLSearchParams(search);
   const tab = params.get("tab");
   let kind = null;
-  if (enabled && pathname === "/app/planning" && tab !== "notes") {
+  if (enabled && pathname === "/app/planning" && tab !== "notes" && tab !== "canvas") {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }
@@ -65,6 +65,7 @@ export function PlanningSpaceSwitcher() {
   const state = usePlanningSpaceSelection();
   const [search] = useSearchParams();
   if (search.get("tab") === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
+  if (search.get("tab") === "canvas") return <Link to="?tab=canvas" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="Холст планирования"><Network aria-hidden="true" /><span className="space-select__label">Холст</span></Link>;
   return state && <PlanningSpaceMenu {...state} />;
 }
 

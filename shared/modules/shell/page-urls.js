@@ -129,6 +129,7 @@ const tabWords = {
   kanban: "канбан",
   todo: "дела",
   notes: "заметки",
+  canvas: "холст",
   wishlist: "вишлист",
 };
 

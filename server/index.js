@@ -69,6 +69,7 @@ import { wishSaleIdForWish, wishSaleStateByWishId } from "./modules/wishlist/wis
 import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js";
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
+import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
 import { registerNotesRoutes } from "./modules/planning/notes.js";
 import { registerCalendarDeviceRoutes } from "./modules/calendar/calendar-device.js";
@@ -172,6 +173,7 @@ const nativeDeviceAuthEnabled = isProduction && !sphereApplication && process.en
 let profileMoodAvailable = false;
 let diskSyncAvailable = false;
 let friendMapAvailable = false;
+let planningCanvasAvailable = false;
 let diskSyncWorker;
 const wakeDiskSync = () => diskSyncWorker?.wake();
 const moodColumns = () => profileMoodAvailable ? ",u.account_type,u.mood_level,u.mood_public" : "";
@@ -264,6 +266,7 @@ app.use(helmet({
 app.use(compression());
 if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
+app.patch(planningCanvasPath, express.json({ limit: "6mb" }));
 app.use("/api/calendar-device/snapshot", express.json({ limit: "4mb" }));
 app.use("/api/me/browser-wishlist-import", express.json({ limit: "3mb" }));
 app.post("/api/profile/:username/calendar", express.json({ limit: "512kb" }));
@@ -739,6 +742,7 @@ registerPersonalOfferRoutes(app, { requireAuth, query, transaction });
 registerBrandOfferConsentRoutes(app, { requireAuth, asyncRoute, query, transaction });
 registerNeedRewardsRoutes(app, { requireAuth, transaction });
 registerPlanningRoutes(app, { requireAuth, query, transaction, asyncRoute });
+registerPlanningCanvasRoutes(app, { requireAuth, query, asyncRoute, available: () => planningCanvasAvailable });
 registerProfileMoodRoutes(app, { requireAuth, transaction, asyncRoute, available: () => profileMoodAvailable });
 registerMessengerAssistantRoute(app, { requireAuth, asyncRoute, query, resolveCredential: resolveOpenRouterApiKey });
 const notificationWorkerHealthy = registerNotificationRoutes(app, {
@@ -3421,6 +3425,7 @@ if (isProduction) {
 }
 
 app.use((error, req, res, _next) => {
+  if (req.path === planningCanvasPath || req.path === `${planningCanvasPath}/`) return planningCanvasError(error, res);
   if (error?.code === "IDENTITY_TEST_NOT_FOUND") return res.status(404).json({ error: error.message });
   if (req.method === "POST" && /^\/api\/profile\/[^/]+\/calendar\/?$/.test(req.path)) {
     if (error?.type === "entity.too.large") return res.status(413).json({ error: "Уменьшите размер QR-кода или число слотов в запросе" });
@@ -3450,6 +3455,11 @@ app.use((error, req, res, _next) => {
 });
 
 const databaseInitialization = await initializeRuntimeDatabase({ environment: process.env, isMemoryDatabase, transaction, migrate: initializeDatabase });
+planningCanvasAvailable = databaseInitialization !== "verify" || await transaction(async client => {
+  await client.query("SET TRANSACTION READ ONLY");
+  return verifyPlanningCanvasSchema(client);
+});
+if (!planningCanvasAvailable) console.warn("Planning canvas sync is unavailable: its additive schema has not been installed.");
 diskSyncAvailable = !isMemoryDatabase && getYandexDiskConfig().enabled && await verifyYandexDiskSyncSchema(transaction);
 profileMoodAvailable = databaseInitialization !== "verify" || await verifyProfileMoodAvailability(transaction, {
   required: isProduction,
