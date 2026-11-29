@@ -468,20 +468,26 @@ try {
         const metrics = await assertRail(width);
         assert.equal(metrics.position, "static");
         for (const icon of metrics.icons) assert.deepEqual(icon, [48, 48, 20, 20, "24px"]);
-        await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-        const beforeScroll = await rail.evaluate(node => node.getBoundingClientRect().top);
-        await page.evaluate(() => scrollTo({ top: 180, behavior: "instant" }));
-        await page.waitForFunction(({ beforeScroll }) => {
+        const beforeScroll = await rail.evaluate(async node => {
+          await document.fonts.ready;
+          scrollTo({ top: 0, behavior: "instant" });
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const position = { y: scrollY, railTop: node.getBoundingClientRect().top };
+          scrollBy({ top: 180, behavior: "instant" });
+          return position;
+        });
+        await page.waitForFunction(before => {
           const node = document.querySelector('.wishlist-section-navigation');
-          return window.scrollY > 0
-            && Math.abs(node.getBoundingClientRect().top - (beforeScroll - window.scrollY)) <= 1;
-        }, { beforeScroll });
+          const movement = scrollY - before.y;
+          return movement > 0 && Math.abs(node.getBoundingClientRect().top - (before.railTop - movement)) <= 1;
+        }, beforeScroll);
         const scrolled = await rail.evaluate(node => ({
           y: window.scrollY,
           railTop: node.getBoundingClientRect().top,
         }));
-        assert(scrolled.y > 0);
-        assert(Math.abs(scrolled.railTop - (beforeScroll - scrolled.y)) <= 1);
+        const scrollDelta = scrolled.y - beforeScroll.y;
+        assert(scrollDelta > 0);
+        assert(Math.abs(scrolled.railTop - (beforeScroll.railTop - scrollDelta)) <= 1);
         await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
         if ((width === 390 && height === 844) || width === 1440) {
           await page.screenshot({ path: `/tmp/rollapp-wishlist-sections-${width}.png`, animations: "disabled" });

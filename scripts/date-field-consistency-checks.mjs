@@ -23,8 +23,11 @@ async function selectCalendarOption(page, calendar, label, name) {
   await popup.waitFor({ state: 'hidden' });
 }
 
-function fieldAppearance(element) {
+async function fieldAppearance(element) {
   const css = getComputedStyle(element);
+  // Resolve the current theme before sampling any interpolated field colors.
+  void css.borderTopColor;
+  await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
   return [
     element.offsetHeight, css.fontSize, css.fontWeight, css.lineHeight, css.borderTopLeftRadius,
     css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius,
