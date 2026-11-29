@@ -79,6 +79,7 @@ export default defineConfig({
     "@tiptap/react",
     "@tiptap/react/menus",
     "@tiptap/starter-kit",
+    "embla-carousel-react",
     "marked",
     "react",
     "react-dom/client",
