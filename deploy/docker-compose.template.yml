@@ -4,6 +4,8 @@ x-sphere-service: &sphere-service
   image: "__IMAGE__"
   restart: always
   command: ["/sbin/tini", "-g", "--", "node", "server/start.js"]
+  volumes:
+    - /srv/rollapp-postgres/socket:/srv/rollapp-postgres/socket:ro
 
 services:
   rollapp:
@@ -31,22 +33,15 @@ services:
       COOKIE_SECURE: "true"
       ROLLAPP_SESSION_DOMAIN: "xn--80avakiab.xn--p1ai"
       APP_VERSION: "__VERSION__"
-      PGHOST: "c-c9q73m0flac0ai0kj468.rw.mdb.yandexcloud.net"
-      PGPORT: "6432"
+      DATABASE_URL: "postgresql:///rollapp?host=%2Fsrv%2Frollapp-postgres%2Fsocket&sslmode=disable"
+      PGHOST: "/srv/rollapp-postgres/socket"
+      PGPORT: "5432"
       PGDATABASE: "rollapp"
       PGUSER: "rollapp_app"
       # Leave capacity for persistent production-connected development previews.
       PG_POOL_SIZE: "2"
       YC_LOCKBOX_SECRET_ID: "e6qn7uuqpp2jg3krbh4u"
       YC_LOCKBOX_SECRET_KEY: "postgresql_password"
-      # Read-only catalog in the `auto` database. The production role has only
-      # CONNECT/USAGE/SELECT privileges there and reuses its Lockbox password.
-      AUTO_PGHOST: "c-c9q73m0flac0ai0kj468.rw.mdb.yandexcloud.net"
-      AUTO_PGPORT: "6432"
-      AUTO_PGDATABASE: "auto"
-      AUTO_PGUSER: "rollapp_app"
-      YC_AUTO_DATABASE_LOCKBOX_SECRET_ID: ""
-      YC_AUTO_DATABASE_LOCKBOX_SECRET_KEY: "postgresql_password"
       PUBLIC_APP_URL: "https://xn--80avakiab.xn--p1ai"
       TON_ROLLS_ENABLED: "false"
       TON_WALLET_ENABLED: "false"
@@ -99,6 +94,7 @@ services:
       - "80:80"
       - "443:443"
     volumes:
+      - /srv/rollapp-postgres/socket:/srv/rollapp-postgres/socket:ro
       - /var/lib/rollapp-caddy:/data
       - /var/lib/rollapp-caddy-config:/config
 
