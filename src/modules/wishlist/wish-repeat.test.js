@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { WISHLIST_SPACE_IDS } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { buildRepeatWishPayload } from "./wish-repeat.js";
 
 test("repeating an unsorted wish preserves its non-product space", () => {
-  for (const space of ["places", "events", "media", "food", "transport"]) {
+  for (const space of WISHLIST_SPACE_IDS.filter((space) => space !== "products")) {
     const payload = buildRepeatWishPayload({ title: "Снова", space, listIds: [] }, space);
     assert.equal(payload.space, space);
     assert.deepEqual(payload.listIds, []);

@@ -34,6 +34,25 @@ CREATE TABLE IF NOT EXISTS wishlist_business_offers (
 );
 CREATE INDEX IF NOT EXISTS wishlist_business_offers_buyer ON wishlist_business_offers(buyer_user_id,created_at DESC);
 `;
+export const wishlistBusinessSpaceConstraints = `
+DO $$
+BEGIN
+ IF EXISTS (
+  SELECT 1 FROM pg_constraint
+  WHERE conrelid='users'::regclass AND conname='users_check1' AND contype='c'
+   AND pg_get_constraintdef(oid) LIKE '%seller_space%'
+ ) THEN
+  ALTER TABLE users DROP CONSTRAINT users_check1;
+ END IF;
+END;
+$$;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_seller_space_check;
+ALTER TABLE users ADD CONSTRAINT users_seller_space_check
+ CHECK (seller_space IS NULL OR (account_type='business' AND business_category='seller' AND seller_space IN (${spacesSql})));
+ALTER TABLE wishlist_business_pages DROP CONSTRAINT IF EXISTS wishlist_business_pages_space_check;
+ALTER TABLE wishlist_business_pages ADD CONSTRAINT wishlist_business_pages_space_check
+ CHECK (space IN (${spacesSql}));
+`;
 const spaceSchema = z.enum(WISHLIST_SPACE_IDS);
 const webUrl = z.union([z.literal(""), z.string().url().max(2000).refine(value => /^https?:\/\//i.test(value))]);
 const uploadedImage = z.string().regex(/^\/api\/media\/[0-9a-f-]{36}$/i);

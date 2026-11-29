@@ -1,4 +1,6 @@
-export const PROFILE_SPACES = ["products", "places", "events", "media", "food", "transport"];
+import { WISHLIST_SPACE_IDS } from "../wishlist/wishlist-business.js";
+
+export const PROFILE_SPACES = [...WISHLIST_SPACE_IDS];
 const PROFILE_PUBLICATIONS = ["calendar", "announcements"];
 export const profilePublicationSection = (value) => PROFILE_PUBLICATIONS.includes(value) ? value : null;
 const segment = (value) => encodeURIComponent(String(value || ""));

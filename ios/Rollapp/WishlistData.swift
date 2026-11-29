@@ -26,7 +26,7 @@ struct RollappAccount: Decodable, Identifiable {
 }
 
 enum WishSpace: String, CaseIterable, Identifiable, Decodable {
-    case products, places, events, media, food, transport
+    case products, places, events, media, food, transport, property
     var id: Self { self }
     var title: String {
         switch self {
@@ -36,6 +36,7 @@ enum WishSpace: String, CaseIterable, Identifiable, Decodable {
         case .media: "Медиа"
         case .food: "Еда"
         case .transport: "Транспорт"
+        case .property: "Пространство"
         }
     }
     var symbol: String {
@@ -46,6 +47,7 @@ enum WishSpace: String, CaseIterable, Identifiable, Decodable {
         case .media: "film"
         case .food: "fork.knife"
         case .transport: "car"
+        case .property: "house"
         }
     }
 }

@@ -1,7 +1,7 @@
 # Страницы продавцов и предложения Wishlist
 
 Для нового бизнес-аккаунта категории seller обязателен один sellerSpace:
-products / places / events / media / food / transport. Категория и пространство
+products / places / events / media / food / transport / property. Категория и пространство
 проверяются на сервере. Личные/другие бизнес-аккаунты не могут передать sellerSpace.
 Существующие продавцы с NULL не получают backfill; они могут работать с каждым
 пространством отдельно. Неизвестные значения не открывают доступ.
@@ -166,9 +166,10 @@ API продаж проверяет владельца и пространств
 Отдельная разрешённая миграция:
 `node scripts/migrate-wishlist-business.mjs --apply`.
 Без --apply команда только проверяет настроенную production БД, роль, наличие
-users.seller_space и трёх таблиц. Добавляются nullable поле с CHECK и пустые
+users.seller_space, трёх таблиц и текущие CHECK допустимых пространств. Добавляются nullable поле с CHECK и пустые
 wishlist_business_pages / wishlist_business_items / wishlist_business_offers,
-FK, UNIQUE и индексы. Не выполняются backfill/удаление/публикация чужих данных.
+FK, UNIQUE и индексы. Для существующей схемы CHECK допустимых пространств
+расширяется значением `property`. Не выполняются backfill/удаление/публикация чужих данных.
 lock_timeout 5s, statement_timeout 20s, одна транзакция, pool1.
 Обычный startup/release использует verify: LIMIT0 в READ ONLY, без миграций.
 Production Compose сохраняет pool2; preview pool1/TLS.

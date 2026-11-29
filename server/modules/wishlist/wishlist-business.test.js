@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { registerWishlistBusinessRoutes } from "./wishlist-business.js";
+import { registerWishlistBusinessRoutes, wishlistBusinessSpaceConstraints } from "./wishlist-business.js";
+import { WISHLIST_SPACE_IDS } from "../../../shared/modules/wishlist/wishlist-business.js";
+
+test("Wishlist business constraint migration accepts every shared space", () => {
+  for (const space of WISHLIST_SPACE_IDS) {
+    assert.ok(wishlistBusinessSpaceConstraints.includes(`'${space}'`));
+  }
+});
 
 test("public seller profile scopes published products to the exact username and space without exposing owner APIs", async () => {
   const calls = [];
@@ -139,11 +146,11 @@ test("classifieds read only the authenticated owner's active listings in permitt
 
     user = { ...user, sellerSpace: null };
     assert.equal((await fetch(endpoint)).status, 200);
-    assert.deepEqual(calls[1].params, ["seller", ["products", "places", "events", "media", "food", "transport"]]);
+    assert.deepEqual(calls[1].params, ["seller", WISHLIST_SPACE_IDS]);
 
     user = { id: "personal", accountType: "personal" };
     assert.equal((await fetch(endpoint)).status, 200);
-    assert.deepEqual(calls[2].params, ["personal", ["products", "places", "events", "media", "food", "transport"]]);
+    assert.deepEqual(calls[2].params, ["personal", WISHLIST_SPACE_IDS]);
 
     user = { id: "doctor", accountType: "business", businessCategory: "doctor" };
     assert.equal((await fetch(endpoint)).status, 403);

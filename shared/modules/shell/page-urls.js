@@ -45,6 +45,7 @@ const pageWords = {
   media: "медиа",
   food: "еда",
   transport: "транспорт",
+  property: "пространство",
   calendar: "календарь",
   announcements: "публикации",
   book: "запись",
