@@ -207,10 +207,14 @@ async function checkWishSale(width, height) {
     assert.deepEqual(await page.evaluate(() => giftHarness.calls), []);
 
     await page.goBack();
-    await page.getByRole("button", { name: "Редактировать желание «Кофемолка»" }).click();
+    await page.getByRole("button", { name: "Открыть желание «Кофемолка»" }).click();
+    const wishActions = page.locator("[data-slot=wish-actions]");
+    await wishActions.waitFor();
+    assert.equal(await page.getByRole("dialog", { name: "Редактирование желания «Кофемолка»", exact: true }).count(), 0, "Authored wish opened its editor before details");
+    await wishActions.getByRole("button", { name: "Опции желания «Кофемолка»" }).click();
+    await page.getByRole("menuitem", { name: "Редактировать", exact: true }).click();
     const wishEditor = page.getByRole("dialog", { name: "Редактирование желания «Кофемолка»", exact: true });
     await wishEditor.waitFor();
-    assert.equal(await page.locator("[data-slot=wish-actions]").count(), 0, "Authored wish opened details before its editor");
     await wishEditor.getByRole("button", { name: "Закрыть", exact: true }).click();
     await wishEditor.waitFor({ state: "hidden" });
     await page.evaluate(() => {

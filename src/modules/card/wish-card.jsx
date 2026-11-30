@@ -46,7 +46,6 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { WishlistSnippet } from "@/modules/card/wishlist-snippet.jsx";
-import { resolveWishOpenMode, wishOpenAccessibleName } from "@/modules/wishlist/wish-opening.js";
 import { isGeneralList, listDisplayTitle } from "../categories/list-navigation.js";
 import { wishCardImageSources } from "../wishlist/wish-preview.jsx";
 import { isVideoUrl } from "../../../shared/modules/media-import/video-links.js";
@@ -140,7 +139,6 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
   const videoPreview = isVideoUrl(wish.url);
   const channelUrl = cardSpace === "media" ? telegramChannelUrl(wish.url) : "";
   const externalCardUrl = channelUrl || merchantProductUrl(wish.url);
-  const openMode = resolveWishOpenMode({ wish, isAuthor: owner });
   const sold = wish.status === "sold";
   const completed = sold || wish.status === "fulfilled";
 
@@ -215,7 +213,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
       openButton={onOpen && {
         draggable: nativeDraggable,
         "data-wish-id": wish.id,
-        "aria-label": wishOpenAccessibleName(wish, openMode),
+        "aria-label": `Открыть желание «${wish.title}»`,
         "aria-haspopup": "dialog",
         onClick: (event) => { closeMenu(); onOpen(event.currentTarget); },
       }}

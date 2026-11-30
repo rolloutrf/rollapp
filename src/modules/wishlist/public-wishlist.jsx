@@ -52,7 +52,6 @@ import { WishDetailsModal } from "../card/wish-details.jsx";
 import { ListModal, WishModal } from "./wish-editor.jsx";
 import { ProfilePublicationsPage } from "../profile/public-pages.jsx";
 import { PublicProfileHero } from "../profile/public-profile-hero.jsx";
-import { WISH_OPEN_MODE, resolveWishOpenMode } from "./wish-opening.js";
 
 export function SharedWishes({ wishes, profile, onOpen, onChanged }) {
   const titleId = useId();
@@ -228,6 +227,12 @@ export function PublicProfile({ shared = false }) {
       : selectedList && (params.listId || params.wishId || publicationListId)
         ? publicListPath(data.profile, selectedList.id)
         : publicSpacePath(data.profile, activeSpace);
+  const wishlistBoardReturnPath = typeof location.state?.fromWishlistBoard === "string"
+    ? location.state.fromWishlistBoard
+    : location.state?.fromWishlistBoard ? `${APP_HOME}?tab=${activeSpace}` : null;
+  const wishlistBoardReturnState = wishlistBoardReturnPath
+    ? { wishlistListId: location.state?.wishlistListId }
+    : null;
 
   const selectCollection = (value) => {
     setSelectedWishId(null);
@@ -236,12 +241,6 @@ export function PublicProfile({ shared = false }) {
   };
 
   const openWish = (id, opener = null, groupId = null) => {
-    const wish = detailWishes.find((item) => item.id === id);
-    const isAuthor = Boolean(data.isOwner && data.wishes.some((item) => item.id === id));
-    if (resolveWishOpenMode({ wish, isAuthor }) === WISH_OPEN_MODE.EDIT) {
-      editWish(id);
-      return;
-    }
     lastWishOpenerRef.current = opener;
     setSelectedWishId(id);
     navigate(`${profileBasePath}/wishes/${encodeURIComponent(id)}`, { state: { listId: selectedList?.id, collectionSpace: activeSpace, collectionPath: currentCollectionPath, groupId } });
@@ -251,8 +250,8 @@ export function PublicProfile({ shared = false }) {
     const wishId = selectedWishId;
     const opener = lastWishOpenerRef.current;
     setSelectedWishId(null);
-    const destination = location.state?.fromWishlistBoard ? `${APP_HOME}?tab=${activeSpace}` : currentCollectionPath;
-    navigate(destination, { replace: true, state: { groupId: location.state?.groupId } });
+    const destination = wishlistBoardReturnPath || currentCollectionPath;
+    navigate(destination, { replace: true, state: wishlistBoardReturnState || { groupId: location.state?.groupId } });
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
       const fallback = [...document.querySelectorAll(".wish-card__open")].find((element) => element.dataset.wishId === wishId);
       const target = opener?.isConnected ? opener : fallback;
@@ -294,7 +293,16 @@ export function PublicProfile({ shared = false }) {
     if (!data.isOwner) return;
     setSelectedWishId(null);
     setEditingWishId(id);
-    navigate(currentCollectionPath, { replace: true });
+    navigate(currentCollectionPath, { replace: true, state: wishlistBoardReturnPath ? { ...location.state, fromWishlistBoard: wishlistBoardReturnPath } : undefined });
+  };
+
+  const closeWishEditor = async ({ refresh = false } = {}) => {
+    setEditingWishId(null);
+    if (wishlistBoardReturnPath) {
+      navigate(wishlistBoardReturnPath, { replace: true, state: wishlistBoardReturnState });
+      return;
+    }
+    if (refresh) await reload();
   };
 
   const createListForWish = (id) => {
@@ -408,7 +416,7 @@ export function PublicProfile({ shared = false }) {
       : !spaceSharedWishes.length && <EmptyState icon={Heart} title="В этом списке пока пусто" text={ownerCollection ? "Добавьте то, что действительно порадует." : "Загляните чуть позже — новая мечта наверняка появится."} />)}
     {!publication && !businessStorefront && <SharedWishes wishes={spaceSharedWishes} profile={data.profile} onOpen={openWish} onChanged={() => reload({ background: true })} />}
     {selectedWish && <WishDetailsModal wish={selectedWish} owner={data.isOwner && !selectedWish.sharedBy} profile={data.profile} lists={lists} wishes={data.wishes} shareToken={shared ? params.token : ""} onChanged={() => reload({ background: true })} onEdit={ownerCollection ? () => editWish(selectedWish.id) : undefined} onCreateList={ownerCollection ? () => createListForWish(selectedWish.id) : undefined} onClose={closeWish} />}
-    {editingWish && <WishModal wish={editingWish} space={activeSpace} onClose={() => setEditingWishId(null)} onSaved={async () => { setEditingWishId(null); await reload(); }} onDeleted={async () => { setEditingWishId(null); await reload(); }} />}
+    {editingWish && <WishModal wish={editingWish} space={activeSpace} onClose={closeWishEditor} onSaved={() => closeWishEditor({ refresh: true })} onDeleted={() => closeWishEditor({ refresh: true })} />}
     {listModal && <ListModal list={listModal.id ? listModal : null} listsCount={lists.length} space={activeSpace} onClose={() => setListModal(null)} onSaved={saveProfileList} onDeleted={deleteProfileList} returnFocusRef={listModal.id ? listSettingsTriggerRef : undefined} />}
     {wishModalOpen && <WishModal space={wishModalSpace} initialListId={selectedList?.id} onClose={() => setWishModalOpen(false)} onSaved={() => { setWishModalOpen(false); reload(); }} />}
   </>;

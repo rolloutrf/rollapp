@@ -62,7 +62,6 @@ import { GiftSuggestionsPanel } from "../assistant/gift-suggestions.jsx";
 import { WishDetailsModal } from "../card/wish-details.jsx";
 import { ListModal, WishModal } from "./wish-editor.jsx";
 import { ProfilePublicationsPage } from "../profile/public-pages.jsx";
-import { WISH_OPEN_MODE, resolveWishOpenMode } from "./wish-opening.js";
 
 import { WishPurchasePlan } from "./wish-purchase-plan.jsx";
 import { WishSubscription } from "./wish-subscription.jsx";
@@ -84,7 +83,7 @@ export function WishesPage({ onAdd, version }) {
   }), [version, wishlistVersion, viewerId]);
   const purchasesAvailable = Boolean(viewerId && data?.viewerId === viewerId && Array.isArray(data.purchasePlans));
   const { data: giftSuggestionData, reload: reloadGiftSuggestions } = useAsync(() => api.get("/gift-suggestions"), [version]);
-  const [selected, setSelected] = useState("all");
+  const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get("list") || location.state?.wishlistListId || "all");
   const [selectedSpace, setSelectedSpace] = useState(() => {
     const tab = new URLSearchParams(location.search).get("tab");
     return SPACE_IDS.includes(tab) ? tab : "products";
@@ -252,11 +251,12 @@ export function WishesPage({ onAdd, version }) {
     ? (giftSuggestionData?.items || []).find((item) => item.wishId === selectedWishId)
     : null;
   useEffect(() => {
+    if (!data) return;
     if (selected !== selectedValue) {
       setSelected(selectedValue);
       setOpenedGroupId(null);
     }
-  }, [selected, selectedValue]);
+  }, [data, selected, selectedValue]);
   useEffect(() => {
     if (!openedGroupId) return undefined;
     if (!openedGroup) {
@@ -296,8 +296,18 @@ export function WishesPage({ onAdd, version }) {
   }
   const editWish = (id) => { setSelectedWishId(null); setEditingWishId(id); };
   const openWish = (wish) => {
-    if (resolveWishOpenMode({ wish, isAuthor: true }) === WISH_OPEN_MODE.EDIT) editWish(wish.id);
-    else setSelectedWishId(wish.id);
+    if (!isMobile) {
+      setSelectedWishId(wish.id);
+      return;
+    }
+    const returnSearch = new URLSearchParams(location.search);
+    if (selectedValue === "all") returnSearch.delete("list");
+    else returnSearch.set("list", selectedValue);
+    const query = returnSearch.toString();
+    const returnPath = `${location.pathname}${query ? `?${query}` : ""}`;
+    const boardState = { ...location.state, wishlistListId: selectedValue };
+    navigate(returnPath, { replace: true, state: boardState });
+    navigate(publicWishPath(user, wish.id), { state: { ...boardState, fromWishlistBoard: returnPath } });
   };
   const refreshWishes = () => Promise.all([
     reload({ background: true }),
@@ -1211,13 +1221,20 @@ export function WishesPage({ onAdd, version }) {
       leadingItem={shouldShowUnsortedList(unlistedWishes.length) ? { title: UNSORTED_LIST_TITLE, count: unlistedWishes.length } : null}
       orderScope={viewerId ? `${viewerId}:${selectedSpace}` : null}
       onSelect={(id) => {
-        if (id) { setSelected(id); setOpenedGroupId(null); }
+        if (id) {
+          setSelected(id);
+          setOpenedGroupId(null);
+          navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, wishlistListId: id } });
+        }
       }}
       onSettings={openListSettings}
       onOrderError={() => toast("Не удалось сохранить порядок списков", "error")}
     />}
 {publicationContent || <>
-<GiftSuggestionsPanel items={giftSuggestions} onOpenWish={editWish} />
+<GiftSuggestionsPanel items={giftSuggestions} onOpenWish={(id) => {
+  const wish = dashboardWishes.find((item) => item.id === id);
+  if (wish) openWish(wish);
+}} />
 {openedGroup && <WishGroupDialog
   group={openedGroup}
   viewerId={user.id}
@@ -1236,8 +1253,8 @@ export function WishesPage({ onAdd, version }) {
 {subscriptionForm && <WishSubscription onClose={() => setSubscriptionForm(false)} onSaved={refreshPurchases} />}
 {wishes.length ? <div className="wish-grid snippet-grid" onLostPointerCapture={cancelPointerDrag}>{gridItems.map(renderGridItem)}</div> : !spaceSharedWishes.length && <EmptyState icon={Heart} title="В этом списке пока пусто" text="Добавьте то, что действительно порадует." />}
 <SharedWishes wishes={spaceSharedWishes} profile={user} onOpen={(id) => {
-  if (isMobile) navigate(publicWishPath(user, id), { state: { fromWishlistBoard: true } });
-  else setSelectedWishId(id);
+  const wish = sharedWishes.find((item) => item.id === id);
+  if (wish) openWish(wish);
 }} onChanged={refreshWishes} />
 {selectedWish && <WishDetailsModal wish={selectedWish} owner={!selectedWish.sharedBy} profile={user} lists={data.lists} giftSuggestion={selectedWishSuggestion} onChanged={refreshWishes} onEdit={() => editWish(selectedWish.id)} onCreateList={() => { setSelectedWishId(null); setListModal({ attachWishId: selectedWish.id }); }} onClose={() => setSelectedWishId(null)} />}
 {editingWish && <WishModal wish={editingWish} space={selectedSpace} onClose={() => setEditingWishId(null)} onSaved={async () => { setEditingWishId(null); await reload(); }} onDeleted={async () => { setEditingWishId(null); await reload(); }} />}</>}
