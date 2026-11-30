@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calendarDays, isPlanningDate, localDateKey } from "../../../shared/modules/planning/planning.js";
+import { BIRTHDAY_CALENDAR_COLUMNS, BIRTHDAY_CALENDAR_ID, BIRTHDAY_RECURRENCE, birthdayCalendarTaskError } from "../../../shared/modules/calendar/birthday-calendar.js";
 import { SUBSCRIPTION_CALENDAR_COLUMNS, SUBSCRIPTION_CALENDAR_ID, subscriptionCalendarTaskError } from "../../../shared/modules/calendar/subscription-calendar.js";
-import { planningTaskSchema, planningPatchSchema, readBoard } from "./planning.js";
+import { birthdayStorageFields, planningTaskSchema, planningPatchSchema, readBoard } from "./planning.js";
 
 test("calendar starts on Monday and covers month boundaries without UTC date shifts", () => {
   const days = calendarDays(new Date(2026, 2, 1, 12));
@@ -44,6 +45,32 @@ test("the subscription calendar keeps a focused synthetic space and validates se
   const board = await readBoard(() => { queried = true; }, "owner", SUBSCRIPTION_CALENDAR_ID);
   assert.deepEqual(board, { spaceId: SUBSCRIPTION_CALENDAR_ID, columns: SUBSCRIPTION_CALENDAR_COLUMNS, order: [] });
   assert.equal(queried, false, "Synthetic subscription space must not depend on a planning_spaces row");
+});
+
+test("the birthday calendar is synthetic, yearly and accepts one optional contact", async () => {
+  assert.equal(BIRTHDAY_CALENDAR_ID, "birthdays");
+  assert.deepEqual(BIRTHDAY_CALENDAR_COLUMNS, [{ id: "birthdays", title: "Дни рождения", complete: false, collapsed: false }]);
+  assert.deepEqual(BIRTHDAY_RECURRENCE, { frequency: "yearly", until: "" });
+  assert.equal(birthdayCalendarTaskError({ dueOn: "", recurrence: BIRTHDAY_RECURRENCE, contactIds: [] }), "Укажите дату рождения");
+  assert.equal(birthdayCalendarTaskError({ dueOn: "1990-12-03", recurrence: BIRTHDAY_RECURRENCE, contactIds: [] }), "");
+  assert.equal(birthdayCalendarTaskError({ dueOn: "1990-12-03", recurrence: BIRTHDAY_RECURRENCE, contactIds: ["anna"] }), "");
+  assert.equal(birthdayCalendarTaskError({ dueOn: "1990-12-03", recurrence: BIRTHDAY_RECURRENCE, contactIds: ["anna", "boris"] }), "Для дня рождения можно выбрать только одного человека");
+  assert.equal(birthdayCalendarTaskError({ dueOn: "1990-12-03", recurrence: null, contactIds: [] }), "День рождения должен повторяться каждый год");
+  let queried = false;
+  const board = await readBoard(() => { queried = true; }, "owner", BIRTHDAY_CALENDAR_ID);
+  assert.deepEqual(board, { spaceId: BIRTHDAY_CALENDAR_ID, columns: BIRTHDAY_CALENDAR_COLUMNS, order: [] });
+  assert.equal(queried, false, "Synthetic birthday space must not depend on a planning_spaces row");
+  const stored = birthdayStorageFields(BIRTHDAY_CALENDAR_ID, planningTaskSchema.parse({
+    title: "Анна", dueOn: "1990-12-03", contactIds: ["anna"], description: "Не сохранять",
+  }), { create: true });
+  assert.deepEqual({ title: stored.title, dueOn: stored.dueOn, contactIds: stored.contactIds, recurrence: stored.recurrence }, {
+    title: "Анна", dueOn: "1990-12-03", contactIds: ["anna"], recurrence: BIRTHDAY_RECURRENCE,
+  });
+  assert.equal(stored.description, "");
+  assert.equal(stored.startTime, "");
+  assert.equal(stored.durationMinutes, 30);
+  assert.throws(() => birthdayStorageFields(BIRTHDAY_CALENDAR_ID, { title: "Анна", description: "Лишнее" }), (cause) => cause.planningStatus === 400);
+  assert.throws(() => birthdayStorageFields(BIRTHDAY_CALENDAR_ID, { contactIds: ["anna", "boris"] }), (cause) => cause.planningStatus === 400);
 });
 
 test("task outcomes are independent optional text fields with bounded create and patch values", () => {

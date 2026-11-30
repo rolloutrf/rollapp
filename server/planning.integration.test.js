@@ -263,6 +263,43 @@ test("planning persists both views and isolates owners on production PostgreSQL"
     assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionPrice: null })).body.task.subscriptionPrice, null);
     assert.equal((await request("DELETE", `/${subscription.id}${subscriptionScope}`)).status, 200);
 
+    // Birthdays are another permanent synthetic calendar. The server keeps
+    // only a name, a date and one optional owner-scoped contact, and always
+    // stores the event as an untimed yearly series.
+    const birthdayScope = "?space=birthdays&view=calendar";
+    assert.deepEqual((await request("GET", birthdayScope)).body.tasks, []);
+    assert.equal((await request("POST", birthdayScope, { title: "Без даты" })).status, 400);
+    assert.equal((await request("POST", birthdayScope, { title: "Несколько", dueOn: "1990-12-03", contactIds: [contactId, customContactId] })).status, 400);
+    assert.equal((await request("POST", birthdayScope, { title: "Встреча", dueOn: "1990-12-03", attendeeUserIds: [otherId] })).status, 400);
+    const birthdayResult = await request("POST", birthdayScope, {
+      title: "Анна",
+      dueOn: "1990-12-03",
+      contactIds: [contactId],
+      description: "Это поле не относится ко дню рождения",
+      recurrence: null,
+      startTime: "14:00",
+      durationMinutes: 90,
+    });
+    assert.equal(birthdayResult.status, 201);
+    const birthday = birthdayResult.body.task;
+    assert.equal(birthday.title, "Анна");
+    assert.equal(birthday.dueOn, "1990-12-03");
+    assert.equal(birthday.columnId, "birthdays");
+    assert.equal(birthday.startTime, null);
+    assert.equal(birthday.durationMinutes, 30);
+    assert.equal(birthday.description, "");
+    assert.deepEqual(birthday.recurrence, { frequency: "yearly", until: "" });
+    assert.deepEqual(birthday.contactIds, [contactId]);
+    assert.equal(birthday.contacts[0].name, "Generated participant");
+    assert.deepEqual((await request("GET", birthdayScope, undefined, tokens[1])).body.tasks, []);
+    assert.equal((await request("PATCH", `/${birthday.id}${birthdayScope}`, { title: "Чужая правка" }, tokens[1])).status, 404);
+    assert.equal((await request("PATCH", `/${birthday.id}${birthdayScope}`, { description: "Лишнее поле" })).status, 400);
+    const renamedBirthday = (await request("PATCH", `/${birthday.id}${birthdayScope}`, { title: "Анна П.", contactIds: [] })).body.task;
+    assert.equal(renamedBirthday.title, "Анна П.");
+    assert.deepEqual(renamedBirthday.contactIds, []);
+    assert.deepEqual(renamedBirthday.recurrence, { frequency: "yearly", until: "" });
+    assert.equal((await request("DELETE", `/${birthday.id}${birthdayScope}`)).status, 200);
+
     // To Do lists use the same persisted space boundary as boards and calendars.
     const todoResult = await request("POST", "/spaces", { kind: "todo", title: "Личный To Do-лист" });
     assert.equal(todoResult.status, 201);

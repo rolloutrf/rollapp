@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/modules/runtime/api.js";
 import { BOOKING_CALENDAR_ID, BOOKING_CALENDAR_TITLE } from "../../../shared/modules/calendar/booking-calendar.js";
+import { BIRTHDAY_CALENDAR_ID, BIRTHDAY_CALENDAR_TITLE } from "../../../shared/modules/calendar/birthday-calendar.js";
 import { SUBSCRIPTION_CALENDAR_ID, SUBSCRIPTION_CALENDAR_TITLE } from "../../../shared/modules/calendar/subscription-calendar.js";
 
 export function usePlanningSpaces(kind) {
@@ -17,7 +18,8 @@ export function usePlanningSpaces(kind) {
       if (!current) return;
       if (kind === "kanban") setSpaces(loaded.filter((space) => space.id !== "main"));
       else if (kind === "calendar") setSpaces([
-        ...loaded.filter((space) => ![BOOKING_CALENDAR_ID, SUBSCRIPTION_CALENDAR_ID].includes(space.id)),
+        ...loaded.filter((space) => ![BIRTHDAY_CALENDAR_ID, BOOKING_CALENDAR_ID, SUBSCRIPTION_CALENDAR_ID].includes(space.id)),
+        { id: BIRTHDAY_CALENDAR_ID, kind: "calendar", title: BIRTHDAY_CALENDAR_TITLE, birthdays: true },
         { id: SUBSCRIPTION_CALENDAR_ID, kind: "calendar", title: SUBSCRIPTION_CALENDAR_TITLE, subscriptions: true },
         { id: BOOKING_CALENDAR_ID, kind: "calendar", title: BOOKING_CALENDAR_TITLE, booking: true },
       ]);

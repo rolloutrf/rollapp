@@ -4,6 +4,7 @@ import { noteTasksApply } from "../../../shared/modules/assistant/assistant-note
 import { readAssistantNote } from "../assistant/assistant-note-tasks.js";
 import { defaultPlanningColumns, isPlanningDate, movePlanningTask, orderPlanningTasks, PLANNING_STATUSES } from "../../../shared/modules/planning/planning.js";
 import { scheduleError, timeMinutes } from "../../../shared/modules/calendar/planning-calendar.js";
+import { BIRTHDAY_CALENDAR_COLUMNS, BIRTHDAY_CALENDAR_ID, BIRTHDAY_RECURRENCE, birthdayCalendarTaskError } from "../../../shared/modules/calendar/birthday-calendar.js";
 import { SUBSCRIPTION_CALENDAR_COLUMNS, SUBSCRIPTION_CALENDAR_ID, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_MAX_MINOR, SUBSCRIPTION_REMINDER_KIND, SUBSCRIPTION_REMINDER_MAX_DAYS, subscriptionCalendarTaskError } from "../../../shared/modules/calendar/subscription-calendar.js";
 import { planningContacts, withPlanningContacts } from "./planning-contacts.js";
 import { planningEventSharingSchema, replacePlanningAttendees, validatePlanningAttendees, withPlanningAttendees } from "./planning-attendees.js";
@@ -174,9 +175,36 @@ function projectSubscriptionTask(task) {
   };
 }
 
+export function birthdayStorageFields(spaceId, fields, { create = false } = {}) {
+  if (spaceId !== BIRTHDAY_CALENDAR_ID) return fields;
+  if (fields.contactIds?.length > 1) throw fail(400, "Для дня рождения можно выбрать только одного человека");
+  if (fields.attendeeUserIds?.length) throw fail(400, "Дни рождения доступны только владельцу календаря");
+  if (!create) {
+    const allowed = new Set(["title", "dueOn", "contactIds"]);
+    if (Object.keys(fields).some((key) => !allowed.has(key))) throw fail(400, "Измените имя, дату рождения или выбранный контакт в карточке дня рождения");
+    return fields;
+  }
+  return {
+    ...fields,
+    attendeeUserIds: [],
+    location: "",
+    description: "",
+    expectedResult: "",
+    actualResult: "",
+    status: "todo",
+    columnId: BIRTHDAY_CALENDAR_COLUMNS[0].id,
+    completed: false,
+    startTime: "",
+    durationMinutes: 30,
+    recurrence: { ...BIRTHDAY_RECURRENCE },
+    relatedItems: [],
+  };
+}
+
 export async function readBoard(q, userId, spaceId = "main") {
   if (typeof spaceId !== "string" || !spaceId || spaceId.length > 100) throw fail(400, "Некорректный вариант планирования");
   if (spaceId === SUBSCRIPTION_CALENDAR_ID) return { spaceId, columns: SUBSCRIPTION_CALENDAR_COLUMNS.map((column) => ({ ...column })), order: [] };
+  if (spaceId === BIRTHDAY_CALENDAR_ID) return { spaceId, columns: BIRTHDAY_CALENDAR_COLUMNS.map((column) => ({ ...column })), order: [] };
   if (spaceId !== "main") {
     const result = await q("SELECT columns_json,task_order FROM planning_spaces WHERE id=$1 AND user_id=$2", [spaceId, userId]);
     if (!result.rowCount) throw fail(404, "Доска или календарь не найдены");
@@ -366,7 +394,7 @@ export async function writePurchasePriceWatch(q, userId, task, priceWatch) {
 }
 
 export function registerPlanningRoutes(app, { requireAuth, query, transaction, asyncRoute }) {
-  const writeBoard = (q, userId, board) => board.spaceId === SUBSCRIPTION_CALENDAR_ID ? null : board.spaceId !== "main"
+  const writeBoard = (q, userId, board) => [BIRTHDAY_CALENDAR_ID, SUBSCRIPTION_CALENDAR_ID].includes(board.spaceId) ? null : board.spaceId !== "main"
     ? q("UPDATE planning_spaces SET columns_json=$3,task_order=$4 WHERE id=$1 AND user_id=$2", [board.spaceId, userId, JSON.stringify(board.columns), JSON.stringify(board.order)])
     : q(`INSERT INTO planning_boards (user_id,columns_json,task_order) VALUES ($1,$2,$3)
     ON CONFLICT (user_id) DO UPDATE SET columns_json=EXCLUDED.columns_json,task_order=EXCLUDED.task_order,updated_at=CURRENT_TIMESTAMP`, [userId, JSON.stringify(board.columns), JSON.stringify(board.order)]);
@@ -468,14 +496,15 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
   }));
   app.post("/api/planning/tasks", requireAuth, mutate(async (req, q, board) => {
     const fields = planningTaskSchema.parse(req.body);
-    const task = subscriptionStorageFields(board.spaceId, fields);
-    const error = (board.spaceId === SUBSCRIPTION_CALENDAR_ID && subscriptionCalendarTaskError(task)) || scheduleError(task) || recurrenceError(task);
+    const task = birthdayStorageFields(board.spaceId, subscriptionStorageFields(board.spaceId, fields), { create: true });
+    const error = (board.spaceId === SUBSCRIPTION_CALENDAR_ID && subscriptionCalendarTaskError(task))
+      || (board.spaceId === BIRTHDAY_CALENDAR_ID && birthdayCalendarTaskError(task)) || scheduleError(task) || recurrenceError(task);
     if (error) throw fail(400, error);
     await validateSubscriptionReminderZone(q, fields.subscriptionReminder);
     if (task.attendeeUserIds.length && !task.dueOn) throw fail(400, "Укажите дату встречи с участниками");
     await planningContacts(q, req.user.id, task.contactIds, { validate: true });
     await validatePlanningAttendees(q, req.user.id, task.attendeeUserIds);
-    const column = ownedColumn(board, task.columnId || (board.spaceId === SUBSCRIPTION_CALENDAR_ID ? board.columns[0].id : task.status));
+    const column = ownedColumn(board, task.columnId || ([BIRTHDAY_CALENDAR_ID, SUBSCRIPTION_CALENDAR_ID].includes(board.spaceId) ? board.columns[0].id : task.status));
     const created = await insertTask(q, req.user.id, board, column, task);
     await replacePlanningAttendees(q, created.id, task.attendeeUserIds);
     return { task: (await withTaskPeople(q, req.user.id, [created], board.spaceId))[0] };
@@ -499,7 +528,7 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
     const fieldsIn = planningPatchSchema.parse(req.body);
     const existing = await q(`SELECT ${taskColumns} FROM planning_tasks WHERE id=$1 AND user_id=$2 AND space_id=$3`, [req.params.id, req.user.id, board.spaceId]);
     if (!existing.rowCount) throw fail(404, "Задача не найдена");
-    const patch = subscriptionStorageFields(board.spaceId, fieldsIn, existing.rows[0].relatedItems);
+    const patch = birthdayStorageFields(board.spaceId, subscriptionStorageFields(board.spaceId, fieldsIn, existing.rows[0].relatedItems));
     await validateSubscriptionReminderZone(q, fieldsIn.subscriptionReminder);
     existing.rows = await withPlanningAttendees(q, existing.rows);
     if (subscriptionItem(existing.rows[0])) throw fail(409, "Измените напоминание через карточку подписки");
@@ -526,6 +555,8 @@ export function registerPlanningRoutes(app, { requireAuth, query, transaction, a
     const updated = { ...existing.rows[0], ...patch };
     const subscriptionError = board.spaceId === SUBSCRIPTION_CALENDAR_ID && subscriptionCalendarTaskError(updated);
     if (subscriptionError) throw fail(400, subscriptionError);
+    const birthdayError = board.spaceId === BIRTHDAY_CALENDAR_ID && birthdayCalendarTaskError(updated);
+    if (birthdayError) throw fail(400, birthdayError);
     if (["dueOn", "startTime", "durationMinutes", "recurrence"].some((key) => key in patch)) {
       const error = scheduleError(updated) || recurrenceError(updated);
       if (error) throw fail(400, error);

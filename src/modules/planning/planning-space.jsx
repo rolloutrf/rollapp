@@ -28,6 +28,7 @@ import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx"
 import { planningNotePath } from "../../../shared/modules/assistant/assistant-note-tasks.js";
 import { scheduleError } from "../../../shared/modules/calendar/planning-calendar.js";
 import { BOOKING_CALENDAR_ID } from "../../../shared/modules/calendar/booking-calendar.js";
+import { BIRTHDAY_CALENDAR_ID, BIRTHDAY_RECURRENCE, birthdayCalendarTaskError } from "../../../shared/modules/calendar/birthday-calendar.js";
 import { SUBSCRIPTION_CALENDAR_ID, SUBSCRIPTION_REMINDER_MAX_DAYS, SUBSCRIPTION_REMINDER_TIME, subscriptionAmountInput, subscriptionAmountMinor, subscriptionCalendarTaskError } from "../../../shared/modules/calendar/subscription-calendar.js";
 import { SubscriptionCurrencySelect } from "@/modules/calendar/subscription-currency-select.jsx";
 import { RECURRENCE_OPTIONS, recurrenceError } from "../../../shared/modules/planning/planning-recurrence.js";
@@ -70,14 +71,15 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
   const id = useId();
   const mobile = useIsMobile();
   const subscriptions = variant === "subscription";
+  const birthdays = variant === "birthday";
   const previewSubscriptions = useSession()?.user?.previewSubscriptionNotifications;
   const [form, setForm] = useState({
     ...EMPTY_TASK,
     ...task,
     dueOn: task.dueOn || "",
-    startTime: subscriptions || task.unscheduled ? "" : task.startTime || (task.id ? "" : "09:00"),
-    durationMinutes: subscriptions ? 30 : task.durationMinutes || 60,
-    recurrence: task.recurrence || (!task.id && subscriptions ? { frequency: "monthly", until: "" } : null),
+    startTime: subscriptions || birthdays || task.unscheduled ? "" : task.startTime || (task.id ? "" : "09:00"),
+    durationMinutes: subscriptions || birthdays ? 30 : task.durationMinutes || 60,
+    recurrence: task.recurrence || (!task.id && subscriptions ? { frequency: "monthly", until: "" } : birthdays ? BIRTHDAY_RECURRENCE : null),
     amount: task.subscriptionPrice ? subscriptionAmountInput(task.subscriptionPrice) : "",
     currency: task.subscriptionPrice?.currency || "RUB",
     reminderDays: task.subscriptionReminder ? String(task.subscriptionReminder.daysBefore) : "off",
@@ -129,7 +131,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
       setError("Укажите допустимую сумму в выбранной валюте");
       return;
     }
-    const invalid = (subscriptions && subscriptionCalendarTaskError(form)) || (form.attendeeUserIds.length && !form.dueOn ? "Укажите дату встречи с участниками" : "") || scheduleError({ ...form, startTime: subscriptions ? "" : form.dueOn ? form.startTime : "" }) || recurrenceError(form);
+    const invalid = (subscriptions && subscriptionCalendarTaskError(form)) || (birthdays && birthdayCalendarTaskError(form)) || (form.attendeeUserIds.length && !form.dueOn ? "Укажите дату встречи с участниками" : "") || scheduleError({ ...form, startTime: subscriptions || birthdays ? "" : form.dueOn ? form.startTime : "" }) || recurrenceError(form);
     if (invalid) { setError(invalid); return; }
     setBusy(true);
     setError("");
@@ -145,7 +147,11 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
         durationMinutes: form.durationMinutes || 60,
         recurrence: form.recurrence,
       };
-      await onSave(task.id, subscriptions ? {
+      await onSave(task.id, birthdays ? {
+        title: payload.title,
+        dueOn: payload.dueOn,
+        contactIds: form.contactIds,
+      } : subscriptions ? {
         ...payload,
         subscriptionPrice: amountMinor === null ? null : { amountMinor, currency: form.currency },
         subscriptionReminder: form.reminderDays === "off" ? null : { daysBefore: Number(form.reminderDays), timeZone: reminderTimeZone },
@@ -190,8 +196,8 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
     } else setRelatedOpen(false);
   };
   const serviceUrlValid = subscriptions && form.location && !subscriptionCalendarTaskError({ ...form, dueOn: form.dueOn || "2000-01-01" });
-  const editorTitle = subscriptions ? (task.id ? "Редактировать подписку" : "Новая подписка") : (task.id ? "Редактировать задачу" : "Новая задача");
-  const deleteLabel = subscriptions ? "Удалить подписку" : task.recurrence ? "Удалить всю серию" : "Удалить задачу";
+  const editorTitle = subscriptions ? (task.id ? "Редактировать подписку" : "Новая подписка") : birthdays ? (task.id ? "Редактировать день рождения" : "Новый день рождения") : (task.id ? "Редактировать задачу" : "Новая задача");
+  const deleteLabel = subscriptions ? "Удалить подписку" : birthdays ? "Удалить день рождения" : task.recurrence ? "Удалить всю серию" : "Удалить задачу";
   return <>
     <Drawer open onOpenChange={(open) => { if (!open && !busy) { if (relatedOpen) cancelRelated(); else onClose(); } }} swipeDirection={mobile ? "down" : "right"}>
       <DrawerContent className="rollapp-body app-drawer--form">
@@ -209,16 +215,16 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
           </div>
           <DrawerFooter className="planning-related__screen-footer"><Button type="button" onClick={finishRelated}>Готово{form.relatedItems?.length ? ` · ${form.relatedItems.length}` : ""}</Button></DrawerFooter>
         </section> : <>
-        <DrawerClose render={<Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label={subscriptions ? "Закрыть подписку" : "Закрыть задачу"}><X aria-hidden="true" /></DrawerClose>
+        <DrawerClose render={<Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label={subscriptions ? "Закрыть подписку" : birthdays ? "Закрыть день рождения" : "Закрыть задачу"}><X aria-hidden="true" /></DrawerClose>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
           <DrawerHeader className="pr-16 text-left!">
             <DrawerTitle>{editorTitle}</DrawerTitle>
-            <DrawerDescription>{subscriptions ? "Укажите сервис, ссылку, дату следующего списания и период оплаты." : task.id && task.recurrence ? "Изменения применяются ко всей серии событий." : "Добавьте дату, чтобы задача появилась в календаре."}</DrawerDescription>
+            <DrawerDescription>{subscriptions ? "Укажите сервис, ссылку, дату следующего списания и период оплаты." : birthdays ? "Выберите человека из контактов или введите имя вручную. День рождения будет повторяться каждый год." : task.id && task.recurrence ? "Изменения применяются ко всей серии событий." : "Добавьте дату, чтобы задача появилась в календаре."}</DrawerDescription>
           </DrawerHeader>
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             <FieldGroup>
-              <Field><FieldLabel htmlFor={`${id}-title`}>{subscriptions ? "Сервис" : "Название"}</FieldLabel><Input id={`${id}-title`} required maxLength={200} placeholder={subscriptions ? "Например, Яндекс Плюс" : "Что нужно сделать?"} value={form.title} onChange={(e) => change("title", e.target.value)} /></Field>
+              <Field><FieldLabel htmlFor={`${id}-title`}>{subscriptions ? "Сервис" : birthdays ? "Имя" : "Название"}</FieldLabel><Input id={`${id}-title`} required maxLength={200} placeholder={subscriptions ? "Например, Яндекс Плюс" : birthdays ? "Например, Анна" : "Что нужно сделать?"} value={form.title} onChange={(e) => change("title", e.target.value)} /></Field>
               {subscriptions ? <>
                 <div className="grid grid-cols-2 gap-4">
                   <Field>
@@ -234,7 +240,10 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
                 </div>
                 <Field><FieldLabel htmlFor={`${id}-location`}>Ссылка на сервис</FieldLabel><Input id={`${id}-location`} type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" maxLength={500} placeholder="https://example.com" value={form.location} onChange={(e) => change("location", e.target.value)} />{serviceUrlValid && <a className="w-fit underline underline-offset-4" href={form.location} target="_blank" rel="noreferrer">Открыть сервис</a>}</Field>
                 <Field><FieldLabel htmlFor={`${id}-description`}>Заметка</FieldLabel><Textarea id={`${id}-description`} maxLength={5000} rows={4} placeholder="Тариф, стоимость и другие детали" value={form.description} onChange={(e) => change("description", e.target.value)} /></Field>
-              </> : <>
+              </> : birthdays ? <TaskContactPicker searchContacts={searchContacts} value={form.contactIds} contacts={task.contacts} max={1}
+                label="Контакт" selectedLabel="Выбранный контакт" removeLabel="Убрать контакт" placeholder="Найти человека в контактах"
+                description="Необязательно. Если выбрать контакт, его имя подставится выше. Без контакта сохранится имя, введённое вручную."
+                onChange={(value) => change("contactIds", value)} onContactSelected={(contact) => change("title", contact.name)} disabled={busy} /> : <>
                 <Field><FieldLabel htmlFor={`${id}-description`}>Описание</FieldLabel><Textarea id={`${id}-description`} maxLength={5000} rows={4} placeholder="Детали и заметки" value={form.description} onChange={(e) => change("description", e.target.value)} /></Field>
                 <Field><FieldLabel htmlFor={`${id}-location`}>Локация</FieldLabel><Input id={`${id}-location`} maxLength={500} placeholder="Адрес, кабинет или ссылка на звонок" value={form.location} onChange={(e) => change("location", e.target.value)} /></Field>
                 <Field><FieldLabel htmlFor={`${id}-expected-result`}>Ожидаемый результат</FieldLabel><Textarea id={`${id}-expected-result`} maxLength={5000} rows={4} placeholder="Какой результат нужно получить?" value={form.expectedResult} onChange={(e) => change("expectedResult", e.target.value)} /></Field>
@@ -253,7 +262,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
                 <TaskAttendeePicker value={form.attendeeUserIds} attendees={task.attendees} onChange={(value) => change("attendeeUserIds", value)} disabled={busy} />
                 <Field><FieldLabel htmlFor={`${id}-status`}>Список</FieldLabel><Select value={form.columnId || columns[0]?.id} onValueChange={(value) => { change("columnId", value); change("completed", columns.find((column) => column.id === value)?.complete || false); }}><SelectTrigger id={`${id}-status`}><SelectValue>{columns.find((column) => column.id === (form.columnId || columns[0]?.id))?.title}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{columns.map((column) => <SelectItem key={column.id} value={column.id}>{column.title}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
               </>}
-              <Field><FieldLabel htmlFor={`${id}-date`}>{subscriptions ? "Следующее списание" : form.recurrence ? "Начало серии" : "Дата"}</FieldLabel><PlanningDatePicker id={`${id}-date`} value={form.dueOn} onChange={(date) => { change("dueOn", date); if (!date) { change("recurrence", null); } }} label={subscriptions ? "Дата следующего списания" : "Дата задачи"} clearable={!subscriptions} className="w-full" /></Field>
+              <Field><FieldLabel htmlFor={`${id}-date`}>{subscriptions ? "Следующее списание" : birthdays ? "Дата рождения" : form.recurrence ? "Начало серии" : "Дата"}</FieldLabel><PlanningDatePicker id={`${id}-date`} value={form.dueOn} onChange={(date) => { change("dueOn", date); if (!date && !birthdays) { change("recurrence", null); } }} label={subscriptions ? "Дата следующего списания" : birthdays ? "Дата рождения" : "Дата задачи"} clearable={!subscriptions && !birthdays} className="w-full" /></Field>
               {subscriptions && <Field>
                 <FieldLabel htmlFor={`${id}-reminder`}>Напомнить перед списанием</FieldLabel>
                 <Select value={form.reminderDays} disabled={busy} onValueChange={(value) => { if (value) change("reminderDays", value); }}>
@@ -271,7 +280,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
                 </Button>}
                 {reminderCheck === "delivered" && <FieldDescription role="status">Проверочное напоминание во «Входящих»</FieldDescription>}
               </Field>}
-            {form.dueOn && <>
+            {form.dueOn && !birthdays && <>
                 <Field><FieldLabel htmlFor={`${id}-repeat`}>{subscriptions ? "Период оплаты" : "Повторение"}</FieldLabel><Select value={form.recurrence?.frequency || "none"} onValueChange={(frequency) => change("recurrence", frequency === "none" ? null : { frequency, until: form.recurrence?.until || "" })}><SelectTrigger id={`${id}-repeat`}><SelectValue>{RECURRENCE_OPTIONS.find(({ id }) => id === (form.recurrence?.frequency || "none"))?.label}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{RECURRENCE_OPTIONS.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
                 {form.recurrence && <Field><FieldLabel htmlFor={`${id}-repeat-until`}>{subscriptions ? "Последнее списание" : "Окончание повторения"}</FieldLabel><PlanningDatePicker id={`${id}-repeat-until`} value={form.recurrence.until} onChange={(until) => change("recurrence", { ...form.recurrence, until })} label={subscriptions ? "Дата последнего списания" : "Окончание повторения"} clearable className="w-full">{form.recurrence.until ? undefined : subscriptions ? "Без даты окончания" : "Без окончания"}</PlanningDatePicker><p className="text-muted-foreground text-xs">{form.recurrence.until ? "Включая выбранную дату. " : subscriptions ? "Списания повторяются без даты окончания. " : "Повторяется без ограничения по дате. "}{["monthly", "yearly"].includes(form.recurrence.frequency) && "Если такой даты нет в месяце, повтор пропускается."}{form.recurrence.frequency === "weekdays" && "С понедельника по пятницу."}</p></Field>}
                   {!subscriptions && <><Field><FieldLabel htmlFor={`${id}-time`}>Начало</FieldLabel><Input id={`${id}-time`} type="time" value={form.startTime} onChange={(event) => change("startTime", event.target.value)} /></Field>
@@ -289,7 +298,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
     </Drawer>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
       <AlertDialogContent className="rollapp-body">
-        <AlertDialogHeader><AlertDialogTitle>{subscriptions ? "Удалить подписку?" : task.recurrence ? "Удалить всю серию?" : "Удалить задачу?"}</AlertDialogTitle><AlertDialogDescription>{subscriptions ? `«${task.title}» и все будущие списания исчезнут из календаря.` : <>«{task.title}» исчезнет из доски и календаря.{task.recurrence && " Все повторы будут удалены."}</>}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>{subscriptions ? "Удалить подписку?" : birthdays ? "Удалить день рождения?" : task.recurrence ? "Удалить всю серию?" : "Удалить задачу?"}</AlertDialogTitle><AlertDialogDescription>{subscriptions ? `«${task.title}» и все будущие списания исчезнут из календаря.` : birthdays ? `День рождения «${task.title}» и все его повторы исчезнут из календаря.` : <>«{task.title}» исчезнет из доски и календаря.{task.recurrence && " Все повторы будут удалены."}</>}</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel disabled={busy}>Отмена</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={busy} onClick={remove}>Удалить</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -337,6 +346,7 @@ function PlanningBoardStart() {
 function PlanningSpaceContent({ spaceId, activeTab }) {
   const createSpace = usePlanningSpaceSelection()?.createAction;
   const subscriptions = activeTab === "calendar" && spaceId === SUBSCRIPTION_CALENDAR_ID;
+  const birthdays = activeTab === "calendar" && spaceId === BIRTHDAY_CALENDAR_ID;
   const api = planningApi(spaceId, activeTab);
   const [tasks, setTasks] = useState([]);
   const [columns, setColumns] = useState([]);
@@ -347,7 +357,7 @@ function PlanningSpaceContent({ spaceId, activeTab }) {
   const [reviewTask, setReviewTask] = useState(null);
   const reviewedCare = purchaseCareItem(reviewTask);
   const reviewedSubscription = subscriptionItem(reviewTask);
-  const [assistantDraft, clearAssistantDraft] = usePlanningAssistantDraft(activeTab === "todo" ? "draft_task" : activeTab === "calendar" && !subscriptions ? "draft_event" : null);
+  const [assistantDraft, clearAssistantDraft] = usePlanningAssistantDraft(activeTab === "todo" ? "draft_task" : activeTab === "calendar" && !subscriptions && !birthdays ? "draft_event" : null);
   useEffect(() => {
     let current = true;
     setLoading(true);
@@ -360,7 +370,7 @@ function PlanningSpaceContent({ spaceId, activeTab }) {
   const save = async (id, payload, { quiet = false } = {}) => {
     const { task } = id ? await api.patch(`tasks/${id}`, payload) : await api.post("tasks", payload);
     setTasks((current) => id ? current.map((item) => item.id === id ? task : item) : [...current, task]);
-    if (!quiet) toast.success(subscriptions ? (id ? "Подписка сохранена" : "Подписка добавлена") : (id ? "Задача сохранена" : "Задача добавлена"));
+    if (!quiet) toast.success(subscriptions ? (id ? "Подписка сохранена" : "Подписка добавлена") : birthdays ? (id ? "День рождения сохранён" : "День рождения добавлен") : (id ? "Задача сохранена" : "Задача добавлена"));
     return task;
   };
   const edit = (task) => {
@@ -377,7 +387,7 @@ function PlanningSpaceContent({ spaceId, activeTab }) {
   const remove = async (id) => {
     await api.delete(`tasks/${id}`);
     setTasks((current) => current.filter((task) => task.id !== id));
-    toast.success(subscriptions ? "Подписка удалена" : "Задача удалена");
+    toast.success(subscriptions ? "Подписка удалена" : birthdays ? "День рождения удалён" : "Задача удалена");
   };
   const assistantColumn = columns.find((column) => !column.complete) || columns[0];
   const task = editor || (assistantDraft && !loading && !error && assistantColumn ? {
@@ -385,17 +395,17 @@ function PlanningSpaceContent({ spaceId, activeTab }) {
     columnId: assistantColumn.id, completed: false,
   } : null);
   return <section className={`app-page planning-space typeset typeset-rollapp planning-space--${activeTab}`}>
-    <h1 className="sr-only">{subscriptions ? "Календарь подписок" : activeTab === "calendar" ? "Календарь планирования" : activeTab === "todo" ? "To Do на каждый день" : "Kanban-доска"}</h1>
+    <h1 className="sr-only">{subscriptions ? "Календарь подписок" : birthdays ? "Календарь дней рождения" : activeTab === "calendar" ? "Календарь планирования" : activeTab === "todo" ? "To Do на каждый день" : "Kanban-доска"}</h1>
     <div className="not-typeset planning-tools rollapp-body">
       {loading ? <div className="planning-space__status" role="status"><Spinner />Загружаем задачи…</div> : error ? <Alert variant="destructive"><AlertDescription>{error}<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Повторить</Button></AlertDescription></Alert> : activeTab === "kanban" ? (
         <PlanningKanban createSpace={createSpace} onCreate={(column) => setEditor({ ...EMPTY_TASK, unscheduled: true, columnId: column?.id, completed: column?.complete || false })} api={api} tasks={tasks} columns={columns} onTasksChange={setTasks} onColumnsChange={setColumns} onSave={save} onEdit={edit} />
       ) : activeTab === "calendar" ? (
-        <PlanningCalendar subscriptions={subscriptions} createSpace={createSpace} deviceSync={!subscriptions} spaceId={spaceId} onSave={save} tasks={tasks} columns={columns} onEdit={edit} onCreate={(schedule) => setEditor({ ...EMPTY_TASK, ...(subscriptions ? { recurrence: { frequency: "monthly", until: "" }, unscheduled: true, durationMinutes: 30 } : {}), columnId: columns[0]?.id, completed: columns[0]?.complete || false, ...schedule, ...(subscriptions ? { startTime: "", durationMinutes: 30 } : {}) })} />
+        <PlanningCalendar subscriptions={subscriptions} birthdays={birthdays} createSpace={createSpace} deviceSync={!subscriptions && !birthdays} spaceId={spaceId} onSave={save} tasks={tasks} columns={columns} onEdit={edit} onCreate={(schedule) => setEditor({ ...EMPTY_TASK, ...(subscriptions ? { recurrence: { frequency: "monthly", until: "" }, unscheduled: true, durationMinutes: 30 } : birthdays ? { recurrence: BIRTHDAY_RECURRENCE, unscheduled: true, durationMinutes: 30 } : {}), columnId: columns[0]?.id, completed: columns[0]?.complete || false, ...schedule, ...(subscriptions || birthdays ? { startTime: "", durationMinutes: 30 } : {}) })} />
       ) : (
         <PlanningDailyTodo createSpace={createSpace} tasks={tasks} columns={columns} onSave={save} onEdit={edit} onReview={setReviewTask} onCreate={(dueOn, startTime, draft = {}) => setEditor({ ...EMPTY_TASK, ...draft, dueOn, startTime: startTime || "", unscheduled: !startTime, durationMinutes: 30, columnId: columns.find((column) => !column.complete)?.id || columns[0]?.id, completed: false })} />
       )}
     </div>
-    {task && !reviewTask && <TaskEditor variant={subscriptions ? "subscription" : "task"} task={task} columns={columns} onClose={() => { setEditor(null); clearAssistantDraft(); }} onSave={save} onDelete={remove} />}
+    {task && !reviewTask && <TaskEditor variant={subscriptions ? "subscription" : birthdays ? "birthday" : "task"} task={task} columns={columns} onClose={() => { setEditor(null); clearAssistantDraft(); }} onSave={save} onDelete={remove} />}
     {reviewTask && (reviewedCare ? <WishPurchaseCare key={reviewTask.id} purchaseId={reviewedCare.id}
       onClose={() => setReviewTask(null)} onChanged={syncCareReminders} />
       : reviewedSubscription ? <WishSubscription key={reviewTask.id} id={reviewedSubscription.id}

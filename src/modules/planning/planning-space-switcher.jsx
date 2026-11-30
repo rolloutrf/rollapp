@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network } from "lucide-react";
+import { CakeSlice, CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { usePlanningSpaces } from "@/modules/planning/use-planning-spaces.js";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -79,7 +79,7 @@ export function PlanningSpaceMenu({ kind, selected, onSelect, spaces, loading, e
   const calendar = kind === "calendar", todo = kind === "todo";
   const { icon: Icon } = SPACE_COPY[kind];
   const selectedSpace = spaces.find((space) => space.id === selected);
-  const SelectedIcon = selectedSpace?.subscriptions ? CreditCard : Icon;
+  const SelectedIcon = selectedSpace?.birthdays ? CakeSlice : selectedSpace?.subscriptions ? CreditCard : Icon;
   const label = selectedSpace?.title || (loading ? "Загрузка…" : calendar ? "Выберите календарь" : todo ? "Выберите To Do-лист" : "Выберите доску");
   return (
     <DropdownMenu>
@@ -88,7 +88,7 @@ export function PlanningSpaceMenu({ kind, selected, onSelect, spaces, loading, e
       </DropdownMenuTrigger>
       <DropdownMenuContent className="rollapp-body global-service-select__content app-navigation-popup w-max min-w-(--anchor-width) max-w-(--available-width)" align="center" side={mobile ? "top" : "bottom"}>
         {spaces.map((space) => {
-          const SpaceIcon = space.subscriptions ? CreditCard : Icon;
+          const SpaceIcon = space.birthdays ? CakeSlice : space.subscriptions ? CreditCard : Icon;
           return <DropdownMenuItem key={space.id} onClick={() => onSelect(space.id)} aria-current={selected === space.id ? "true" : undefined}>
             <SpaceIcon aria-hidden="true" /><span className="flex-1">{space.title}</span>{selected === space.id && <Check aria-hidden="true" />}
           </DropdownMenuItem>;
