@@ -196,8 +196,7 @@ try {
     assert.equal(await button("Сохранить").isDisabled(), true);
     await back.click();
     await menu.waitFor();
-    await personal.focus();
-    await page.keyboard.press("Enter");
+    await personal.press("Enter");
     await name.fill("Черновик имени");
     const addressTypography = await page.locator("#settings-profile-address").evaluate(input => {
       const prefix = input.closest('[data-slot="input-group"]').querySelector('[data-slot="input-group-addon"] span');
@@ -591,9 +590,8 @@ try {
     assert(tabMetrics.every(({ height, left, right, scroll, width: client, size, leading }) => height === 48
       && left >= 0 && right <= width && scroll <= client + 1 && size === "18px" && leading === "28px"));
     assert.notEqual(tabMetrics[0].color, tabMetrics[0].background);
-    await walletTab.focus();
-    await page.keyboard.press("ArrowRight");
-    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Покупки");
+    await walletTab.press("ArrowRight");
+    await purchasesTab.and(page.locator(":focus")).waitFor();
     await page.keyboard.press("Enter");
     await tabs.getByRole("tab", { name: "Покупки", selected: true }).waitFor();
     await balance.waitFor({ state: "hidden" });
