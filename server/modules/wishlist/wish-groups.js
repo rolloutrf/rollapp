@@ -1,6 +1,7 @@
 import { query } from "../../db.js";
+import { WISHLIST_SPACE_IDS } from "../../../shared/modules/wishlist/wishlist-business.js";
 
-const wishGroupSpaces = new Set(["products", "places", "events", "media", "food", "transport"]);
+const wishGroupSpaces = new Set(WISHLIST_SPACE_IDS);
 
 export async function syncWishGroupMemberships({ client, wishId, listIds, userId }) {
   const removed = await client.query(

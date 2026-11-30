@@ -159,6 +159,8 @@ api.patch = async (path, payload) => {
     || state.sales.find((item) => path === `/wishlist-business/products/sales/${encodeURIComponent(item.id)}`);
   if (!item) throw new Error(`Unexpected fixture mutation: ${path}`);
   Object.assign(item, payload);
+  const sourceWish = wishes.find((wish) => item.id === `wish-sale:${wish.id}`);
+  if (sourceWish) sourceWish.sale = { id: item.id, space: item.space, active: Boolean(item.active) };
   publishSellerItem(item);
   return { id: item.id, item: clone(item) };
 };
@@ -174,6 +176,8 @@ api.post = async (path, payload) => {
     const existing = state.sales.find((item) => item.id === id);
     if (existing) return { id, item: clone(existing), replayed: true };
     state.sales.push({ ...fields, id, space: "products", personalSale: true, business: personal });
+    const sourceWish = wishes.find((wish) => wish.id === wishId);
+    if (sourceWish) sourceWish.sale = { id, space: "products", active: Boolean(fields.active) };
     throw new Error("Ответ сервера потерян");
   }
   if (path === "/wishlist-business/products/items") {

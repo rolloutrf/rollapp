@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS place_waitlist (
  PRIMARY KEY(place_id, user_id)
 );
 `;
+export const placeListingsSpaceConstraints = `
+ALTER TABLE place_listings DROP CONSTRAINT IF EXISTS place_listings_space_check;
+ALTER TABLE place_listings ADD CONSTRAINT place_listings_space_check
+ CHECK (space IN (${spacesSql}));
+`;
 export const spaceSchema = z.enum(WISHLIST_SPACE_IDS);
 export const waitBodySchema = z.object({ waiting: z.boolean() }).strict();
 const fail = (res, status, error) => res.status(status).json({ error });

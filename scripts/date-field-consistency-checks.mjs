@@ -7,8 +7,8 @@ async function settleCalendar(calendar) {
   });
 }
 
-async function selectCalendarOption(page, calendar, label, name) {
-  await calendar.getByRole('combobox', { name: label, exact: true }).click();
+export async function selectCalendarOption(page, trigger, name) {
+  await trigger.click();
   const popup = page.locator('[data-slot="select-content"]:visible');
   await popup.waitFor();
   await popup.evaluate(async (element) => {
@@ -17,9 +17,6 @@ async function selectCalendarOption(page, calendar, label, name) {
   const option = popup.getByRole('option', { name, exact: true });
   await option.scrollIntoViewIfNeeded();
   await option.click();
-  await popup.evaluate(async (element) => {
-    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
-  });
   await popup.waitFor({ state: 'hidden' });
 }
 
@@ -30,6 +27,13 @@ function fieldAppearance(element) {
     css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius,
     css.borderTopColor, css.borderTopWidth, css.backgroundColor, css.paddingInlineStart, css.paddingInlineEnd,
   ];
+}
+
+async function settleFieldColors(field) {
+  await field.evaluate(async (element) => {
+    getComputedStyle(element).borderTopColor;
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+  });
 }
 
 // Real unsaved forms. Read effects are rejected without replacement; every
@@ -95,6 +99,7 @@ export async function runDateFieldConsistencyChecks(browser, origin, widths) {
         await date.scrollIntoViewIfNeeded();
         await page.screenshot({ path: `/tmp/rollapp-date-field-birthday-${width}.png`, animations: "disabled" });
         await page.evaluate(() => document.documentElement.classList.remove("dark"));
+        await Promise.all([settleFieldColors(date), settleFieldColors(input)]);
         assert.deepEqual(await date.evaluate(fieldAppearance), await input.evaluate(fieldAppearance), `${width}: light theme field appearance`);
         await page.screenshot({ path: `/tmp/rollapp-date-field-birthday-light-${width}.png`, animations: "disabled" });
         await page.evaluate(() => document.documentElement.classList.add("dark"));
@@ -112,8 +117,8 @@ export async function runDateFieldConsistencyChecks(browser, origin, widths) {
     assert.equal(await draft.inputValue(),'Черновик даты',`${form}: cancel discarded parent draft`);
     for(const [index,label] of labels.entries()) {
       await trigger(label).click(); await calendar.waitFor();
-      await selectCalendarOption(page, calendar, 'Год', '2026');
-      await selectCalendarOption(page, calendar, 'Месяц', 'окт.');
+      await selectCalendarOption(page, calendar.getByRole('combobox', { name: 'Год', exact: true }), '2026');
+      await selectCalendarOption(page, calendar.getByRole('combobox', { name: 'Месяц', exact: true }), 'окт.');
       if(index===1) assert(await calendar.locator('button[data-day="16.10.2026"]').isDisabled(),`${form}: end date permits a day before the start`);
       await calendar.locator(`button[data-day="${index===0?'17':'18'}.10.2026"]`).click();
       await calendar.waitFor({state:'hidden'});

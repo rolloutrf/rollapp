@@ -34,6 +34,8 @@ try {
         ), notification_reminders AS (
           SELECT gen_random_uuid() AS id, id AS user_id, ''::text AS title, current_date AS start_on,
             localtime AS remind_at, false AS repeats_daily, statement_timestamp() AS updated_at FROM users LIMIT 0
+        ), user_notifications AS (
+          SELECT id AS user_id, ''::text AS kind, ''::text AS source_id FROM users LIMIT 0
         ),`;
         await client.query(`${dueNotifications.replace('WITH clock', `WITH ${existingColumns} clock`)} SELECT 1 FROM due LIMIT 0`);
       }

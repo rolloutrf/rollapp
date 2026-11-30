@@ -581,6 +581,12 @@ async function checkNotifications(page, width, height) {
     title: 'Запрос на платную встречу: Разбор', actionPath: '/app/planning?tab=calendar&space=booking&booking=paid-request',
     scheduledAt: '2026-11-19T07:00:00Z', localDay: '2026-11-19', localTime: '10:00', read: true,
   });
+  const subscriptionNotice = {
+    id: '5', kind: 'custom', subscriptionCharge: true, title: 'Списание по подписке «Музыка» · 22.11.2026',
+    actionPath: '/app/planning?tab=calendar&space=subscriptions&view=day&date=2026-11-22',
+    scheduledAt: '2026-11-19T06:00:00Z', localDay: '2026-11-19', localTime: '09:00', read: true,
+  };
+  notices.push(subscriptionNotice);
   await page.route('**/api/profile-bookings/booking-request', async route => {
     bookingDecision = route.request().postDataJSON()?.decision;
     notices[1].bookingStatus = bookingDecision === 'confirm' ? 'confirmed' : 'declined';
@@ -648,6 +654,8 @@ async function checkNotifications(page, width, height) {
   await inboxTab.waitFor();
   assert.equal(await inboxTab.getAttribute('data-active'), '');
   await dialog.getByText('Здесь появляются сработавшие напоминания и события из Rollapp.', { exact: true }).waitFor();
+  const subscriptionLink = dialog.getByRole('link', { name: /Подписки.*Списание по подписке «Музыка»/ });
+  assert.equal(await subscriptionLink.getAttribute('href'), subscriptionNotice.actionPath);
   await settlePopup(dialog);
   const bounds = await dialog.boundingBox();
   assert.equal(bounds.width, width < 768 ? width : 576);

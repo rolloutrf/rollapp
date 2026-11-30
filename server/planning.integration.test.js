@@ -214,6 +214,55 @@ test("planning persists both views and isolates owners on production PostgreSQL"
     assert.equal((await request("PATCH", `/${namedTask.id}${scoped}`, { title: "Сохранено" })).body.task.title, "Сохранено");
     assert.equal((await request("DELETE", `/${namedTask.id}${scoped}`)).status, 200);
 
+    // The subscription calendar is a permanent synthetic space: it persists
+    // account-owned tasks without requiring a planning_spaces row.
+    const subscriptionScope = "?space=subscriptions&view=calendar";
+    assert.deepEqual((await request("GET", subscriptionScope)).body.tasks, []);
+    assert.equal((await request("POST", subscriptionScope, { title: "Музыка" })).status, 400);
+    assert.equal((await request("POST", subscriptionScope, { title: "Музыка", dueOn: localDateKey(new Date()), location: "ftp://music.example" })).status, 400);
+    const subscriptionPrice = { amountMinor: 49950, currency: "RUB" };
+    const subscriptionReminder = { daysBefore: 3, timeZone: "Europe/Moscow" };
+    assert.equal((await request("POST", "", { title: "Обычная задача", subscriptionPrice })).status, 400);
+    const subscriptionResult = await request("POST", subscriptionScope, {
+      title: "Музыка",
+      description: "Семейный тариф",
+      location: "https://music.example/account",
+      dueOn: localDateKey(new Date()),
+      recurrence: { frequency: "monthly", until: "" },
+      columnId: "active",
+      startTime: "",
+      durationMinutes: 30,
+      subscriptionPrice,
+      subscriptionReminder,
+    });
+    assert.equal(subscriptionResult.status, 201);
+    const subscription = subscriptionResult.body.task;
+    assert.equal(subscription.columnId, "active");
+    assert.equal(subscription.location, "https://music.example/account");
+    assert.deepEqual(subscription.subscriptionPrice, subscriptionPrice);
+    assert.deepEqual(subscription.subscriptionReminder, subscriptionReminder);
+    assert.deepEqual(subscription.relatedItems, []);
+    assert.deepEqual((await request("GET", subscriptionScope)).body.tasks[0].subscriptionPrice, subscriptionPrice);
+    assert.deepEqual((await request("GET", subscriptionScope, undefined, tokens[1])).body.tasks, []);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionReminder }, tokens[1])).status, 404);
+    assert.equal((await request("PATCH", `/${id}`, { subscriptionReminder })).status, 400);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionReminder: { daysBefore: 31, timeZone: "UTC" } })).status, 400);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionReminder: { daysBefore: 3, timeZone: "Not/AZone" } })).status, 400);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { attendeeUserIds: [otherId] })).status, 400);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionPrice: { amountMinor: -1, currency: "RUB" } })).status, 400);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { dueOn: "" })).status, 400);
+    const updatedSubscription = (await request("PATCH", `/${subscription.id}${subscriptionScope}`, { location: "https://music.example/billing", relatedItems: [] })).body.task;
+    assert.equal(updatedSubscription.location, "https://music.example/billing");
+    assert.deepEqual(updatedSubscription.subscriptionPrice, subscriptionPrice);
+    assert.deepEqual(updatedSubscription.subscriptionReminder, subscriptionReminder);
+    const sameDay = { daysBefore: 0, timeZone: "Europe/Moscow" };
+    assert.deepEqual((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionReminder: sameDay })).body.task.subscriptionReminder, sameDay);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionReminder: null })).body.task.subscriptionReminder, null);
+    const euroPrice = { amountMinor: 799, currency: "EUR" };
+    assert.deepEqual((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionPrice: euroPrice })).body.task.subscriptionPrice, euroPrice);
+    assert.equal((await request("PATCH", `/${subscription.id}${subscriptionScope}`, { subscriptionPrice: null })).body.task.subscriptionPrice, null);
+    assert.equal((await request("DELETE", `/${subscription.id}${subscriptionScope}`)).status, 200);
+
     // To Do lists use the same persisted space boundary as boards and calendars.
     const todoResult = await request("POST", "/spaces", { kind: "todo", title: "Личный To Do-лист" });
     assert.equal(todoResult.status, 201);

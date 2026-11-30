@@ -163,11 +163,11 @@ try{
      assert(Math.abs(sectionMenu.x + sectionMenu.width / 2 - (c.x + c.width / 2)) < 1, 'Desktop section menu must remain centered');
      assert(sectionMenu.x >= 0 && sectionMenu.x + sectionMenu.width <= width, 'Desktop section menu exceeds viewport width');
      await page.keyboard.press('End');
-     const transport = popup.getByRole('option', { name: 'Транспорт', exact: true });
-     await transport.and(page.locator('[data-highlighted]')).waitFor();
+     const property = popup.getByRole('option', { name: 'Пространство', exact: true });
+     await property.and(page.locator('[data-highlighted]')).waitFor();
      await page.keyboard.press('Enter');
-     await page.waitForURL('**/app/wishes?tab=transport');
-     await select.getByText('Транспорт', { exact: true }).waitFor();
+     await page.waitForURL('**/app/wishes?tab=property');
+     await select.getByText('Пространство', { exact: true }).waitFor();
      await select.locator('[data-slot="select-value"] svg').waitFor();
      await sphere.click();
      const menu = page.locator('.sphere-switcher__panel');

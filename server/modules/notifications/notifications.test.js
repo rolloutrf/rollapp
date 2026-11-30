@@ -18,7 +18,7 @@ function fixture(secret = token, overrides = {}) {
     transaction: callback => callback({ query }),
     ...overrides,
   });
-  async function call(route, { user, authorization, body, params } = {}) {
+  async function call(route, { user, authorization, body, params, host = "127.0.0.1:5172", remoteAddress = "127.0.0.1" } = {}) {
     const handlers = routes.get(route);
     const result = { status: 200, headers: {} };
     const res = {
@@ -28,7 +28,7 @@ function fixture(secret = token, overrides = {}) {
       json(body) { result.body = body; },
       end() {},
     };
-    const req = { user, body, params, query: {}, get: name => name === 'authorization' ? authorization : undefined };
+    const req = { user, body, params, query: {}, socket: { remoteAddress }, get: name => name === 'authorization' ? authorization : name === 'host' ? host : undefined };
     const visit = index => handlers[index](req, res, () => visit(index + 1));
     await visit(0);
     return result;
@@ -50,6 +50,44 @@ test('the eve route only accepts the configured worker credential and returns no
   assert.equal(queries[0].args, undefined);
   assert.match(queries[0].sql, /ON CONFLICT \(user_id, kind, source_id, local_day, local_time\) DO NOTHING/);
   assert.match(queries[1].sql, /FOR UPDATE SKIP LOCKED/);
+});
+
+test('preview subscription delivery requires a loopback session and only uses the authenticated owner', async () => {
+  const registered = new Set();
+  const previewSubscriptions = {
+    enabled: id => registered.has(id),
+    setEnabled: (id, enabled) => enabled ? registered.add(id) : registered.delete(id),
+  };
+  const { call, queries, workerHealthy } = fixture('', { previewSubscriptions });
+  const user = { id: 'preview-owner' };
+  const check = 'post /api/notifications/preview/subscriptions/check';
+  assert.equal((await call(check)).status, 401);
+  assert.equal((await call(check, { user, host: 'example.com:5172' })).status, 404);
+  assert.equal((await call(check, { user, remoteAddress: '192.168.1.2' })).status, 404);
+  assert.equal(queries.length, 0);
+  assert.equal((await call(check, { user, body: { userId: 'other', clock: '2050-01-01' } })).status, 204);
+  assert.deepEqual(queries[0].args, [[user.id]]);
+  assert.match(queries[0].sql, /t\.user_id=ANY\(\$1::text\[\]\)/);
+  assert.doesNotMatch(queries[0].sql, /notification_delivery_outbox|FROM notification_reminders/);
+  assert.equal(queries.length, 1);
+  assert.equal(workerHealthy(), false);
+  const test = 'post /api/notifications/preview/subscriptions/:id';
+  const id = '52dd75ba-c6f1-4f13-81d0-ebaaab67f7e9';
+  assert.equal((await call(test, { user, params: { id }, body: { userId: 'other' } })).status, 404);
+  assert.deepEqual(queries[1].args, [user.id, id]);
+  assert.match(queries[1].sql, /t\.user_id=\$1 AND t\.id=\$2/);
+  const background = 'patch /api/notifications/preview/subscriptions/background';
+  assert.equal((await call(background, { body: { enabled: true } })).status, 401);
+  assert.equal((await call(background, { user, host: 'example.com', body: { enabled: true } })).status, 404);
+  assert.equal((await call(background, { user, body: { enabled: true, userId: 'other' } })).status, 400);
+  assert.deepEqual((await call(background, { user, body: { enabled: true } })).body, { previewSubscriptionBackground: true });
+  assert.deepEqual([...registered], [user.id]);
+  assert.equal((await call(check, { user })).status, 204);
+  assert.equal(queries.length, 2, 'an enrolled account is checked only by the background worker');
+  assert.equal((await call('get /api/notifications', { user })).body.previewSubscriptionBackground, true);
+  assert.equal((await call('get /api/notifications', { user: { id: 'other' } })).body.previewSubscriptionBackground, false);
+  assert.deepEqual((await call(background, { user, body: { enabled: false } })).body, { previewSubscriptionBackground: false });
+  assert.equal(registered.size, 0);
 });
 
 test('notification reads and read markers use the authenticated account', async () => {

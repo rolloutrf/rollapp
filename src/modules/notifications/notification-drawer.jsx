@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlarmClock, Bell, CalendarCheck, CalendarDays, Mail, MapPin, Pill, Smartphone } from 'lucide-react';
+import { AlarmClock, Bell, CalendarCheck, CalendarDays, CreditCard, Mail, MapPin, Pill, Smartphone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MessageDrawer, MessageDrawerHeading } from '@/components/messenger';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,9 @@ function applicationServerKey(value) {
   return Uint8Array.from(bytes, character => character.charCodeAt(0));
 }
 
-export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
+export const PREVIEW_NOTIFICATION_EVENT = 'rollapp:preview-subscription-notification';
+
+export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previewSubscriptions = false }) {
   const heading = useRef(null);
   const nextEditor = useRef(null);
   const [section, setSection] = useState('inbox');
@@ -39,6 +41,7 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
     bookingEmail: true, bookingPush: false,
   };
   const reminders = inbox?.reminders ?? [];
+  const subscriptionBackground = inbox?.previewSubscriptionBackground;
   const delivery = inbox?.delivery ?? {};
   const pushAvailable = Boolean(delivery.pushEnabled && delivery.pushPublicKey && 'serviceWorker' in navigator
     && 'PushManager' in window && 'Notification' in window);
@@ -57,6 +60,9 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
       if (pending || document.hidden) return;
       pending = true;
       try {
+        if (previewSubscriptions && subscriptionBackground === false) {
+          await api.post(`${path}/preview/subscriptions/check`, {}, { signal: request.signal });
+        }
         const data = await api.get(open ? `${path}?preview=1` : path, { signal: request.signal });
         if (!request.signal.aborted) { setInbox(data); setError(''); }
       } catch (err) {
@@ -71,7 +77,14 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [open, busy, reload]);
+  }, [open, busy, reload, previewSubscriptions, subscriptionBackground]);
+
+  useEffect(() => {
+    if (!previewSubscriptions) return;
+    const refresh = () => setReload((revision) => revision + 1);
+    window.addEventListener(PREVIEW_NOTIFICATION_EVENT, refresh);
+    return () => window.removeEventListener(PREVIEW_NOTIFICATION_EVENT, refresh);
+  }, [previewSubscriptions]);
 
   useEffect(() => {
     if (!open || section !== 'settings' || !pushAvailable) return;
@@ -103,6 +116,16 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
         ...preferences, medicationReminders: canAccessHealth && preferences.medicationReminders, [key]: value,
       });
       setInbox(current => ({ ...current, preferences: data.preferences }));
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveSubscriptionBackground(enabled) {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api.patch(`${path}/preview/subscriptions/background`, { enabled });
+      setInbox(current => ({ ...current, previewSubscriptionBackground: data.previewSubscriptionBackground }));
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -243,6 +266,14 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth }) {
                   <Switch checked={preferences.dailyOverview} disabled={busy}
                     onCheckedChange={value => void savePreference('dailyOverview', value)} />
                 </label>
+                {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3">
+                  <span className="grid min-w-0 gap-1">
+                    <span>Подписки при закрытой вкладке</span>
+                    <small className="text-xs text-muted-foreground">Напоминания приходят во «Входящие», пока работает локальный предпросмотр.</small>
+                  </span>
+                  <Switch checked={subscriptionBackground} disabled={busy}
+                    onCheckedChange={value => void saveSubscriptionBackground(value)} />
+                </label>}
               </section>
               <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-delivery-heading">
                 <header className="grid gap-1">
@@ -300,9 +331,10 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
   const booking = notice.kind.startsWith('booking_');
   const bookingRequest = notice.kind === 'booking_request';
   const nearbyFriend = custom && notice.nearbyFriend === true;
-  const Icon = booking ? CalendarCheck : nearbyFriend ? MapPin : custom ? Bell : medication ? Pill : CalendarDays;
+  const subscriptionCharge = custom && notice.subscriptionCharge === true;
+  const Icon = booking ? CalendarCheck : nearbyFriend ? MapPin : subscriptionCharge ? CreditCard : custom ? Bell : medication ? Pill : CalendarDays;
   const title = booking ? notice.title : custom ? notice.title : medication ? 'Напоминание о приёме препаратов' : 'Утренний обзор';
-  const category = booking ? 'Запись' : nearbyFriend ? 'Друзья' : custom ? 'Напоминание' : medication ? 'Здоровье' : 'Обзор дня';
+  const category = booking ? 'Запись' : nearbyFriend ? 'Друзья' : subscriptionCharge ? 'Подписки' : custom ? 'Напоминание' : medication ? 'Здоровье' : 'Обзор дня';
   const destination = nearbyFriend ? '/app/friends/map' : medication ? '/app/spheres/health?tab=medications' : `/app/planning?tab=todo&date=${notice.localDay}`;
   const className = `flex min-h-12 items-start gap-3 rounded-xl border p-3 ${notice.read ? '' : 'bg-muted/40'}`;
   const responseLabel = bookingRequest && notice.bookingStatus !== 'pending'
@@ -332,8 +364,8 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
         </>}
     </div>}
   </div></li>;
-  const bookingDestination = booking && notice.actionPath ? notice.actionPath : destination;
-  return <li className="min-w-0">{custom && !nearbyFriend ? <div className={className}>{content}</div> :
-    <Link to={bookingDestination} onClick={onSelect} className={`${className} hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring`}>{content}</Link>}
+  const actionDestination = (booking || subscriptionCharge) && notice.actionPath ? notice.actionPath : destination;
+  return <li className="min-w-0">{custom && !nearbyFriend && !(subscriptionCharge && notice.actionPath) ? <div className={className}>{content}</div> :
+    <Link to={actionDestination} onClick={onSelect} className={`${className} hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring`}>{content}</Link>}
   </li>;
 }

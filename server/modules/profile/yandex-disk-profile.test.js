@@ -55,7 +55,8 @@ function fixture() {
         } else {
           const { next, nextHead } = await prepare({ query });
           calls.push("commit");
-          user = { ...user, ...next, disk_profile_head: nextHead };
+          user = { ...user, ...next, disk_profile_head: nextHead,
+            enabled_planning_sections: patch.enabledPlanningSections ?? user.enabled_planning_sections };
         }
         return user;
       });
@@ -100,6 +101,15 @@ test("a failed upload or a concurrent write cannot replace the current head", as
   assert.equal(results.find((result) => result.status === "rejected").reason.code, "DISK_PROFILE_CONFLICT");
   assert.equal(calls.filter((call) => call === "commit").length, 2);
   assert.equal((await storage.read(current())).name, current().name);
+});
+
+test("a profile patch saves planning sections alongside unchanged Disk profile fields", async () => {
+  const { storage, current, files } = fixture();
+  const initial = await storage.save(current(), {}, { activate: true });
+  const saved = await storage.save(initial, { bio: initial.bio, enabledPlanningSections: [] });
+  assert.deepEqual(saved.enabled_planning_sections, []);
+  assert.equal(saved.disk_profile_head, initial.disk_profile_head);
+  assert.equal(files.size, 1);
 });
 
 test("wrong account, altered files and missing files fail closed", async () => {

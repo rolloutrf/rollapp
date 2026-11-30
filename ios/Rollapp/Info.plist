@@ -20,6 +20,49 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Rollapp читает события выбранных вами календарей, чтобы показывать их в расписании Rollapp.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера нужна для записи сторис по нажатию «Записать».</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Микрофон нужен для записи звука в сторис и диктовки в Ассистенте после нажатия соответствующей кнопки.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Распознавание речи превращает диктовку на русском в черновик сообщения для Ассистента.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rollapp обновляет вашу геопозицию для взаимных друзей, пока приложение открыто и передача включена в настройках карты.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>rf.rollapp.kanban-column</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>rf.rollapp.kanban-task</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>rf.rollapp.planning-note</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>rf.rollapp.calendar-move</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>rf.rollapp.education-drag</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

@@ -3,10 +3,12 @@ import { noteTasksReview } from './assistant-note-tasks.js';
 import { isPlanningDate } from '../planning/planning.js';
 import { scheduleError } from '../calendar/planning-calendar.js';
 import { SPHERE_TABS } from '../shell/sphere-tabs.js';
+import presets from './assistant-presets.json' with { type: 'json' };
 
-export const ASSISTANT_WISH_EXAMPLE = 'Добавь кофемолку за 4 500 ₽ в список «Кухня»';
-export const ASSISTANT_PRODUCT_EXAMPLE = 'Найди кофемолку на Ozon до 4500 ₽ в «Кухню»';
-export const ASSISTANT_WISH_SORT_PROMPT = 'Разбери «Не отсортированные»: предложи списки для первых 10 товаров и покажи распределение перед переносом.';
+const presetsById = new Map(presets.groups.flatMap(group => group.items.map(item => [item.id, item.prompt])));
+export const ASSISTANT_WISH_EXAMPLE = presetsById.get('wish');
+export const ASSISTANT_PRODUCT_EXAMPLE = presets.productExample;
+export const ASSISTANT_WISH_SORT_PROMPT = presetsById.get('wish-sort');
 export const ASSISTANT_WISH_SORT_LIMIT = 10;
 export const ASSISTANT_NAME = 'Ассистент Rollapp';
 export const ASSISTANT_MESSAGE_LIMIT = 4000;

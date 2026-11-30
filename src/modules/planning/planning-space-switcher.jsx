@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CalendarDays, Check, ChevronDown, Columns3, FileText, ListTodo } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { usePlanningSpaces } from "@/modules/planning/use-planning-spaces.js";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -10,6 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useSession } from "@/modules/auth/session.jsx";
+import { resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
 const PlanningSpacesContext = createContext(null);
 const SPACE_COPY = {
@@ -19,12 +21,12 @@ const SPACE_COPY = {
   column: { create: "Добавить список", title: "Новый список на доске", description: "Список для карточек на этой доске.", example: "В работе" },
 };
 
-export function PlanningSpacesProvider({ children, enabled = true }) {
+export function PlanningSpacesProvider({ children, enabled = true, account = null }) {
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
-  const tab = params.get("tab");
+  const tab = resolvePlanningSectionId(account, params.get("tab"));
   let kind = null;
-  if (enabled && pathname === "/app/planning" && tab !== "notes") {
+  if (enabled && tab && pathname === "/app/planning" && tab !== "notes" && tab !== "canvas") {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }
@@ -64,7 +66,10 @@ export function usePlanningSpaceSelection() {
 export function PlanningSpaceSwitcher() {
   const state = usePlanningSpaceSelection();
   const [search] = useSearchParams();
-  if (search.get("tab") === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
+  const { user } = useSession();
+  const activeTab = resolvePlanningSectionId(user, search.get("tab"));
+  if (activeTab === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
+  if (activeTab === "canvas") return <Link to="?tab=canvas" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="Холст планирования"><Network aria-hidden="true" /><span className="space-select__label">Холст</span></Link>;
   return state && <PlanningSpaceMenu {...state} />;
 }
 
@@ -73,16 +78,20 @@ export function PlanningSpaceMenu({ kind, selected, onSelect, spaces, loading, e
   const calendar = kind === "calendar", todo = kind === "todo";
   const { icon: Icon } = SPACE_COPY[kind];
   const selectedSpace = spaces.find((space) => space.id === selected);
+  const SelectedIcon = selectedSpace?.subscriptions ? CreditCard : Icon;
   const label = selectedSpace?.title || (loading ? "Загрузка…" : calendar ? "Выберите календарь" : todo ? "Выберите To Do-лист" : "Выберите доску");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" className="space-select global-service-select" aria-label={`${calendar ? "Выбрать календарь" : todo ? "Выбрать To Do-лист" : "Выбрать доску задач"}: ${label}`} />}>
-        <Icon aria-hidden="true" /><span className="space-select__label">{label}</span><ChevronDown aria-hidden="true" />
+        <SelectedIcon aria-hidden="true" /><span className="space-select__label">{label}</span><ChevronDown aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="rollapp-body global-service-select__content app-navigation-popup w-max min-w-(--anchor-width) max-w-(--available-width)" align="center" side={mobile ? "top" : "bottom"}>
-        {spaces.map((space) => <DropdownMenuItem key={space.id} onClick={() => onSelect(space.id)} aria-current={selected === space.id ? "true" : undefined}>
-          <Icon aria-hidden="true" /><span className="flex-1">{space.title}</span>{selected === space.id && <Check aria-hidden="true" />}
-        </DropdownMenuItem>)}
+        {spaces.map((space) => {
+          const SpaceIcon = space.subscriptions ? CreditCard : Icon;
+          return <DropdownMenuItem key={space.id} onClick={() => onSelect(space.id)} aria-current={selected === space.id ? "true" : undefined}>
+            <SpaceIcon aria-hidden="true" /><span className="flex-1">{space.title}</span>{selected === space.id && <Check aria-hidden="true" />}
+          </DropdownMenuItem>;
+        })}
         {loading && <DropdownMenuItem disabled>Загрузка…</DropdownMenuItem>}
         {kind === "kanban" && !loading && !error && !spaces.length && <DropdownMenuItem disabled>Нет досок</DropdownMenuItem>}
         {error && <><p className="px-3 py-2 text-destructive" role="alert">{error}</p><DropdownMenuItem onClick={reload}>Повторить загрузку</DropdownMenuItem></>}

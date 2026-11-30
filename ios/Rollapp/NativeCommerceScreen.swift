@@ -1,4 +1,4 @@
-import MapKit
+import CoreLocation
 import SwiftUI
 
 private struct NativeStoreCat: Identifiable, Codable, Hashable {
@@ -71,6 +71,7 @@ private struct NativeCatPurchaseResult {
 struct NativeStoreScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
+    var embeddedWidth: CGFloat? = nil
     @State private var checkout: NativeStoreCat?
     @State private var pending: NativeCatPurchaseIntent?
     @State private var ordersOpen = false
@@ -82,65 +83,27 @@ struct NativeStoreScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { geometry in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        if let pending {
-                            HStack(spacing: 12) {
-                                Image(systemName: "clock.arrow.circlepath").font(.system(size: 22))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Покупка ожидает проверки").font(RollappStyle.font(17, weight: 650))
-                                    Text("\(pending.cat.title) · \(pending.expectedPrice) роллов")
-                                        .font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
-                                }
-                                Spacer()
-                                Button("Проверить") { checkout = pending.cat }
-                            }
-                            .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(RollappStyle.border))
-                        }
-                        if let notice {
-                            Label(notice, systemImage: "checkmark.circle.fill")
-                                .font(RollappStyle.font(16, weight: 600)).foregroundStyle(.green)
-                        }
-                        LazyVGrid(columns: RollappStyle.wishColumns(geometry.size.width),
-                                  spacing: geometry.size.width <= 640 ? 32 : 48) {
-                            ForEach(NativeStoreCat.all) { cat in
-                                VStack(alignment: .leading, spacing: 10) {
-                                    ZStack(alignment: .bottomTrailing) {
-                                        WishCover(url: cat.imageURL, symbol: "cat", ratio: 236.0 / 286,
-                                                  corner: geometry.size.width <= 820 ? 15 : 20)
-                                        Button { checkout = cat } label: {
-                                            Image(systemName: "circle.hexagongrid.fill")
-                                                .font(.system(size: 20)).frame(width: 48, height: 48)
-                                                .foregroundStyle(.white).background(.black, in: Circle())
-                                        }
-                                        .accessibilityLabel("Купить «\(cat.title)» за 1000 роллов")
-                                        .padding(10)
-                                    }
-                                    Text(cat.title).font(RollappStyle.font(18, weight: 500)).lineLimit(2)
-                                    Label("1 000", systemImage: "circle.hexagongrid")
-                                        .font(RollappStyle.font(16, weight: 600)).foregroundStyle(RollappStyle.muted)
-                                }
-                            }
+        Group {
+            if let embeddedWidth {
+                storeContent(width: embeddedWidth, showOrders: true)
+            } else {
+                NavigationStack {
+                    GeometryReader { geometry in
+                        ScrollView { storeContent(width: geometry.size.width, showOrders: false) }
+                    }
+                    .background(RollappStyle.background.ignoresSafeArea())
+                    .navigationTitle("Магазин")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Заказы", systemImage: "shippingbox") { ordersOpen = true }
                         }
                     }
-                    .frame(maxWidth: 1024, alignment: .leading)
-                    .padding(RollappStyle.inset(geometry.size.width)).frame(maxWidth: .infinity)
-                }
-            }
-            .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
-            .navigationTitle("Магазин")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Заказы", systemImage: "shippingbox") { ordersOpen = true }
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .foregroundStyle(RollappStyle.foreground)
         .onAppear { pending = Self.restore(accountID) }
         .sheet(isPresented: $ordersOpen) { NativeOrdersScreen() }
         .sheet(item: $checkout) { cat in
@@ -151,6 +114,62 @@ struct NativeStoreScreen: View {
                 checkout = nil
             }
         }
+    }
+
+    private func storeContent(width: CGFloat, showOrders: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if showOrders {
+                Button("Заказы") { ordersOpen = true }
+                    .font(RollappStyle.font(18))
+                    .padding(.horizontal, 24)
+                    .frame(minHeight: RollappStyle.control)
+                    .overlay(Capsule().strokeBorder(RollappStyle.border))
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+            }
+            if let pending {
+                HStack(spacing: 12) {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 22))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Покупка ожидает проверки").font(RollappStyle.font(17, weight: 650))
+                        Text("\(pending.cat.title) · \(pending.expectedPrice) роллов")
+                            .font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
+                    }
+                    Spacer()
+                    Button("Проверить") { checkout = pending.cat }
+                }
+                .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(RollappStyle.border))
+            }
+            if let notice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .font(RollappStyle.font(16, weight: 600)).foregroundStyle(.green)
+            }
+            LazyVGrid(columns: RollappStyle.wishColumns(width),
+                      spacing: width <= 640 ? 32 : 48) {
+                ForEach(NativeStoreCat.all) { cat in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ZStack(alignment: .bottomTrailing) {
+                            WishCover(url: cat.imageURL, symbol: "cat", ratio: 236.0 / 286,
+                                      corner: width <= 820 ? 15 : 20)
+                            Button { checkout = cat } label: {
+                                Image(systemName: "circle.hexagongrid.fill")
+                                    .font(.system(size: 20)).frame(width: 48, height: 48)
+                                    .foregroundStyle(.white).background(.black, in: Circle())
+                            }
+                            .accessibilityLabel("Купить «\(cat.title)» за 1000 роллов")
+                            .padding(10)
+                        }
+                        Text(cat.title).font(RollappStyle.font(18, weight: 500)).lineLimit(2)
+                        Label("1 000", systemImage: "circle.hexagongrid")
+                            .font(RollappStyle.font(16, weight: 600)).foregroundStyle(RollappStyle.muted)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: RollappStyle.collectionWidth, alignment: .leading)
+        .padding(.horizontal, RollappStyle.inset(width))
+        .frame(maxWidth: .infinity)
     }
 
     fileprivate static func storageKey(_ accountID: String) -> String { "rollapp.native.pending-cat-purchase.\(accountID)" }
@@ -213,9 +232,11 @@ private struct NativeCatCheckoutScreen: View {
                 }
                 .frame(maxWidth: 720, alignment: .leading).padding(16).frame(maxWidth: .infinity)
             }
+            .rollappTransparentScrollEdge()
             .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
             .navigationTitle(result != nil ? "Кот куплен" : review ? "Подтверждение" : "Пункт CDEK")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть") { dismiss() }.disabled(store.isSaving)
@@ -316,12 +337,11 @@ private struct NativeCatCheckoutScreen: View {
     @ViewBuilder private func nativePointMap(_ point: NativeCDEKPoint) -> some View {
         if let coordinates = point.coordinates {
             let coordinate = CLLocationCoordinate2D(latitude: coordinates.latitude, longitude: coordinates.longitude)
-            Map(initialPosition: .region(.init(center: coordinate,
-                                                span: .init(latitudeDelta: 0.015, longitudeDelta: 0.015)))) {
-                Marker("CDEK \(point.code)", coordinate: coordinate)
-            }
+            NativeMapCanvas(pins: [.init(id: point.code, title: "CDEK \(point.code)", coordinate: coordinate,
+                                         color: .red, symbol: "mappin")],
+                            label: "Карта пункта CDEK: \(point.city), \(point.address)")
             .frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 16))
-            .accessibilityLabel("Карта пункта CDEK: \(point.city), \(point.address)")
+            .id(point.code)
         }
     }
 
@@ -434,6 +454,7 @@ private struct NativeOrder: Identifiable {
     let status: String
     let point: NativeCDEKPoint?
     let personalOffer: Bool
+    let usesGiftCard: Bool
     let settlement: NativeOrderSettlement?
 }
 
@@ -442,6 +463,7 @@ private struct NativeOrderSettlement {
     let participant: String
     let source: String
     let reviewUntil: String
+    let attention: NativeOrderAttention?
     let actions: [String]
     let events: [NativeOrderEvent]
 }
@@ -453,7 +475,21 @@ private struct NativeOrderEvent: Identifiable {
     let createdAt: String
 }
 
-private struct NativeReceiptRoute: Identifiable { let id: String }
+enum NativeOrderAttention: String, CaseIterable, Identifiable, Codable {
+    case review, dispute, fulfill, claim
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .review: "Проверить покупки"
+        case .dispute: "Открытые споры"
+        case .fulfill: "Исполнить заказы"
+        case .claim: "Роллы к получению"
+        }
+    }
+}
+
 private struct NativeOrderActionRoute: Identifiable { let id = UUID(); let order: NativeOrder; let action: String }
 
 struct NativeOrdersScreen: View {
@@ -461,41 +497,117 @@ struct NativeOrdersScreen: View {
     @EnvironmentObject private var store: RollappStore
     @State private var orders: [NativeOrder] = []
     @State private var loading = true
+    @State private var loadRevision = UUID()
+    @State private var loadError: String?
     @State private var error: String?
     @State private var refund: NativeOrder?
+    @State private var refunding = false
     @State private var receipt: NativeReceiptRoute?
     @State private var action: NativeOrderActionRoute?
+    @State private var filter: NativeOrderAttention?
+    @State private var pending: [String: NativeOrderActionIntent] = [:]
+    @State private var openingStore = false
+
+    init(initialFilter: NativeOrderAttention? = nil) {
+        _filter = State(initialValue: initialFilter)
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if loading { ProgressView("Загружаем заказы…") }
-                else if orders.isEmpty {
-                    ContentUnavailableView("Заказов пока нет", systemImage: "shippingbox",
-                                           description: Text("Здесь будут ваши покупки и продажи за роллы."))
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 16) { ForEach(orders) { orderCard($0) } }
-                            .frame(maxWidth: 760).padding(16).frame(maxWidth: .infinity)
-                    }.refreshable { await load() }
-                }
+            ScrollView {
+                LazyVStack(spacing: 16) { orderList }
+                    .frame(maxWidth: 760).padding(16).frame(maxWidth: .infinity)
             }
+            .rollappTransparentScrollEdge()
+            .refreshable { await load() }
             .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
             .navigationTitle("Заказы").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar { ToolbarItem(placement: .cancellationAction) {
+                Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                    .buttonStyle(.plain).accessibilityLabel("Назад")
+            } }
         }
         .preferredColorScheme(.dark)
-        .task { await load() }
-        .sheet(item: $receipt) { NativeReceiptScreen(recordID: $0.id) }
-        .sheet(item: $action) { route in
-            NativeOrderActionScreen(order: route.order, action: route.action) { Task { await load() }; action = nil }
+        .task(id: accountID) {
+            orders = []
+            pending = [:]
+            await load()
+        }
+        .sheet(isPresented: $openingStore) { NativeStoreScreen() }
+        .fullScreenCover(item: $receipt) { route in
+            if let accountID { NativeRollReceiptScreen(route: route, source: .order, accountID: accountID) }
+        }
+        .sheet(item: $action, onDismiss: showPending) { route in
+            if let accountID {
+                NativeOrderActionScreen(order: route.order, defaultAction: route.action, accountID: accountID) {
+                    action = nil
+                    Task { await load() }
+                }
+            }
         }
         .confirmationDialog("Вернуть товар?", isPresented: Binding(get: { refund != nil }, set: { if !$0 { refund = nil } }),
-                            titleVisibility: .visible) {
-            Button("Вернуть", role: .destructive) { Task { await refundOrder() } }
+                            titleVisibility: .visible, presenting: refund) { target in
+            Button("Вернуть", role: .destructive) { Task { await refundOrder(target) } }
+                .disabled(refunding)
             Button("Отмена", role: .cancel) { refund = nil }
-        } message: { Text(refund.map { "\($0.amount) роллов вернутся в исходный источник оплаты." } ?? "") }
+        } message: { target in
+            Text(NativeRollAmount(UInt64(clamping: target.amount)).text + (target.usesGiftCard
+                ? " вернутся на исходную подарочную карту." : " вернутся в исходный источник оплаты."))
+        }
         .rollappError($error)
+    }
+
+    private var accountID: String? {
+        if case let .signedIn(account) = store.session { return account.id }
+        return nil
+    }
+
+    @ViewBuilder private var orderList: some View {
+        let filters = NativeOrderAttention.allCases.filter { item in
+            item == filter || orders.contains { $0.settlement?.attention == item || pending[$0.id]?.attention == item }
+        }
+        let visible = orders.filter { filter == nil || $0.settlement?.attention == filter || pending[$0.id]?.attention == filter }
+        if let loadError {
+            VStack(alignment: .leading, spacing: RollappStyle.gap) {
+                Text(loadError).font(RollappStyle.font(18))
+                Button("Попробовать снова") { Task { await load() } }.buttonStyle(RollappPageActionStyle())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if !filters.isEmpty {
+            RollappFlowLayout {
+                filterButton(nil, title: "Все заказы")
+                ForEach(filters) { filterButton($0, title: $0.title) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Фильтр заказов")
+        }
+        if orders.contains(where: { $0.settlement != nil }) {
+            Button("Обновить заказы") { Task { await load() } }
+                .buttonStyle(RollappPageActionStyle())
+                .disabled(loading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if loading && orders.isEmpty {
+            ProgressView("Загружаем заказы…")
+        } else if visible.isEmpty && loadError == nil {
+            if filter != nil {
+                RollappEmptyState(symbol: "bag", title: "В этой подборке сейчас нет заказов.", compact: true)
+            } else {
+                RollappEmptyState(symbol: "bag", title: "Заказов пока нет",
+                                  message: "Здесь будут ваши покупки и продажи за роллы.", compact: true)
+                Button("В магазин") { openingStore = true }.buttonStyle(RollappPageActionStyle(filled: true))
+            }
+        } else {
+            ForEach(visible) { orderCard($0) }
+        }
+    }
+
+    private func filterButton(_ value: NativeOrderAttention?, title: String) -> some View {
+        Button(title) { filter = value }
+            .buttonStyle(RollappPageActionStyle(filled: filter == value))
+            .accessibilityAddTraits(filter == value ? .isSelected : [])
     }
 
     private func orderCard(_ order: NativeOrder) -> some View {
@@ -507,20 +619,29 @@ struct NativeOrdersScreen: View {
                     .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
             }
             HStack {
-                Label(order.amount.formatted(), systemImage: "circle.hexagongrid")
+                Label(NativeRollAmount(UInt64(clamping: order.amount)).text, systemImage: "circle.hexagongrid")
                     .font(RollappStyle.font(18, weight: 650))
                 Spacer()
-                Text(Self.dateText(order.createdAt)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                Text(NativeRollDate.history(order.createdAt)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            }
+            if order.usesGiftCard {
+                Text("Подарочная карта").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            }
+            if order.status == "fulfilled", let deadline = order.settlement.flatMap({ NativeRollDate.moscow($0.reviewUntil) }) {
+                Label("Период проверки до " + deadline, systemImage: "clock")
+                    .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
             }
             orderDelivery(order)
             orderEvents(order)
             orderActionButtons(order)
             HStack(spacing: 8) {
                 if order.settlement == nil && order.status != "refunded" && !order.personalOffer {
-                    Button("Вернуть") { refund = order }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+                    Button("Вернуть") { refund = order }.buttonStyle(RollappPageActionStyle(stretches: true))
+                        .accessibilityLabel("Вернуть товар")
+                        .disabled(refunding)
                 }
-                Button("Квитанция") { receipt = .init(id: order.id) }
-                    .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Квитанция") { receipt = .init(kind: .order, recordID: order.id) }
+                    .buttonStyle(RollappPageActionStyle(stretches: true))
             }
         }
         .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 20))
@@ -529,7 +650,8 @@ struct NativeOrdersScreen: View {
 
     private func orderHeader(_ order: NativeOrder) -> some View {
         HStack {
-            Text("№ \(order.id.prefix(8).uppercased())")
+            let number = "№ " + order.id.prefix(8).uppercased()
+            Text(order.settlement.map { ($0.role == "buyer" ? "Покупка" : "Продажа") + " · " + number } ?? number)
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             Spacer()
             Text(Self.statusLabel(order.status)).font(RollappStyle.font(13, weight: 650))
@@ -559,7 +681,7 @@ struct NativeOrdersScreen: View {
                             if !event.note.isEmpty {
                                 Text(event.note).font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
                             }
-                            Text(Self.dateText(event.createdAt)).font(RollappStyle.font(12)).foregroundStyle(RollappStyle.muted)
+                            Text(NativeRollDate.history(event.createdAt)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                         }
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Rectangle().fill(RollappStyle.border).frame(width: 1) }
@@ -570,7 +692,10 @@ struct NativeOrdersScreen: View {
     }
 
     @ViewBuilder private func orderActionButtons(_ order: NativeOrder) -> some View {
-        if let settlement = order.settlement, !settlement.actions.isEmpty {
+        if let saved = pending[order.id] {
+            Button("Открыть проверку действия") { action = .init(order: order, action: saved.action) }
+                .buttonStyle(RollappPageActionStyle())
+        } else if let settlement = order.settlement, !settlement.actions.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(settlement.actions, id: \.self) { name in
@@ -588,20 +713,42 @@ struct NativeOrdersScreen: View {
     }
 
     private func load() async {
+        let request = UUID()
+        loadRevision = request
         loading = true
-        defer { loading = false }
+        loadError = nil
+        defer { if loadRevision == request { loading = false } }
+        guard let accountID else { return }
         do {
-            let data = try await store.nativeData(path: "/api/rolls/orders")
+            let data = try await store.nativeData(path: "/api/rolls/orders", expectedAccountID: accountID)
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let rows = root["orders"] as? [[String: Any]] else { throw RollappAPIError.invalidResponse }
+            guard loadRevision == request, !Task.isCancelled else { return }
             orders = rows.compactMap(Self.parseOrder)
-        } catch { self.error = error.localizedDescription }
+            showPending()
+        } catch is CancellationError {
+            return
+        } catch {
+            if loadRevision == request, !Task.isCancelled { loadError = error.localizedDescription }
+        }
     }
 
-    private func refundOrder() async {
-        guard let target = refund, commerceValidID(target.id) else { return }
+    private func showPending() {
+        guard let accountID else { pending = [:]; return }
+        var result: [String: NativeOrderActionIntent] = [:]
+        for order in orders {
+            result[order.id] = NativeOrderActionIntent.restore(account: accountID, order: order.id)
+        }
+        pending = result
+    }
+
+    private func refundOrder(_ target: NativeOrder) async {
+        guard let accountID, commerceValidID(target.id), !refunding else { return }
+        refunding = true
+        defer { refunding = false }
         do {
-            _ = try await store.nativeJSON(path: "/api/rolls/orders/\(target.id)/refund", method: "POST", object: [:])
+            _ = try await store.nativeJSON(path: "/api/rolls/orders/\(target.id)/refund", method: "POST", object: [:],
+                                           expectedAccountID: accountID)
             refund = nil; await load()
         } catch { self.error = error.localizedDescription }
     }
@@ -614,6 +761,7 @@ struct NativeOrdersScreen: View {
         let settlement = rawSettlement.map { item in
             NativeOrderSettlement(role: item["role"] as? String ?? "", participant: item["participant"] as? String ?? "",
                 source: item["source"] as? String ?? "", reviewUntil: item["reviewUntil"] as? String ?? "",
+                attention: (item["attention"] as? String).flatMap(NativeOrderAttention.init(rawValue:)),
                 actions: item["actions"] as? [String] ?? [],
                 events: (item["events"] as? [[String: Any]] ?? []).map { .init(action: $0["action"] as? String ?? "",
                     note: $0["note"] as? String ?? "", createdAt: $0["createdAt"] as? String ?? "") })
@@ -621,7 +769,8 @@ struct NativeOrdersScreen: View {
         return .init(id: id, productID: row["productId"] as? String ?? "", title: row["productTitle"] as? String ?? "Заказ",
                      amount: (row["amount"] as? NSNumber)?.intValue ?? 0, createdAt: row["createdAt"] as? String ?? "",
                      status: row["status"] as? String ?? "placed", point: point,
-                     personalOffer: delivery?["personalOfferId"] != nil, settlement: settlement)
+                     personalOffer: delivery?["personalOfferId"] != nil,
+                     usesGiftCard: settlement?.source == "gift" || delivery?["giftCardId"] is String, settlement: settlement)
     }
 
     private static func parsePoint(_ row: [String: Any]) -> NativeCDEKPoint? {
@@ -651,112 +800,262 @@ struct NativeOrdersScreen: View {
     private static func eventLabel(_ value: String) -> String {
         ["cancel": "Покупатель отменил заказ", "fulfill": "Продавец сообщил об исполнении",
          "accept": "Покупатель подтвердил получение", "dispute": "Покупатель открыл спор",
-         "claim": "Продавец получил роллы", "refund": "Продавец вернул роллы"][value] ?? value
+         "claim": "Продавец получил роллы", "refund": "Продавец вернул роллы",
+         "resolve_release": "Платформа завершила расчёт", "resolve_refund": "Платформа вернула роллы"][value] ?? value
     }
-    private static func dateText(_ value: String) -> String {
-        guard let date = ISO8601DateFormatter().date(from: value) else { return value }
-        return date.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Locale(identifier: "ru_RU")))
+}
+
+private struct NativeOrderActionIntent: Codable, Equatable {
+    static let actions = ["cancel", "fulfill", "accept", "dispute", "claim", "refund"]
+
+    let account: String
+    let order: String
+    let action: String
+    let role: String
+    let note: String
+    let amount: Int
+    let attention: NativeOrderAttention?
+
+    private var key: String { Self.key(account: account, order: order) }
+
+    func store() throws {
+        UserDefaults.standard.set(try JSONEncoder().encode(self), forKey: key)
+    }
+
+    func clear() {
+        if self == Self.restore(account: account, order: order) {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    static func restore(account: String, order: String) -> Self? {
+        guard let data = UserDefaults.standard.data(forKey: key(account: account, order: order)),
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              value.account == account, value.order == order,
+              UUID(uuidString: order) != nil, actions.contains(value.action),
+              ["buyer", "seller"].contains(value.role), (1...1_000_000).contains(value.amount),
+              value.note.utf16.count <= 1000 else { return nil }
+        return value
+    }
+
+    private static func key(account: String, order: String) -> String {
+        "rollapp.native.order-action.\(account).\(order)"
     }
 }
 
 private struct NativeOrderActionScreen: View {
+    private enum Verification { case missing, unavailable, conflict }
+
+    private struct StatusResponse: Decodable {
+        struct Order: Decodable {
+            struct Recorded: Decodable { let note: String; let at: String }
+            let id: String
+            let amount: Int
+            let role: String
+            let action: String
+            let recorded: Recorded?
+            let available: Bool
+        }
+
+        let order: Order
+    }
+
+    private struct CommitResponse: Decodable {
+        struct Order: Decodable { let id: String; let status: String }
+        let order: Order
+    }
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
     let order: NativeOrder
-    let action: String
+    let defaultAction: String
+    let accountID: String
     let completed: () -> Void
     @State private var note = ""
-    @State private var error: String?
+    @State private var pending: NativeOrderActionIntent?
+    @State private var checking = false
+    @State private var sending = false
+    @State private var issue: String?
+    @State private var verification: Verification?
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("\(order.amount) роллов · заказ № \(order.id.prefix(8).uppercased())")
-                    if action == "fulfill" || action == "dispute" {
-                        TextEditor(text: $note).frame(minHeight: 140)
-                    }
-                } footer: {
-                    Text(action == "dispute" ? "Причина спора обязательна." : "Действие изменит состояние заказа и движение роллов.")
-                }
-            }
-            .scrollContentBackground(.hidden).background(RollappStyle.background)
-            .navigationTitle(NativeOrdersScreen.actionLabel(action)).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Назад") { dismiss() }.disabled(store.isSaving) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Подтвердить") { Task { await submit() } }
-                        .disabled(store.isSaving || (action == "dispute" && note.trimmed.isEmpty) || note.count > 1000)
-                }
-            }
+    private var action: String { pending?.action ?? defaultAction }
+    private var busy: Bool { checking || sending }
+    private var path: String { "/api/rolls/orders/\(order.id)/actions" }
+    private var takesNote: Bool { action == "fulfill" || action == "dispute" }
+
+    private var summary: String {
+        let amount = NativeRollAmount(UInt64(clamping: pending?.amount ?? order.amount)).text
+        if pending != nil { return amount + " · Заказ № " + order.id.prefix(8).uppercased() }
+        switch action {
+        case "cancel":
+            return amount + (order.settlement?.source == "gift"
+                ? " вернутся на исходную подарочную карту." : " вернутся в ваш кошелёк.")
+        case "fulfill": return "Покупатель сможет проверить получение и открыть спор в течение 7 дней."
+        case "accept": return amount + " поступят продавцу. Расчёт по заказу будет завершён."
+        case "dispute": return amount + " останутся в резерве. Причину спора увидят продавец и поддержка."
+        case "claim": return "Срок проверки закончился. " + amount + " поступят в ваш кошелёк."
+        default: return amount + " вернутся в источник оплаты покупателя. Заказ будет закрыт."
         }
-        .preferredColorScheme(.dark).rollappError($error)
     }
-
-    private func submit() async {
-        guard commerceValidID(order.id) else { return }
-        do {
-            _ = try await store.nativeJSON(path: "/api/rolls/orders/\(order.id)/actions", method: "POST",
-                                           object: ["action": action, "note": note.trimmed, "expectedAmount": order.amount])
-            completed()
-        } catch { self.error = error.localizedDescription }
-    }
-}
-
-private struct NativeReceiptScreen: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var store: RollappStore
-    let recordID: String
-    @State private var amount = ""
-    @State private var fields: [(String, String)] = []
-    @State private var loading = true
-    @State private var error: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if loading { ProgressView("Загружаем квитанцию…") }
-                    else {
-                        Text(amount).font(RollappStyle.font(38, weight: 720)).monospacedDigit()
-                        ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(field.0).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                                Text(field.1).font(RollappStyle.font(18)).textSelection(.enabled)
-                            }
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(summary).font(RollappStyle.font(18))
+                    if takesNote {
+                        let label = action == "dispute" ? "Причина спора" : "Комментарий для покупателя"
+                        Text(label).font(RollappStyle.font(16, weight: 600))
+                        if let pending {
+                            Text(pending.note).font(RollappStyle.font(18)).textSelection(.enabled)
+                        } else {
+                            TextEditor(text: $note)
+                                .font(RollappStyle.font(18))
+                                .frame(minHeight: 120)
+                                .padding(6)
+                                .scrollContentBackground(.hidden)
+                                .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityLabel(label)
+                                .accessibilityIdentifier("native-order-action-note")
                         }
                     }
-                }.frame(maxWidth: 620, alignment: .leading).padding(16).frame(maxWidth: .infinity)
+                    if let issue {
+                        Text(issue).font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                    }
+                    verificationActions
+                }
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(16)
+                .frame(maxWidth: .infinity)
             }
-            .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
-            .navigationTitle("Квитанция Rollapp").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .rollappTransparentScrollEdge()
+            .background(RollappStyle.background.ignoresSafeArea())
+            .foregroundStyle(RollappStyle.foreground)
+            .navigationTitle(NativeOrdersScreen.actionLabel(action))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(pending == nil ? "Назад" : "Позже") { dismiss() }.disabled(busy)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if verification != .conflict {
+                    Button(buttonTitle) {
+                        Task {
+                            if let pending { await check(pending) }
+                            else { await send() }
+                        }
+                    }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                    .disabled(busy || (pending == nil && !canSend))
+                    .padding(16)
+                }
+            }
         }
-        .preferredColorScheme(.dark).task { await load() }.rollappError($error)
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(busy)
+        .task {
+            pending = NativeOrderActionIntent.restore(account: accountID, order: order.id)
+        }
     }
 
-    private func load() async {
-        guard commerceValidID(recordID) else { return }
+    private var canSend: Bool {
+        order.settlement?.actions.contains(action) == true && (1...1_000_000).contains(order.amount) &&
+            note.utf16.count <= 1000 && (action != "dispute" || !note.trimmed.isEmpty)
+    }
+
+    private var buttonTitle: String {
+        if checking { return "Проверяем…" }
+        if sending { return "Отправляем…" }
+        return pending == nil ? NativeOrdersScreen.actionLabel(action) : "Проверить результат"
+    }
+
+    @ViewBuilder private var verificationActions: some View {
+        switch verification {
+        case .missing:
+            Text("Действие пока не записано. При повторе сохранятся исходные реквизиты.")
+                .font(RollappStyle.font(18))
+            Button("Повторить действие") { Task { await send(retry: true) } }
+                .buttonStyle(RollappPageActionStyle()).disabled(busy)
+        case .unavailable, .conflict:
+            Text(verification == .conflict ? "Состояние заказа или реквизиты действия изменились."
+                : "Действие пока не записано. Сейчас его нельзя отправить повторно.")
+                .font(RollappStyle.font(18))
+            Button("Закрыть запрос") {
+                if let pending { finish(pending) }
+            }
+            .buttonStyle(RollappPageActionStyle()).disabled(busy)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func send(retry: Bool = false) async {
+        guard !busy, UUID(uuidString: order.id) != nil, let settlement = order.settlement else { return }
+        let intent: NativeOrderActionIntent
+        if let saved = NativeOrderActionIntent.restore(account: accountID, order: order.id) {
+            guard retry, verification == .missing, pending == saved else {
+                pending = saved
+                verification = nil
+                return
+            }
+            intent = saved
+        } else {
+            guard !retry, canSend else { return }
+            intent = .init(account: accountID, order: order.id, action: action, role: settlement.role,
+                           note: takesNote ? note.trimmed : "", amount: order.amount, attention: settlement.attention)
+            do { try intent.store() }
+            catch { issue = "Не удалось сохранить данные для проверки заказа."; return }
+        }
+        pending = intent
+        issue = nil
+        verification = nil
+        sending = true
+        defer { sending = false }
         do {
-            let data = try await store.nativeData(path: "/api/rolls/receipts/order/\(recordID)")
-            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let receipt = root["receipt"] as? [String: Any] else { throw RollappAPIError.invalidResponse }
-            amount = "\(commerceString(receipt["amount"])) роллов"
-            let labels: [(String, String)] = [
-                ("id", "Номер"), ("kind", "Операция"), ("status", "Статус"), ("createdAt", "Дата и время"),
-                ("direction", "Движение"), ("subject", "Назначение"), ("source", "Источник оплаты"),
-                ("paidWith", "Оплачено"), ("orderId", "Номер заказа"), ("closedAt", "Дата расчёта"),
-            ]
-            fields = labels.compactMap { key, label in
-                commerceString(receipt[key]).nonempty.map { (label, $0) }
+            let data = try await store.nativeJSON(path: path, method: "POST",
+                object: ["action": intent.action, "note": intent.note, "expectedAmount": intent.amount],
+                expectedAccountID: accountID)
+            let response = try JSONDecoder().decode(CommitResponse.self, from: data).order
+            guard response.id == intent.order, !response.status.isEmpty else { throw RollappAPIError.invalidResponse }
+            try Task.checkCancellation()
+            finish(intent)
+        } catch is CancellationError {
+            return
+        } catch {
+            issue = "Результат действия нужно проверить. " + error.localizedDescription
+        }
+    }
+
+    private func check(_ intent: NativeOrderActionIntent) async {
+        guard !busy else { return }
+        issue = nil
+        verification = nil
+        checking = true
+        defer { checking = false }
+        do {
+            let data = try await store.nativeData(path: path + "/" + intent.action, expectedAccountID: accountID)
+            let result = try JSONDecoder().decode(StatusResponse.self, from: data).order
+            try Task.checkCancellation()
+            guard result.id == intent.order, result.action == intent.action, result.amount == intent.amount,
+                  result.role == intent.role else { verification = .conflict; return }
+            if let recorded = result.recorded {
+                if recorded.note == intent.note, NativeRollDate.parse(recorded.at) != nil { finish(intent) }
+                else { verification = .conflict }
+            } else {
+                verification = result.available ? .missing : .unavailable
             }
-            if let participant = receipt["participant"] as? [String: Any] {
-                let value = [participant["name"] as? String, (participant["username"] as? String).map { "@\($0)" }]
-                    .compactMap { $0 }.joined(separator: " · ")
-                if !value.isEmpty { fields.insert(("Участник", value), at: min(5, fields.count)) }
-            }
-            loading = false
-        } catch { loading = false; self.error = error.localizedDescription }
+        } catch is CancellationError {
+            return
+        } catch {
+            issue = error.localizedDescription
+        }
+    }
+
+    private func finish(_ intent: NativeOrderActionIntent) {
+        intent.clear()
+        completed()
     }
 }
 

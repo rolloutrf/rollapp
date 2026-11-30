@@ -21,7 +21,9 @@ private struct NativeCVEducation: Identifiable {
 private enum NativeCVState { case loading, ready, failed(String) }
 
 struct NativeCareerCVScreen: View {
+    @Environment(\.rollappBusinessGrant) private var grant
     @EnvironmentObject private var store: RollappStore
+    @Environment(\.rollappScopeLayout) private var scope
     let endpoint: String
 
     @State private var state = NativeCVState.loading
@@ -40,17 +42,20 @@ struct NativeCareerCVScreen: View {
     @State private var educationEditor: NativeCVEducation?
     @State private var error: String?
     @State private var saved = false
+    @State private var savedDraft: Data?
 
     var body: some View {
         Group {
             switch state {
             case .loading:
-                ProgressView("Загружаем CV…")
+                RollappScopeScroll { ProgressView("Загружаем CV…") }
             case let .failed(message):
-                ContentUnavailableView {
-                    Label("CV недоступно", systemImage: "wifi.exclamationmark")
-                } description: { Text(message) } actions: {
-                    Button("Повторить") { Task { await load() } }
+                RollappScopeScroll {
+                    ContentUnavailableView {
+                        Label("CV недоступно", systemImage: "wifi.exclamationmark")
+                    } description: { Text(message) } actions: {
+                        Button("Повторить") { Task { await load() } }
+                    }
                 }
             case .ready:
                 content
@@ -61,9 +66,8 @@ struct NativeCareerCVScreen: View {
         .navigationTitle("CV")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить") { Task { await save() } }
-                    .disabled(store.isSaving || store.isRefreshing)
+            if scope == nil && grant == nil {
+                ToolbarItemGroup(placement: .primaryAction) { sectionActions }
             }
         }
         .sheet(item: $experienceEditor) { value in
@@ -76,12 +80,19 @@ struct NativeCareerCVScreen: View {
                 replace(updated); educationEditor = nil
             }
         }
+        .preference(key: RollappScopeDraftKey.self, value: savedDraft.map { $0 != draftData } ?? false)
         .task(id: endpoint) { await load() }
         .rollappError($error)
     }
 
+    private var sectionActions: some View {
+        Button("Сохранить") { Task { await save() } }
+            .disabled(store.isSaving || store.isRefreshing)
+    }
+
     private var content: some View {
-        ScrollView {
+        RollappScopeScroll {
+            if let scope, grant == nil { RollappScopeActions(layout: scope) { sectionActions } }
             VStack(alignment: .leading, spacing: 28) {
                 cvSection("Профессиональный профиль") {
                     cvField("Желаемая должность", text: $desiredPosition)
@@ -103,11 +114,13 @@ struct NativeCareerCVScreen: View {
                                   edit: { experienceEditor = item },
                                   remove: { experiences.removeAll { $0.id == item.id }; saved = false })
                     }
-                    Button("Добавить место работы", systemImage: "plus") {
-                        experienceEditor = .init(id: "experience-\(UUID().uuidString.lowercased())",
-                            company: "", position: "", startDate: "", endDate: "", current: false, description: "")
+                    if grant == nil {
+                        Button("Добавить место работы", systemImage: "plus") {
+                            experienceEditor = .init(id: "experience-\(UUID().uuidString.lowercased())",
+                                company: "", position: "", startDate: "", endDate: "", current: false, description: "")
+                        }
+                        .buttonStyle(.bordered).frame(minHeight: 48)
                     }
-                    .buttonStyle(.bordered).frame(minHeight: 48)
                 }
 
                 cvSection("Образование") {
@@ -118,11 +131,13 @@ struct NativeCareerCVScreen: View {
                                   edit: { educationEditor = item },
                                   remove: { education.removeAll { $0.id == item.id }; saved = false })
                     }
-                    Button("Добавить образование", systemImage: "plus") {
-                        educationEditor = .init(id: "education-\(UUID().uuidString.lowercased())",
-                            institution: "", faculty: "", specialization: "", graduationYear: "")
+                    if grant == nil {
+                        Button("Добавить образование", systemImage: "plus") {
+                            educationEditor = .init(id: "education-\(UUID().uuidString.lowercased())",
+                                institution: "", faculty: "", specialization: "", graduationYear: "")
+                        }
+                        .buttonStyle(.bordered).frame(minHeight: 48)
                     }
-                    .buttonStyle(.bordered).frame(minHeight: 48)
                 }
 
                 if !legacyMarkdown.isEmpty {
@@ -148,14 +163,18 @@ struct NativeCareerCVScreen: View {
         }
     }
 
-    private func cvField(_ label: String, text: Binding<String>,
+    @ViewBuilder private func cvField(_ label: String, text: Binding<String>,
                          keyboard: UIKeyboardType = .default) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).font(RollappStyle.font(16, weight: 600))
-            TextField("", text: text).font(RollappStyle.font(18)).keyboardType(keyboard)
-                .padding(.horizontal, 14).frame(minHeight: 48)
-                .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+            if grant != nil {
+                Text(text.wrappedValue.nonempty ?? "—").font(RollappStyle.font(18)).textSelection(.enabled)
+            } else {
+                TextField("", text: text).font(RollappStyle.font(18)).keyboardType(keyboard)
+                    .padding(.horizontal, 14).frame(minHeight: 48)
+                    .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+            }
         }
     }
 
@@ -163,15 +182,19 @@ struct NativeCareerCVScreen: View {
                              height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).font(RollappStyle.font(16, weight: 600))
-            ZStack(alignment: .topLeading) {
-                if text.wrappedValue.isEmpty && !prompt.isEmpty {
-                    Text(prompt).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted).padding(16)
+            if grant != nil {
+                Text(text.wrappedValue.nonempty ?? "—").font(RollappStyle.font(18)).textSelection(.enabled)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    if text.wrappedValue.isEmpty && !prompt.isEmpty {
+                        Text(prompt).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted).padding(16)
+                    }
+                    TextEditor(text: text).font(RollappStyle.font(18)).scrollContentBackground(.hidden)
+                        .padding(10).frame(minHeight: height)
                 }
-                TextEditor(text: text).font(RollappStyle.font(18)).scrollContentBackground(.hidden)
-                    .padding(10).frame(minHeight: height)
+                .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
             }
-            .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
         }
     }
 
@@ -184,11 +207,13 @@ struct NativeCareerCVScreen: View {
                     if !caption.isEmpty { Text(caption).font(RollappStyle.font(15)).foregroundStyle(RollappStyle.muted) }
                 }
                 Spacer()
-                Menu {
-                    Button("Изменить", systemImage: "pencil", action: edit)
-                    Button("Удалить", systemImage: "trash", role: .destructive, action: remove)
-                } label: { Image(systemName: "ellipsis").frame(width: 48, height: 48) }
-                .accessibilityLabel("Действия: \(title)")
+                if grant == nil {
+                    Menu {
+                        Button("Изменить", systemImage: "pencil", action: edit)
+                        Button("Удалить", systemImage: "trash", role: .destructive, action: remove)
+                    } label: { Image(systemName: "ellipsis").frame(width: 48, height: 48) }
+                    .accessibilityLabel("Действия: \(title)")
+                }
             }
             if !detail.isEmpty { Text(detail).font(RollappStyle.font(18)).lineSpacing(5) }
         }
@@ -215,7 +240,7 @@ struct NativeCareerCVScreen: View {
     private func load() async {
         state = .loading
         do {
-            let data = try await store.nativeData(path: endpoint)
+            let data = try await store.nativeData(path: grant?.scopedPath(endpoint) ?? endpoint)
             try Task.checkCancellation()
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw RollappAPIError.invalidResponse
@@ -244,6 +269,7 @@ struct NativeCareerCVScreen: View {
                         specialization: Self.text(row["specialization"]), graduationYear: Self.text(row["graduationYear"]))
                 }
             }
+            savedDraft = draftData
             state = .ready
         } catch is CancellationError {
             return
@@ -252,8 +278,8 @@ struct NativeCareerCVScreen: View {
         }
     }
 
-    private func save() async {
-        let payload: [String: Any] = [
+    private var writePayload: [String: Any] {
+        return [
             "version": 1, "desiredPosition": desiredPosition.trimmed, "specialization": specialization.trimmed,
             "city": city.trimmed, "salary": salary.trimmed, "employment": employment.trimmed,
             "schedule": schedule.trimmed, "about": about.trimmed,
@@ -267,8 +293,19 @@ struct NativeCareerCVScreen: View {
                 "graduationYear": $0.graduationYear.trimmed] },
             "legacyMarkdown": legacyMarkdown,
         ]
+    }
+
+    private var draftData: Data? {
+        try? JSONSerialization.data(withJSONObject: writePayload, options: .sortedKeys)
+    }
+
+    private func save() async {
+        guard grant == nil else { return }
+        let payload = writePayload
+        let submitted = try? JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)
         do {
             _ = try await store.nativeJSON(path: endpoint, method: "PATCH", object: ["content": payload])
+            savedDraft = submitted
             saved = true
         } catch { self.error = error.localizedDescription }
     }

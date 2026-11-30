@@ -49,6 +49,11 @@ try {
       throw cause;
     }
     await page.locator('[data-calendar-mode="booking"]').waitFor();
+    await page.getByRole("button", { name: "Выбрать календарь: Календарь для бронирования", exact: true }).click();
+    await page.getByRole("menuitem").filter({ hasText: "Подписки" }).waitFor();
+    const calendarItems = await page.getByRole("menuitem").allTextContents();
+    assert(calendarItems.some((text) => text.includes("Подписки")), `Subscription calendar is missing from the top selector: ${JSON.stringify(calendarItems)}`);
+    await page.keyboard.press("Escape");
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor();
     assert.equal(await page.getByRole("button", { name: "Копировать ссылку на бронирование" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: "Открыть страницу бронирования" }).getAttribute("href"), "/host/calendar/book");

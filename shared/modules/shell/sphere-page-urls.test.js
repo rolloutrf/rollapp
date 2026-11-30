@@ -23,6 +23,7 @@ test("Wishlist navigation has distinct paths for catalog, brands and adjacent vi
   for (const [long, short] of [
     ["/app/wishes?tab=products", "/"],
     ["/app/wishes?tab=places", "/места"],
+    ["/app/wishes?tab=property", "/пространство"],
     ["/app/wishes/catalog?tab=products", "/каталог"],
     ["/app/wishes/catalog?source=brands&tab=products", "/каталог-брендов"],
     ["/app/wishes/catalog?source=ohmywishes&tab=products", "/каталог-брендов"],

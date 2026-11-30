@@ -23,7 +23,7 @@
 | `/app/spheres/career` | 23 «О себе», домен, CV, перфоманс, ИПР. 24 контакты. 27 редактор, 28 медиа, 14 доступ |
 | `/app/spheres/education` | 25 курсы, конференции, коучинг, списки и группы. 14 доступ |
 | `/app/spheres/health` | 26 анализы, тренировки, препараты. 14 доступ |
-| `/app/planning` | 18 задачи/пространства/связи, 19 To Do, 20 календарь, 21 Kanban |
+| `/app/planning` | 18 холст/майндмэпы, задачи/пространства/связи и заметки, 19 To Do, 20 календарь, 21 Kanban |
 | Настройки и профиль из шапки | 03 профиль и настроение, 02 привязки, 13 OpenRouter, 01 выход |
 | Старые маршруты и запасные переходы | `/u/:username/*`, `/users/:username/*` → 03 канонический профиль. `/app/spheres/contacts` → 24 контакты в карьере. `/app/friends` → 17 подписки. `/ideas`, `/app/ideas`, `/app/gifts`, `/app/notifications`, `/app/settings` и запасные маршруты → 29 переходы и состояние отсутствующей страницы |
 
@@ -54,6 +54,7 @@
 | `POST /api/telegram/webhook` | 08 обработка Stars. 30 доставка обновлений и запуск Mini App через бота |
 | `POST /api/rolls/purchases`, `POST /api/business-marketplace/:sphere/purchases`, `POST /api/rolls/orders/:purchaseId/refund` | 09 команды заказа с проведением в 08 и снимком из 06 или 16 |
 | `GET /api/rolls/orders` | 10 чтение истории заказов |
+| `GET /api/planning/canvas`, `PATCH /api/planning/canvas` | 18 личный холст аккаунта, сохранение по ревизии |
 | `/api/planning/**` | 18 запись и чтение общей модели для 19, 20 и 21 |
 | `/api/identity/**` | 22 разделы, отчёты и их PDF с доступом из 14 |
 | `/api/career/**` | 23 документы и импорт ревью с доступом из 14 |

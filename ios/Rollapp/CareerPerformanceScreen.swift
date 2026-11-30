@@ -41,7 +41,9 @@ private struct NativePerformanceCycle: Identifiable {
 private enum NativePerformanceState { case loading, ready, failed(String) }
 
 struct NativeCareerPerformanceScreen: View {
+    @Environment(\.rollappBusinessGrant) private var grant
     @EnvironmentObject private var store: RollappStore
+    @Environment(\.rollappScopeLayout) private var scope
     let endpoint: String
 
     @State private var state = NativePerformanceState.loading
@@ -51,6 +53,7 @@ struct NativeCareerPerformanceScreen: View {
     @State private var selectedCycleID = ""
     @State private var error: String?
     @State private var saved = false
+    @State private var savedDraft: Data?
     @State private var importing = false
     @State private var importNotice: String?
 
@@ -58,12 +61,14 @@ struct NativeCareerPerformanceScreen: View {
         Group {
             switch state {
             case .loading:
-                ProgressView("Загружаем перфоманс…")
+                RollappScopeScroll { ProgressView("Загружаем перфоманс…") }
             case let .failed(message):
-                ContentUnavailableView {
-                    Label("Перфоманс недоступен", systemImage: "wifi.exclamationmark")
-                } description: { Text(message) } actions: {
-                    Button("Повторить") { Task { await load() } }
+                RollappScopeScroll {
+                    ContentUnavailableView {
+                        Label("Перфоманс недоступен", systemImage: "wifi.exclamationmark")
+                    } description: { Text(message) } actions: {
+                        Button("Повторить") { Task { await load() } }
+                    }
                 }
             case .ready:
                 content
@@ -74,14 +79,11 @@ struct NativeCareerPerformanceScreen: View {
         .navigationTitle("Перфоманс")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .confirmationAction) {
-                Button("Импортировать PDF", systemImage: "doc.badge.plus") { importing = true }
-                    .labelStyle(.iconOnly)
-                    .disabled(store.isSaving || store.isRefreshing)
-                Button("Сохранить") { Task { await save() } }
-                    .disabled(store.isSaving || store.isRefreshing)
+            if scope == nil && grant == nil {
+                ToolbarItemGroup(placement: .primaryAction) { sectionActions }
             }
         }
+        .preference(key: RollappScopeDraftKey.self, value: savedDraft.map { $0 != draftData } ?? false)
         .task(id: endpoint) { await load() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             Task { await importPDF(result) }
@@ -89,11 +91,24 @@ struct NativeCareerPerformanceScreen: View {
         .rollappError($error)
     }
 
+    @ViewBuilder private var sectionActions: some View {
+        Button("Импортировать PDF") { importing = true }
+            .disabled(store.isSaving || store.isRefreshing)
+        Button("Сохранить") { Task { await save() } }
+            .disabled(store.isSaving || store.isRefreshing)
+    }
+
     private var content: some View {
-        ScrollView {
+        RollappScopeScroll {
+            if let scope, grant == nil { RollappScopeActions(layout: scope) { sectionActions } }
             VStack(alignment: .leading, spacing: 24) {
-                performanceField("Заголовок страницы", text: $heading)
-                performanceText("Описание страницы", text: $description, height: 120)
+                if grant == nil {
+                    performanceField("Заголовок страницы", text: $heading)
+                    performanceText("Описание страницы", text: $description, height: 120)
+                } else {
+                    Text(heading).font(RollappStyle.font(30, weight: 600)).accessibilityAddTraits(.isHeader)
+                    if !description.isEmpty { Text(description).font(RollappStyle.font(18)).textSelection(.enabled) }
+                }
                 if let importNotice {
                     Label(importNotice, systemImage: "doc.badge.plus")
                         .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
@@ -110,15 +125,18 @@ struct NativeCareerPerformanceScreen: View {
                         }
                         .pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
-                    Button("Добавить цикл", systemImage: "plus") { addCycle() }
-                        .labelStyle(.iconOnly).frame(width: 48, height: 48).buttonStyle(.bordered)
+                    if grant == nil {
+                        Button("Добавить цикл", systemImage: "plus") { addCycle() }
+                            .labelStyle(.iconOnly).frame(width: 48, height: 48).buttonStyle(.bordered)
+                    }
                 }
 
                 if let cycle = selectedCycleBinding {
-                    cycleEditor(cycle)
+                    if grant == nil { cycleEditor(cycle) }
+                    else { cycleReader(cycle.wrappedValue) }
                 } else {
                     ContentUnavailableView("Циклов ревью пока нет", systemImage: "chart.line.uptrend.xyaxis",
-                                           description: Text("Добавьте цикл, проекты, результаты и обратную связь."))
+                        description: grant == nil ? Text("Добавьте цикл, проекты, результаты и обратную связь.") : nil)
                         .frame(maxWidth: .infinity).padding(.vertical, 32)
                 }
                 if saved {
@@ -128,6 +146,74 @@ struct NativeCareerPerformanceScreen: View {
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding(16).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func cycleReader(_ cycle: NativePerformanceCycle) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 12) {
+                metric(cycle.projects.count, "направлений")
+                metric(feedbackCount(cycle), "отзывов")
+            }
+            if !cycle.projects.isEmpty {
+                performanceSection("Проекты") {
+                    ForEach(cycle.projects) { project in
+                        DisclosureGroup {
+                            VStack(alignment: .leading, spacing: 16) {
+                                ForEach(project.sections) { section in
+                                    reportBlocks(section.label, section.blocks)
+                                }
+                                ForEach(project.reviewers) { reviewer in reviewReader(reviewer) }
+                            }
+                            .padding(.top, 12)
+                        } label: {
+                            Text(project.title.nonempty ?? "Проект").font(RollappStyle.font(18, weight: 600))
+                        }
+                        .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(RollappStyle.border))
+                    }
+                }
+            }
+            if !cycle.interaction.isEmpty {
+                performanceSection("Качество взаимодействия") {
+                    ForEach(cycle.interaction) { reviewer in reviewReader(reviewer) }
+                }
+            }
+        }
+    }
+
+    private func reviewReader(_ reviewer: NativePerformanceReviewer) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                let attribution = [reviewer.role, reviewer.score].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !attribution.isEmpty {
+                    Text(attribution).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
+                }
+                reportBlocks("Комментарий", reviewer.comment)
+                reportBlocks("Положительная обратная связь", reviewer.positive)
+                reportBlocks("Что можно улучшить", reviewer.improve)
+            }
+            .padding(.top, 8)
+        } label: {
+            Text(reviewer.name.nonempty ?? "Отзыв").font(RollappStyle.font(18, weight: 600))
+        }
+    }
+
+    @ViewBuilder private func reportBlocks(_ label: String, _ blocks: [NativePerformanceBlock]) -> some View {
+        if blocks.contains(where: { !$0.value.isEmpty }) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(label).font(RollappStyle.font(18, weight: 600)).accessibilityAddTraits(.isHeader)
+                ForEach(blocks) { block in
+                    if block.type == "paragraph" {
+                        Text(block.value)
+                    } else {
+                        ForEach(Array(block.value.components(separatedBy: .newlines).enumerated()), id: \.offset) { index, line in
+                            Text(block.type == "ordered-list" ? "\(index + 1). \(line)" : "• \(line)")
+                        }
+                    }
+                }
+            }
+            .font(RollappStyle.font(18)).textSelection(.enabled)
         }
     }
 
@@ -370,7 +456,7 @@ struct NativeCareerPerformanceScreen: View {
     private func load() async {
         state = .loading
         do {
-            let data = try await store.nativeData(path: endpoint)
+            let data = try await store.nativeData(path: grant?.scopedPath(endpoint) ?? endpoint)
             try Task.checkCancellation()
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let content = root["content"] as? [String: Any] else {
@@ -380,23 +466,36 @@ struct NativeCareerPerformanceScreen: View {
             description = Self.text(content["description"])
             cycles = ((content["cycles"] as? [[String: Any]]) ?? []).compactMap(Self.cycle)
             selectedCycleID = cycles.first?.id ?? ""
+            savedDraft = draftData
             state = .ready
         } catch is CancellationError { return }
         catch { state = .failed(error.localizedDescription) }
     }
 
-    private func save() async {
-        let content: [String: Any] = [
+    private var writePayload: [String: Any] {
+        return [
             "heading": heading.trimmed, "description": description.trimmed,
             "cycles": cycles.map(Self.cycleObject),
         ]
+    }
+
+    private var draftData: Data? {
+        try? JSONSerialization.data(withJSONObject: writePayload, options: .sortedKeys)
+    }
+
+    private func save() async {
+        guard grant == nil else { return }
+        let content = writePayload
+        let submitted = try? JSONSerialization.data(withJSONObject: content, options: .sortedKeys)
         do {
             _ = try await store.nativeJSON(path: endpoint, method: "PATCH", object: ["content": content])
+            savedDraft = submitted
             saved = true
         } catch { self.error = error.localizedDescription }
     }
 
     private func importPDF(_ result: Result<URL, Error>) async {
+        guard grant == nil else { return }
         do {
             let imported = try Self.readPDF(try result.get())
             let data = try await store.uploadPDF(path: "/api/career/performance/import-pdf",

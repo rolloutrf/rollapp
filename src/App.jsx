@@ -238,7 +238,7 @@ function ProtectedApp({ application }) {
 
 function AppPlanningSpaces({ children }) {
   const { user } = useSession();
-  return <PlanningSpacesProvider enabled={Boolean(user)}>{children}</PlanningSpacesProvider>;
+  return <PlanningSpacesProvider enabled={Boolean(user)} account={user}>{children}</PlanningSpacesProvider>;
 }
 
 function ApplicationRedirect({ to }) {

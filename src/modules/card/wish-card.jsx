@@ -37,7 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { wishSalesPath } from "@/modules/wishlist/wishlist-business.jsx";
-import { canManageWishSales } from "../../../shared/modules/wishlist/wishlist-business.js";
+import { canManageWishSales, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { Link } from "react-router-dom";
 import { useSession } from "../auth/session.jsx";
 import { merchantProductUrl } from "../../../shared/modules/catalog-marketplace/product-links.js";
@@ -97,12 +97,26 @@ function WishGroupingSubmenu({ wish, groups = [], busy = false, onCreate, onAdd 
 
 export function WishSaleMenuItem({ wish, space, disabled }) {
   const { user } = useSession();
-  if (!canManageWishSales(user, space)) return null;
+  if (!isWishSaleSpace(space) || !canManageWishSales(user, space)) return null;
+  const label = wish.sale?.active
+    ? "Изменить объявление"
+    : wish.sale
+      ? "Продолжить продажу"
+      : "Выставить на продажу";
   return <DropdownMenuItem
     className="min-h-12 gap-2 px-3 py-2 text-base"
     disabled={disabled}
     render={<Link to={wishSalesPath(space, wish.id)} />}
-  ><Tag aria-hidden="true" /> Выставить на продажу</DropdownMenuItem>;
+  ><Tag aria-hidden="true" /> {label}</DropdownMenuItem>;
+}
+
+export function WishStatusBadge({ wish, space, className }) {
+  if (wish.status !== "fulfilled") return null;
+  const selling = isWishSaleSpace(space) && wish.sale?.active;
+  return <Badge variant="secondary" className={className}>
+    {selling ? <Tag data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}
+    {selling ? "Продаю" : "Исполнено"}
+  </Badge>;
 }
 
 export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPlanPurchase, onCreateList, groupOptions = [], onCreateGroup, onAddToGroup, onRemoveFromGroup, groupBusy = false, profile, lists = [], shareToken = "", draggable = false, nativeDraggable = draggable, dragGroupId = "", onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onPointerDown, isDropTarget = false, isDragging = false }) {
@@ -192,9 +206,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
         url: channelUrl,
         actionLabel: "Перейти в канал",
       } : null}
-      mediaBadge={wish.status === "fulfilled" && (
-        <Badge variant="secondary"><Check data-icon="inline-start" aria-hidden="true" />Исполнено</Badge>
-      )}
+      mediaBadge={wish.status === "fulfilled" ? <WishStatusBadge wish={wish} space={cardSpace} /> : null}
       openButton={onOpen && {
         draggable: nativeDraggable,
         "data-wish-id": wish.id,

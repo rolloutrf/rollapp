@@ -11,7 +11,9 @@ private enum NativeIdentitySelectionState {
 }
 
 struct NativeIdentitySelectionScreen: View {
+    @Environment(\.rollappBusinessGrant) private var grant
     @EnvironmentObject private var store: RollappStore
+    @Environment(\.rollappScopeLayout) private var scope
     let title: String
     let endpoint: String
     let catalog: [NativeIdentityGroup]
@@ -23,6 +25,7 @@ struct NativeIdentitySelectionScreen: View {
     @State private var editor: NativeIdentityCustom?
     @State private var error: String?
     @State private var saved = false
+    @State private var savedDraft: Data?
 
     private var catalogOptions: [NativeIdentityOption] { catalog.flatMap(\.options) }
 
@@ -30,14 +33,16 @@ struct NativeIdentitySelectionScreen: View {
         Group {
             switch state {
             case .loading:
-                ProgressView("Загружаем данные…")
+                RollappScopeScroll { ProgressView("Загружаем данные…") }
             case let .failed(message):
-                ContentUnavailableView {
-                    Label("Раздел недоступен", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Повторить") { Task { await load() } }
+                RollappScopeScroll {
+                    ContentUnavailableView {
+                        Label("Раздел недоступен", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Повторить") { Task { await load() } }
+                    }
                 }
             case .ready:
                 content
@@ -48,13 +53,8 @@ struct NativeIdentitySelectionScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Добавить", systemImage: "plus") {
-                    editor = .init(id: "new", label: "", description: "")
-                }
-                .disabled(store.isSaving || store.isRefreshing)
-                Button("Сохранить") { Task { await save() } }
-                    .disabled(store.isSaving || store.isRefreshing)
+            if scope == nil && grant == nil {
+                ToolbarItemGroup(placement: .primaryAction) { sectionActions }
             }
         }
         .sheet(item: $editor) { value in
@@ -64,12 +64,21 @@ struct NativeIdentitySelectionScreen: View {
                 editor = nil
             }
         }
+        .preference(key: RollappScopeDraftKey.self, value: savedDraft.map { $0 != draftData } ?? false)
         .task(id: endpoint) { await load() }
         .rollappError($error)
     }
 
+    @ViewBuilder private var sectionActions: some View {
+        Button("Добавить") { editor = .init(id: "new", label: "", description: "") }
+            .disabled(store.isSaving || store.isRefreshing)
+        Button("Сохранить") { Task { await save() } }
+            .disabled(store.isSaving || store.isRefreshing)
+    }
+
     private var content: some View {
-        ScrollView {
+        RollappScopeScroll {
+            if let scope, grant == nil { RollappScopeActions(layout: scope) { sectionActions } }
             LazyVStack(alignment: .leading, spacing: 24) {
                 if !custom.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
@@ -99,10 +108,12 @@ struct NativeIdentitySelectionScreen: View {
                     Label("Изменения сохранены", systemImage: "checkmark.circle.fill")
                         .font(RollappStyle.font(16, weight: 600)).foregroundStyle(.green)
                 }
-                Text(descriptionRequired
-                     ? "Выберите ценности, на которые вы опираетесь в решениях."
-                     : "Выберите качества, которые чаще всего проявляются в ваших решениях, общении и работе.")
-                    .font(RollappStyle.font(15)).foregroundStyle(RollappStyle.muted)
+                if grant == nil {
+                    Text(descriptionRequired
+                         ? "Выберите ценности, на которые вы опираетесь в решениях."
+                         : "Выберите качества, которые чаще всего проявляются в ваших решениях, общении и работе.")
+                        .font(RollappStyle.font(15)).foregroundStyle(RollappStyle.muted)
+                }
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding(16)
@@ -113,14 +124,20 @@ struct NativeIdentitySelectionScreen: View {
     private func optionRow(id: String, label: String, description: String,
                            editable: NativeIdentityCustom? = nil) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Button {
-                if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
-                saved = false
-            } label: {
+            if grant != nil {
                 Image(systemName: selected.contains(id) ? "checkmark.square.fill" : "square")
                     .font(.system(size: 22, weight: .medium)).frame(width: 32, height: 48)
+                    .accessibilityLabel(selected.contains(id) ? "Выбрано" : "Не выбрано")
+            } else {
+                Button {
+                    if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                    saved = false
+                } label: {
+                    Image(systemName: selected.contains(id) ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 22, weight: .medium)).frame(width: 32, height: 48)
+                }
+                .buttonStyle(.plain).accessibilityLabel(label)
             }
-            .buttonStyle(.plain).accessibilityLabel(label)
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(RollappStyle.font(18, weight: 600))
                 if !description.isEmpty {
@@ -128,7 +145,7 @@ struct NativeIdentitySelectionScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            if let editable {
+            if let editable, grant == nil {
                 Menu {
                     Button("Изменить", systemImage: "pencil") { editor = editable }
                     Button("Удалить", systemImage: "trash", role: .destructive) {
@@ -152,7 +169,7 @@ struct NativeIdentitySelectionScreen: View {
     private func load() async {
         state = .loading
         do {
-            let data = try await store.nativeData(path: endpoint)
+            let data = try await store.nativeData(path: grant?.scopedPath(endpoint) ?? endpoint)
             try Task.checkCancellation()
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw RollappAPIError.invalidResponse
@@ -176,6 +193,7 @@ struct NativeIdentitySelectionScreen: View {
                 selected = []
                 custom = []
             }
+            savedDraft = draftData
             state = .ready
         } catch is CancellationError {
             return
@@ -212,14 +230,25 @@ struct NativeIdentitySelectionScreen: View {
         saved = false
     }
 
-    private func save() async {
+    private var writePayload: [String: Any] {
         let orderedIDs = catalogOptions.map(\.id) + custom.map(\.id)
-        let payload: [String: Any] = [
+        return [
             "selected": orderedIDs.filter(selected.contains),
             "custom": custom.map { ["id": $0.id, "label": $0.label, "description": $0.description] },
         ]
+    }
+
+    private var draftData: Data? {
+        try? JSONSerialization.data(withJSONObject: writePayload, options: .sortedKeys)
+    }
+
+    private func save() async {
+        guard grant == nil else { return }
+        let payload = writePayload
+        let submitted = try? JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)
         do {
             _ = try await store.nativeJSON(path: endpoint, method: "PATCH", object: ["content": payload])
+            savedDraft = submitted
             saved = true
         } catch {
             self.error = error.localizedDescription

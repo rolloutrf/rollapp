@@ -9,8 +9,8 @@ private final class NativeImageResponse: NSObject, URLSessionTaskDelegate, Senda
 }
 
 @MainActor
-private final class NativeImageLoader: ObservableObject {
-    @Published var image: UIImage?
+final class NativeImageLoader: ObservableObject {
+    @Published private(set) var image: UIImage?
     private var loadedURL: URL?
 
     private static let cache = NSCache<NSURL, UIImage>()
@@ -55,13 +55,14 @@ private final class NativeImageLoader: ObservableObject {
 struct NativeRemoteImage<Placeholder: View>: View {
     let url: URL?
     var privateImage: ((URL) async throws -> Data)? = nil
+    var contentMode: ContentMode = .fill
     @ViewBuilder let placeholder: () -> Placeholder
     @StateObject private var loader = NativeImageLoader()
 
     var body: some View {
         Group {
             if let image = loader.image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else {
                 placeholder()
             }

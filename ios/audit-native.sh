@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-pattern='import WebKit|WKWebView|import SafariServices|SFSafariViewController|ASWebAuthenticationSession|UIApplication\.shared\.open|@Environment\(\.openURL\)|openURL\(|(^|[^[:alnum:]_])(Link|AsyncImage)[[:space:]]*\(|URLSession\.shared'
+pattern='import WebKit|WKWebView|import SafariServices|SFSafariViewController|ASWebAuthenticationSession|UIApplication\.shared\.open|@Environment\(\.openURL\)|openURL\(|(^|[^[:alnum:]_])(Link|AsyncImage)[[:space:]]*\(|URLSession\.shared|import MapKit'
 if grep -Enr "$pattern" "$root/ios/Rollapp"; then
   echo 'iOS target must not embed web content, start browser authentication or open product links externally.' >&2
   exit 1
@@ -20,5 +20,8 @@ grep -Fq 'completionHandler(nil)' "$root/ios/Rollapp/RollappAPI.swift"
 grep -Fq 'api/auth/native-device/' "$root/ios/Rollapp/RollappAPI.swift"
 grep -Fq 'willPerformHTTPRedirection' "$root/ios/Rollapp/NativeRemoteImage.swift"
 grep -Fq 'completionHandler(nil)' "$root/ios/Rollapp/NativeRemoteImage.swift"
+grep -Fq 'willPerformHTTPRedirection' "$root/ios/Rollapp/NativeMapCanvas.swift"
+grep -Fq 'completionHandler(nil)' "$root/ios/Rollapp/NativeMapCanvas.swift"
+grep -Fq 'override func showAttribution' "$root/ios/Rollapp/NativeMapCanvas.swift"
 plutil -lint "$root/ios/Rollapp/Info.plist" "$root/ios/Rollapp.xcodeproj/project.pbxproj"
 echo 'PASS iOS native-only navigation and authentication audit'

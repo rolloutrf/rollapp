@@ -10,20 +10,12 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexKeychainCommand, codexMacConfig, rollappMcpUrl } from "../../../shared/modules/profile/mcp-setup.js";
+import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexDocsUrl, codexKeychainCommand, codexMacConfig, codexTerminalCommands } from "../../../shared/modules/profile/mcp-setup.js";
 
 const scopeLabels = { read: "Только чтение", write: "Чтение и запись" };
 const expiryFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
 
 const serverUrl = "https://роллапп.рф/mcp";
-const codexCommands = [
-  "read -rs ROLLAPP_MCP_TOKEN",
-  "export ROLLAPP_MCP_TOKEN",
-  "codex mcp add rollapp \\",
-  `  --url ${rollappMcpUrl} \\`,
-  "  --bearer-token-env-var ROLLAPP_MCP_TOKEN",
-  "codex",
-].join("\n");
 
 function McpSetupGuide() {
   const [configCopyStatus, setConfigCopyStatus] = useState("");
@@ -85,8 +77,8 @@ function McpSetupGuide() {
         <AccordionContent>
           <div className="typeset typeset-rollapp" data-typeset-group>
             <p>Для текущего сеанса CLI выполните первую строку отдельно. Вставьте ключ и нажмите Enter. Затем выполните остальные строки и запустите Codex в этом же терминале.</p>
-            <pre className="whitespace-pre-wrap wrap-anywhere"><code>{codexCommands}</code></pre>
-            <p><a href="https://developers.openai.com/codex/mcp/#connect-an-existing-mcp-server" target="_blank" rel="noreferrer">Инструкция Codex в OpenAI Docs</a></p>
+            <pre className="whitespace-pre-wrap wrap-anywhere"><code>{codexTerminalCommands}</code></pre>
+            <p><a href={codexDocsUrl} target="_blank" rel="noreferrer">Инструкция Codex в OpenAI Docs</a></p>
           </div>
         </AccordionContent>
       </AccordionItem>

@@ -4,6 +4,8 @@ import { publicContactCard } from "../../../shared/modules/contacts/contact-card
 import { CONTACT_CARD_NETWORK, CONTACT_CARD_PURPOSE, contactCardClaimText } from "../../../shared/modules/contacts/ton-contact-card.js";
 import { CardSignatureError, sha256, verifySignedContactCard, verifyWalletProof } from "../../ton-contact-signatures.js";
 import { tonConnectConfig } from "../payments/ton-connect.js";
+import { createRateLimit } from "../runtime/rate-limit.js";
+import { createNativeContactCardSigning } from "./native-contact-card-signing.js";
 import { createRegistryReader, prepareRegistryDeployment } from "./contact-card-registry.js";
 
 export function createContactCardSigning({ env = process.env, now = Date.now, maxPending = 1000 } = {}) {
@@ -69,7 +71,10 @@ export function createContactCardSigning({ env = process.env, now = Date.now, ma
   };
 }
 
-export function registerTonContactCardRoutes(app, { requireAuth, rateLimit = (_req, _res, next) => next(), env = process.env, signing = createContactCardSigning({ env }), readRegistry = createRegistryReader({ env }) }) {
+export function registerTonContactCardRoutes(app, { requireAuth, rateLimit = (_req, _res, next) => next(),
+  env = process.env, signing = createContactCardSigning({ env }), readRegistry = createRegistryReader({ env }),
+  nativeSigning = createNativeContactCardSigning({ signing }) }) {
+  const nativeStatusLimit = createRateLimit({ windowMs: 60_000, max: 40, key: (req) => req.user.id });
   const route = (handler) => async (req, res) => {
     res.set("Cache-Control", "no-store");
     try {
@@ -81,6 +86,10 @@ export function registerTonContactCardRoutes(app, { requireAuth, rateLimit = (_r
       res.status(400).json({ error: "Не удалось проверить подпись или состояние кошелька" });
     }
   };
+  for (const action of ["start", "status", "sign", "prepare", "register", "cancel"]) {
+    app.post(`/api/contact-cards/ton/native/${action}`, requireAuth, action === "status" ? nativeStatusLimit : rateLimit,
+      route((req) => nativeSigning[action](req.user, req.body)));
+  }
   app.post("/api/contact-cards/ton/challenge", requireAuth, rateLimit, route((req) => signing.issue(req.user, req.body.previous)));
   app.post("/api/contact-cards/ton/proof", requireAuth, rateLimit, route((req) => signing.prove(req.user, req.body)));
   app.post("/api/contact-cards/ton/signature", requireAuth, rateLimit, route((req) => signing.finish(req.user, req.body)));

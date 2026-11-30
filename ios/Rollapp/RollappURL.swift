@@ -2,7 +2,9 @@ import Foundation
 
 enum RollappURL {
     static let host = "xn--80avakiab.xn--p1ai"
+    static let wishlistHost = "xn--b1amal5ag2b." + host
     static let origin = URL(string: "https://\(host)")!
+    static let wishlistOrigin = URL(string: "https://\(wishlistHost)")!
 
     static func page(_ path: String) -> URL { origin.appending(path: path) }
 
@@ -30,7 +32,11 @@ enum RollappURL {
         isStandardHTTPS(url) && url.host?.lowercased() == host
     }
 
-    private static func isStandardHTTPS(_ url: URL) -> Bool {
+    static func isSharedWishlistLink(_ url: URL) -> Bool {
+        isStandardHTTPS(url) && [host, wishlistHost].contains(url.host?.lowercased() ?? "")
+    }
+
+    static func isStandardHTTPS(_ url: URL) -> Bool {
         isWebLink(url) && url.scheme?.lowercased() == "https" && (url.port == nil || url.port == 443)
     }
 }

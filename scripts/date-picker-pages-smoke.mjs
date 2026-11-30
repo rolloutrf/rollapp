@@ -3,23 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
-import { runDateFieldConsistencyChecks } from "./date-field-consistency-checks.mjs";
-
-async function selectCalendarOption(page, trigger, name) {
-  await trigger.click();
-  const popup = page.locator('[data-slot="select-content"]:visible');
-  await popup.waitFor();
-  await popup.evaluate(async (element) => {
-    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
-  });
-  const option = popup.getByRole("option", { name, exact: true });
-  await option.scrollIntoViewIfNeeded();
-  await option.click();
-  await popup.evaluate(async (element) => {
-    await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
-  });
-  await popup.waitFor({ state: "hidden" });
-}
+import { runDateFieldConsistencyChecks, selectCalendarOption } from "./date-field-consistency-checks.mjs";
 
 // Actual picker, Router and task editor; unsaved props only, all API forbidden.
 const port = smokePort(process.env.DATE_PICKER_PORT);

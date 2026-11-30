@@ -11,6 +11,7 @@ coverage/
 npm-debug.log*
 .dev-server.pid
 .dev-server.log
+.dev-subscription-reminders.json*
 .rollapp-db-tunnel.pid
 .rollapp-db-tunnel.log
 .rollapp-retailer-chrome/

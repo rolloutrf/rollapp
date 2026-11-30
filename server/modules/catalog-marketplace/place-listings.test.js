@@ -3,7 +3,7 @@ import express from "express";
 import { once } from "node:events";
 import test from "node:test";
 import { WISHLIST_SPACE_IDS } from "../../../shared/modules/wishlist/wishlist-business.js";
-import { placeListingsSchema, projectPlaceListing, registerPlaceListingRoutes, spaceSchema, waitBodySchema } from "./place-listings.js";
+import { placeListingsSchema, placeListingsSpaceConstraints, projectPlaceListing, registerPlaceListingRoutes, spaceSchema, waitBodySchema } from "./place-listings.js";
 
 test("wait body requires a strict boolean", () => {
   assert.deepEqual(waitBodySchema.parse({ waiting: true }), { waiting: true });
@@ -30,6 +30,7 @@ test("place listings schema constrains space and keys the waitlist per place and
   assert.match(placeListingsSchema, /REFERENCES users\(id\) ON DELETE CASCADE/);
   for (const space of WISHLIST_SPACE_IDS) {
     assert.ok(placeListingsSchema.includes(`'${space}'`), `schema CHECK misses space ${space}`);
+    assert.ok(placeListingsSpaceConstraints.includes(`'${space}'`), `constraint migration misses space ${space}`);
   }
 });
 

@@ -182,7 +182,15 @@ try{for(const [width,height] of sizes){
  await page.locator('.planning-fab__panel').getByRole('link',{name:'Заметки',exact:true}).waitFor();
  await page.locator('.planning-fab__panel').evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));});
  const menuBox=await page.locator('.planning-fab__panel').boundingBox();assert(menuBox.x>=0&&menuBox.y>=0&&menuBox.x+menuBox.width<=width+1&&menuBox.y+menuBox.height<=height+1,`planning menu clipped ${width}x${height}`);
- assert.equal(await page.locator('.planning-fab__panel a').count(),4);
+ assert.deepEqual(await page.locator('.planning-fab__panel a').evaluateAll(links=>links.map(link=>[
+  link.textContent.trim(), link.getAttribute('href'),
+ ])), [
+  ['Холст','/app/planning?tab=canvas'],
+  ['Заметки','/app/planning?tab=notes'],
+  ['Kanban-доска','/app/planning?tab=kanban'],
+  ['Календарь','/app/planning?tab=calendar'],
+  ['To Do на каждый день','/app/planning?tab=todo'],
+ ]);
  await page.keyboard.press('Escape');
  await page.getByRole('link',{name:'Мысли и идеи',exact:true}).click();
  const editor=page.getByRole('textbox',{name:'Текст заметки',exact:true}),title=page.getByRole('textbox',{name:'Название заметки',exact:true});

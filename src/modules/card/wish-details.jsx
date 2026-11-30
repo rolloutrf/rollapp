@@ -54,7 +54,7 @@ import { isYandexMapsUrl, formatEventDate } from "../wishlist/wish-form-data.jsx
 import { participantCountLabel } from "../catalog-marketplace/wish-catalog.jsx";
 import { listSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { useWishActions } from "../wishlist/wish-actions.jsx";
-import { WishSaleMenuItem } from "./wish-card.jsx";
+import { WishSaleMenuItem, WishStatusBadge } from "./wish-card.jsx";
 import { GiftSuggestionPeople } from "../assistant/gift-suggestions.jsx";
 import { WishDeleteAlert } from "../wishlist/wish-delete-alert.jsx";
 import { MediaNotesPanel } from "../wishlist/media-notes.jsx";
@@ -266,7 +266,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
               placeholderClassName="grid aspect-[4/3] w-full place-items-center text-muted-foreground [&>svg]:size-6"
               alt={`Фото желания «${wish.title}»`}
             />
-            {wish.status === "fulfilled" && <Badge variant="secondary" className="absolute left-3 top-3"><Check data-icon="inline-start" aria-hidden="true" />Исполнено</Badge>}
+            <WishStatusBadge wish={wish} space={resolvedSpace} className="absolute left-3 top-3" />
           </Card>
 
           <DrawerHeader className="mx-auto w-full max-w-(--layout-compact-width) p-0 text-left!">

@@ -1,7 +1,7 @@
 # Public sharing
 
 Public profiles use `/<username>`. Spaces have stable readable URLs such as
-`/<username>/media`, `/places`, `/food`, `/transport`, `/events` and `/products`.
+`/<username>/media`, `/places`, `/food`, `/transport`, `/property`, `/events` and `/products`.
 Existing `?tab=` links, list IDs, wish IDs and `/u/` and `/users/` links remain supported.
 Link-only collections continue to use `/s/<token>`; sharing never changes visibility.
 

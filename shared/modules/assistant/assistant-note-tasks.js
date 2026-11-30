@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { isPlanningDate } from '../planning/planning.js';
+import presets from './assistant-presets.json' with { type: 'json' };
 
-export const NOTE_TASKS_PROMPT = 'Выдели задачи из открытой заметки';
+export const NOTE_TASKS_PROMPT = presets.noteGroup.items[0].prompt;
 export const NOTE_TASK_LIMIT = 8;
 export const noteTaskId = z.string().min(1).max(200);
 const rowNumber = z.number().int().min(1).max(NOTE_TASK_LIMIT);

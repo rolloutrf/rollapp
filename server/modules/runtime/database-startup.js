@@ -6,6 +6,7 @@ import { profileDiskEnabled } from "../profile/yandex-disk-profile.js";
 import { verifyNoteGroupsSql } from "../planning/note-groups.js";
 import { verifyPlanningEventSharingSchema } from "../planning/planning-attendees.js";
 import { verifyNotificationSchema } from "../notifications/notification-schema.js";
+import { previewSubscriptionNotificationsEnabled } from "../notifications/preview-notifications-config.js";
 import { verifyProfilePublicationsSchema } from "../profile/profile-publications.js";
 import { verifyGiftCardSchema } from "../loyalty/gift-cards-schema.js";
 
@@ -58,8 +59,9 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     await client.query("SELECT user_id,section,content_json,updated_at FROM career_content LIMIT 0");
     await client.query("SELECT wishlist_links FROM users LIMIT 0");
     await client.query("SELECT enabled_spheres FROM users LIMIT 0");
+    await client.query("SELECT enabled_planning_sections FROM users LIMIT 0");
     await client.query("SELECT id,user_id,image_url FROM health_medications LIMIT 0");
-    if (notificationToken) await verifyNotificationSchema(client);
+    if (notificationToken || previewSubscriptionNotificationsEnabled(environment)) await verifyNotificationSchema(client);
     await client.query("SELECT id,user_id,title,content,created_at,updated_at FROM planning_notes LIMIT 0");
     await client.query(verifyNoteGroupsSql);
     await client.query("SELECT id,user_id,tracker,entry_on,data_json,created_at,updated_at FROM health_tracker_entries LIMIT 0");

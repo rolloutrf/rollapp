@@ -602,7 +602,9 @@ try {
     await page.getByRole("button", { name: "Остановить напоминания" }).click();
     await page.getByRole("button", { name: "Остановить", exact: true }).click();
     await subscriptionRow.waitFor({ state: "hidden" });
-    assert.equal(await historyList.getByRole("listitem").filter({ hasText: "Видеосервис" }).count(), 1);
+    const recordedSubscription = historyList.getByRole("listitem").filter({ hasText: "Видеосервис" });
+    await recordedSubscription.first().waitFor();
+    assert.equal(await recordedSubscription.count(), 1);
 
     await historyList.getByRole("button", { name: "Открыть покупку: Фильтр", exact: true }).click();
     const careTitle = page.getByRole("heading", { name: "Фильтр", exact: true, level: width < 768 ? 1 : 2 });

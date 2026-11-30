@@ -1,0 +1,101 @@
+import SwiftUI
+
+struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
+    let title: String
+    let subtitle: String?
+    let busy: Bool
+    let closeLabel: String
+    let close: () -> Void
+    var identifierPrefix = "education"
+    var backStep: (() -> Void)? = nil
+    @ViewBuilder let fields: () -> Fields
+    @ViewBuilder let actions: (Bool) -> Actions
+
+    private static var drawerWidth: CGFloat { 576 }
+    private static var inset: CGFloat { 16 }
+
+    var body: some View {
+        GeometryReader { geometry in
+            if geometry.size.width >= 768 {
+                RollappMessagePanel(allowsBackgroundDismissal: !busy, wideWidth: Self.drawerWidth,
+                                    wideBackground: RollappStyle.card) { _ in
+                    VStack(spacing: 0) {
+                        HStack(alignment: .top, spacing: RollappStyle.gap) {
+                            heading(wide: true, compactHeight: geometry.size.height < 420)
+                                .padding(.top, 8)
+                            closeButton(wide: true)
+                        }
+                        .padding(.leading, Self.inset)
+                        .padding([.trailing, .top], 8)
+                        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
+                            if !busy, value.translation.width > 75,
+                               abs(value.translation.height) < value.translation.width / 2 { close() }
+                        })
+                        bodyScroll(wide: true, viewport: geometry.frame(in: .global))
+                        footer(wide: true)
+                    }
+                }
+            } else {
+                bodyScroll(wide: false, viewport: geometry.frame(in: .global))
+                    .safeAreaInset(edge: .bottom, spacing: 0) { footer(wide: false) }
+                    .background(RollappStyle.background.ignoresSafeArea())
+            }
+        }
+        .presentationBackground(.clear)
+        .interactiveDismissDisabled(busy)
+        .preferredColorScheme(.dark)
+        .foregroundStyle(RollappStyle.foreground)
+        .font(RollappStyle.font(18))
+    }
+
+    private func heading(wide: Bool, compactHeight: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(RollappStyle.font(wide ? 16 : 24, weight: wide ? 500 : 600))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(identifierPrefix + "-form-title")
+            if let subtitle {
+                if compactHeight {
+                    Text(subtitle).frame(height: 0).clipped().accessibilityHidden(false)
+                } else {
+                    Text(subtitle).font(RollappStyle.font(wide ? 14 : 18)).foregroundStyle(RollappStyle.muted)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func bodyScroll(wide: Bool, viewport: CGRect) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !wide { heading(wide: false) }
+                fields().environment(\.rollappTemporalFieldLayout, .init(compact: !wide, viewport: viewport))
+            }
+            .frame(maxWidth: Self.drawerWidth, alignment: .leading)
+            .padding(Self.inset)
+            .frame(maxWidth: .infinity)
+        }
+        .rollappTransparentScrollEdge(.vertical)
+        .scrollDismissesKeyboard(.interactively)
+        .accessibilityIdentifier(identifierPrefix + "-form-scroll")
+    }
+
+    private func footer(wide: Bool) -> some View {
+        HStack(spacing: RollappStyle.gap) {
+            if !wide { closeButton(wide: false) }
+            actions(wide)
+        }
+        .padding(.horizontal, Self.inset)
+        .padding(.vertical, Self.inset)
+    }
+
+    private func closeButton(wide: Bool) -> some View {
+        Button(action: backStep ?? close) {
+            RollappControl(symbol: wide && backStep == nil ? "xmark" : "arrow.left", glass: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(wide && backStep == nil ? closeLabel : "Назад")
+        .accessibilityIdentifier(identifierPrefix + "-form-close")
+        .keyboardShortcut(.cancelAction)
+        .disabled(busy)
+    }
+}

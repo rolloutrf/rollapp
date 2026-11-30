@@ -10,7 +10,9 @@ import { registerMessengerRoutes } from "./messenger.js";
 
 import { registerAssistantWishlistSortRoute } from "./modules/assistant/assistant-wishlist-sort.js";
 import { registerMessengerAssistantRoute } from "./modules/assistant/messenger-assistant.js";
-import { registerNotificationRoutes } from "./modules/notifications/notifications.js";
+import { flushPreviewSubscriptionNotifications, registerNotificationRoutes } from "./modules/notifications/notifications.js";
+import { previewSubscriptionNotificationsEnabled } from "./modules/notifications/preview-notifications-config.js";
+import { createPreviewSubscriptionWorker } from "./modules/notifications/preview-subscription-worker.js";
 import { registerFriendMapRoutes } from "./modules/map/friend-map.js";
 import { friendMapSchemaAvailable } from "./modules/map/friend-map-schema.js";
 import { mapFrameContentSecurityPolicy } from "./modules/map/map-frame-csp.js";
@@ -32,8 +34,10 @@ import { imageIsInUse } from "./modules/media-import/image-usage.js";
 import { lockProfileUsernames, preserveProfileUsername, findProfileByUsername } from "./modules/profile/profile-aliases.js";
 import { profileWishlistLinksPatchSchema } from "./modules/profile/profile-wishlists.js";
 import { privateSphereFromRequest, profileSpheresPatchSchema } from "./modules/profile/profile-spheres.js";
+import { profilePlanningSectionsPatchSchema, saveProfilePlanningSections } from "./modules/profile/profile-planning.js";
 import { externalWishlistLinks } from "../shared/modules/profile/external-wishlists.js";
 import { hasEnabledOptionalSpheres, isSphereEnabled, normalizeEnabledSpheres } from "../shared/modules/profile/profile-spheres.js";
+import { normalizeEnabledPlanningSections } from "../shared/modules/profile/profile-planning.js";
 
 import "dotenv/config";
 import compression from "compression";
@@ -65,11 +69,15 @@ import { registerNeedRewardsRoutes, startNeedRewardSettlementWorker } from "./mo
 import { checkRewardProofRuntime, startRewardProofWorker } from "./modules/loyalty/reward-proof-queue.js";
 
 import { formatEventDate, mapWish } from "./modules/wishlist/wish-projection.js";
+import { wishSaleIdForWish, wishSaleStateByWishId } from "./modules/wishlist/wish-sales.js";
+import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js";
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
+import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
 import { registerNotesRoutes } from "./modules/planning/notes.js";
 import { registerCalendarDeviceRoutes } from "./modules/calendar/calendar-device.js";
+import { registerSubscriptionExchangeRates } from "./modules/calendar/subscription-exchange-rates.js";
 import { registerProfilePublicationRoutes } from "./modules/profile/profile-publications.js";
 import { notificationDeliveryConfig, queueBookingNotification } from "./modules/notifications/notification-delivery.js";
 import { getEmailConfig, sendPasswordResetEmail } from "./modules/auth/email.js";
@@ -164,12 +172,19 @@ const port = Number(process.env.PORT || 8080);
 const isProduction = process.env.NODE_ENV === "production";
 const notificationToken = process.env.ROLLAPP_EVE_NOTIFICATION_TOKEN;
 const notificationsConfigured = Boolean(notificationToken?.length >= 32);
+const previewSubscriptionNotifications = previewSubscriptionNotificationsEnabled();
+const previewSubscriptionWorker = previewSubscriptionNotifications ? createPreviewSubscriptionWorker({
+  file: path.resolve(__dirname, "../.dev-subscription-reminders.json"),
+  flush: ownerIds => query(flushPreviewSubscriptionNotifications, [ownerIds]),
+  onError: () => console.warn("[preview-subscriptions] Scheduled reminder check failed"),
+}) : null;
 const notificationDelivery = notificationDeliveryConfig();
 const { id: applicationId, sphere: sphereApplication } = applicationRuntime(process.env);
 const nativeDeviceAuthEnabled = isProduction && !sphereApplication && process.env.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED === "true";
 let profileMoodAvailable = false;
 let diskSyncAvailable = false;
 let friendMapAvailable = false;
+let planningCanvasAvailable = false;
 let diskSyncWorker;
 const wakeDiskSync = () => diskSyncWorker?.wake();
 const moodColumns = () => profileMoodAvailable ? ",u.account_type,u.mood_level,u.mood_public" : "";
@@ -262,6 +277,7 @@ app.use(helmet({
 app.use(compression());
 if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
+app.patch(planningCanvasPath, express.json({ limit: "6mb" }));
 app.use("/api/calendar-device/snapshot", express.json({ limit: "4mb" }));
 app.use("/api/me/browser-wishlist-import", express.json({ limit: "3mb" }));
 app.post("/api/profile/:username/calendar", express.json({ limit: "512kb" }));
@@ -490,7 +506,9 @@ async function cleanAuthenticatedUser(row) {
   const moodLevel = profileMoodAvailable && row.account_type !== "business" ? row.mood_level ?? null : null;
   const profileSlug = await profileAddress(query, row.id);
   const featureCapabilities = {
-    ...(notificationsConfigured && { notificationsEnabled: true }),
+    enabledPlanningSections: normalizeEnabledPlanningSections(row.enabled_planning_sections),
+    ...((notificationsConfigured || previewSubscriptionNotifications) && { notificationsEnabled: true }),
+    ...(previewSubscriptionNotifications && { previewSubscriptionNotifications: true }),
     ...(friendMapAvailable && { friendMapLocationEnabled: true }),
   };
   const waitlistCapability = canViewTelegramWaitlist(row) ? { canViewTelegramWaitlist: true } : {};
@@ -737,10 +755,12 @@ registerPersonalOfferRoutes(app, { requireAuth, query, transaction });
 registerBrandOfferConsentRoutes(app, { requireAuth, asyncRoute, query, transaction });
 registerNeedRewardsRoutes(app, { requireAuth, transaction });
 registerPlanningRoutes(app, { requireAuth, query, transaction, asyncRoute });
+registerPlanningCanvasRoutes(app, { requireAuth, query, asyncRoute, available: () => planningCanvasAvailable });
 registerProfileMoodRoutes(app, { requireAuth, transaction, asyncRoute, available: () => profileMoodAvailable });
 registerMessengerAssistantRoute(app, { requireAuth, asyncRoute, query, resolveCredential: resolveOpenRouterApiKey });
 const notificationWorkerHealthy = registerNotificationRoutes(app, {
   requireAuth, asyncRoute, query, transaction, secret: notificationToken, deliveryConfig: notificationDelivery,
+  previewSubscriptions: previewSubscriptionWorker,
 });
 registerFriendMapRoutes(app, {
   requireAuth, asyncRoute, query, transaction,
@@ -752,6 +772,7 @@ registerAssistantWishlistSortRoute(app, { requireAuth, asyncRoute, transaction }
 registerMessengerRoutes(app, { requireAuth, query, transaction, asyncRoute });
 registerNotesRoutes(app, { requireAuth, query, asyncRoute });
 registerCalendarDeviceRoutes(app, { requireAuth, query, transaction, asyncRoute });
+registerSubscriptionExchangeRates(app, { requireAuth, asyncRoute });
 registerProfilePublicationRoutes(app, {
   requireAuth, query, transaction, asyncRoute,
   notifyBooking: notificationsConfigured
@@ -1782,7 +1803,9 @@ app.get("/api/healthz", asyncRoute(async (_req, res) => {
     service: sphereApplication ? `rollapp-${applicationId}` : "rollapp",
     version: process.env.APP_VERSION || "development",
     capabilities: {
-      notifications: notificationsConfigured,
+      notifications: notificationsConfigured || previewSubscriptionNotifications,
+      ...(previewSubscriptionNotifications && { previewSubscriptionNotifications: true }),
+      ...(previewSubscriptionWorker && { previewSubscriptionWorker: previewSubscriptionWorker.healthy() }),
       notificationsWorker: notificationWorkerHealthy(),
       friendMap: friendMapAvailable && Boolean(process.env.ROLLAPP_YANDEX_MAPS_API_KEY),
       marketplaceDirect: true,
@@ -2290,13 +2313,17 @@ async function saveProfile(userId, patch, prepare) {
     const enabledSpheres = patch.enabledSpheres === undefined
       ? null
       : normalizeEnabledSpheres(patch.enabledSpheres, previous.account_type);
+    const enabledPlanningSections = patch.enabledPlanningSections === undefined
+      ? null
+      : normalizeEnabledPlanningSections(patch.enabledPlanningSections);
     const params = [next.name, next.username, next.bio, next.birthday, next.avatar_url, userId,
-      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null, enabledSpheres];
+      storage || patch.wishlistLinks ? JSON.stringify(next.wishlist_links) : null, enabledSpheres, enabledPlanningSections];
     if (storage) params.push(storage.nextHead);
     return (await client.query(
       `UPDATE users SET name=$1,username=$2,bio=$3,birthday=$4,avatar_url=$5,
-       wishlist_links=COALESCE($7::jsonb,wishlist_links),enabled_spheres=COALESCE($8::text[],enabled_spheres)
-       ${storage ? ",disk_profile_head=$9" : ""} WHERE id=$6 RETURNING *`,
+       wishlist_links=COALESCE($7::jsonb,wishlist_links),enabled_spheres=COALESCE($8::text[],enabled_spheres),
+       enabled_planning_sections=COALESCE($9::text[],enabled_planning_sections)
+       ${storage ? ",disk_profile_head=$10" : ""} WHERE id=$6 RETURNING *`,
       params,
     )).rows[0];
   });
@@ -2345,6 +2372,7 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     avatarUrl: avatarUrlSchema.optional(),
     wishlistLinks: profileWishlistLinksPatchSchema.optional(),
     enabledSpheres: profileSpheresPatchSchema.optional(),
+    enabledPlanningSections: profilePlanningSectionsPatchSchema.optional(),
   }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте формат полей" });
   if (parsed.data.enabledSpheres && req.user.account_type !== "personal") {
@@ -2359,7 +2387,12 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     if (!uploadedAvatar.rowCount) return res.status(400).json({ error: "Загруженное изображение не найдено" });
   }
   try {
-    const row = await diskProfiles.save(req.user, parsed.data);
+    const { enabledPlanningSections } = parsed.data;
+    const onlyPlanning = enabledPlanningSections !== undefined && Object.keys(parsed.data).length === 1;
+    const row = onlyPlanning
+      ? await saveProfilePlanningSections(query, req.user.id, enabledPlanningSections)
+      : await diskProfiles.save(req.user, parsed.data);
+    if (!row) return res.status(401).json({ error: "Сначала войдите в аккаунт" });
     res.json({ user: await cleanAuthenticatedUser(row) });
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "Такое имя профиля уже занято" });
@@ -2400,7 +2433,10 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
   const wishIds = wishes.map((wish) => wish.id);
   const wishIdPlaceholders = wishIds.map((_, index) => `$${index + 1}`).join(",");
   const likedWishIdPlaceholders = wishIds.map((_, index) => `$${index + 2}`).join(",");
-  const [links, reservations, likes, participants] = await Promise.all([
+  const saleWishIds = wishes
+    .filter(({ status, space }) => status === "fulfilled" && (space === null || isWishSaleSpace(space)))
+    .map(({ id }) => id);
+  const [links, reservations, likes, participants, sales] = await Promise.all([
     query(
       `SELECT wish_id,wishlist_id FROM wishlist_wishes WHERE wish_id IN (${wishIdPlaceholders})`,
       wishIds,
@@ -2427,6 +2463,14 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
         [userId],
       )
       : Promise.resolve({ rows: [] }),
+    saleWishIds.length ? query(
+      `SELECT i.id,i.space,i.active,p.published AS page_published
+       FROM wishlist_business_items i
+       JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space
+       WHERE i.business_user_id=$1 AND i.id=ANY($2::text[])
+         ${viewerId === userId ? "" : "AND i.active AND p.published"}`,
+      [userId, saleWishIds.map(wishSaleIdForWish)],
+    ) : Promise.resolve({ rows: [] }),
   ]);
   const listIdsByWish = new Map();
   for (const row of links.rows) {
@@ -2439,6 +2483,7 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
     reservationsByWish.get(row.wish_id).push(row.user_id);
   }
   const likedWishIds = new Set(likes.rows.map((row) => row.source_wish_id));
+  const saleByWishId = wishSaleStateByWishId(saleWishIds, sales.rows);
   const participantsByWish = new Map();
   for (const row of participants.rows) {
     if (!participantsByWish.has(row.wish_id)) participantsByWish.set(row.wish_id, []);
@@ -2446,6 +2491,8 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
   }
   for (const wish of wishes) {
     wish.listIds = listIdsByWish.get(wish.id) || [];
+    const sale = saleByWishId.get(wish.id);
+    if (sale) wish.sale = sale;
     if (viewerId === userId) {
       wish.participants = participantsByWish.get(wish.id) || [];
       wish.reservationCount = 0;
@@ -3405,6 +3452,7 @@ if (isProduction) {
 }
 
 app.use((error, req, res, _next) => {
+  if (req.path === planningCanvasPath || req.path === `${planningCanvasPath}/`) return planningCanvasError(error, res);
   if (error?.code === "IDENTITY_TEST_NOT_FOUND") return res.status(404).json({ error: error.message });
   if (req.method === "POST" && /^\/api\/profile\/[^/]+\/calendar\/?$/.test(req.path)) {
     if (error?.type === "entity.too.large") return res.status(413).json({ error: "Уменьшите размер QR-кода или число слотов в запросе" });
@@ -3434,6 +3482,11 @@ app.use((error, req, res, _next) => {
 });
 
 const databaseInitialization = await initializeRuntimeDatabase({ environment: process.env, isMemoryDatabase, transaction, migrate: initializeDatabase });
+planningCanvasAvailable = databaseInitialization !== "verify" || await transaction(async client => {
+  await client.query("SET TRANSACTION READ ONLY");
+  return verifyPlanningCanvasSchema(client);
+});
+if (!planningCanvasAvailable) console.warn("Planning canvas sync is unavailable: its additive schema has not been installed.");
 diskSyncAvailable = !isMemoryDatabase && getYandexDiskConfig().enabled && await verifyYandexDiskSyncSchema(transaction);
 profileMoodAvailable = databaseInitialization !== "verify" || await verifyProfileMoodAvailability(transaction, {
   required: isProduction,
@@ -3464,6 +3517,7 @@ const purchasePricePoller = isProduction && !isMemoryDatabase && !splitPlatform 
   query, transaction, onError: () => console.warn("[purchase-prices] Scheduled check failed"),
 }) : null;
 
+previewSubscriptionWorker?.start();
 const server = app.listen(port, "0.0.0.0", () => {
   console.log(`Rollapp ${applicationId} listening on ${port}`);
 });
@@ -3475,11 +3529,12 @@ async function shutdown() {
   rewardProofWorker?.stop();
   needRewardSettlementWorker?.stop();
   diskSyncWorker?.stop();
+  const previewSubscriptionCheck = previewSubscriptionWorker?.stop();
   const purchasePriceCheck = purchasePricePoller?.stop();
   server.close(async () => {
-    if (backgroundTasks.size || purchasePriceCheck) {
+    if (backgroundTasks.size || purchasePriceCheck || previewSubscriptionCheck) {
       await Promise.race([
-        Promise.allSettled([...backgroundTasks, purchasePriceCheck]),
+        Promise.allSettled([...backgroundTasks, purchasePriceCheck, previewSubscriptionCheck]),
         new Promise((resolve) => setTimeout(resolve, 20_000)),
       ]);
     }

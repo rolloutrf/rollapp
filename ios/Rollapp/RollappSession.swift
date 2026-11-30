@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import SwiftUI
 
 @MainActor
 final class RollappSession: ObservableObject {
@@ -11,6 +12,7 @@ final class RollappSession: ObservableObject {
     @Published private(set) var state = State.loading
     @Published private(set) var pairing: NativeDevicePairing?
     @Published private(set) var problem: String?
+    private(set) var confirmedCookie: HTTPCookie?
 
     private let api = RollappAPI()
     private var operation: Task<Void, Never>?
@@ -24,9 +26,18 @@ final class RollappSession: ObservableObject {
         load()
     }
 
+    func cancel() {
+        operation?.cancel()
+        operation = nil
+        pairing = nil
+        confirmedCookie = nil
+        hasStarted = false
+    }
+
     func load() {
         operation?.cancel()
         pairing = nil
+        confirmedCookie = nil
         problem = nil
         state = .loading
         operation = Task { await begin() }
@@ -49,7 +60,9 @@ final class RollappSession: ObservableObject {
             while Date() < expiresAt {
                 try await Task.sleep(for: .seconds(2))
                 try Task.checkCancellation()
-                if try await api.exchangeNativeDeviceAuth(attempt: created.attempt, verifier: verifier) {
+                if let cookie = try await api.exchangeNativeDeviceAuth(attempt: created.attempt, verifier: verifier) {
+                    try Task.checkCancellation()
+                    confirmedCookie = cookie
                     pairing = nil
                     state = .verifying
                     return
@@ -62,6 +75,8 @@ final class RollappSession: ObservableObject {
             fail(error.localizedDescription)
         }
     }
+
+    func clearConfirmation() { confirmedCookie = nil }
 
     private func fail(_ message: String) {
         pairing = nil
@@ -76,6 +91,74 @@ final class RollappSession: ObservableObject {
                 + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         }
         return Data(bytes).base64URL
+    }
+}
+
+struct NativeDeviceApprovalScreen: View {
+    @EnvironmentObject private var store: RollappStore
+    @State private var code = ""
+    @State private var enabled: Bool?
+    @State private var submitting = false
+    @State private var approved = false
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Откройте Rollapp на iPhone или iPad и введите показанный там одноразовый код.")
+                if enabled == nil {
+                    ProgressView("Проверяем доступность подключения…")
+                } else if enabled == false {
+                    Text("Подключение нативного приложения пока не включено на сервере.")
+                        .foregroundStyle(RollappStyle.muted)
+                }
+                Text("Код подключения").font(RollappStyle.font(16, weight: 600))
+                TextField("XXXX-XXXX-XXXX", text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .textContentType(.oneTimeCode)
+                    .accessibilityLabel("Код подключения")
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: RollappStyle.control)
+                    .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RollappStyle.border))
+                    .disabled(enabled != true || submitting)
+                    .onChange(of: code) { _, value in
+                        code = String(value.uppercased().filter { "23456789ABCDEFGHJKMNPQRSTUVWXYZ".contains($0) }.prefix(12))
+                        if !value.isEmpty { approved = false }
+                    }
+                Text("Код действует десять минут и подходит только для одной попытки входа.")
+                    .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                Button(submitting ? "Подтверждаем…" : "Подтвердить подключение") { Task { await approve() } }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: RollappStyle.control)
+                    .disabled(code.count != 12 || enabled != true || submitting || store.isSaving || store.isRefreshing)
+                if approved { Text("Устройство подтверждено. Rollapp завершит вход автоматически.") }
+            }
+            .font(RollappStyle.font(18))
+            .foregroundStyle(RollappStyle.foreground)
+            .frame(maxWidth: 576, alignment: .leading)
+            .padding(16)
+            .frame(maxWidth: .infinity)
+        }
+        .background(RollappStyle.background.ignoresSafeArea())
+        .navigationTitle("Приложение iPhone")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { enabled = (try? await RollappAPI().nativeDeviceAuthEnabled()) ?? false }
+        .rollappError($error)
+    }
+
+    private func approve() async {
+        guard !submitting, code.count == 12, enabled == true else { return }
+        submitting = true
+        defer { submitting = false }
+        do {
+            _ = try await store.nativeJSON(path: "/api/auth/native-device/approve", method: "POST", object: ["code": code])
+            code = ""
+            approved = true
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 

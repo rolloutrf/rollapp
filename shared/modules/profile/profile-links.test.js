@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { publicBookingPath, publicPublicationPath, publicSpacePath, publicProfileRoute, renamedProfileLocation } from "./profile-links.js";
+import { PROFILE_SPACES, publicBookingPath, publicPublicationPath, publicSpacePath, publicProfileRoute, renamedProfileLocation } from "./profile-links.js";
 import { merchantProductUrl } from "../catalog-marketplace/product-links.js";
 
 test("shared space links preserve every space and default safely", () => {
-  for (const space of ["products", "places", "events", "media", "food", "transport"]) {
+  for (const space of PROFILE_SPACES) {
     const path = publicSpacePath("synthetic-user", space);
     assert.equal(path, `/synthetic-user/${space}`);
     assert.deepEqual(publicProfileRoute(path), { username: "synthetic-user", space });
@@ -17,7 +17,7 @@ test("shared space links preserve every space and default safely", () => {
 });
 
 test("renaming preserves list, wish, space, query and hash context", () => {
-  for (const suffix of ["", "/media", "/lists/list-1", "/wishes/wish-1", "/calendar", "/calendar/book", "/announcements"]) {
+  for (const suffix of ["", "/media", "/property", "/lists/list-1", "/wishes/wish-1", "/calendar", "/calendar/book", "/announcements"]) {
     assert.equal(renamedProfileLocation({ pathname: `/old${suffix}`, search: "?tab=media", hash: "#card" }, "old", "new"), `/new${suffix}?tab=media#card`);
   }
   assert.equal(renamedProfileLocation({ pathname: "/app/spheres/career", search: "?owner=old&tab=cv" }, "old", "new"), "/app/spheres/career?owner=new&tab=cv");

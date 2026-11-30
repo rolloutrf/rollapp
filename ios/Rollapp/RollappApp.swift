@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 
+private struct RollappOpenLinkKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var rollappOpenLink: (() -> Void)? {
+        get { self[RollappOpenLinkKey.self] }
+        set { self[RollappOpenLinkKey.self] = newValue }
+    }
+}
+
 @MainActor
 private enum RollappDevice {
     static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -20,23 +31,59 @@ struct RollappApp: App {
 }
 
 private struct RollappScreen: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = RollappStore()
+    @StateObject private var calendarSync = NativeCalendarSync()
+    @StateObject private var friendLocation = NativeFriendLocation()
     @State private var showingSignIn = false
+    @State private var enteringLink = false
+    @State private var linkAddress = ""
+    @State private var publicLink: NativeDocumentDestination?
+    @State private var signedInLink: NativeDocumentDestination?
+    @State private var pendingLink: NativeDocumentDestination?
+    @State private var linkError: String?
 
     private var isSignedIn: Bool {
         if case .signedIn = store.session { return true }
         return false
     }
 
+    private enum LinkSession: Equatable { case checking, guest, account(String) }
+
+    private var linkSession: LinkSession {
+        switch store.session {
+        case .checking: .checking
+        case .signedOut, .failed: .guest
+        case let .signedIn(account): .account(account.id)
+        }
+    }
+
+    private var activeCalendarAccountID: String? {
+        guard scenePhase == .active, case let .signedIn(account) = store.session else { return nil }
+        return account.id
+    }
+
+    private struct FriendLocationScope: Equatable {
+        let accountID: String?
+        let foreground: Bool
+    }
+
+    private var friendLocationScope: FriendLocationScope {
+        let accountID: String?
+        if case let .signedIn(account) = store.session, account.friendMapLocationEnabled == true { accountID = account.id }
+        else { accountID = nil }
+        return .init(accountID: accountID, foreground: scenePhase == .active)
+    }
+
     var body: some View {
-        Group {
+        ZStack {
             switch store.session {
             case .checking:
                 ProgressView("Открываем Rollapp…")
             case .signedOut:
                 signInScreen
             case let .signedIn(account):
-                WishlistScreen(account: account).id(account.id)
+                WishlistScreen(account: account, incomingLink: $signedInLink).id(account.id)
             case let .failed(message):
                 ContentUnavailableView {
                     Label("Не удалось открыть Rollapp", systemImage: "wifi.exclamationmark")
@@ -49,55 +96,150 @@ private struct RollappScreen: View {
                 }
             }
         }
-        .environmentObject(store)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RollappStyle.background.ignoresSafeArea())
+        .foregroundStyle(RollappStyle.foreground)
+        .preferredColorScheme(.dark)
         .task { await store.refresh() }
-        .sheet(isPresented: $showingSignIn, onDismiss: checkSignIn) {
+        .task(id: friendLocationScope) { [friendLocationScope] in
+            await friendLocation.observe(accountID: friendLocationScope.accountID,
+                                         foreground: friendLocationScope.foreground, store: store)
+        }
+        .task(id: activeCalendarAccountID) {
+            let accountID = activeCalendarAccountID
+            calendarSync.setActiveAccount(accountID)
+            guard let accountID else { return }
+            while !Task.isCancelled {
+                await calendarSync.updateAutomatically(accountID: accountID, store: store)
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+        .onReceive(calendarSync.changes) { _ in
+            guard let accountID = activeCalendarAccountID else { return }
+            Task { await calendarSync.updateAutomatically(accountID: accountID, store: store) }
+        }
+        .sheet(isPresented: $showingSignIn, onDismiss: finishSignIn) {
             RollappSignInScreen()
         }
-        .onChange(of: isSignedIn) { _, signedIn in
-            if signedIn { showingSignIn = false }
+        .modifier(NativeDocumentDestinationPresenter(destination: $publicLink, returnLabel: "Назад"))
+        .alert("Открыть ссылку Rollapp", isPresented: $enteringLink) {
+            TextField("Вставьте ссылку Rollapp", text: $linkAddress)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                .accessibilityIdentifier("native-rollapp-link-address")
+            Button("Открыть") { openLink(linkAddress, reportInvalid: true) }.disabled(linkAddress.trimmed.isEmpty)
+            Button("Отмена", role: .cancel) {}
         }
+        .rollappError($linkError)
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let address = activity.webpageURL?.absoluteString { openLink(address) }
+        }
+        .onOpenURL { url in openLink(url.absoluteString) }
+        .onChange(of: linkSession) { previous, next in
+            if case .account = previous { signedInLink = nil }
+            switch next {
+            case .account:
+                if showingSignIn { showingSignIn = false }
+                else { resumeLink() }
+            case .guest:
+                if pendingLink != nil { showingSignIn = true }
+            case .checking: break
+            }
+        }
+        .environmentObject(store)
+        .environmentObject(calendarSync)
+        .environmentObject(friendLocation)
+        .environment(\.rollappOpenLink, enterLink)
     }
 
     private var signInScreen: some View {
-        ContentUnavailableView {
-            VStack(spacing: 16) {
-                Image(systemName: "gift.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(.tint)
-                    .frame(width: 82, height: 82)
-                    .background(.primary.opacity(0.12), in: .rect(cornerRadius: 26))
-                    .accessibilityHidden(true)
-                Text("Rollapp")
-                    .font(.largeTitle.bold())
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ScrollView {
+                VStack(alignment: .leading, spacing: 17) {
+                    Image("RollappMark").resizable().scaledToFit()
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("С возвращением".uppercased())
+                            .font(RollappStyle.font(13, weight: 600)).tracking(1.04)
+                            .foregroundStyle(RollappStyle.muted)
+                        Text("Войти в Rollapp")
+                            .font(RollappStyle.font(width <= 560 ? 34 : 42, weight: 570))
+                            .tracking(-1.5)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Подключите \(RollappDevice.name) к своему аккаунту Rollapp по одноразовому коду.")
+                            .font(RollappStyle.font(18)).lineSpacing(6)
+                            .foregroundStyle(RollappStyle.muted)
+                    }
+                    if #available(iOS 26.0, *) {
+                        signInButton.buttonStyle(.glassProminent)
+                    } else {
+                        signInButton.buttonStyle(RollappPageActionStyle(filled: true))
+                    }
+                    Button("Открыть ссылку Rollapp", action: enterLink)
+                        .buttonStyle(RollappPageActionStyle(stretches: true))
+                }
+                .frame(maxWidth: 430, alignment: .leading)
+                .padding(.horizontal, RollappStyle.inset(width))
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
-        } description: {
-            Text("Подключите \(RollappDevice.name) к своему аккаунту, чтобы открыть все разделы Rollapp.")
-        } actions: {
-            if #available(iOS 26.0, *) {
-                signInButton.buttonStyle(.glassProminent)
-            } else {
-                signInButton.buttonStyle(.borderedProminent)
-            }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
     private var signInButton: some View {
-        Button("Подключить \(RollappDevice.name)") { showingSignIn = true }
-            .controlSize(.large)
+        Button { showingSignIn = true } label: {
+            Text("Подключить \(RollappDevice.name)")
+                .font(RollappStyle.font(18))
+                .foregroundStyle(RollappStyle.card)
+                .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+        }
     }
 
-    private func checkSignIn() {
-        guard !isSignedIn else { return }
-        Task { await store.refresh() }
+    private func finishSignIn() {
+        if isSignedIn { resumeLink() }
+        else {
+            pendingLink = nil
+            Task { await store.refresh() }
+        }
+    }
+
+    private func enterLink() {
+        linkAddress = ""
+        enteringLink = true
+    }
+
+    private func openLink(_ address: String, reportInvalid: Bool = false) {
+        guard let route = NativeDocumentDestination(address.trimmed) else {
+            if reportInvalid { linkError = "Эту ссылку нельзя открыть в Rollapp." }
+            return
+        }
+        if !route.requiresSignIn {
+            publicLink = route
+        } else if isSignedIn {
+            signedInLink = route
+        } else {
+            pendingLink = route
+            if linkSession == .guest { showingSignIn = true }
+        }
+    }
+
+    private func resumeLink() {
+        guard isSignedIn, let route = pendingLink else { return }
+        pendingLink = nil
+        signedInLink = route
     }
 }
 
-private struct RollappSignInScreen: View {
+struct RollappSignInScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
     @StateObject private var session = RollappSession()
     @State private var checkingSignIn = false
+    @State private var verificationError: String?
+    var keepingAccountID: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -120,15 +262,17 @@ private struct RollappSignInScreen: View {
                     }
                 }
             }
-            .navigationTitle("Вход в Rollapp")
+            .navigationTitle(keepingAccountID == nil ? "Вход в Rollapp" : "Добавить аккаунт")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
+                    Button("Закрыть", systemImage: "xmark") { dismiss() }.disabled(checkingSignIn)
                 }
             }
         }
         .onAppear(perform: session.start)
+        .onDisappear(perform: session.cancel)
+        .interactiveDismissDisabled(checkingSignIn)
         .task(id: session.state) {
             if session.state == .verifying { await verifySignIn() }
         }
@@ -147,7 +291,9 @@ private struct RollappSignInScreen: View {
                     VStack(spacing: 8) {
                         Text("Подтвердите \(RollappDevice.name)")
                             .font(.title.bold())
-                        Text("На другом устройстве откройте Rollapp → Профиль → Приложение iPhone и введите код.")
+                        Text(keepingAccountID == nil
+                             ? "На другом устройстве откройте Rollapp → Профиль → Приложение iPhone и введите код."
+                             : "На другом устройстве откройте нужный аккаунт Rollapp → Профиль → Приложение iPhone и введите код.")
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -176,35 +322,36 @@ private struct RollappSignInScreen: View {
 
     @ViewBuilder
     private var signInVerification: some View {
-        if checkingSignIn || store.isRefreshing {
-            ProgressView("Проверяем вход…")
-        } else {
-            switch store.session {
-            case .checking, .signedIn:
-                ProgressView("Проверяем вход…")
-            case let .failed(message):
-                ContentUnavailableView {
-                    Label("Не удалось проверить вход", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Повторить") { Task { await verifySignIn() } }
-                        .buttonStyle(.borderedProminent)
-                }
-            case .signedOut:
-                ContentUnavailableView {
-                    Label("\(RollappDevice.name) не подтверждён", systemImage: "person.crop.circle.badge.exclamationmark")
-                } actions: {
-                    Button("Получить новый код", action: session.load)
-                        .buttonStyle(.borderedProminent)
+        if !checkingSignIn, let verificationError {
+            ContentUnavailableView {
+                Label("Не удалось проверить вход", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(verificationError)
+            } actions: {
+                Button("Повторить") { Task { await verifySignIn() } }.buttonStyle(.borderedProminent)
+                Button("Получить новый код") {
+                    self.verificationError = nil
+                    session.load()
                 }
             }
+        } else {
+            ProgressView("Проверяем вход…")
         }
     }
 
     private func verifySignIn() async {
+        guard !checkingSignIn, let cookie = session.confirmedCookie else { return }
         checkingSignIn = true
+        verificationError = nil
         defer { checkingSignIn = false }
-        await store.refresh()
+        do {
+            try await store.completeNativeSignIn(with: cookie, keeping: keepingAccountID)
+            session.clearConfirmation()
+            dismiss()
+        } catch is CancellationError {
+            return
+        } catch {
+            verificationError = error.localizedDescription
+        }
     }
 }

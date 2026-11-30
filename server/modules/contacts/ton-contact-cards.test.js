@@ -75,7 +75,12 @@ test('HTTP routes require authentication for signing, return safe errors, enforc
   registerTonContactCardRoutes(app,{env,requireAuth:(req,res,next)=>{if(req.headers['x-test-owner']!=='yes')return res.status(401).json({error:'Login required'});req.user=user;next();}});
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   const request=async(action,body,owner=false)=>fetch(`http://127.0.0.1:${server.address().port}/api/contact-cards/ton/${action}`,{method:'POST',headers:{'Content-Type':'application/json',...(owner?{'X-Test-Owner':'yes'}:{})},body:JSON.stringify(body)});
-  for(const action of ['challenge','proof','signature','registry/prepare'])assert.equal((await request(action,{})).status,401);
+  for(const action of ['challenge','proof','signature','registry/prepare','native/start','native/status','native/sign','native/prepare','native/register','native/cancel']) {
+    assert.equal((await request(action,{})).status,401);
+  }
+  const absent = await request('native/status', { id: 'unknown' }, true);
+  assert.equal(absent.status, 409);
+  assert.equal(absent.headers.get('cache-control'), 'no-store');
   const now=Math.floor(Date.now()/1000),bundle=signedCardFixture({now});
   const verified=await request('verify',{bundle});assert.equal(verified.status,200);assert.equal(verified.headers.get('cache-control'),'no-store');
   const result=await verified.json();assert.equal(result.valid,true);assert.equal(result.identityVerified,false);assert.equal(result.registryVerified,false);

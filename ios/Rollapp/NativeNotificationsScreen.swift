@@ -28,7 +28,17 @@ private struct NativeNotice: Decodable, Identifiable {
     let nearbyFriend: Bool?
     let bookingId: UUID?
     let bookingStatus: String?
+    let actionPath: String?
     var read: Bool
+
+    var subscriptionDay: String? {
+        guard kind == "custom", let path = actionPath, path.hasPrefix("/app/planning?"),
+              let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              case let .planning(planner) = NativePlatformRoute(components),
+              planner.section == .calendar, planner.space == NativeCalendarSubscription.spaceID else { return nil }
+        return planner.day
+    }
 
     var category: (label: String, symbol: String) {
         if kind.hasPrefix("booking_") { return ("Запись", "calendar.badge.checkmark") }
@@ -67,11 +77,14 @@ struct NativeNotificationsScreen: View {
     @EnvironmentObject private var store: RollappStore
     let account: RollappAccount
     @Binding var hasUnread: Bool
+    let onShellAction: (RollappShellAction) -> Void
 
     @State private var section = SectionID.inbox
     @State private var model: NativeNotificationInbox?
     @State private var reminderRoute: ReminderRoute?
     @State private var destination: Destination?
+    @State private var showingFriendMap = false
+    @State private var afterFriendMap: RollappShellAction?
     @State private var loadError: String?
     @State private var operationError: String?
     @State private var revision = 0
@@ -89,12 +102,15 @@ struct NativeNotificationsScreen: View {
     }
 
     private enum Destination: Identifiable {
-        case day(String), medications
+        case day(String), subscriptionDay(String), medications
+        case booking(address: String, request: UUID?, slot: UUID?)
 
         var id: String {
             switch self {
             case let .day(day): return "day/" + day
+            case let .subscriptionDay(day): return "subscription-day/" + day
             case .medications: return "medications"
+            case let .booking(address, request, slot): return "booking/" + address + "/" + ((request ?? slot)?.uuidString ?? "")
             }
         }
     }
@@ -164,12 +180,15 @@ struct NativeNotificationsScreen: View {
         .sheet(item: $reminderRoute, onDismiss: { revision += 1 }) { route in
             NativeReminderEditor(reminder: route.reminder, timeZoneID: route.timeZone)
         }
-        .sheet(item: $destination) { target in
+        .sheet(item: $destination, onDismiss: { revision += 1 }) { target in
             switch target {
             case let .day(day):
                 PlanningTasksScreen(page: .init(title: "To Do", symbol: "checklist",
                     endpoint: "/api/planning/tasks?space=main", collection: "tasks", intro: "Задачи и встречи"),
                     initialDay: day)
+            case let .subscriptionDay(day):
+                PlanningTasksScreen(page: PlanningTasksScreen.calendarPage, initialDay: day, initialPeriod: .day,
+                                    initialSpace: NativeCalendarSubscription.spaceID)
             case .medications:
                 NavigationStack {
                     NativeModuleScreen(page: .init(title: "Препараты", symbol: "pills",
@@ -180,9 +199,25 @@ struct NativeNotificationsScreen: View {
                         }
                     }
                 }
+            case let .booking(address, request, slot):
+                NativeBookingCalendarScreen(address: address, initialBookingID: request, initialSlotID: slot)
+            }
+        }
+        .fullScreenCover(isPresented: $showingFriendMap, onDismiss: finishFriendMap) {
+            FriendsScreen(initialSection: nil) { action in
+                afterFriendMap = action
+                showingFriendMap = false
             }
         }
         .rollappError($operationError)
+    }
+
+    private func finishFriendMap() {
+        revision += 1
+        if let afterFriendMap {
+            self.afterFriendMap = nil
+            onShellAction(afterFriendMap)
+        }
     }
 
     @ViewBuilder private var footer: some View {
@@ -219,10 +254,10 @@ struct NativeNotificationsScreen: View {
                 noticeHeader(notice)
                 if notice.kind == "booking_request" {
                     if notice.bookingStatus == "pending", let bookingID = notice.bookingId {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) { bookingActions(bookingID) }
-                            VStack(alignment: .leading, spacing: 8) { bookingActions(bookingID) }
+                        Button("Открыть запрос") {
+                            destination = .booking(address: account.address, request: bookingID, slot: nil)
                         }
+                        .buttonStyle(RollappPageActionStyle())
                         .disabled(store.isSaving || store.isRefreshing)
                     } else {
                         Text(bookingLabel(notice.bookingStatus)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
@@ -238,10 +273,27 @@ struct NativeNotificationsScreen: View {
 
     @ViewBuilder private func noticeHeader(_ notice: NativeNotice) -> some View {
         switch notice.kind {
+        case _ where notice.nearbyFriend == true:
+            Button { showingFriendMap = true } label: { noticeContent(notice) }.buttonStyle(.plain)
         case "medication" where canAccessHealth:
             Button { destination = .medications } label: { noticeContent(notice) }.buttonStyle(.plain)
         case "daily_overview":
             Button { destination = .day(notice.localDay) } label: { noticeContent(notice) }.buttonStyle(.plain)
+        case "custom":
+            if let day = notice.subscriptionDay {
+                Button { destination = .subscriptionDay(day) } label: { noticeContent(notice) }.buttonStyle(.plain)
+            } else {
+                noticeContent(notice)
+            }
+        case "booking_confirmed", "booking_declined", "booking_cancelled":
+            if let booking = NativeBookingCalendarRoute.guestDestination(notice.actionPath) {
+                Button { destination = .booking(address: booking.address, request: nil, slot: booking.slot) } label: {
+                    noticeContent(notice)
+                }
+                .buttonStyle(.plain)
+            } else {
+                noticeContent(notice)
+            }
         default:
             noticeContent(notice)
         }
@@ -265,17 +317,6 @@ struct NativeNotificationsScreen: View {
         }
         .frame(minHeight: RollappStyle.control)
         .contentShape(Rectangle())
-    }
-
-    @ViewBuilder private func bookingActions(_ id: UUID) -> some View {
-        Button { Task { await respond(id, decision: "confirm") } } label: {
-            Text("Подтвердить").frame(minHeight: RollappStyle.control)
-        }
-        .buttonStyle(.borderedProminent)
-        Button { Task { await respond(id, decision: "decline") } } label: {
-            Text("Отклонить").frame(minHeight: RollappStyle.control)
-        }
-        .buttonStyle(.bordered)
     }
 
     private func bookingLabel(_ status: String?) -> String {
@@ -354,7 +395,7 @@ struct NativeNotificationsScreen: View {
 
     private func load() async {
         do {
-            let inbox = try await NativeNotificationInbox.load(store: store, preview: true)
+            let inbox = try await NativeNotificationInbox.load(store: store, preview: account.previewSubscriptionNotifications == true)
             try Task.checkCancellation()
             guard !store.isSaving else { return }
             model = inbox
@@ -395,16 +436,6 @@ struct NativeNotificationsScreen: View {
         } catch { operationError = error.localizedDescription }
     }
 
-    private func respond(_ id: UUID, decision: String) async {
-        do {
-            _ = try await store.nativeJSON(path: "/api/profile-bookings/\(id.uuidString.lowercased())",
-                                           method: "PATCH", object: ["decision": decision])
-            revision += 1
-        } catch {
-            operationError = error.localizedDescription
-            revision += 1
-        }
-    }
 }
 
 private struct NativeReminderEditor: View {

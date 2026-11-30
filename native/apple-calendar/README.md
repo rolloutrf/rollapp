@@ -2,6 +2,8 @@
 
 Нативный companion читает выбранные календари через EventKit, включая локальные «На моём Mac», и отправляет авторитетный снимок в выбранный календарь Rollapp. Он не использует EventKit save/remove и не изменяет Apple Calendar. Публикация iCloud и Apple Account/password не нужны.
 
+На iPhone и iPad основное приложение Rollapp подключает Apple Calendar из панели планирования через текущий сеанс. Помощник macOS и приложение iOS используют общий код снимка EventKit и один серверный контракт. Для одного пространства Rollapp сервер хранит привязку к одному устройству. [Модуль календаря](../../docs/modules/20-calendar.md)
+
 ## macOS
 
 Требуются macOS 14+ и Command Line Tools для сборки:

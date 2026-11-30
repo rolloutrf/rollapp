@@ -47,13 +47,6 @@ enum Vault {
     }
 }
 struct SavedConnection: Codable { let connection: Connection; let selected: [String]; let automatic: Bool }
-struct DeviceEvent: Encodable { let id: String; let title: String; let description: String; let start: String; let end: String; let allDay: Bool; let calendar: String }
-struct Snapshot: Encodable { let deviceId: String; let deviceName: String; let from: String; let to: String; let timeZone: String; let events: [DeviceEvent] }
-func capped(_ text: String, _ limit: Int) -> String {
-    var result = "", size = 0
-    for character in text { let value = String(character); let length = value.utf16.count; if size + length > limit { break }; result += value; size += length }
-    return result
-}
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
@@ -113,29 +106,13 @@ final class NoRedirects: NSObject, URLSessionTaskDelegate {
         busy = true; failure = ""
         defer { busy = false }
         do {
-            var calendar = Calendar(identifier: .gregorian); calendar.timeZone = .current
-            let today = calendar.startOfDay(for: Date())
-            guard let from = calendar.date(byAdding: .day, value: -30, to: today), let to = calendar.date(byAdding: .day, value: 365, to: today), let until = calendar.date(byAdding: .day, value: 1, to: to) else { throw BridgeError.message("Не удалось определить период синхронизации.") }
-            let native = store.events(matching: store.predicateForEvents(withStart: from, end: until, calendars: chosen))
-            guard native.count <= 5000 else { throw BridgeError.message("Больше 5000 событий. Выберите меньше календарей.") }
-            let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime]
-            let day = DateFormatter(); day.calendar = calendar; day.locale = Locale(identifier: "en_US_POSIX"); day.timeZone = calendar.timeZone; day.dateFormat = "yyyy-MM-dd"
-            var unique: [String: DeviceEvent] = [:]
-            for event in native {
-                guard event.endDate > event.startDate else { throw BridgeError.message("В календаре есть событие с некорректным окончанием. Исправьте его перед синхронизацией.") }
-                let base = event.calendarItemExternalIdentifier.flatMap { $0.isEmpty ? nil : $0 } ?? event.calendarItemIdentifier
-                let id = base + (event.occurrenceDate.map { ":" + iso.string(from: $0) } ?? ":single")
-                let details = [event.notes ?? "", event.location.map { "Место: " + $0 } ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                unique[id] = DeviceEvent(id: capped(id, 1000), title: capped(event.title ?? "Без названия", 200), description: capped(details, 5000), start: iso.string(from: event.startDate), end: iso.string(from: event.endDate), allDay: event.isAllDay, calendar: capped(event.calendar.title, 200))
-            }
             #if os(macOS)
             let name = Host.current().localizedName ?? "Mac"
             #else
             let name = UIDevice.current.name
             #endif
-            let payload = Snapshot(deviceId: deviceId, deviceName: capped(name, 100), from: day.string(from: from), to: day.string(from: to), timeZone: calendar.timeZone.identifier, events: unique.values.sorted { $0.id < $1.id })
-            let data = try JSONEncoder().encode(payload)
-            guard data.count < 4 * 1024 * 1024 else { throw BridgeError.message("Слишком большой объём событий. Выберите меньше календарей.") }
+            let payload = try AppleCalendarSnapshot.capture(store: store, calendars: chosen, deviceID: deviceId, deviceName: name)
+            let data = try AppleCalendarSnapshot.encode(payload)
             guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, connection == target else { throw BridgeError.message("Доступ или подключение изменились. Повторите синхронизацию.") }
             var request = URLRequest(url: target.server.appendingPathComponent("api/calendar-device/snapshot")); request.httpMethod = "POST"; request.timeoutInterval = 45
             request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization"); request.setValue("application/json", forHTTPHeaderField: "Content-Type"); request.httpBody = data
@@ -151,7 +128,7 @@ final class NoRedirects: NSObject, URLSessionTaskDelegate {
             }
             let saved = SavedConnection(connection: target, selected: Array(selected).sorted(), automatic: automatic)
             try Vault.write(JSONEncoder().encode(saved), key: "connection")
-            message = "Обновлено \(unique.count) событий. \(Date().formatted(date: .abbreviated, time: .shortened))"
+            message = "Обновлено \(payload.events.count) событий. \(Date().formatted(date: .abbreviated, time: .shortened))"
         } catch { failure = error.localizedDescription }
     }
 }

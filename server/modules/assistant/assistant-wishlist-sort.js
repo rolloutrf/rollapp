@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { ASSISTANT_WISH_SORT_LIMIT, assistantWishSortApply, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
+import { WISHLIST_SPACE_IDS } from '../../../shared/modules/wishlist/wishlist-business.js';
 
 const categoryList = "(l.title <> 'Мои желания' OR l.description <> 'Всё, чему я буду рад')";
-const productSpace = space => `COALESCE(${space}, '') NOT IN ('places','events','media','food','transport')`;
+const nonProductSpacesSql = WISHLIST_SPACE_IDS.filter(space => space !== 'products').map(space => `'${space}'`).join(',');
+const productSpace = space => `COALESCE(${space}, '') NOT IN (${nonProductSpacesSql})`;
 const suggestionInput = z.object({
   choices: z.array(z.object({ wish: z.number().int().positive(), list: z.number().int().positive() }).strict())
     .max(ASSISTANT_WISH_SORT_LIMIT),

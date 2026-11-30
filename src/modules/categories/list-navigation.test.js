@@ -4,8 +4,9 @@ import {
   findAssistantWishLists, isGeneralList, listDisplayTitle, resolveVisibleListSelection, shouldShowListNavigation,
   shouldShowUnsortedList, UNSORTED_LIST_TITLE,
 } from "./list-navigation.js";
+import { WISHLIST_SPACE_IDS } from "../../../shared/modules/wishlist/wishlist-business.js";
 
-const supportedSpaces = ["products", "places", "events", "media", "food", "transport"];
+const supportedSpaces = WISHLIST_SPACE_IDS;
 
 test("empty list navigation stays hidden until there is a list or unsorted wish", () => {
   assert.equal(shouldShowListNavigation({ listCount: 0, unlistedCount: 0 }), false);

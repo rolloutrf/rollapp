@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { dueNotifications } from './notification-schema.js';
+import { dueNotifications, notificationClock } from './notification-schema.js';
+import { isLoopbackPreviewRequest } from './preview-notifications-config.js';
+import { previewSubscriptionReminder, subscriptionReminderSchedule, subscriptionReminderSourcePrefix } from '../calendar/subscription-reminders.js';
 import { readAssistantPlanningContext } from '../assistant/messenger-assistant.js';
 import { isSphereEnabled } from '../../../shared/modules/profile/profile-spheres.js';
 import { browserPushEndpoint, deliverNotificationOutbox, notificationDeliveryConfig } from './notification-delivery.js';
@@ -39,7 +41,8 @@ const pushSubscriptionInput = z.object({
   }).strict(),
 }).strict();
 const pushDeviceInput = z.object({ endpoint: pushEndpointInput }).strict();
-const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",n.title,
+const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",
+    n.kind='custom' AND n.source_id LIKE '${subscriptionReminderSourcePrefix}%' AS "subscriptionCharge",n.title,
     n.action_path AS "actionPath",n.scheduled_at AS "scheduledAt",b.status AS "bookingStatus",s.price_rub AS "bookingPriceRub",
     CASE WHEN n.kind='booking_request' THEN n.source_id END AS "bookingId",
     to_char(n.local_day, 'YYYY-MM-DD') AS "localDay",to_char(n.local_time, 'HH24:MI') AS "localTime",n.read_at IS NOT NULL AS read
@@ -56,11 +59,14 @@ const reminderFields = `r.id, r.title, to_char(r.start_on, 'YYYY-MM-DD') AS "sta
 const activeReminders = `FROM notification_reminders r JOIN notification_preferences p ON p.user_id=r.user_id
   WHERE r.user_id=$1 AND (r.repeats_daily OR r.start_on+r.remind_at >=
     date_trunc('minute', statement_timestamp() AT TIME ZONE p.time_zone)-interval '4 minutes')`;
-const flushQuery = `${dueNotifications}
-  INSERT INTO user_notifications (user_id, kind, source_id, title, scheduled_at, local_day, local_time)
-  SELECT user_id, kind, source_id, title, scheduled_at, local_day, local_time
-  FROM due ORDER BY scheduled_at, user_id, kind, source_id
+const insertNotifications = (source) => `
+  INSERT INTO user_notifications (user_id, kind, source_id, title, scheduled_at, local_day, local_time, action_path)
+  SELECT user_id, kind, source_id, title, scheduled_at, local_day, local_time, action_path
+  FROM ${source} ORDER BY scheduled_at, user_id, kind, source_id
   ON CONFLICT (user_id, kind, source_id, local_day, local_time) DO NOTHING`;
+export const flushNotificationsQuery = dueNotifications + insertNotifications('due');
+export const flushPreviewSubscriptionNotifications = `WITH ${notificationClock}, ${subscriptionReminderSchedule({ enrolledOwnersOnly: true })}`
+  + insertNotifications('subscription_due');
 
 function digest(value) {
   return createHash('sha256').update(value).digest();
@@ -68,15 +74,43 @@ function digest(value) {
 
 export function registerNotificationRoutes(app, {
   requireAuth, asyncRoute, query, transaction, secret,
-  deliveryConfig = notificationDeliveryConfig(), sendPushNotification,
+  deliveryConfig = notificationDeliveryConfig(), sendPushNotification, previewSubscriptions,
 }) {
   const base = '/api/notifications';
   const secretHash = secret?.length >= 32 ? digest(`Bearer ${secret}`) : null;
   let lastDelivery = 0;
-  function privateInbox(_req, res, next) {
+  const localPreview = (req) => previewSubscriptions && isLoopbackPreviewRequest(req);
+  function privateInbox(req, res, next) {
     res.set('Cache-Control', 'no-store');
-    if (!secretHash) return res.status(503).json({ error: 'Оповещения ещё не подключены' });
+    if (!secretHash && !localPreview(req)) return res.status(503).json({ error: 'Оповещения ещё не подключены' });
     return next();
+  }
+  function privatePreview(req, res, next) {
+    res.set('Cache-Control', 'no-store');
+    if (!localPreview(req)) return res.sendStatus(404);
+    return next();
+  }
+
+  if (previewSubscriptions) {
+    app.post(`${base}/preview/subscriptions/check`, privatePreview, requireAuth, asyncRoute(async (req, res) => {
+      if (!previewSubscriptions.enabled(req.user.id)) {
+        await query(flushPreviewSubscriptionNotifications, [[req.user.id]]);
+      }
+      res.status(204).end();
+    }));
+    app.patch(`${base}/preview/subscriptions/background`, privatePreview, requireAuth, asyncRoute(async (req, res) => {
+      const parsed = z.object({ enabled: z.boolean() }).strict().safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: 'Проверьте настройку фоновых напоминаний' });
+      previewSubscriptions.setEnabled(req.user.id, parsed.data.enabled);
+      res.json({ previewSubscriptionBackground: parsed.data.enabled });
+    }));
+    app.post(`${base}/preview/subscriptions/:id`, privatePreview, requireAuth, asyncRoute(async (req, res) => {
+      const id = z.uuid().safeParse(req.params.id);
+      if (!id.success) return res.status(404).json({ error: 'Подписка не найдена' });
+      const result = await query(previewSubscriptionReminder, [req.user.id, id.data]);
+      if (!result.rowCount) return res.status(404).json({ error: 'Сохраните подписку с включённым напоминанием' });
+      res.status(204).end();
+    }));
   }
 
   app.get(base, requireAuth, privateInbox, asyncRoute(async (req, res) => {
@@ -96,6 +130,7 @@ export function registerNotificationRoutes(app, {
     }
     res.json({
       notifications: inbox.rows, preferences: settings, reminders: reminders.rows,
+      ...(localPreview(req) && { previewSubscriptionBackground: previewSubscriptions.enabled(req.user.id) }),
       delivery: {
         emailEnabled: deliveryConfig.emailEnabled,
         pushEnabled: deliveryConfig.pushEnabled,
@@ -227,7 +262,7 @@ export function registerNotificationRoutes(app, {
     if (!secretHash || !timingSafeEqual(secretHash, digest(req.get('authorization') || ''))) {
       return res.sendStatus(404);
     }
-    await query(flushQuery);
+    await query(flushNotificationsQuery);
     await deliverNotificationOutbox({
       transaction, query, config: deliveryConfig,
       ...(sendPushNotification ? { sendNotification: sendPushNotification } : {}),

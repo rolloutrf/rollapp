@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { WISHLIST_SPACE_IDS } from "../shared/modules/wishlist/wishlist-business.js";
 
 const port = 19_000 + (process.pid % 1_000);
 const origin = `http://127.0.0.1:${port}`;
@@ -69,7 +70,7 @@ test("list spaces: default, valid values, validation and propagation", async (t)
   assert.equal(defaultList.space, "products");
 
   // Создание с валидным space для каждого значения enum
-  for (const space of ["products", "places", "events", "media", "food", "transport"]) {
+  for (const space of WISHLIST_SPACE_IDS) {
     const response = await post("/lists", { title: `Спейс ${space}`, space }, ownerCookie);
     assert.equal(response.status, 201);
     assert.equal((await response.json()).list.space, space);
@@ -108,7 +109,7 @@ test("list spaces: default, valid values, validation and propagation", async (t)
   const dashboard = await dashboardResponse.json();
   assert.ok(dashboard.lists.length > 0);
   for (const list of dashboard.lists) {
-    assert.ok(["products", "places", "events", "media", "food", "transport"].includes(list.space));
+    assert.ok(WISHLIST_SPACE_IDS.includes(list.space));
   }
   // Существующие (сидированные) списки получили 'products' миграцией
   const birthdayList = dashboard.lists.find((list) => list.title === "День рождения");
@@ -123,7 +124,7 @@ test("list spaces: default, valid values, validation and propagation", async (t)
   const profile = await profileResponse.json();
   assert.ok(profile.lists.length > 0);
   for (const list of profile.lists) {
-    assert.ok(["products", "places", "events", "media", "food", "transport"].includes(list.space));
+    assert.ok(WISHLIST_SPACE_IDS.includes(list.space));
   }
 
   // space присутствует в ответе shared-страницы

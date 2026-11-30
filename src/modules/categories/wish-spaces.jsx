@@ -1,14 +1,18 @@
-import { CalendarDays, Car, Clapperboard, MapPin, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import { CalendarDays, Car, Clapperboard, House, MapPin, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import { WISHLIST_SPACES } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { isGeneralList } from "./list-navigation.js";
 
-export const SPACES = [
-  { id: "products", label: "Товары", icon: ShoppingBag },
-  { id: "places", label: "Места", icon: MapPin },
-  { id: "events", label: "События", icon: CalendarDays },
-  { id: "media", label: "Медиа", icon: Clapperboard },
-  { id: "food", label: "Еда", icon: UtensilsCrossed },
-  { id: "transport", label: "Транспорт", icon: Car },
-];
+const SPACE_ICONS = {
+  products: ShoppingBag,
+  places: MapPin,
+  events: CalendarDays,
+  media: Clapperboard,
+  food: UtensilsCrossed,
+  transport: Car,
+  property: House,
+};
+
+export const SPACES = WISHLIST_SPACES.map((space) => ({ ...space, icon: SPACE_ICONS[space.id] }));
 
 export const SPACE_IDS = SPACES.map((space) => space.id);
 

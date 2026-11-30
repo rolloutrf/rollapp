@@ -45,6 +45,7 @@ const pageWords = {
   media: "медиа",
   food: "еда",
   transport: "транспорт",
+  property: "пространство",
   calendar: "календарь",
   announcements: "публикации",
   book: "запись",
@@ -129,6 +130,7 @@ const tabWords = {
   kanban: "канбан",
   todo: "дела",
   notes: "заметки",
+  canvas: "холст",
   wishlist: "вишлист",
 };
 

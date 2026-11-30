@@ -1,21 +1,90 @@
 import SwiftUI
 
-private struct NativeWalletTransaction: Identifiable {
-    let id: String
+private struct NativeWalletTransaction: Identifiable, Decodable {
+    struct Person: Decodable {
+        let name: String?
+        let username: String?
+    }
+
+    struct ID: Hashable {
+        let kind: String
+        let recordID: String
+        let direction: NativeRollDirection
+    }
+
+    let recordID: String
     let kind: String
-    let direction: String
-    let amount: Int
-    let note: String
-    let subject: String
+    let direction: NativeRollDirection
+    let amount: NativeRollAmount
+    let note: String?
+    let productTitle: String?
+    let wishTitle: String?
     let createdAt: String
-    let personName: String?
+    let person: Person?
+
+    enum CodingKeys: String, CodingKey {
+        case recordID = "id", kind, direction, amount, note, productTitle, wishTitle, createdAt, person
+    }
+
+    var id: ID { ID(kind: kind, recordID: recordID, direction: direction) }
+    var type: NativeRollKind? { NativeRollKind(rawValue: kind) }
+    var receipt: NativeReceiptRoute? { type.map { .init(kind: $0, recordID: recordID) } }
+
+    var title: String {
+        switch type {
+        case .purchase, .refund, .marketReserve, .marketRefund, .marketSale:
+            let label = type == .marketSale ? "Продажа" : type == .marketRefund ? "Возврат резерва" : type?.label ?? "Операция"
+            return [label, productTitle?.nonempty].compactMap { $0 }.joined(separator: " · ")
+        case .welcome:
+            return "Добро пожаловать в Rollapp"
+        case .wishReward:
+            return wishTitle?.nonempty.map { "За желание «" + $0 + "»" } ?? "Награда за желание"
+        case .transfer:
+            let name = person?.name?.nonempty ?? "Участник"
+            return direction == .incoming ? "От " + name : name
+        case .needReward:
+            return "За закрытую потребность"
+        default:
+            return type?.label ?? "Операция"
+        }
+    }
+
+    var detail: String? {
+        if type == .welcome { return "Начисление" }
+        if note == "Начисление по запросу пользователя" { return "Начисление по запросу" }
+        return note?.nonempty ?? person?.username?.nonempty.map { "@" + $0 }
+    }
+
+    var symbol: String {
+        switch type {
+        case .purchase, .refund, .marketReserve, .marketRefund, .marketSale: "bag"
+        case .welcome: "gift"
+        case .wishReward, .manualGrant: "sparkles"
+        default: direction == .incoming ? "arrow.down.left" : "arrow.up.right"
+        }
+    }
 }
 
-private struct NativeWalletSnapshot {
-    let balance: Int
-    let balances: [(String, Int)]
-    let transactions: [NativeWalletTransaction]
-    let nextOffset: Int?
+private struct NativeWalletSnapshot: Decodable {
+    struct Balances: Decodable {
+        let giftCards: NativeRollAmount?
+        let reservedRewards: NativeRollAmount?
+        let reservedOrders: NativeRollAmount?
+        let pendingSales: NativeRollAmount?
+
+        var details: [(String, NativeRollAmount)] {
+            [("Подарочные карты", giftCards), ("В резерве для наград", reservedRewards),
+             ("В резерве за покупки", reservedOrders), ("Ожидается от продаж", pendingSales)].compactMap { label, amount in
+                guard let amount, amount.value > 0 else { return nil }
+                return (label, amount)
+            }
+        }
+    }
+
+    let balance: NativeRollAmount
+    let balances: Balances?
+    var transactions: [NativeWalletTransaction]
+    var nextOffset: Int?
 }
 
 private struct NativeTransferRecipient: Identifiable, Codable {
@@ -32,35 +101,65 @@ private struct NativeTransferIntent: Codable {
     let idempotencyKey: String
 }
 
-private enum NativeWalletState { case loading, ready(NativeWalletSnapshot), failed(String) }
+enum NativeFinanceSection: String, CaseIterable {
+    case wallet, purchases
+
+    var title: String { self == .wallet ? "Кошелёк" : "Покупки" }
+}
 
 struct NativeWalletScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
-    @State private var state = NativeWalletState.loading
+    @State private var snapshot: NativeWalletSnapshot?
+    @State private var loading = true
+    @State private var loadingMore = false
+    @State private var revision = UUID()
     @State private var transferOpen = false
-    @State private var error: String?
+    @State private var receipt: NativeReceiptRoute?
+    @State private var issue: String?
+    @State private var pageIssue: String?
+    @State private var section: NativeFinanceSection
+    @State private var fundraiserCards: (accountID: String, listing: NativeFundraiserCardSandbox.Listing)?
+
+    init(initialSection: NativeFinanceSection = .wallet) {
+        _section = State(initialValue: initialSection)
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch state {
-                case .loading:
-                    ProgressView("Загружаем кошелёк…")
-                case let .failed(message):
-                    ContentUnavailableView {
-                        Label("Кошелёк недоступен", systemImage: "wifi.exclamationmark")
-                    } description: { Text(message) } actions: {
-                        Button("Повторить") { Task { await load() } }
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(NativeFinanceSection.allCases, id: \.self) { tab in
+                        Button { section = tab } label: {
+                            Text(tab.title)
+                                .font(RollappStyle.font(18))
+                                .foregroundStyle(section == tab ? RollappStyle.foreground : RollappStyle.muted)
+                                .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+                                .background(section == tab ? RollappStyle.secondary : .clear, in: Capsule())
+                                .overlay(Capsule().strokeBorder(section == tab ? RollappStyle.border : .clear))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(section == tab ? .isSelected : [])
                     }
-                case let .ready(wallet):
-                    walletView(wallet)
+                }
+                .background(RollappStyle.card, in: Capsule())
+                .frame(maxWidth: 720)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Разделы финансов")
+                if section == .purchases, let accountID {
+                    NativeFinancePurchases(accountID: accountID).id(accountID)
+                } else {
+                    wallet
                 }
             }
             .background(RollappStyle.background.ignoresSafeArea())
             .foregroundStyle(RollappStyle.foreground)
             .navigationTitle("Финансы")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть", systemImage: "xmark") { dismiss() }
@@ -69,157 +168,226 @@ struct NativeWalletScreen: View {
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $transferOpen) {
-            NativeRollTransferScreen(accountID: accountID) {
-                transferOpen = false
-                Task { await load() }
+            if let accountID {
+                NativeRollTransferScreen(accountID: accountID) {
+                    transferOpen = false
+                    Task { await load() }
+                }
             }
         }
-        .task { await load() }
-        .rollappError($error)
+        .fullScreenCover(item: $receipt) { route in
+            if let accountID {
+                NativeRollReceiptScreen(route: route, source: .wallet, accountID: accountID)
+            }
+        }
+        .onChange(of: accountID) {
+            snapshot = nil
+            loading = true
+        }
     }
 
-    private func walletView(_ wallet: NativeWalletSnapshot) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(spacing: 10) {
-                    Text(wallet.balance.formatted(.number.locale(Locale(identifier: "ru_RU"))))
-                        .font(RollappStyle.font(52, weight: 720)).monospacedDigit()
-                        .multilineTextAlignment(.center)
-                    Text("роллов").font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
-                    Button("Перевести", systemImage: "arrow.up.right") { transferOpen = true }
-                        .labelStyle(.iconOnly).frame(width: 48, height: 48)
-                        .buttonStyle(.borderedProminent).accessibilityLabel("Перевести роллы")
+    private var wallet: some View {
+        GeometryReader { size in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if let issue { issueView(issue) { Task { await load() } } }
+                    if let snapshot { balance(snapshot) }
+                    if let fundraiserCards, fundraiserCards.accountID == accountID,
+                       !fundraiserCards.listing.cards.isEmpty || fundraiserCards.listing.hasUnreadableCards {
+                        NativeFinanceFundraiserCards(listing: fundraiserCards.listing)
+                    }
+                    history(wide: min(720, size.size.width - 32) >= 384)
                 }
+                .frame(maxWidth: 720, alignment: .leading)
+                .padding(16)
                 .frame(maxWidth: .infinity)
+            }
+            .rollappTransparentScrollEdge()
+            .refreshable { await load() }
+        }
+        .task(id: accountID) {
+            reloadFundraiserCards()
+            await load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NativeFundraiserCardSandbox.changes)) { _ in reloadFundraiserCards() }
+    }
 
-                if !wallet.balances.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Остатки").font(RollappStyle.font(22, weight: 650))
-                        ForEach(wallet.balances, id: \.0) { label, amount in
-                            HStack {
-                                Text(label).font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
-                                Spacer()
-                                Text(amount.formatted(.number.locale(Locale(identifier: "ru_RU"))))
-                                    .font(RollappStyle.font(18, weight: 600)).monospacedDigit()
-                            }
-                            .frame(minHeight: 48)
+    private func reloadFundraiserCards() {
+        fundraiserCards = accountID.map { ($0, NativeFundraiserCardSandbox.list(accountID: $0)) }
+    }
+
+    private func balance(_ wallet: NativeWalletSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 16) {
+                Text(wallet.balance.number)
+                    .font(RollappStyle.font(52, weight: 650)).monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .accessibilityLabel(wallet.balance.text)
+                Button { transferOpen = true } label: {
+                    RollappControl(symbol: "arrow.up.right", prominent: true, glass: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Отправить роллы")
+                .disabled(store.isSaving || store.isRefreshing)
+            }
+            .frame(maxWidth: .infinity)
+
+            if let details = wallet.balances?.details, !details.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 16)], alignment: .leading, spacing: 12) {
+                    ForEach(details, id: \.0) { label, amount in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(label).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                            Text(amount.text).font(RollappStyle.font(18, weight: 500)).monospacedDigit()
                         }
-                    }
-                    .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(RollappStyle.border))
-                }
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Операции").font(RollappStyle.font(24, weight: 650))
-                    if wallet.transactions.isEmpty {
-                        ContentUnavailableView("Операций пока нет", systemImage: "clock.arrow.circlepath")
-                            .frame(maxWidth: .infinity).padding(.vertical, 24)
-                    } else {
-                        ForEach(wallet.transactions) { transaction in transactionRow(transaction) }
-                    }
-                    if wallet.nextOffset != nil {
-                        Button("Загрузить ещё") { Task { await loadMore(wallet) } }
-                            .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
-                            .disabled(store.isRefreshing || store.isSaving)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Роллы вне доступного баланса")
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(16).frame(maxWidth: .infinity)
         }
-        .refreshable { await load() }
     }
 
-    private func transactionRow(_ transaction: NativeWalletTransaction) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: transaction.direction == "debit" ? "arrow.up.right" : "arrow.down.left")
-                .font(.system(size: 18, weight: .semibold)).frame(width: 48, height: 48)
-                .background(RollappStyle.secondary, in: Circle())
-            VStack(alignment: .leading, spacing: 4) {
-                Text(transactionTitle(transaction)).font(RollappStyle.font(18, weight: 600))
-                if let detail = [transaction.personName, transaction.subject.nonempty, transaction.note.nonempty]
-                    .compactMap({ $0 }).first {
-                    Text(detail).font(RollappStyle.font(15)).foregroundStyle(RollappStyle.muted).lineLimit(3)
+    private func history(wide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Операции с роллами").font(RollappStyle.font(24, weight: 650))
+                .accessibilityAddTraits(.isHeader)
+            if let snapshot {
+                if snapshot.transactions.isEmpty {
+                    RollappEmptyState(symbol: "circle.hexagongrid", title: "Операций пока нет",
+                                      message: "Здесь появятся операции с роллами.", compact: true)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(snapshot.transactions) { row in transactionRow(row, wide: wide) }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("История операций")
                 }
-                Text(Self.dateText(transaction.createdAt)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                if let pageIssue {
+                    Text(pageIssue).font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                }
+                if let offset = snapshot.nextOffset {
+                    Button(loadingMore ? "Загружаем…" : pageIssue == nil ? "Показать ещё" : "Повторить") {
+                        Task { await loadMore(offset) }
+                    }
+                    .buttonStyle(RollappPageActionStyle(stretches: true))
+                    .disabled(loading || loadingMore || store.isSaving)
+                }
+            } else if loading {
+                ProgressView("Загружаем операции…")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(transaction.direction == "debit" ? "−" : "+")\(transaction.amount)")
-                .font(RollappStyle.font(18, weight: 650)).monospacedDigit()
-        }
-        .padding(16).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(RollappStyle.border))
-    }
-
-    private func transactionTitle(_ transaction: NativeWalletTransaction) -> String {
-        switch transaction.kind {
-        case "welcome": "Приветственные роллы"
-        case "transfer": transaction.direction == "debit" ? "Перевод" : "Получено"
-        case "wish_reward": "Награда за желание"
-        case "purchase", "market_reserve": "Покупка"
-        case "refund", "market_refund": "Возврат"
-        case "market_sale": "Продажа"
-        case "stars_topup": "Пополнение Stars"
-        case "ton_topup": "Пополнение TON"
-        default: "Операция"
         }
     }
 
-    private var accountID: String {
+    @ViewBuilder private func transactionRow(_ entry: NativeWalletTransaction, wide: Bool) -> some View {
+        if let route = entry.receipt {
+            Button { receipt = route } label: { rowLabel(entry, wide: wide, actionable: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Квитанция · \(entry.title) · \(entry.direction.sign)\(entry.amount.text) · \(NativeRollDate.history(entry.createdAt))")
+                .accessibilityHint("Открыть квитанцию")
+        } else {
+            rowLabel(entry, wide: wide, actionable: false)
+        }
+    }
+
+    private func rowLabel(_ entry: NativeWalletTransaction, wide: Bool, actionable: Bool) -> some View {
+        let incoming = entry.direction == .incoming
+        let accent = Color(red: 252 / 255, green: 211 / 255, blue: 77 / 255)
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                          : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        let rowLayout = wide ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 4))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return HStack(alignment: .top, spacing: 12) {
+            RollappGlyph(symbol: entry.symbol)
+                .foregroundStyle(incoming ? accent : RollappStyle.muted)
+                .frame(width: RollappStyle.control, height: RollappStyle.control)
+                .background(incoming ? accent.opacity(0.10) : RollappStyle.secondary, in: Circle())
+            layout {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.title).font(RollappStyle.font(18))
+                    if let detail = entry.detail {
+                        Text(detail).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                rowLayout {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(entry.direction.sign + entry.amount.text).monospacedDigit()
+                            .font(RollappStyle.font(18))
+                            .foregroundStyle(incoming ? accent : RollappStyle.foreground)
+                        if actionable { RollappGlyph(symbol: "chevron.right").foregroundStyle(RollappStyle.muted) }
+                    }
+                    if !wide { Spacer(minLength: 0) }
+                    Text(NativeRollDate.history(entry.createdAt))
+                        .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: wide ? .trailing : .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    private func issueView(_ message: String, retry: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: RollappStyle.gap) {
+            Text(message).font(RollappStyle.font(18))
+            Button("Повторить", action: retry).buttonStyle(RollappPageActionStyle())
+                .disabled(loading)
+        }
+    }
+
+    private var accountID: String? {
         if case let .signedIn(account) = store.session { return account.id }
-        return "signed-out"
+        return nil
     }
 
     private func load() async {
-        state = .loading
+        let request = UUID()
+        revision = request
+        loading = true
+        loadingMore = false
+        issue = nil
+        pageIssue = nil
+        defer { if revision == request { loading = false } }
+        guard let accountID else { return }
         do {
-            state = .ready(try Self.parse(try await store.nativeData(path: "/api/rolls?offset=0")))
-        } catch is CancellationError { return }
-        catch { state = .failed(error.localizedDescription) }
+            let result = try await readPage(offset: 0, for: accountID)
+            guard revision == request, !Task.isCancelled else { return }
+            snapshot = result
+        } catch is CancellationError {
+            return
+        } catch {
+            if revision == request, !Task.isCancelled { issue = error.localizedDescription }
+        }
     }
 
-    private func loadMore(_ current: NativeWalletSnapshot) async {
-        guard let offset = current.nextOffset else { return }
+    private func loadMore(_ offset: Int) async {
+        guard let accountID, snapshot?.nextOffset == offset, !loading, !loadingMore else { return }
+        let request = revision
+        loadingMore = true
+        pageIssue = nil
+        defer { if revision == request { loadingMore = false } }
         do {
-            let next = try Self.parse(try await store.nativeData(path: "/api/rolls?offset=\(offset)"))
-            let existing = Set(current.transactions.map(\.id))
-            state = .ready(.init(balance: next.balance, balances: next.balances,
-                transactions: current.transactions + next.transactions.filter { !existing.contains($0.id) },
-                nextOffset: next.nextOffset))
-        } catch { self.error = error.localizedDescription }
+            var result = try await readPage(offset: offset, for: accountID)
+            guard revision == request, !Task.isCancelled, let snapshot, snapshot.nextOffset == offset else { return }
+            var existing = Set(snapshot.transactions.map(\.id))
+            result.transactions = snapshot.transactions + result.transactions.filter { existing.insert($0.id).inserted }
+            self.snapshot = result
+        } catch is CancellationError {
+            return
+        } catch {
+            if revision == request, !Task.isCancelled { pageIssue = error.localizedDescription }
+        }
     }
 
-    private static func parse(_ data: Data) throws -> NativeWalletSnapshot {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let balance = (root["balance"] as? NSNumber)?.intValue,
-              let rows = root["transactions"] as? [[String: Any]] else { throw RollappAPIError.invalidResponse }
-        let balanceLabels = [
-            ("giftCards", "Подарочные карты"), ("reservedRewards", "В резерве для наград"),
-            ("reservedOrders", "В резерве за покупки"), ("pendingSales", "Ожидается от продаж"),
-        ]
-        let breakdown = root["balances"] as? [String: Any] ?? [:]
-        let balances = balanceLabels.compactMap { key, label -> (String, Int)? in
-            guard let value = (breakdown[key] as? NSNumber)?.intValue, value != 0 else { return nil }
-            return (label, value)
-        }
-        let transactions = rows.compactMap { row -> NativeWalletTransaction? in
-            guard let id = row["id"] as? String,
-                  let kind = row["kind"] as? String,
-                  let direction = row["direction"] as? String,
-                  let amount = (row["amount"] as? NSNumber)?.intValue else { return nil }
-            let person = row["person"] as? [String: Any]
-            return .init(id: id, kind: kind, direction: direction, amount: amount,
-                note: row["note"] as? String ?? "",
-                subject: row["wishTitle"] as? String ?? row["productTitle"] as? String ?? "",
-                createdAt: row["createdAt"] as? String ?? "", personName: person?["name"] as? String)
-        }
-        let nextOffset = (root["nextOffset"] as? NSNumber)?.intValue
-        return .init(balance: balance, balances: balances, transactions: transactions, nextOffset: nextOffset)
-    }
-
-    private static func dateText(_ value: String) -> String {
-        guard let date = ISO8601DateFormatter().date(from: value) else { return value }
-        return date.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Locale(identifier: "ru_RU")))
+    private func readPage(offset: Int, for accountID: String) async throws -> NativeWalletSnapshot {
+        let data = try await store.nativeData(path: "/api/rolls?offset=\(offset)", expectedAccountID: accountID)
+        var page = try JSONDecoder().decode(NativeWalletSnapshot.self, from: data)
+        guard page.nextOffset.map({ $0 > offset }) ?? true else { throw RollappAPIError.invalidResponse }
+        var seen = Set<NativeWalletTransaction.ID>()
+        page.transactions = page.transactions.filter { seen.insert($0.id).inserted }
+        return page
     }
 }
 

@@ -38,6 +38,10 @@ private struct NativeContactRoute: Identifiable {
 
 struct NativeContactsScreen: View {
     @EnvironmentObject private var store: RollappStore
+    @EnvironmentObject private var friendLocation: NativeFriendLocation
+    @Environment(\.rollappScopeLayout) private var scope
+    @Environment(\.rollappBusinessGrant) private var grant
+    @Environment(\.scenePhase) private var scenePhase
     @State private var contacts: [NativeContact] = []
     @State private var loading = true
     @State private var search = ""
@@ -52,6 +56,38 @@ struct NativeContactsScreen: View {
     @State private var revision = 0
     @State private var listError: String?
     @State private var route: NativeContactRoute?
+    @State private var proximities: ContactProximities?
+    @State private var proximityError: String?
+
+    private struct ContactProximities: Decodable {
+        struct Distance: Decodable {
+            let label: String
+            let approximateDistance: String
+        }
+
+        let preferences: NativeFriendMapPreferences
+        let selfLocationAvailable: Bool
+        var contactProximities: [String: Distance]
+        let locationTtlMinutes: Int
+    }
+
+    private struct ProximityQuery: Equatable {
+        let accountID: String
+        let ids: [String]
+        let revision: Int
+    }
+
+    private var proximityAccountID: String? {
+        guard grant == nil, case let .signedIn(account) = store.session,
+              account.friendMapLocationEnabled == true else { return nil }
+        return account.id
+    }
+
+    private var proximityQuery: ProximityQuery? {
+        guard scenePhase == .active, let accountID = proximityAccountID,
+              friendLocation.status?.preferences.shareLocation == true else { return nil }
+        return .init(accountID: accountID, ids: contacts.map(\.id), revision: friendLocation.locationRevision)
+    }
 
     private struct Filter: Equatable {
         let search: String
@@ -82,15 +118,23 @@ struct NativeContactsScreen: View {
               favoritesOnly: favoritesOnly, revision: revision)
     }
 
+    private var sectionActions: some View {
+        Button("Добавить") { route = .init(contactID: nil) }
+    }
+
     var body: some View {
         let currentFilter = filter
-        ScrollView {
+        RollappScopeScroll {
+            if let scope, grant == nil { RollappScopeActions(layout: scope) { sectionActions } }
             LazyVStack(alignment: .leading, spacing: 14) {
                 contactsField("Поиск", text: $search, prompt: "Имя, компания или роль")
                 Toggle("Только избранные", systemImage: "star.fill", isOn: $favoritesOnly)
                     .font(RollappStyle.font(18, weight: 600)).frame(minHeight: RollappStyle.control)
                 if !companies.isEmpty { facet("Компания", choices: companies, selection: $company) }
                 if !categories.isEmpty { facet("Направление", choices: categories, selection: $category) }
+                if let accountID = proximityAccountID, let status = friendLocation.status {
+                    proximityControls(accountID: accountID, status: status)
+                }
                 ForEach(contacts) { contact in contactRow(contact) }
                 if let listError {
                     Text(listError).font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
@@ -111,8 +155,8 @@ struct NativeContactsScreen: View {
         .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
         .navigationTitle("Контакты").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Добавить", systemImage: "plus") { route = .init(contactID: nil) }
+            if scope == nil && grant == nil {
+                ToolbarItemGroup(placement: .primaryAction) { sectionActions }
             }
         }
         .task(id: currentFilter) {
@@ -120,15 +164,26 @@ struct NativeContactsScreen: View {
             guard !Task.isCancelled else { return }
             await load(1, filter: currentFilter)
         }
+        .task(id: proximityQuery) { [proximityQuery] in
+            guard let proximityQuery else { proximities = nil; return }
+            while !Task.isCancelled {
+                await loadProximities(proximityQuery)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .sheet(item: $route, onDismiss: { revision += 1 }) { target in
-            NativeContactEditor(contactID: target.contactID, onFavorite: { id, favorite in
-                if let index = contacts.firstIndex(where: { $0.id == id }) { contacts[index].favorite = favorite }
-            }) { saved in
-                if let index = contacts.firstIndex(where: { $0.id == saved.id }) { contacts[index] = saved }
-                else { contacts.insert(saved, at: 0) }
-                route = nil
-            } deleted: { id in
-                contacts.removeAll { $0.id == id }; route = nil
+            if let grant, let id = target.contactID {
+                NativeSharedContact(contactID: id, grant: grant)
+            } else if grant == nil {
+                NativeContactEditor(contactID: target.contactID, onFavorite: { id, favorite in
+                    if let index = contacts.firstIndex(where: { $0.id == id }) { contacts[index].favorite = favorite }
+                }) { saved in
+                    if let index = contacts.firstIndex(where: { $0.id == saved.id }) { contacts[index] = saved }
+                    else { contacts.insert(saved, at: 0) }
+                    route = nil
+                } deleted: { id in
+                    contacts.removeAll { $0.id == id }; route = nil
+                }
             }
         }
     }
@@ -154,6 +209,9 @@ struct NativeContactsScreen: View {
                     if !subtitle.isEmpty {
                         Text(subtitle).font(RollappStyle.font(15)).foregroundStyle(RollappStyle.muted).lineLimit(2)
                     }
+                    if let label = proximityLabel(for: contact.id) {
+                        Text(label).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if contact.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                 Image(systemName: "chevron.right").foregroundStyle(RollappStyle.muted)
@@ -161,6 +219,78 @@ struct NativeContactsScreen: View {
             .padding(14).background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(RollappStyle.border))
         }.buttonStyle(.plain)
+    }
+
+    private func proximityControls(accountID: String, status: NativeFriendMapStatus) -> some View {
+        let preferences = status.preferences
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(get: { preferences.shareLocation }, set: { share in
+                proximityError = nil
+                Task {
+                    do {
+                        try await friendLocation.save(.init(shareLocation: share, nearbyNotifications: share && preferences.nearbyNotifications),
+                                                      fallback: status, accountID: accountID)
+                    } catch is CancellationError { }
+                    catch { proximityError = error.localizedDescription }
+                }
+            })) {
+                Label("Определять мою геопозицию", systemImage: "location.circle")
+                    .font(RollappStyle.font(18, weight: 600))
+            }
+            .frame(minHeight: RollappStyle.control)
+            .disabled(friendLocation.saving || store.isSaving || store.isRefreshing)
+            Text("В контактах видна только округлённая близость. Свежие координаты доступны только взаимным друзьям и исчезают через \(status.locationTtlMinutes) минут.")
+                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            Text("Расстояние появится у контакта со ссылкой на его профиль Rollapp, когда оба включат геопозицию.")
+                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            if preferences.shareLocation, friendLocation.authorization == .notDetermined {
+                Button("Разрешить геопозицию", action: friendLocation.requestPermission)
+                    .buttonStyle(RollappPageActionStyle())
+            }
+            if let message = proximityError ?? (preferences.shareLocation ? friendLocation.permissionError ?? friendLocation.failure : nil) {
+                Text(message).font(RollappStyle.font(13)).foregroundStyle(.red)
+            }
+        }
+        .padding(16)
+        .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(RollappStyle.border).allowsHitTesting(false))
+    }
+
+    private func proximityLabel(for id: String) -> String? {
+        guard proximityQuery != nil, let proximities, proximities.preferences.shareLocation else { return nil }
+        guard proximities.selfLocationAvailable else { return "Определяем вашу геопозицию…" }
+        guard let distance = proximities.contactProximities[id] else { return "Сейчас недоступно" }
+        return "\(distance.label) · \(distance.approximateDistance)"
+    }
+
+    private func loadProximities(_ query: ProximityQuery) async {
+        let generation = friendLocation.preferenceRevision
+        // The API scopes each batch to contacts owned by the current account.
+        let batches = query.ids.isEmpty ? [[]] : stride(from: 0, to: query.ids.count, by: 200).map {
+            Array(query.ids[$0..<min($0 + 200, query.ids.count)])
+        }
+        do {
+            var merged: ContactProximities?
+            for batch in batches {
+                let data = try await store.nativeContactProximities(batch, accountID: query.accountID)
+                try Task.checkCancellation()
+                let result = try JSONDecoder().decode(ContactProximities.self, from: data)
+                if !result.preferences.shareLocation {
+                    if let status = friendLocation.status {
+                        friendLocation.accept(.init(preferences: result.preferences, notificationsConfigured: status.notificationsConfigured,
+                                                    locationTtlMinutes: result.locationTtlMinutes),
+                                              accountID: query.accountID, revision: generation)
+                    }
+                    merged = nil
+                    break
+                }
+                if merged == nil { merged = result }
+                else { merged?.contactProximities.merge(result.contactProximities) { _, updated in updated } }
+            }
+            if !Task.isCancelled, proximityQuery == query, generation == friendLocation.preferenceRevision { proximities = merged }
+        } catch {
+            if !Task.isCancelled, proximityQuery == query { proximities = nil }
+        }
     }
 
     private func load(_ target: Int, filter currentFilter: Filter) async {
@@ -171,7 +301,8 @@ struct NativeContactsScreen: View {
         listError = nil
         defer { if requestID == id { loading = false } }
         do {
-            let data = try await store.nativeData(path: currentFilter.path(page: target))
+            let endpoint = try currentFilter.path(page: target)
+            let data = try await store.nativeData(path: grant?.scopedPath(endpoint) ?? endpoint)
             guard requestID == id, currentFilter == filter else { return }
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let rows = root["contacts"] as? [[String: Any]] else { throw RollappAPIError.invalidResponse }
@@ -191,7 +322,15 @@ struct NativeContactsScreen: View {
         } catch is CancellationError {
             return
         } catch {
-            if requestID == id, currentFilter == filter { listError = error.localizedDescription }
+            if requestID == id, currentFilter == filter {
+                if grant != nil {
+                    contacts = []
+                    hasMore = false
+                    companies = []
+                    categories = []
+                }
+                listError = error.localizedDescription
+            }
         }
     }
 
@@ -229,6 +368,99 @@ struct NativeContactsScreen: View {
 
     fileprivate static func links(_ value: Any?) -> [NativeContactLink] {
         (value as? [[String: Any]] ?? []).map { .init(label: string($0["label"]), url: string($0["url"])) }
+    }
+}
+
+private struct NativeSharedContact: View {
+    @EnvironmentObject private var store: RollappStore
+    @Environment(\.dismiss) private var dismiss
+    let contactID: String
+    let grant: NativeBusinessGrant
+    @State private var result: Result<NativeContact, Error>?
+    @State private var revision = 0
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                switch result {
+                case let .success(contact): content(contact)
+                case let .failure(error):
+                    SocialLoadError(title: "Контакт недоступен", error: error) { revision += 1 }
+                case nil:
+                    ProgressView("Загружаем контакт…").frame(maxWidth: .infinity)
+                }
+            }
+            .background(RollappStyle.background.ignoresSafeArea())
+            .navigationTitle("Контакт")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+            }
+        }
+        .task(id: revision) { await load() }
+    }
+
+    private func content(_ contact: NativeContact) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            NativeContactAvatar(contact: contact, size: 112).frame(maxWidth: .infinity)
+            Text(contact.name).font(RollappStyle.font(24, weight: 600)).accessibilityAddTraits(.isHeader)
+            value("Компания", contact.company)
+            value("Должность или роль", contact.role)
+            value("Направление", contact.category)
+            value("Статус", contact.status)
+            if !contact.links.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Ссылки").font(RollappStyle.font(22, weight: 650)).accessibilityAddTraits(.isHeader)
+                    ForEach(contact.links) { link in
+                        value(link.label, link.url)
+                        if !link.url.isEmpty {
+                            Button("Скопировать адрес") { UIPasteboard.general.string = link.url }
+                                .buttonStyle(RollappPageActionStyle())
+                        }
+                    }
+                }
+            }
+            value("Заметки", contact.notes)
+            if !contact.meetings.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Из встреч To Do").font(RollappStyle.font(22, weight: 650)).accessibilityAddTraits(.isHeader)
+                    ForEach(contact.meetings) { meeting in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(meeting.title).font(RollappStyle.font(18, weight: 600))
+                            let date = [meeting.dueOn, meeting.startTime].filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !date.isEmpty { Text(date).foregroundStyle(RollappStyle.muted) }
+                            Text(meeting.description).textSelection(.enabled)
+                        }
+                        .font(RollappStyle.font(18))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: 720, alignment: .leading).padding(16).frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func value(_ label: String, _ value: String) -> some View {
+        if !value.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(RollappStyle.font(16, weight: 600))
+                Text(value).font(RollappStyle.font(18)).textSelection(.enabled)
+            }
+        }
+    }
+
+    private func load() async {
+        result = nil
+        do {
+            guard contactID.range(of: #"^[A-Za-z0-9_-]{1,200}$"#, options: .regularExpression) != nil else {
+                throw RollappAPIError.invalidResponse
+            }
+            let endpoint = try grant.scopedPath("/api/contacts/\(contactID)")
+            let data = try await store.nativeData(path: endpoint)
+            try Task.checkCancellation()
+            result = .success(try NativeContactsScreen.parseDetail(data))
+        } catch where !Task.isCancelled && !(error is CancellationError) {
+            result = .failure(error)
+        } catch {}
     }
 }
 

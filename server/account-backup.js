@@ -16,18 +16,20 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 // are intentionally absent. Each relationship checks its owning endpoint(s).
 const sources = [
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",
-    "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "member_number", "created_at")],
+    "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "enabled_planning_sections", "member_number", "created_at")],
   ...[
     "profile_username_aliases", "wishes", "wish_book_notes", "catalog_item_likes",
     "education_lists", "education_courses", "education_course_groups", "education_item_groups",
     "education_conferences", "education_coaching_sessions", "health_workouts",
     "health_medication_groups", "health_medications", "lab_report_deletions",
     "contact_overrides", "contact_favorites", "career_content", "identity_content",
-    "identity_generated_reports", "planning_tasks", "planning_spaces", "planning_boards",
+    "identity_generated_reports", "planning_spaces", "planning_boards",
     "reservations", "roll_wallets", "roll_wish_rewards", "planning_notes", "planning_note_layouts",
     "health_lab_content", "health_tracker_entries", "reward_need_entries", "messenger_reads",
     "place_waitlist",
   ].map((table) => [table, owned]),
+  // The owner's task record includes subscription prices and reminder settings in related_items.
+  ["planning_tasks", owned],
   ["wishlists", owned, pick("id", "user_id", "title", "description", "privacy", "occasion_date", "color", "created_at", "space")],
   ["wish_participants", `(${owned} OR ${ownedWish})`, pick("wish_id", "user_id", "created_at")],
   // An attendee exports the participation edge, while the organizer-owned task
@@ -104,7 +106,8 @@ async function accountBackupSources(client) {
     to_regclass('notification_delivery_outbox') IS NOT NULL AS notification_delivery_outbox,
     to_regclass('friend_map_preferences') IS NOT NULL AS friend_map_preferences,
     to_regclass('friend_map_locations') IS NOT NULL AS friend_map_locations,
-    to_regclass('friend_map_proximity') IS NOT NULL AS friend_map_proximity`);
+    to_regclass('friend_map_proximity') IS NOT NULL AS friend_map_proximity,
+    to_regclass('planning_canvases') IS NOT NULL AS planning_canvases`);
   if (schema.marketplace_orders !== schema.marketplace_events) throw new Error("Incomplete marketplace settlement schema");
   const notificationTables = [schema.notification_preferences, schema.notification_reminders, schema.user_notifications,
     schema.notification_push_subscriptions, schema.notification_delivery_outbox];
@@ -151,6 +154,8 @@ async function accountBackupSources(client) {
     ...settlements,
     ...notifications,
     ...friendMap,
+    // Revisions are internal concurrency state. Only the owner exports the board.
+    ...(schema.planning_canvases ? [["planning_canvases", owned, pick("user_id", "document", "updated_at")]] : []),
     ...(schema.announcements_ready ? [["profile_announcements", "t.owner_id=$1", pick("id", "owner_id", "title", "body", "created_at")]] : []),
     ...remaining,
   ];

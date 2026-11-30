@@ -31,6 +31,7 @@ test('wishlist sort reads ten owner wishes and only sends numbered names to the 
   assert.deepEqual(queries.map(({ params }) => params), [['owner', 11], ['owner']]);
   assert.match(queries[0].sql, /w\.status='active'[\s\S]+NOT EXISTS/);
   assert.match(queries[1].sql, /l\.user_id=\$1/);
+  assert(queries.every(({ sql }) => sql.includes("'property'")), 'Property wishes and lists must stay outside the product sorter');
   const [action] = result.actions;
   assert.equal(action.type, 'review_wish_sort');
   assert.equal(action.value.hasMore, true);
