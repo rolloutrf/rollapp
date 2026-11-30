@@ -26,6 +26,7 @@ const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
 try {
   for (const width of [320, 390, 1024]) {
+    console.log(`START subscription-calendar ${width}x844`);
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "ru-RU", timezoneId: "Europe/Moscow" });
     page.setDefaultTimeout(60_000);
     const errors = [];
@@ -149,7 +150,8 @@ try {
     assert.match(await monthTotal.innerText(), /1\s*498,75\s*₽/);
     await page.locator('.schedule-month__cell[data-date="2027-01-03"] button').click();
     await page.waitForURL((url) => url.searchParams.get("view") === "day" && url.searchParams.get("date") === "2027-01-03");
-    await page.getByRole("button", { name: "Следующий период", exact: true }).click();
+    const dayView = page.locator('.schedule[data-view="day"]');
+    await dayView.getByRole("button", { name: "Следующий период", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("date") === "2027-01-04");
     await summary.getByText("Нет списаний", { exact: true }).waitFor();
     assert.match(await summary.innerText(), /1\s*498,75\s*₽.*За день.*Нет списаний/s);
