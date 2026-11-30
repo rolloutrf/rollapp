@@ -22,3 +22,12 @@ export function wishSaleStateByWishId(wishIds, rows) {
     }]];
   }));
 }
+
+export function wishSaleSourceByItemId(wishes, rows) {
+  const linkedItemIds = new Set(rows.map(({ id }) => id).filter(isWishLinkedSaleId));
+  return new Map(wishes.flatMap((wish) => {
+    const itemId = wishSaleIdForWish(wish.id);
+    if (!linkedItemIds.has(itemId)) return [];
+    return [[itemId, { wishId: wish.id, sold: wish.status === "sold" }]];
+  }));
+}

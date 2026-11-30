@@ -102,6 +102,18 @@ test("fulfilled wish sales on production PostgreSQL (all writes roll back)", {
     assert.equal((await request(`transport/sales?wish=${fulfilledId}`)).data.editor.id, itemId);
     assert.equal((await request("transport/sales", create)).status, 409);
     assert.equal((await client.query("SELECT 1 FROM wishlist_business_pages WHERE business_user_id=$1 AND space='transport'", [ownerId])).rowCount, 0);
+    const soldPath = `${endpoint}/${encodeURIComponent(itemId)}/sold`;
+    const sold = await request(soldPath, { method: "POST", payload: { wishId: fulfilledId } });
+    assert.equal(sold.status, 200);
+    assert.equal(sold.data.item.active, false);
+    assert.equal(sold.data.item.sold, true);
+    assert.equal(sold.data.item.sourceWishId, fulfilledId);
+    assert.equal((await request(soldPath, { method: "POST", payload: { wishId: fulfilledId } })).data.replayed, true);
+    assert.equal((await request(editPath, publish)).status, 409);
+    assert.equal(await storeShowsSale(), false);
+    assert.equal((await client.query("SELECT status FROM wishes WHERE id=$1", [fulfilledId])).rows[0].status, "sold");
+    const soldManager = await request(endpoint);
+    assert.equal(soldManager.data.items.find(item => item.id === itemId)?.sold, true);
 
     const sellerId = randomUUID();
     const sellerWishId = randomUUID();

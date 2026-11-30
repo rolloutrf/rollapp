@@ -172,10 +172,12 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const Description = screen ? "p" : DrawerDescription;
   const mobilePage = screen && isMobile;
   const marketplacePrimary = mobilePage && owner && ["products", "food", "transport"].includes(resolvedSpace);
-  const reservationLabel = wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Забронировано вами" : reservationUnavailable ? "Уже забронировано" : "Забронировать";
-  const reservationText = mobilePage ? (wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Ваша бронь" : reservationUnavailable ? "Занято" : "Забронировать") : reservationLabel;
-  const fulfillmentLabel = wish.status === "fulfilled" ? "Вернуть в активные" : "Отметить исполненным";
-  const fulfillmentText = !screen || mobilePage ? (wish.status === "fulfilled" ? "В активные" : "Исполнить") : fulfillmentLabel;
+  const sold = wish.status === "sold";
+  const completed = sold || wish.status === "fulfilled";
+  const reservationLabel = sold ? "Продано" : wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Забронировано вами" : reservationUnavailable ? "Уже забронировано" : "Забронировать";
+  const reservationText = mobilePage ? (sold ? "Продано" : wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Ваша бронь" : reservationUnavailable ? "Занято" : "Забронировать") : reservationLabel;
+  const fulfillmentLabel = sold ? "Продано" : wish.status === "fulfilled" ? "Вернуть в активные" : "Отметить исполненным";
+  const fulfillmentText = sold ? "Продано" : !screen || mobilePage ? (wish.status === "fulfilled" ? "В активные" : "Исполнить") : fulfillmentLabel;
   const ActionBar = screen ? ContentPageActions : DrawerFooter;
   const renderActions = (primaryAction) => (
           <ActionBar
@@ -186,9 +188,9 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
           >
             {sharedBy ? <ShadcnButton type="button" className="min-w-0 flex-1" variant="destructive" disabled={busy} onClick={leave}>Убрать с доски</ShadcnButton> : <>
             {primaryAction ?? <>
-            {!owner && <ShadcnButton className="h-12 min-w-0 flex-1" disabled={busy || wish.status !== "active" || reservationUnavailable} aria-label={mobilePage ? (wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Ваша бронь: снять бронирование" : reservationUnavailable ? "Занято: желание уже забронировано" : "Забронировать") : reservationLabel} aria-busy={busy || undefined} onClick={reserve}>{reservationText}</ShadcnButton>}
+            {!owner && <ShadcnButton className="h-12 min-w-0 flex-1" disabled={busy || wish.status !== "active" || reservationUnavailable} aria-label={mobilePage ? (sold ? "Продано" : wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Ваша бронь: снять бронирование" : reservationUnavailable ? "Занято: желание уже забронировано" : "Забронировать") : reservationLabel} aria-busy={busy || undefined} onClick={reserve}>{reservationText}</ShadcnButton>}
             {!owner && !mobilePage && wish.status === "active" && <ShadcnButton data-control-icon className={`size-12 shrink-0 ${wish.likedByMe ? "" : "text-destructive"}`} variant={wish.likedByMe ? "default" : "outline"} size="icon" disabled={busy || wish.likedByMe} aria-label={wish.likedByMe ? "Желание уже в вашем общем списке" : "Лайкнуть и добавить в общий список"} title={wish.likedByMe ? "Уже в вашем списке" : "Добавить к себе"} onClick={save}><Heart fill={wish.likedByMe ? "currentColor" : "none"} /></ShadcnButton>}
-            {owner && <ShadcnButton className="h-12 min-w-0 flex-1" variant={screen && !mobilePage ? "outline" : "default"} disabled={busy} aria-label={mobilePage && wish.status !== "fulfilled" ? "Исполнить желание: отметить исполненным" : fulfillmentLabel} aria-busy={busy || undefined} onClick={fulfilled}>{fulfillmentText}</ShadcnButton>}
+            {owner && <ShadcnButton className="h-12 min-w-0 flex-1" variant={screen && !mobilePage ? "outline" : "default"} disabled={busy || sold} aria-label={mobilePage && !completed ? "Исполнить желание: отметить исполненным" : fulfillmentLabel} aria-busy={busy || undefined} onClick={fulfilled}>{fulfillmentText}</ShadcnButton>}
             </>}
             {!screen && owner && <ShadcnButton data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить желание" title="Удалить желание" aria-haspopup="dialog" disabled={busy} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></ShadcnButton>}
             <DropdownMenu open={menuOpen} onOpenChange={(open) => {
@@ -210,7 +212,10 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                 <DropdownMenuGroup>
                   {!owner && wish.status === "active" && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy || reservationUnavailable} onClick={reserve}><Gift /> {wish.reservedByMe ? "Снять бронь" : "Забронировать"}</DropdownMenuItem>}
                   {!owner && wish.status === "active" && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy || wish.likedByMe} onClick={save}><Heart fill={wish.likedByMe ? "currentColor" : "none"} /> {wish.likedByMe ? "Уже в вашем списке" : "Лайкнуть и добавить к себе"}</DropdownMenuItem>}
-                  {owner && wish.status === "fulfilled" ? <>
+                  {owner && sold ? <>
+                    <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={repeat}><Plus /> Загадать ещё раз</DropdownMenuItem>
+                    {onEdit && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onEdit}><Pencil /> Редактировать</DropdownMenuItem>}
+                  </> : owner && wish.status === "fulfilled" ? <>
                     <WishSaleMenuItem wish={wish} space={resolvedSpace} disabled={busy} />
                     <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={fulfilled}><RotateCcw /> Не исполнено</DropdownMenuItem>
                     <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={repeat}><Plus /> Загадать ещё раз</DropdownMenuItem>
@@ -247,7 +252,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
                   </>}
-                  {(!owner || wish.status !== "fulfilled") && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
+                  {(!owner || !completed) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
                   {!owner && externalWishUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalWishUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
                   {!owner && wish.fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={wish.fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
                   {screen && owner && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={() => setDeleteOpen(true)}><Trash2 /> Удалить</DropdownMenuItem>}

@@ -110,7 +110,7 @@ function ItemPhoto({ photo, onChange, disabled, captionId, error, unreadable, on
   );
 }
 
-export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, onSaved, renderPreview, sale, open = true, onAfterClose }) {
+export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, onSaved, onSold, renderPreview, sale, open = true, onAfterClose }) {
   const prefix = useId();
   const [initial] = useState(() => Object.fromEntries(Object.entries(itemDefaults).map(
     ([key, value]) => [key, item[key] ?? value],
@@ -124,6 +124,7 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
   const [saveError, setSaveError] = useState("");
   const [phase, setPhase] = useState("");
   const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmSold, setConfirmSold] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const saveLock = useRef(false);
   const requestId = useRef(null);
@@ -232,6 +233,29 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
       onClose();
     } catch (error) {
       setSaveError(`${uploading ? "Не удалось загрузить фото." : "Не удалось подтвердить сохранение."} ${error.message}`);
+    } finally {
+      saveLock.current = false;
+      setPhase("");
+    }
+  };
+
+  const markSold = async () => {
+    if (saveLock.current || !sale || !item.id || !item.sourceWishId || item.sold) return;
+    saveLock.current = true;
+    setSaveError("");
+    setPhase("sold");
+    try {
+      const result = await api.post(
+        `/wishlist-business/${space}/sales/${encodeURIComponent(item.id)}/sold`,
+        { wishId: item.sourceWishId },
+        { signal: AbortSignal.timeout(25_000) },
+      );
+      if (!result.item?.sold) throw new Error("Сервер не подтвердил статус продажи.");
+      toast.success(result.replayed ? "Карточка уже отмечена как проданная" : "Карточка отмечена как проданная");
+      onSold?.(result.item);
+      onClose();
+    } catch (error) {
+      setSaveError(`Не удалось отметить карточку как проданную. ${error.message}`);
     } finally {
       saveLock.current = false;
       setPhase("");
@@ -359,11 +383,14 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
                   <AlertDescription>{saveError} Данные остались в форме. Попробуйте ещё раз.</AlertDescription>
                 </Alert>
               )}
-              <span role="status" className="sr-only">{phase === "uploading" ? "Загружаем фото" : phase === "saving" ? "Сохраняем карточку" : ""}</span>
+              <span role="status" className="sr-only">{phase === "uploading" ? "Загружаем фото" : phase === "saving" ? "Сохраняем карточку" : phase === "sold" ? "Отмечаем карточку как проданную" : ""}</span>
             </div>
             <DrawerFooter>
+              {sale && item.id && item.sourceWishId && !item.sold && <Button type="button" variant="outline" disabled={Boolean(phase)} onClick={() => setConfirmSold(true)}>
+                Отметить как продано
+              </Button>}
               <Button type="submit" disabled={Boolean(phase) || unreadable} aria-busy={Boolean(phase) || undefined}>
-                {phase === "uploading" ? "Загружаем фото…" : phase === "saving" ? "Сохраняем…" : submitLabel}
+                {phase === "uploading" ? "Загружаем фото…" : phase === "saving" ? "Сохраняем…" : phase === "sold" ? "Отмечаем…" : submitLabel}
               </Button>
             </DrawerFooter>
           </form>
@@ -378,6 +405,20 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
           <AlertDialogFooter>
             <AlertDialogCancel>Продолжить редактирование</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={onClose}>Выйти</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmSold} onOpenChange={setConfirmSold}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Отметить карточку как проданную?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Объявление исчезнет с доски, а исходная карточка останется в Wishlist с отметкой «Продано». Несохранённые правки объявления не сохранятся.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={Boolean(phase)}>Отмена</AlertDialogCancel>
+            <AlertDialogAction disabled={Boolean(phase)} onClick={markSold}>Отметить как продано</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

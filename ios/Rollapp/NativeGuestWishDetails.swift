@@ -381,6 +381,7 @@ struct NativeGuestWishDetails: View {
 
     private func reservationLabel(wide: Bool) -> String {
         if !available { return "Недоступно" }
+        if wish.isSold { return "Продано" }
         if wish.isFulfilled { return "Исполнено" }
         if wish.reservedByMe == true { return wide ? "Забронировано вами" : "Ваша бронь" }
         if taken { return wide ? "Уже забронировано" : "Занято" }

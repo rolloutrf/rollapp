@@ -2,7 +2,7 @@ import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Pencil, X, Package } from "lucide-react";
+import { Check, Pencil, X, Package } from "lucide-react";
 import { toast } from "sonner";
 import { durations, RecipientPurchaseNeeds } from "@/components/personal-offers";
 import { fulfillmentLabel } from "@/modules/checkout/personal-offer-operation.jsx";
@@ -17,6 +17,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "@/components/form-surface";
 import { WishlistBusinessItemEditor } from "@/modules/wishlist/wishlist-business-item-editor.jsx";
 
@@ -45,7 +46,7 @@ function ErrorMessage({message}) {return message ? <Alert variant="destructive">
 function BusinessItem({ item, onOpen, storefront = false }) {
  const title = item.title || "Название";
  const attribution = item.brand || (!storefront && (item.business.pageTitle || item.business.name));
- const hidden = !item.active && onOpen;
+ const hidden = !item.sold && !item.active && onOpen;
  return (
    <WishlistSnippet
      title={title}
@@ -53,6 +54,7 @@ function BusinessItem({ item, onOpen, storefront = false }) {
      imageLoading="lazy"
      video={isVideoUrl(item.actionUrl)}
      price={item.price}
+     mediaBadge={item.sold ? <Badge variant="secondary"><Check data-icon="inline-start" aria-hidden="true" /> Продано</Badge> : null}
      openButton={onOpen && {
        "aria-label": `Открыть «${title}»`,
        "aria-haspopup": "dialog",
@@ -202,8 +204,14 @@ function WishSalesManager({ user, space, wishId }) {
    setEditorOpen(true);
  }, []);
  useEffect(() => {
-   if (state.data?.editor) openEditor(state.data.editor);
- }, [state.data, openEditor]);
+   if (!state.data?.editor) return;
+   if (state.data.editor.sold) {
+     toast.info("Карточка уже отмечена как проданная");
+     navigate(wishSalesPath(state.data.editor.space || space), { replace: true });
+     return;
+   }
+   openEditor(state.data.editor);
+ }, [state.data, openEditor, navigate, space]);
  const closeEditor = () => {
    setEditor(null);
    if (wishId) navigate(wishSalesPath(savedItem.current?.space || space), { replace: true });
@@ -214,7 +222,7 @@ function WishSalesManager({ user, space, wishId }) {
      <AddFab actions={[{ label: space === "products" ? "Добавить товар" : "Добавить позицию", onSelect: () => openEditor({ space, active: false }) }]} />
      {state.data?.items.length ? (
        <div className="wish-grid snippet-grid catalog-wish-grid">
-         {state.data.items.map(item => <BusinessItem key={item.id} item={item} onOpen={openEditor} />)}
+         {state.data.items.map(item => <BusinessItem key={item.id} item={item} onOpen={item.sold ? undefined : openEditor} />)}
        </div>
      ) : <EmptyState icon={Package} title="Объявлений пока нет" text="Добавьте объявление здесь или выставьте на продажу исполненное желание." />}
    </Status>
@@ -223,6 +231,7 @@ function WishSalesManager({ user, space, wishId }) {
      sale={{ wishId }} open={editorOpen}
      onClose={() => setEditorOpen(false)} onAfterClose={closeEditor}
      onSaved={(item) => { savedItem.current = item; }}
+     onSold={(item) => { savedItem.current = item; }}
      renderPreview={(draft) => (
        <div className="mx-auto w-full max-w-xs" role="group" aria-label="Предпросмотр объявления">
          <BusinessItem item={{ ...draft, business: { name: user.name } }} />

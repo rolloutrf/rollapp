@@ -2715,7 +2715,7 @@ app.get("/api/profile/:username", asyncRoute(async (req, res) => {
   const lists = allLists.filter((list) => canViewFullWishlist || grantedSpaces.includes(list.space) || list.privacy === "public" || (list.privacy === "followers" && follower));
   const allowedIds = new Set(lists.map((list) => list.id));
   const wishes = (await getWishes(owner.id, req.user?.id, canViewFullWishlist, grantedSpaces))
-    .filter((wish) => isOwner || wish.status === "active" || wish.status === "fulfilled")
+    .filter((wish) => isOwner || ["active", "fulfilled", "sold"].includes(wish.status))
     .filter((wish) => canViewFullWishlist || wish.listIds.length === 0 || wish.listIds.some((id) => allowedIds.has(id)))
     .map((wish) => isOwner ? wish : { ...wish, listIds: wish.listIds.filter((id) => allowedIds.has(id)) });
   const stats = await Promise.all([
@@ -3310,7 +3310,7 @@ app.get("/api/people", asyncRoute(async (req, res) => {
        JOIN wishes w ON w.user_id=vu.user_id
        LEFT JOIN wishlist_wishes ww ON ww.wish_id=w.id
        LEFT JOIN wishlists l ON l.id=ww.wishlist_id
-       WHERE w.status IN ('active','fulfilled') AND w.privacy<>'private'
+       WHERE w.status IN ('active','fulfilled','sold') AND w.privacy<>'private'
          AND w.id NOT IN (
            SELECT secret_ww.wish_id FROM wishlist_wishes secret_ww
            JOIN wishlists secret_list ON secret_list.id=secret_ww.wishlist_id

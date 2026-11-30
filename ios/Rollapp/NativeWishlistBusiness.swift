@@ -440,6 +440,8 @@ struct NativeBusinessItem: Decodable, Identifiable {
     let offerId: String?
     let personalOffer: Invoice?
     let personalSale: Bool?
+    let sourceWishId: String?
+    let sold: Bool?
 
     var cover: URL? { RollappURL.link(imageUrl?.nonempty) }
     var attribution: String? { brand?.nonempty ?? business?.pageTitle?.nonempty ?? business?.name }
@@ -556,9 +558,9 @@ struct NativeBusinessItemGrid: View {
                 RollappSnippet(title: item.title, price: item.price?.nonempty, cover: item.cover, space: space,
                                width: width, video: NativeWishMediaLink.isVideo(item.actionUrl),
                                attribution: storefront ? item.brand?.nonempty : item.attribution,
-                               status: owner && item.active == false ? "Скрыт" : nil,
-                               accessibleName: storefront && owner ? "Открыть «\(item.title)»" : nil,
-                               open: { open(item) }) { EmptyView() }
+                               status: item.sold == true ? "Продано" : owner && item.active == false ? "Скрыт" : nil,
+                               accessibleName: item.sold == true ? nil : storefront && owner ? "Открыть «\(item.title)»" : nil,
+                               open: item.sold == true ? nil : { open(item) }) { EmptyView() }
             }
         }
     }
@@ -876,6 +878,7 @@ private struct SaleEditor: View {
     @State private var selectingPhoto = false
     @State private var saving = false
     @State private var confirmingClose = false
+    @State private var confirmingSold = false
     @State private var showingPreview = false
     @State private var error: String?
     @State private var requestID = UUID().uuidString.lowercased()
@@ -918,12 +921,15 @@ private struct SaleEditor: View {
                 TextField("Цена", text: $draft.price)
                 TextField("Ссылка", text: $draft.actionUrl).textInputAutocapitalization(.never).keyboardType(.URL)
                 Toggle("Опубликовать", isOn: $draft.active)
+                if item?.sourceWishId != nil, item?.sold != true {
+                    Button("Отметить как продано", role: .destructive) { confirmingSold = true }
+                }
             }
             Button("Предпросмотр") { showingPreview = true }
         }
         .scrollContentBackground(.hidden)
         .background(RollappStyle.background.ignoresSafeArea())
-        .disabled(saving || selectingPhoto)
+        .disabled(saving || selectingPhoto || item?.sold == true)
         .navigationTitle(item?.id != nil ? "Редактировать объявление" : route.wishID != nil ? "Выставить на продажу"
                          : route.space == .products ? "Добавить товар" : "Добавить позицию")
         .navigationBarTitleDisplayMode(.inline)
@@ -931,14 +937,21 @@ private struct SaleEditor: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Назад") { if dirty { confirmingClose = true } else { dismiss() } }.disabled(saving)
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(item?.id != nil ? "Сохранить" : draft.active ? "Опубликовать" : "Сохранить скрытым") { Task { await save() } }
-                    .disabled(!valid || saving || selectingPhoto || store.isSaving || store.isRefreshing)
+            if item?.sold != true {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(item?.id != nil ? "Сохранить" : draft.active ? "Опубликовать" : "Сохранить скрытым") { Task { await save() } }
+                        .disabled(!valid || saving || selectingPhoto || store.isSaving || store.isRefreshing)
+                }
             }
         }
         .interactiveDismissDisabled(dirty || saving || selectingPhoto)
         .confirmationDialog("Закрыть без сохранения?", isPresented: $confirmingClose, titleVisibility: .visible) {
             Button("Закрыть без сохранения", role: .destructive) { dismiss() }
+        }
+        .confirmationDialog("Отметить карточку как проданную?", isPresented: $confirmingSold, titleVisibility: .visible) {
+            Button("Отметить как продано", role: .destructive) { Task { await markSold() } }
+        } message: {
+            Text("Объявление исчезнет с доски, а исходная карточка останется в Wishlist с отметкой «Продано».")
         }
         .sheet(isPresented: $showingPreview) {
             NavigationStack {
@@ -994,6 +1007,21 @@ private struct SaleEditor: View {
             }
             struct Response: Decodable { let item: NativeBusinessItem }
             guard try JSONDecoder().decode(Response.self, from: data).item.id != nil else { throw RollappAPIError.invalidResponse }
+            onSaved()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func markSold() async {
+        guard let id = item?.id, let wishID = item?.sourceWishId, item?.sold != true, !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            _ = try await store.nativeJSON(path: "/api/wishlist-business/\(route.space.rawValue)/sales/\(id)/sold",
+                                           method: "POST", object: ["wishId": wishID],
+                                           expectedAccountID: route.expectedAccountID)
             onSaved()
             dismiss()
         } catch {

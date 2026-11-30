@@ -170,12 +170,23 @@ api.post = async (path, payload) => {
   if (path === "/wishes/backfill-previews" && (params.has("sales") || params.has("classifieds"))) return { updated: 0 };
   state.calls.push({ path, payload: clone(payload) });
   if (path === "/messenger/conversations" && params.has("sale-buyer")) return { conversation: { id: "sale-chat", peer: friend } };
+  const soldItem = state.sales.find((item) => path === `/wishlist-business/products/sales/${encodeURIComponent(item.id)}/sold`);
+  if (soldItem) {
+    soldItem.active = false;
+    soldItem.sold = true;
+    const sourceWish = wishes.find((wish) => wish.id === soldItem.sourceWishId);
+    if (sourceWish) {
+      sourceWish.status = "sold";
+      sourceWish.sale = { id: soldItem.id, space: soldItem.space, active: false };
+    }
+    return { item: clone(soldItem), replayed: false };
+  }
   if (path === "/wishlist-business/products/sales") {
     const { wishId, requestId, ...fields } = payload;
     const id = wishId ? `wish-sale:${wishId}` : `wish-sale:manual:${requestId}`;
     const existing = state.sales.find((item) => item.id === id);
     if (existing) return { id, item: clone(existing), replayed: true };
-    state.sales.push({ ...fields, id, space: "products", personalSale: true, business: personal });
+    state.sales.push({ ...fields, id, space: "products", personalSale: true, business: personal, ...(wishId ? { sourceWishId: wishId, sold: false } : {}) });
     const sourceWish = wishes.find((wish) => wish.id === wishId);
     if (sourceWish) sourceWish.sale = { id, space: "products", active: Boolean(fields.active) };
     throw new Error("Ответ сервера потерян");

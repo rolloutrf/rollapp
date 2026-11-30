@@ -338,11 +338,11 @@ struct NativeOwnWishDetails: View {
                     if !wide, let search {
                         search.button(disabled: busy) { scroll.scrollTo("offers", anchor: .top) }
                     } else {
-                        Button(wish.isFulfilled ? "В активные" : "Исполнить", action: toggleFulfilled)
+                        Button(wish.isSold ? "Продано" : wish.isFulfilled ? "В активные" : "Исполнить", action: toggleFulfilled)
                             .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                             .accessibilityLabel(fulfillmentLabel)
                             .accessibilityIdentifier("native-own-wish-fulfill")
-                            .disabled(busy)
+                            .disabled(busy || wish.isSold)
                     }
                     if wide { deleteButton }
                     options(wide: wide)
@@ -362,7 +362,9 @@ struct NativeOwnWishDetails: View {
         }
     }
 
-    private var fulfillmentLabel: String { wish.isFulfilled ? "Вернуть в активные" : "Отметить исполненным" }
+    private var fulfillmentLabel: String {
+        wish.isSold ? "Продано" : wish.isFulfilled ? "Вернуть в активные" : "Отметить исполненным"
+    }
 
     private var deleteButton: some View {
         Button { deleting = true } label: {
@@ -383,6 +385,8 @@ struct NativeOwnWishDetails: View {
                 }
                 Button("Не исполнено", systemImage: "arrow.uturn.backward", action: toggleFulfilled)
                 Button("Загадать ещё раз", systemImage: "plus", action: repeatWish)
+            } else if wish.isSold {
+                Button("Загадать ещё раз", systemImage: "plus", action: repeatWish)
             } else {
                 if canPlan {
                     Button("Запланировать покупку", systemImage: "calendar.badge.plus") { planning = true }
@@ -390,7 +394,7 @@ struct NativeOwnWishDetails: View {
                 Button("Исполнено", systemImage: "checkmark", action: toggleFulfilled)
             }
             Button("Редактировать", systemImage: "pencil") { editing = .init(wish: wish, space: scope) }
-            if !wish.isFulfilled {
+            if !wish.isCompleted {
                 if membership.hasPrivateList {
                     Button("Секретное в списке", systemImage: "lock") {}.disabled(true)
                 } else {

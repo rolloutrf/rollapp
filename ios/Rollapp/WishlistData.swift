@@ -55,7 +55,7 @@ struct RollappAccount: Decodable, Identifiable {
 enum WishSpace: String, CaseIterable, Identifiable, Decodable {
     case products, places, events, media, food, transport, property
     var id: Self { self }
-    var supportsWishSaleLinks: Bool { self == .products || self == .transport }
+    var supportsWishSaleLinks: Bool { self == .products || self == .transport || self == .property }
     var title: String {
         switch self {
         case .products: "Товары"
@@ -154,6 +154,8 @@ struct RollappWish: Decodable, Identifiable {
     struct Sale: Decodable { let active: Bool? }
 
     var isFulfilled: Bool { status == "fulfilled" }
+    var isSold: Bool { status == "sold" }
+    var isCompleted: Bool { isFulfilled || isSold }
     var category: WishSpace? { space.flatMap(WishSpace.init(rawValue:)) }
     func resolvedSpace(in lists: [WishListInfo]) -> WishSpace {
         category ?? (listIds ?? []).lazy.compactMap { id in
@@ -165,6 +167,7 @@ struct RollappWish: Decodable, Identifiable {
     var snippetDate: String? { NativeWishMediaLink.calendarDate(eventDate) }
 
     func fulfillmentStatus(in space: WishSpace) -> NativeWishFulfillmentStatus? {
+        if isSold { return .sold }
         guard isFulfilled else { return nil }
         return space.supportsWishSaleLinks && sale?.active == true ? .selling : .fulfilled
     }
@@ -186,9 +189,9 @@ struct RollappWish: Decodable, Identifiable {
 }
 
 enum NativeWishFulfillmentStatus {
-    case fulfilled, selling
+    case fulfilled, selling, sold
 
-    var title: String { self == .selling ? "Продаю" : "Исполнено" }
+    var title: String { self == .selling ? "Продаю" : self == .sold ? "Продано" : "Исполнено" }
     var symbol: String { self == .selling ? "tag" : "checkmark" }
 }
 

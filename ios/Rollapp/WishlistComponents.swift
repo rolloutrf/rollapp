@@ -797,7 +797,7 @@ struct WishCard: View {
                 RollappContactSnippet(title: wish.title,
                     description: wish.description?.nonempty ?? "Описание канала пока не добавлено",
                     width: width, accent: accent, status: status?.title, badgeSymbol: status?.symbol,
-                    reservesDragRow: dragSource != nil, dimmed: wish.isFulfilled,
+                    reservesDragRow: dragSource != nil, dimmed: wish.isCompleted,
                     accessibleName: accessibleName, accessibleDetails: description,
                     dragSource: dragSource, open: openWish) { size in
                     NativeRemoteImage(url: wish.snippetCover) {
@@ -827,7 +827,7 @@ struct WishCard: View {
                 .overlay(alignment: .topTrailing) { options(darkSurface: true).padding(width <= 820 ? 4 : 8) }
             } else {
                 RollappSnippet(title: wish.title, price: metadata, cover: wish.snippetCover, space: category,
-                    width: width, dimmed: wish.isFulfilled, video: NativeWishMediaLink.isVideo(wish.url),
+                    width: width, dimmed: wish.isCompleted, video: NativeWishMediaLink.isVideo(wish.url),
                     accessibleName: accessibleName, accessibleDetails: description,
                     coverBadge: status?.title, badgeSymbol: status?.symbol, address: address,
                     details: people.map { AnyView(RollappSnippetPeople(title: $0)) },
@@ -957,20 +957,24 @@ struct WishCard: View {
         if current.status == "active", let planPurchase {
             Button("Запланировать покупку", systemImage: "calendar.badge.plus", action: planPurchase).disabled(busy)
         }
-        Button(current.isFulfilled ? "Не исполнено" : "Исполнено",
-               systemImage: current.isFulfilled ? "arrow.uturn.backward" : "checkmark") {
-            perform(as: owner.account.id) {
-                var updated = self.membership(for: owner).wish
-                updated.status = try await store.fulfill(updated, expectedAccountID: owner.account.id)
-                didChange(updated, owner: owner, message: updated.isFulfilled ? "Отмечено исполненным" : "Желание снова активно")
+        if current.isSold {
+            Button("Продано", systemImage: "checkmark") {}.disabled(true)
+        } else {
+            Button(current.isFulfilled ? "Не исполнено" : "Исполнено",
+                   systemImage: current.isFulfilled ? "arrow.uturn.backward" : "checkmark") {
+                perform(as: owner.account.id) {
+                    var updated = self.membership(for: owner).wish
+                    updated.status = try await store.fulfill(updated, expectedAccountID: owner.account.id)
+                    didChange(updated, owner: owner, message: updated.isFulfilled ? "Отмечено исполненным" : "Желание снова активно")
+                }
             }
+            .disabled(busy)
         }
-        .disabled(busy)
-        if current.isFulfilled {
+        if current.isCompleted {
             Button("Загадать ещё раз", systemImage: "plus") {
                 perform(as: owner.account.id) {
                     let latest = self.membership(for: owner)
-                    guard latest.wish.isFulfilled else { return }
+                    guard latest.wish.isCompleted else { return }
                     let draft = latest.wish.repeatDraft(in: latest.wish.resolvedSpace(in: latest.lists))
                     let added = try await store.saveWish(draft, id: nil, expectedAccountID: owner.account.id)
                     guard accountID == owner.account.id else { return }
@@ -981,13 +985,13 @@ struct WishCard: View {
             .disabled(busy)
         }
         if let edit { Button("Редактировать", systemImage: "pencil", action: edit).disabled(busy) }
-        if !current.isFulfilled { privacyOption(owner, membership: membership) }
+        if !current.isCompleted { privacyOption(owner, membership: membership) }
         listOptions(owner, membership: membership, space: category)
         if let grouping {
             Divider()
             groupMenu(grouping).disabled(busy)
         }
-        if !current.isFulfilled {
+        if !current.isCompleted {
             Button("Поделиться", systemImage: "square.and.arrow.up") {
                 guard !busy, accountID == owner.account.id,
                       let address = self.membership(for: owner).shareAddress(profile: owner.account, token: owner.shareToken) else { return }
@@ -1009,7 +1013,7 @@ struct WishCard: View {
             Button(secret ? "Сделать видимым" : "Сделать секретным", systemImage: secret ? "eye" : "eye.slash") {
                 perform(as: owner.account.id) {
                     let latest = self.membership(for: owner)
-                    guard !latest.hasPrivateList, !latest.wish.isFulfilled else { return }
+                    guard !latest.hasPrivateList, !latest.wish.isCompleted else { return }
                     let next = latest.wish.privacy == "private" ? "inherit" : "private"
                     let updated = try await store.updateWishDetails(wish.id, changes: .init(privacy: next), accountID: owner.account.id)
                     didChange(updated, owner: owner, message: next == "private" ? "Желание стало секретным" : "Желание снова видно друзьям")

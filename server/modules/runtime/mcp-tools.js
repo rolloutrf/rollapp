@@ -77,7 +77,7 @@ export function createRollappMcp(api, { allowWrite = false } = {}) {
 
   tool("list_wishes", "Получить свои желания, включая приватные. Можно искать по названию или описанию и фильтровать по списку и статусу.",
     z.strictObject({
-      listId: id.optional(), search: searchText, status: z.enum(["active", "fulfilled"]).optional(), ...pagination,
+      listId: id.optional(), search: searchText, status: z.enum(["active", "fulfilled", "sold"]).optional(), ...pagination,
     }),
     async ({ listId, search, status, ...paging }, call) => {
       const { wishes } = await call("/api/dashboard");

@@ -107,6 +107,7 @@ test("direct sale creation retries in the same owner and space, while wish sales
     assert.equal(items.size, 3);
     assert.equal((await create({ ...payload, requestId: "db5081ba-ef4a-409c-bece-c6fd04c3331f", imageUrl: "/api/media/63dc864f-d91d-47d4-b035-0a579765f951" })).status, 404);
     assert.equal((await create({ ...payload, wishId: "missing" })).status, 404);
+    assert.equal((await create({ ...payload, wishId: "missing-property" }, "property")).status, 404);
     assert.equal(items.size, 3);
     const source = calls.find(call => call.sql.includes("FROM wishes w"));
     assert.match(source.sql, /w\.status='fulfilled'/);

@@ -4,7 +4,7 @@ import { createPersonalOffer, personalOfferFulfillmentSchema, personalOfferStatu
 import { RollsError } from "../payments/rolls.js";
 import { WISHLIST_SPACE_IDS, WISH_SALE_SPACES, canManageWishSales, canManageWishlistSpace, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { brandOfferScope } from "../access/brand-offer-consent.js";
-import { isWishLinkedSaleId, wishLinkedSalePattern, wishSaleIdForWish, wishSalePrefix } from "./wish-sales.js";
+import { isWishLinkedSaleId, wishLinkedSalePattern, wishSaleIdForWish, wishSalePrefix, wishSaleSourceByItemId } from "./wish-sales.js";
 
 const spacesSql = WISHLIST_SPACE_IDS.map(id => `'${id}'`).join(",");
 // Explicit additive migration only; never invoked by runtime startup.
@@ -68,6 +68,7 @@ const createSaleSchema = z.union([
   saleFields.extend({ wishId: wishIdSchema }),
   saleFields.extend({ requestId: z.uuid() }),
 ]);
+const soldSaleSchema = z.object({ wishId: wishIdSchema }).strict();
 const manualSaleId = (userId, space, requestId) =>
   `${wishSalePrefix}manual:${createHash("sha256").update(JSON.stringify([userId, space, requestId])).digest("hex")}`;
 const wishSale = `starts_with(i.id, '${wishSalePrefix}')`;
@@ -79,8 +80,12 @@ const consent = `(EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=o.buyer_us
 const eligible = `u.account_type='business' AND u.business_category='seller' AND (u.seller_space IS NULL OR u.seller_space=i.space)`;
 const itemSelect = `SELECT i.*,u.name AS business_name,u.username AS business_username,p.title AS page_title,p.published AS page_published,${personalSale} AS personal_sale FROM wishlist_business_items i JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space JOIN users u ON u.id=i.business_user_id`;
 const clean = row => ({ id: row.id, space: row.space, title: row.title, description: row.description, brand: row.brand, imageUrl: row.image_url, actionUrl: row.action_url, price: row.price, active: row.active && row.page_published, offerId: row.offer_id, personalSale: row.personal_sale, business: { id: row.business_user_id, name: row.business_name, username: row.business_username, pageTitle: row.page_title } });
+const cleanSale = (row, sources) => {
+  const source = sources.get(row.id);
+  return { ...clean(row), ...(source ? { sourceWishId: source.wishId, sold: source.sold } : {}) };
+};
 const fail = (res, status, error) => res.status(status).json({ error });
-const wishSaleSpaceError = "Исполненное желание можно выставить на продажу в разделах «Товары» и «Транспорт»";
+const wishSaleSpaceError = "Исполненное желание можно выставить на продажу в разделах «Товары», «Транспорт» и «Пространство»";
 
 async function readSaleSource(query, wishId, userId, space, lock = false) {
   const { rows } = await query(
@@ -97,6 +102,15 @@ async function readSaleSource(query, wishId, userId, space, lock = false) {
     [wishId, userId, space],
   );
   return rows[0];
+}
+
+async function readSaleSources(query, userId, rows) {
+  if (!rows.some(({ id }) => isWishLinkedSaleId(id))) return new Map();
+  const wishes = await query(
+    "SELECT id,status FROM wishes WHERE user_id=$1 AND status IN ('fulfilled','sold')",
+    [userId],
+  );
+  return wishSaleSourceByItemId(wishes.rows, rows);
 }
 
 async function ownsItemImage(query, imageUrl, userId) {
@@ -169,11 +183,12 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
       ORDER BY i.created_at DESC,i.id`,
      [userId, space, saleId],
    );
-   const items = result.rows.filter(row => row.space === space).map(clean);
+   const sources = await readSaleSources(query, userId, result.rows);
+   const items = result.rows.filter(row => row.space === space).map(row => cleanSale(row, sources));
    let editor = saleId && result.rows.find(row => row.id === saleId);
    if (editor && !isWishSaleSpace(editor.space)) return fail(res, 403, wishSaleSpaceError);
    if (editor && !canManageWishSales(req.user, editor.space)) return fail(res, 403, "Продажа находится в другом разделе");
-   if (editor) editor = clean(editor);
+   if (editor) editor = cleanSale(editor, sources);
    if (wishId && !editor) {
      const wish = await readSaleSource(query, wishId, userId, space);
      if (!wish) return fail(res, 404, "Исполненное желание не найдено в этом разделе");
@@ -201,9 +216,17 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
      const readItem = async () => (await client.query(
        `${itemSelect} WHERE i.id=$1 AND i.business_user_id=$2 AND i.space=$3`, itemKey,
      )).rows[0];
+     if (editing && !await readItem()) return null;
      if (requestId || wishId) {
        const existing = await readItem();
        if (existing) return { item: clean(existing), replayed: true };
+     }
+     if (editing && input.active && isWishLinkedSaleId(id)) {
+       const candidates = await client.query("SELECT id FROM wishes WHERE user_id=$1 AND status='fulfilled'", [req.user.id]);
+       const sourceWishId = candidates.rows.find(({ id: candidateId }) => wishSaleIdForWish(candidateId) === id)?.id;
+       if (!sourceWishId || !await readSaleSource(client.query.bind(client), sourceWishId, req.user.id, req.params.space, true)) {
+         return { status: 409, error: "Проданное объявление нельзя опубликовать повторно" };
+       }
      }
      if (wishId && !await readSaleSource(client.query.bind(client), wishId, req.user.id, req.params.space, true)) {
        return { error: "Исполненное желание не найдено в этом разделе" };
@@ -234,13 +257,53 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
      return null;
    });
    if (!result) return fail(res, 404, "Карточка или ваше фото не найдены");
-   if (result.error) return fail(res, 404, result.error);
+   if (result.error) return fail(res, result.status || 404, result.error);
    res.status(editing || result.replayed ? 200 : 201).json({ id, ...result });
  });
  app.post(`${base}/items`,requireAuth,scope,seller,saveItem());
  app.patch(`${base}/items/:itemId`,requireAuth,scope,seller,saveItem());
  app.post(`${base}/sales`, requireAuth, scope, saleOwner, saveItem(true));
  app.patch(`${base}/sales/:itemId`, requireAuth, scope, saleOwner, saveItem(true));
+ app.post(`${base}/sales/:itemId/sold`, requireAuth, scope, saleOwner, route(async (req, res) => {
+   const parsed = soldSaleSchema.safeParse(req.body);
+   if (!parsed.success) return fail(res, 400, "Проверьте исходную карточку желания");
+   const { itemId, space } = req.params;
+   const { wishId } = parsed.data;
+   if (!isWishLinkedSaleId(itemId) || wishSaleIdForWish(wishId) !== itemId || !isWishSaleSpace(space)) {
+     return fail(res, 404, "Связанное объявление не найдено");
+   }
+   const outcome = await transaction(async (client) => {
+     const item = await client.query(
+       `${itemSelect} WHERE i.id=$1 AND i.business_user_id=$2 AND i.space=$3`,
+       [itemId, req.user.id, space],
+     );
+     if (!item.rowCount) return null;
+     const wish = await client.query(
+       "SELECT id,status FROM wishes WHERE id=$1 AND user_id=$2 FOR UPDATE",
+       [wishId, req.user.id],
+     );
+     if (!wish.rowCount) return null;
+     if (!["fulfilled", "sold"].includes(wish.rows[0].status)) {
+       return { status: 409, error: "Проданным можно отметить только исполненное желание" };
+     }
+     const hidden = await client.query(
+       "UPDATE wishlist_business_items SET active=FALSE,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND business_user_id=$2 AND space=$3",
+       [itemId, req.user.id, space],
+     );
+     if (!hidden.rowCount) return null;
+     if (wish.rows[0].status !== "sold") {
+       await client.query("UPDATE wishes SET status='sold' WHERE id=$1 AND user_id=$2", [wishId, req.user.id]);
+     }
+     const saved = await client.query(
+       `${itemSelect} WHERE i.id=$1 AND i.business_user_id=$2 AND i.space=$3`,
+       [itemId, req.user.id, space],
+     );
+     return { item: { ...clean(saved.rows[0]), sourceWishId: wishId, sold: true }, replayed: wish.rows[0].status === "sold" };
+   });
+   if (!outcome) return fail(res, 404, "Связанное объявление не найдено");
+   if (outcome.error) return fail(res, outcome.status, outcome.error);
+   res.json(outcome);
+ }));
  app.get(`${base}/buyers`,requireAuth,scope,seller,route(async(req,res) => {
    const result = await query(
      `SELECT u.id,u.name,u.username FROM sphere_section_shares s
