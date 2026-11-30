@@ -54,7 +54,7 @@
 | `POST /api/telegram/webhook` | 08 обработка Stars. 30 доставка обновлений и запуск Mini App через бота |
 | `POST /api/rolls/purchases`, `POST /api/business-marketplace/:sphere/purchases`, `POST /api/rolls/orders/:purchaseId/refund` | 09 команды заказа с проведением в 08 и снимком из 06 или 16 |
 | `GET /api/rolls/orders` | 10 чтение истории заказов |
-| `GET /api/planning/canvas`, `PATCH /api/planning/canvas` | 18 личный холст аккаунта, сохранение по ревизии |
+| `GET/POST /api/planning/canvas`, `GET/PATCH/DELETE /api/planning/canvas/:id` | 18 библиотека личных холстов, owner-scoped CRUD и сохранение по ревизии; базовый PATCH совместим с первым холстом |
 | `/api/planning/**` | 18 запись и чтение общей модели для 19, 20 и 21 |
 | `/api/identity/**` | 22 разделы, отчёты и их PDF с доступом из 14 |
 | `/api/career/**` | 23 документы и импорт ревью с доступом из 14 |

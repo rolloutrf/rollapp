@@ -2,45 +2,6 @@
 .planning-notes__document { min-width: 0; overflow-wrap: anywhere; }
 .planning-notes--library { max-width: var(--layout-page-width); }
 
-.notes-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--layout-inline-gap);
-}
-
-.notes-tile, .notes-grid__skeleton {
-  min-width: 0;
-  min-height: 8rem;
-  border-radius: var(--radius-xl);
-}
-
-.notes-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--layout-inline-gap);
-  height: auto;
-  padding: var(--layout-panel-inset);
-  text-align: start;
-  white-space: normal;
-}
-
-.notes-tile__label { display: flex; flex-direction: column; gap: 4px; min-width: 0; width: 100%; }
-.notes-tile__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-
-@media (min-width: 641px) {
-  .notes-grid {
-    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-    gap: var(--layout-page-gap);
-  }
-}
-
-.notes-card {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
 .notes-card .notes-tile { cursor: grab; user-select: none; }
 .notes-card .notes-tile:active { cursor: grabbing; }
 .notes-card--group .notes-tile { background: var(--accent); }

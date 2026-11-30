@@ -1,5 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { SessionContext } from "@/modules/auth/session.jsx";
 import { PlanningCanvas } from "@/modules/planning/planning-canvas.jsx";
@@ -10,12 +11,17 @@ import "../../src/modules/planning/planning-space.css";
 
 const user = { id: "canvas-smoke-user", username: "canvas", name: "Холст" };
 
+function Layout() {
+  const location = useLocation();
+  const editor = new URLSearchParams(location.search).has("canvas");
+  return <div className={`app-layout app-layout--dark ${editor ? "app-layout--planning" : "app-layout--planning-notes"}`}>
+    <main className="app-main"><PlanningCanvas /></main>
+  </div>;
+}
+
 function Fixture() {
   return <SessionContext.Provider value={{ user, loading: false, error: null }}>
-    <div className="app-layout app-layout--dark app-layout--planning">
-      <main className="app-main"><PlanningCanvas /></main>
-    </div>
-    <Toaster />
+    <BrowserRouter><Layout /><Toaster /></BrowserRouter>
   </SessionContext.Provider>;
 }
 

@@ -96,7 +96,16 @@ Unicode payload и media guards на production PostgreSQL с обязатель
 на всех восьми размерах; session/notes API идут в ту же production rollback-only
 транзакцию. Нужен готовый keepalive; адрес можно задать `NOTES_TEST_BASE_URL`.
 
-`npm run test:canvas` проверяет независимые браузерные контексты телефона и компьютера, перенос прежней доски, автосохранение, конфликт ревизий и повтор после обрыва. `node scripts/migrate-planning-canvas.mjs` проверяет схему и проекции резервной копии в READ ONLY. `ROLLAPP_TEST_ACCOUNT_BACKUP=1 node --test server/account-backup.integration.test.js` проверяет ревизии и изоляцию владельца на настроенном production PostgreSQL с откатом.
+`npm run test:canvas` проверяет библиотеку нескольких независимых холстов,
+создание, переименование, удаление, общую геометрию карточек и 48px контролов,
+контексты телефона и компьютера, перенос прежней доски, автосохранение, конфликт
+ревизий и повтор после обрыва. `node scripts/migrate-planning-canvas.mjs`
+проверяет новую таблицу и проекции резервной копии в READ ONLY. После отдельного
+разрешения `--apply --database=<точное имя>` создаёт таблицу документов и один раз
+копирует прежний холст, не удаляя исходную строку.
+`ROLLAPP_TEST_ACCOUNT_BACKUP=1 node --test server/account-backup.integration.test.js`
+проверяет все поля документов, ревизии и изоляцию владельца на настроенном
+production PostgreSQL с откатом.
 
 | Область | Реализация | Документация |
 | --- | --- | --- |

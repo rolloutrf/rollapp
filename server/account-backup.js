@@ -107,7 +107,8 @@ async function accountBackupSources(client) {
     to_regclass('friend_map_preferences') IS NOT NULL AS friend_map_preferences,
     to_regclass('friend_map_locations') IS NOT NULL AS friend_map_locations,
     to_regclass('friend_map_proximity') IS NOT NULL AS friend_map_proximity,
-    to_regclass('planning_canvases') IS NOT NULL AS planning_canvases`);
+    to_regclass('planning_canvases') IS NOT NULL AS planning_canvases,
+    to_regclass('planning_canvas_documents') IS NOT NULL AS planning_canvas_documents`);
   if (schema.marketplace_orders !== schema.marketplace_events) throw new Error("Incomplete marketplace settlement schema");
   const notificationTables = [schema.notification_preferences, schema.notification_reminders, schema.user_notifications,
     schema.notification_push_subscriptions, schema.notification_delivery_outbox];
@@ -154,8 +155,10 @@ async function accountBackupSources(client) {
     ...settlements,
     ...notifications,
     ...friendMap,
-    // Revisions are internal concurrency state. Only the owner exports the board.
-    ...(schema.planning_canvases ? [["planning_canvases", owned, pick("user_id", "document", "updated_at")]] : []),
+    // Revisions are internal concurrency state. Only the owner exports their canvases.
+    ...(schema.planning_canvas_documents
+      ? [["planning_canvas_documents", owned, pick("id", "user_id", "title", "document", "created_at", "updated_at")]]
+      : schema.planning_canvases ? [["planning_canvases", owned, pick("user_id", "document", "updated_at")]] : []),
     ...(schema.announcements_ready ? [["profile_announcements", "t.owner_id=$1", pick("id", "owner_id", "title", "body", "created_at")]] : []),
     ...remaining,
   ];

@@ -1,36 +1,47 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Check, Download, FileUp, Focus, Hand, Link2, Maximize2, MoreHorizontal, MousePointer2,
-  Network, Plus, Redo2, RotateCcw, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+  Network, Pencil, Plus, Redo2, RotateCcw, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/modules/auth/session.jsx";
+import { api } from "@/modules/runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
+import { AddFab } from "@/components/add-fab";
 import { PageActionButton } from "@/components/page-action-button";
+import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import {
   CANVAS_COLORS, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, canvasBounds, canvasEdgePath, canvasNodeSize,
   childCanvasPosition, createCanvasId, createCanvasNode, emptyCanvasDocument, fitCanvasViewport,
   freeCanvasPosition, mindMapCanvasDocument, nodesInCanvasRect, normalizeCanvasDocument,
 } from "./planning-canvas-model.js";
 import { usePlanningCanvasSync } from "./use-planning-canvas-sync.js";
+import "./document-library.css";
 import "./planning-canvas.css";
 
 const COLOR_LABELS = {
   violet: "Фиолетовый", blue: "Синий", mint: "Мятный", amber: "Жёлтый", rose: "Розовый", slate: "Серый",
 };
 const HISTORY_LIMIT = 100;
+const canvasDateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
+const menuClass = "w-(--layout-menu-width) max-w-(--available-width) rounded-2xl p-2";
+const menuItemClass = "min-h-12 gap-2 rounded-xl px-3 text-rollapp-body whitespace-normal";
 
 function canvasFileName() {
   return `rollapp-canvas-${new Date().toISOString().slice(0, 10)}.json`;
@@ -74,11 +85,15 @@ function MiniMap({ nodes, viewport, size, onCenter }) {
   </Button>;
 }
 
-function CanvasNode({ node, selected, editing, connecting, onPointerDown, onPointerMove, onPointerUp, onSelect,
+function CanvasNode({ node, zoom, selected, editing, connecting, onPointerDown, onPointerMove, onPointerUp, onSelect,
   onEdit, onTextChange, onFinishEdit, onCancelEdit, onAddChild }) {
   return <article className="planning-canvas-node" data-kind={node.kind} data-color={node.color}
     data-selected={selected || undefined} data-connecting={connecting || undefined}
-    style={{ transform: `translate3d(${node.x}px, ${node.y}px, 0)` }} tabIndex={editing ? -1 : 0}
+    style={{
+      transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
+      "--canvas-inverse-zoom": 1 / zoom,
+      "--canvas-branch-outset": `${24 + 28 / zoom}px`,
+    }} tabIndex={editing ? -1 : 0}
     aria-label={`${node.kind === "sticky" ? "Стикер" : node.kind === "text" ? "Текст" : "Узел"}: ${node.text || "Без текста"}`}
     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
     onDoubleClick={(event) => { event.stopPropagation(); onEdit(); }}
@@ -112,17 +127,160 @@ function CanvasNode({ node, selected, editing, connecting, onPointerDown, onPoin
   </article>;
 }
 
-export function PlanningCanvas() {
+export function PlanningCanvas({ client = api }) {
   const { user } = useSession();
-  return user?.id ? <AccountCanvas key={user.id} accountId={user.id} /> : null;
+  return user?.id ? <AccountCanvas key={user.id} accountId={user.id} client={client} /> : null;
 }
 
-function AccountCanvas({ accountId }) {
+function AccountCanvas({ accountId, client }) {
+  const [search, setSearch] = useSearchParams();
+  const canvasId = search.get("canvas");
+  const [canvases, setCanvases] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError("");
+    client.get("/planning/canvas", { accountId }).then(result => {
+      if (current) setCanvases(result.canvases || (result.canvas?.id ? [result.canvas] : []));
+    }).catch(cause => { if (current) setError(cause.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [accountId, canvasId, client, version]);
+  const open = id => setSearch(current => {
+    const next = new URLSearchParams(current);
+    next.set("tab", "canvas");
+    next.set("canvas", id);
+    next.delete("space");
+    next.delete("spaceKind");
+    return next;
+  });
+  const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    setError("");
+    try {
+      const { canvas } = await client.post("/planning/canvas", { title: "Без названия" }, { accountId });
+      setCanvases(current => [canvas, ...current]);
+      open(canvas.id);
+    } catch (cause) { setError(cause.message); }
+    finally { setCreating(false); }
+  };
   const interaction = useRef({});
-  const sync = usePlanningCanvasSync(accountId, interaction);
+  const primaryCanvasId = canvases.reduce((oldest, canvas) => !oldest
+    || `${canvas.createdAt || ""}:${canvas.id}` < `${oldest.createdAt || ""}:${oldest.id}` ? canvas : oldest, null)?.id;
+  if (!canvasId) return <section className="app-page planning-canvas-library page-stack rollapp-body" aria-label="Холсты">
+    <CanvasLibrary accountId={accountId} canvases={canvases} loading={loading} creating={creating} error={error} client={client}
+      onCreate={create} onRetry={() => setVersion(current => current + 1)} onChange={setCanvases} />
+  </section>;
+  const summary = canvases.find(canvas => canvas.id === canvasId) || (error ? { id: canvasId, title: "Холст" } : null);
+  if (loading) return <section className="app-page planning-space planning-space--canvas rollapp-body" aria-label="Холст планирования">
+    <div className="planning-canvas__load"><div className="planning-space__status" role="status"><Spinner />Загружаем холст…</div></div>
+  </section>;
+  if (!summary) return <section className="app-page planning-space planning-space--canvas rollapp-body" aria-label="Холст планирования">
+    <div className="planning-canvas__load"><Alert variant="destructive"><AlertTitle>Не удалось открыть холст</AlertTitle>
+      <AlertDescription>Холст не найден или был удалён.</AlertDescription>
+      <div className="planning-canvas__sync-actions"><PageActionButton type="button" variant="outline" onClick={() => setSearch({ tab: "canvas" })}>К списку холстов</PageActionButton></div>
+    </Alert></div>
+  </section>;
+  return <CanvasDocument key={canvasId} accountId={accountId} summary={summary} migrateLegacy={!canvases.length || primaryCanvasId === canvasId} interaction={interaction} />;
+}
+
+function canvasUpdatedLabel(canvas) {
+  const date = new Date(canvas.updatedAt || canvas.createdAt);
+  return Number.isNaN(date.getTime()) ? "Холст" : `Изменено ${canvasDateFormat.format(date)}`;
+}
+
+function CanvasLibrary({ accountId, canvases, loading, creating, error, client, onCreate, onRetry, onChange }) {
+  const [action, setAction] = useState(null);
+  const actionsDisabled = loading || creating || Boolean(error);
+  return <>
+    <h1 className="sr-only">Холсты</h1>
+    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription><Button variant="outline" onClick={onRetry}>Повторить</Button></Alert>}
+    {loading && <p role="status" className="sr-only">Загружаем холсты…</p>}
+    {creating && <p role="status" className="sr-only">Создаём холст…</p>}
+    {!loading && !error && canvases.length === 0
+      ? <EmptyState icon={Network} title="Холстов пока нет" text="Создайте холст, чтобы свободно раскладывать идеи и связи." />
+      : <div className="document-library-grid planning-canvas-library__grid">
+        {loading ? [0, 1, 2].map(index => <Skeleton key={index} className="document-library-tile" aria-hidden="true" />) : !error && canvases.map(canvas =>
+          <div key={canvas.id} className="document-library-card">
+            <Link className={cn(buttonVariants({ variant: "outline" }), "document-library-tile")} data-content-control aria-label={canvas.title}
+              to={`?${new URLSearchParams({ tab: "canvas", canvas: canvas.id })}`}>
+              <Network className="size-6 text-muted-foreground" aria-hidden="true" />
+              <span className="document-library-tile__label">
+                <span className="document-library-tile__title text-rollapp-body font-medium" title={canvas.title}>{canvas.title}</span>
+                <span className="text-xs text-muted-foreground">{canvasUpdatedLabel(canvas)}</span>
+              </span>
+            </Link>
+            <ControlBar className="document-library-card__actions">
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button data-control-icon type="button" variant="outline" size="icon" disabled={actionsDisabled} />}
+                  aria-label={`Действия: ${canvas.title}`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={8} className={menuClass}>
+                  <DropdownMenuItem className={menuItemClass} onClick={() => setAction({ type: "rename", canvas })}><Pencil aria-hidden="true" />Переименовать</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" className={menuItemClass} onClick={() => setAction({ type: "delete", canvas })}><Trash2 aria-hidden="true" />Удалить</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ControlBar>
+          </div>) }
+      </div>}
+    <AddFab actions={[{ label: "Создать холст", disabled: actionsDisabled, onSelect: onCreate }]} />
+    {action && <CanvasLibraryAction key={`${action.type}:${action.canvas.id}`} accountId={accountId} action={action} client={client}
+      onClose={() => setAction(null)} onSaved={canvas => { onChange(current => current.map(item => item.id === canvas.id ? canvas : item)); setAction(null); }}
+      onDeleted={id => { onChange(current => current.filter(item => item.id !== id)); setAction(null); }} />}
+  </>;
+}
+
+function CanvasLibraryAction({ accountId, action, client, onClose, onSaved, onDeleted }) {
+  const titleId = useId();
+  const [title, setTitle] = useState(action.canvas.title);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const rename = async event => {
+    event.preventDefault();
+    if (busy || !title.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const { canvas } = await client.patch(`/planning/canvas/${encodeURIComponent(action.canvas.id)}`, { revision: action.canvas.revision, title: title.trim() }, { accountId });
+      onSaved(canvas);
+    } catch (cause) { setError(cause.message); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      await client.delete(`/planning/canvas/${encodeURIComponent(action.canvas.id)}`, { revision: action.canvas.revision }, { accountId });
+      onDeleted(action.canvas.id);
+    } catch (cause) { setError(cause.message); setBusy(false); }
+  };
+  if (action.type === "delete") return <AlertDialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <AlertDialogContent className="rollapp-body"><AlertDialogHeader><AlertDialogTitle>Удалить холст?</AlertDialogTitle>
+      <AlertDialogDescription>«{action.canvas.title}» будет удалён вместе со всеми элементами и связями. Это действие нельзя отменить.</AlertDialogDescription></AlertDialogHeader>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <AlertDialogFooter><AlertDialogCancel disabled={busy}>Отмена</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={busy} onClick={remove}>Удалить</AlertDialogAction></AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <DialogContent className="rollapp-body" showCloseButton={false}><DialogHeader><DialogTitle>Переименовать холст</DialogTitle>
+      <DialogDescription>Название будет видно в библиотеке и на открытом холсте.</DialogDescription></DialogHeader>
+      <form className="grid gap-4" onSubmit={rename}><div className="grid gap-2"><label htmlFor={titleId}>Название холста</label>
+        <Input id={titleId} autoFocus required maxLength={200} disabled={busy} value={title} onChange={event => setTitle(event.target.value)} /></div>
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Отмена</Button><Button type="submit" disabled={busy || !title.trim()}>Сохранить</Button></DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
+function CanvasDocument({ accountId, summary, migrateLegacy, interaction }) {
+  const sync = usePlanningCanvasSync(accountId, summary.id, interaction, { migrateLegacy });
   return <section className="app-page planning-space planning-space--canvas rollapp-body" aria-label="Холст планирования">
     {sync.board && sync.status !== "loading"
-      ? <CanvasEditor syncedCanvas={sync.board} sync={sync} interaction={interaction} />
+      ? <CanvasEditor syncedCanvas={sync.board} title={summary.title} sync={sync} interaction={interaction} />
       : <div className="planning-canvas__load">
         {sync.status === "error"
           ? <Alert variant="destructive">
@@ -135,7 +293,7 @@ function AccountCanvas({ accountId }) {
   </section>;
 }
 
-function CanvasEditor({ syncedCanvas, sync, interaction }) {
+function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const [canvas, setCanvas] = useState(() => normalizeCanvasDocument(syncedCanvas));
   const canvasRef = useRef(canvas);
   canvasRef.current = canvas;
@@ -537,7 +695,7 @@ function CanvasEditor({ syncedCanvas, sync, interaction }) {
     <div className="planning-canvas" data-tool={tool} data-connecting={Boolean(connectingFrom) || undefined}>
       <div className="planning-canvas__identity" aria-live="polite">
         <span className="planning-canvas__identity-mark"><Network aria-hidden="true" /></span>
-        <span><strong>Холст идей</strong><small data-error={syncProblem || undefined}>{saveLabel}</small></span>
+        <span><strong title={title}>{title}</strong><small data-error={syncProblem || undefined}>{saveLabel}</small></span>
       </div>
 
       <ControlBar className="planning-canvas__toolbar" aria-label="Инструменты холста">
@@ -572,17 +730,17 @@ function CanvasEditor({ syncedCanvas, sync, interaction }) {
         <Input ref={importRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => importCanvas(event.target.files?.[0])} />
       </ControlBar>
 
-      {selectedNodes.length > 0 && <div className="planning-canvas__selection-bar" aria-label="Оформление выделения">
+      {selectedNodes.length > 0 && <ControlBar className="planning-canvas__selection-bar" aria-label="Оформление выделения">
         <span>{selectedNodes.length === 1 ? "Цвет" : `Выбрано: ${selectedNodes.length}`}</span>
-        {CANVAS_COLORS.map((color) => <Button key={color} type="button" variant="ghost" size="icon" className="planning-canvas__swatch" data-color={color}
+        {CANVAS_COLORS.map((color) => <Button key={color} type="button" variant="ghost" size="icon" data-control-icon className="planning-canvas__swatch"
           aria-label={COLOR_LABELS[color]} title={COLOR_LABELS[color]}
           aria-pressed={selectedNodes.every((id) => nodesById.get(id)?.color === color)}
           onClick={() => {
             const ids = new Set(selectedNodes);
             replaceCanvas((current) => ({ ...current, nodes: current.nodes.map((node) => ids.has(node.id) ? { ...node, color } : node) }));
-          }}>{selectedNodes.every((id) => nodesById.get(id)?.color === color) && <Check aria-hidden="true" />}</Button>)}
-        <Button type="button" variant="ghost" size="icon" aria-label="Удалить выделение" title="Удалить" onClick={deleteSelection}><Trash2 aria-hidden="true" /></Button>
-      </div>}
+          }}><span className="planning-canvas__swatch-dot" data-color={color}>{selectedNodes.every((id) => nodesById.get(id)?.color === color) && <Check aria-hidden="true" />}</span></Button>)}
+        <Button type="button" variant="ghost" size="icon" data-control-icon aria-label="Удалить выделение" title="Удалить" onClick={deleteSelection}><Trash2 aria-hidden="true" /></Button>
+      </ControlBar>}
 
       {connectingFrom && <div className="planning-canvas__hint" role="status">
         <Link2 aria-hidden="true" /><span>{connectingFrom === "pick" ? "Выберите первый узел" : "Теперь выберите второй узел"}</span><Button type="button" variant="ghost" onClick={() => setConnectingFrom(null)}>Отмена</Button>
@@ -612,7 +770,7 @@ function CanvasEditor({ syncedCanvas, sync, interaction }) {
               </g>;
             })}
           </svg>
-          {canvas.nodes.map((node) => <CanvasNode key={node.id} node={node} selected={selectedSet.has(node.id)} editing={editingId === node.id}
+          {canvas.nodes.map((node) => <CanvasNode key={node.id} node={node} zoom={viewport.zoom} selected={selectedSet.has(node.id)} editing={editingId === node.id}
             connecting={Boolean(connectingFrom)}
             onPointerDown={(event) => onNodePointerDown(event, node)} onPointerMove={onNodePointerMove} onPointerUp={onNodePointerUp}
             onSelect={(event) => {

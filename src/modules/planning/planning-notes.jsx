@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTE_TASKS_REQUEST_EVENT, usePlanningAssistantDraft } from "@/modules/assistant/planning-assistant.js";
 import "../../components/planning-notes.css";
+import "./document-library.css";
 
 const emptyLayout = { revision: 0, groups: [], order: [] };
 

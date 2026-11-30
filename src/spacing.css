@@ -63,7 +63,8 @@
     inset-block-end: var(--layout-planning-navigation-bottom);
   }
   .app-layout--dark:not(.app-layout--planning) .app-page:has([data-add-fab]),
-  .app-page.planning-notes:has([data-add-fab]) {
+  .app-page.planning-notes:has([data-add-fab]),
+  .app-page.planning-canvas-library:has([data-add-fab]) {
     padding-block-end: max(var(--layout-page-end), var(--layout-add-fab-tail));
   }
   .schedule-month-panel, .schedule-year, .schedule-list, .schedule-timegrid__body {

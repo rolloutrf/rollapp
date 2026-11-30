@@ -63,11 +63,11 @@ async function request(path, options = {}) {
 
 export const api = {
   get: (path, { signal, accountId } = {}) => request(path, { signal, accountId }),
-  post: (path, body, { signal } = {}) => request(path, { method: "POST", body: JSON.stringify(body), signal }),
+  post: (path, body, { signal, accountId } = {}) => request(path, { method: "POST", body: JSON.stringify(body), signal, accountId }),
   patch: (path, body, { signal, accountId, keepalive } = {}) => request(path, {
     method: "PATCH", body: JSON.stringify(body), signal, accountId, keepalive,
   }),
-  delete: (path, body) => request(path, { method: "DELETE", ...(body !== undefined && { body: JSON.stringify(body) }) }),
+  delete: (path, body, { accountId } = {}) => request(path, { method: "DELETE", accountId, ...(body !== undefined && { body: JSON.stringify(body) }) }),
   uploadStory: (file) => request("/stories", { method: "POST", headers: { "Content-Type": file.type.split(";")[0] }, body: file }),
   uploadImage: (file, { signal } = {}) => request("/uploads/images", {
     method: "POST",

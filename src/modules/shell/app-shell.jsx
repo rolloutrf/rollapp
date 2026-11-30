@@ -53,8 +53,10 @@ export function AppShell({ children, friendsContext = false, collectionChrome = 
   const planningRoute = location.pathname === "/app/planning";
   const messengerRoute = location.pathname.startsWith("/app/messenger");
   const diskNotesRoute = location.pathname === PRIVATE_NOTES_PATH;
-  const notesRoute = planningRoute && resolvePlanningSectionId(user, new URLSearchParams(location.search).get("tab")) === "notes";
-  const planningLayout = notesRoute ? "app-layout--planning-notes" : planningRoute ? "app-layout--planning" : "";
+  const planningSearch = new URLSearchParams(location.search);
+  const planningSection = resolvePlanningSectionId(user, planningSearch.get("tab"));
+  const documentPlanningRoute = planningRoute && (planningSection === "notes" || (planningSection === "canvas" && !planningSearch.has("canvas")));
+  const planningLayout = documentPlanningRoute ? "app-layout--planning-notes" : planningRoute ? "app-layout--planning" : "";
   const sphereScope = sphereScopeFromLocation(location.pathname, location.search, SERVICE_TABS)
     || (wishesRoute && user?.accountType === "personal" ? { sphere: "wishlist", section: wishlistSpace(location.search) } : null);
   return (

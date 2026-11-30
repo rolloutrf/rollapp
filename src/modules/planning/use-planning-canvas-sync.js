@@ -3,7 +3,6 @@ import { api } from "@/modules/runtime/api.js";
 import { canvasContentSchema } from "../../../shared/modules/planning/planning-canvas-document.js";
 import { normalizeCanvasDocument } from "./planning-canvas-model.js";
 
-const path = "/planning/canvas";
 const refreshInterval = 20_000;
 const loading = { board: null, epoch: 0, status: "loading" };
 
@@ -41,21 +40,28 @@ function conflictCopy(value) {
   return value?.code === "CANVAS_CONFLICT" ? value.canvas : null;
 }
 
-export function usePlanningCanvasSync(accountId, interaction) {
+export function usePlanningCanvasSync(accountId, canvasId, interaction, { migrateLegacy = false } = {}) {
   const [state, setState] = useState(loading);
   const actions = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    const path = `/planning/canvas/${encodeURIComponent(canvasId)}`;
     const legacyKey = `rollapp:planning-canvas:v1:${accountId}`;
-    const draftKey = `rollapp:planning-canvas:pending:v1:${accountId}`;
-    let legacyRaw = readStorage(legacyKey);
+    const oldDraftKey = `rollapp:planning-canvas:pending:v1:${accountId}`;
+    const draftKey = `rollapp:planning-canvas:pending:v2:${accountId}:${canvasId}`;
+    let legacyRaw = migrateLegacy ? readStorage(legacyKey) : null;
     let legacy = null;
     try {
       const document = content(JSON.parse(legacyRaw));
       if (document.nodes.length) legacy = document;
     } catch { /* Preserve unrecognized legacy data. */ }
+    let draftSourceKey = draftKey;
     let draftRaw = readStorage(draftKey);
+    if (draftRaw === null && migrateLegacy) {
+      draftRaw = readStorage(oldDraftKey);
+      if (draftRaw !== null) draftSourceKey = oldDraftKey;
+    }
     let draft = readDraft(draftRaw);
     let current = null;
     let conflict = null;
@@ -72,9 +78,13 @@ export function usePlanningCanvasSync(accountId, interaction) {
         if (draft) {
           draftRaw = JSON.stringify(draft);
           window.localStorage.setItem(draftKey, draftRaw);
+          if (draftSourceKey !== draftKey) removeIfUnchanged(draftSourceKey, readStorage(draftSourceKey));
+          draftSourceKey = draftKey;
         } else {
           removeIfUnchanged(draftKey, draftRaw);
+          if (draftSourceKey !== draftKey) removeIfUnchanged(draftSourceKey, draftRaw);
           draftRaw = null;
+          draftSourceKey = draftKey;
         }
       } catch { /* The open editor and JSON export remain available. */ }
     };
@@ -245,7 +255,7 @@ export function usePlanningCanvasSync(accountId, interaction) {
       window.removeEventListener("online", refresh);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [accountId, interaction]);
+  }, [accountId, canvasId, interaction, migrateLegacy]);
 
   return {
     ...state,

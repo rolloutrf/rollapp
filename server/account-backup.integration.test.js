@@ -134,12 +134,12 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const memberSnapshot = await snapshot(participant);
       const outsiderSnapshot = await snapshot(outsider);
       if (canvasSchemaPresent) {
-        const [canvas] = ownerSnapshot.planning_canvases;
-        assert.deepEqual(Object.keys(canvas).sort(), ["document", "updated_at", "user_id"]);
+        const [canvas] = ownerSnapshot.planning_canvas_documents;
+        assert.deepEqual(Object.keys(canvas).sort(), ["created_at", "document", "id", "title", "updated_at", "user_id"]);
         assert.deepEqual(canvas.document, canvasDocument);
         assert.equal(canvas.user_id, owner);
-        assert.deepEqual(memberSnapshot.planning_canvases, []);
-        assert.deepEqual(outsiderSnapshot.planning_canvases, []);
+        assert.deepEqual(memberSnapshot.planning_canvas_documents, []);
+        assert.deepEqual(outsiderSnapshot.planning_canvas_documents, []);
       }
       assert.deepEqual(ownerSnapshot.wish_participants.map(({ user_id }) => user_id).sort(), [participant, otherParticipant].sort());
       for (const row of ownerSnapshot.wish_participants) {

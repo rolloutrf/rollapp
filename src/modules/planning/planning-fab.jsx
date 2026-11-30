@@ -154,9 +154,12 @@ function PlanningControls({ user }) {
   const currentTab = resolvePlanningSectionId(user, requestedTab);
   const noteGroupId = search.get("noteGroup");
   const backToNotes = inPlanning && currentTab === "notes" && Boolean(search.get("note") || noteGroupId);
+  const backToCanvases = inPlanning && currentTab === "canvas" && Boolean(search.get("canvas"));
   const backNotesSearch = new URLSearchParams({ tab: "notes" });
   if (search.get("note") && noteGroupId) backNotesSearch.set("noteGroup", noteGroupId);
-  const backLabel = backToNotes ? "Назад к заметкам" : "Назад в приложение";
+  const backTarget = backToNotes ? `${PLANNING_SERVICE.path}?${backNotesSearch}`
+    : backToCanvases ? `${PLANNING_SERVICE.path}?tab=canvas` : returnPath.current;
+  const backLabel = backToNotes ? "Назад к заметкам" : backToCanvases ? "Назад к холстам" : "Назад в приложение";
   return (
     <ControlBar className="planning-fab-controls" data-has-back={inPlanning || undefined} data-daily-todo={inPlanning && currentTab === "todo" || undefined}>
       {user.notificationsEnabled && <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationDrawerOpen}
@@ -199,7 +202,7 @@ function PlanningControls({ user }) {
       <MessengerDrawer user={user} open={messagesOpen} onOpenChange={setMessengerDrawerOpen} initialConversationId={initialConversationId} />
       {inPlanning && <Link
         data-control-icon
-        to={backToNotes ? `${PLANNING_SERVICE.path}?${backNotesSearch}` : returnPath.current}
+        to={backTarget}
         className={cn(buttonVariants({ variant: "outline", size: "icon" }), "planning-fab planning-fab--back rounded-full")}
         aria-label={backLabel}
         title={backLabel}

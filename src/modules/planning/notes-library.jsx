@@ -35,15 +35,15 @@ function groupLabel(group) {
 function TileContent({ icon: Icon, title, caption }) {
   return <>
     <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
-    <span className="notes-tile__label">
-      <span className="notes-tile__title text-rollapp-body font-medium" title={title}>{title}</span>
+    <span className="notes-tile__label document-library-tile__label">
+      <span className="notes-tile__title document-library-tile__title text-rollapp-body font-medium" title={title}>{title}</span>
       <span className="text-xs text-muted-foreground">{caption}</span>
     </span>
   </>;
 }
 
 function NoteActions({ item, disabled, children }) {
-  return <ControlBar className="notes-card__actions">
+  return <ControlBar className="notes-card__actions document-library-card__actions">
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button data-control-icon type="button" variant="outline" size="icon" disabled={disabled} />}
         aria-label={`Действия: ${item.title}`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
@@ -177,16 +177,16 @@ export function NotesLibrary({ library, group, loading, error, creating, onCreat
     {!loading && !error && orderedItems.length === 0 ? (
       <EmptyState icon={group ? Folder : FileText} title={group ? "В этой группе пока пусто" : "Заметок пока нет"}
         text={group ? "Здесь появятся заметки, которые вы добавите в группу." : "Создайте заметку, чтобы сохранить мысли и идеи."} />
-    ) : <div className="notes-grid" ref={drag.listRef}>
-      {loading ? [0, 1, 2].map(index => <Skeleton key={index} className="notes-grid__skeleton" aria-hidden="true" />) : !error && orderedItems.map((item, index) => {
+    ) : <div className="notes-grid document-library-grid" ref={drag.listRef}>
+      {loading ? [0, 1, 2].map(index => <Skeleton key={index} className="notes-grid__skeleton document-library-tile" aria-hidden="true" />) : !error && orderedItems.map((item, index) => {
         const isGroup = Boolean(item.noteIds);
         const targeted = drag.groupTarget === `${isGroup ? "group" : "card"}:${item.id}`;
-        return <div key={item.id} className={cn("notes-card", isGroup && "notes-card--group", drag.draggedId === item.id && "is-dragging", targeted && "is-group-target")}
+        return <div key={item.id} className={cn("notes-card document-library-card", isGroup && "notes-card--group", drag.draggedId === item.id && "is-dragging", targeted && "is-group-target")}
           data-sortable-card-id={item.id} data-sortable-group-id={isGroup ? item.id : undefined}
           onPointerDown={event => {
             if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) drag.beginPointerDrag(event, item.id);
           }}>
-          <Link className={cn(buttonVariants({ variant: "outline" }), "notes-tile")} aria-label={item.title}
+          <Link className={cn(buttonVariants({ variant: "outline" }), "notes-tile document-library-tile")} aria-label={item.title}
             data-card-drag-trigger data-card-drag-mouse-only draggable={false} to={noteUrl(item)}
             onClick={event => { if (drag.shouldSuppressClick()) event.preventDefault(); }}>
             <TileContent icon={isGroup ? Folder : FileText} title={item.title} caption={isGroup ? groupLabel(item) : updatedLabel(item)} />

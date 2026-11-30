@@ -277,7 +277,7 @@ app.use(helmet({
 app.use(compression());
 if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
-app.patch(planningCanvasPath, express.json({ limit: "6mb" }));
+app.use(planningCanvasPath, express.json({ limit: "6mb" }));
 app.use("/api/calendar-device/snapshot", express.json({ limit: "4mb" }));
 app.use("/api/me/browser-wishlist-import", express.json({ limit: "3mb" }));
 app.post("/api/profile/:username/calendar", express.json({ limit: "512kb" }));
@@ -3452,7 +3452,7 @@ if (isProduction) {
 }
 
 app.use((error, req, res, _next) => {
-  if (req.path === planningCanvasPath || req.path === `${planningCanvasPath}/`) return planningCanvasError(error, res);
+  if (req.path === planningCanvasPath || req.path.startsWith(`${planningCanvasPath}/`)) return planningCanvasError(error, res);
   if (error?.code === "IDENTITY_TEST_NOT_FOUND") return res.status(404).json({ error: error.message });
   if (req.method === "POST" && /^\/api\/profile\/[^/]+\/calendar\/?$/.test(req.path)) {
     if (error?.type === "entity.too.large") return res.status(413).json({ error: "Уменьшите размер QR-кода или число слотов в запросе" });
