@@ -298,14 +298,12 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
 
 export function PlanningSpace() {
   const [search] = useSearchParams();
-  const { user } = useSession();
+  const user = useSession()?.user;
   const requestedTab = search.get("tab");
   const activeTab = resolvePlanningSectionId(user, requestedTab);
   if (!activeTab) return <Navigate to={APP_HOME} replace />;
   if (requestedTab && !isPlanningSectionEnabled(user, requestedTab)) {
-    const next = new URLSearchParams(search);
-    next.set("tab", activeTab);
-    return <Navigate to={{ pathname: "/app/planning", search: `?${next}` }} replace />;
+    return <Navigate to={`?tab=${activeTab}`} replace />;
   }
   const spaceId = search.get("space") || "main";
   if (activeTab === "canvas") return <PlanningCanvas />;

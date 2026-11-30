@@ -92,6 +92,7 @@ test("real deployment template renders exact SHA without changing other content"
   assert.match(rendered, /^      YANDEX_DISK_AUTO_CONNECT: "true"$/m);
   const withPush = renderDeploymentCompose(template, { ...config, webPushEnabled: true });
   assert.equal(withPush, rendered.replace('ROLLAPP_WEB_PUSH_ENABLED: "false"', 'ROLLAPP_WEB_PUSH_ENABLED: "true"'));
+  assert.match(withPush, /environment: &sphere-environment\n(?:      [^\n]+\n)*      ROLLAPP_WEB_PUSH_ENABLED: "false"\n/);
   const withEve = renderDeploymentCompose(template, { ...config, eveNotificationSecretId: "eve-secret-test" });
   assert.equal(withEve, rendered.replaceAll('YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: ""',
     'YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: "eve-secret-test"'));

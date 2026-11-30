@@ -26,6 +26,7 @@ const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
 try {
   for (const width of [320, 390, 1024]) {
+    console.log(`START subscription-calendar ${width}x844`);
     const page = await browser.newPage({ viewport: { width, height: 844 }, locale: "ru-RU", timezoneId: "Europe/Moscow" });
     page.setDefaultTimeout(60_000);
     const errors = [];
@@ -156,7 +157,8 @@ try {
       (amounts) => amounts.some((amount) => amount.scrollWidth > amount.clientWidth),
     );
     assert.equal(clipped, false, "Common amounts must fit in the mobile month grid");
-    await page.getByRole("button", { name: "Следующий период", exact: true }).click();
+    const dayView = page.locator('.schedule[data-view="day"]');
+    await dayView.getByRole("button", { name: "Следующий период", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("date") === "2027-01-03");
     await summary.getByText(/За месяц.*январь/).waitFor();
     assert.match(await summary.innerText(), /За месяц.*январь/);

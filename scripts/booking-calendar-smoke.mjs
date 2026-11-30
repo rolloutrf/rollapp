@@ -29,9 +29,18 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/api/**", (route) => { errors.push(`Unexpected API ${route.request().url()}`); return route.abort(); });
-    const preliminary = new Date();
-    preliminary.setDate(preliminary.getDate() + 7);
-    const day = `${preliminary.getFullYear()}-${String(preliminary.getMonth() + 1).padStart(2, "0")}-${String(preliminary.getDate()).padStart(2, "0")}`;
+    // The UTC runner and the Moscow calendar can be on different days.
+    await page.clock.setFixedTime(new Date("2026-11-28T23:30:00.000Z"));
+    const { day, dateLabel } = await page.evaluate(() => {
+      const slotDate = new Date();
+      slotDate.setDate(slotDate.getDate() + 7);
+      const month = String(slotDate.getMonth() + 1).padStart(2, "0");
+      const date = String(slotDate.getDate()).padStart(2, "0");
+      return {
+        day: `${slotDate.getFullYear()}-${month}-${date}`,
+        dateLabel: new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(slotDate),
+      };
+    });
     await page.goto(`${origin}/app/planning?tab=calendar&space=booking&date=${day}&view=day&booking=request`);
     const requestDialog = page.getByRole("alertdialog");
     await requestDialog.getByRole("heading", { name: "Запрос на запись", exact: true }).waitFor();
@@ -50,9 +59,7 @@ try {
     }
     await page.locator('[data-calendar-mode="booking"]').waitFor();
     await page.getByRole("button", { name: "Выбрать календарь: Календарь для бронирования", exact: true }).click();
-    await page.getByRole("menuitem").filter({ hasText: "Подписки" }).waitFor();
-    const calendarItems = await page.getByRole("menuitem").allTextContents();
-    assert(calendarItems.some((text) => text.includes("Подписки")), `Subscription calendar is missing from the top selector: ${JSON.stringify(calendarItems)}`);
+    await page.getByRole("menuitem", { name: "Подписки", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor();
     assert.equal(await page.getByRole("button", { name: "Копировать ссылку на бронирование" }).count(), 1);
@@ -70,7 +77,6 @@ try {
     await requestDialog.getByRole("button", { name: "Перевод получен", exact: true }).click();
     await page.locator('[data-calendar-event="paid"][data-booking-status="confirmed"]').waitFor();
 
-    const dateLabel = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(preliminary);
     await page.getByRole("button", { name: `Добавить слот ${dateLabel}, 14:00`, exact: true }).click();
     const editor = page.locator("[data-booking-slot-editor]");
     await editor.getByLabel("Название сессии").fill("Консультация");

@@ -147,7 +147,10 @@ jobs:
         run: |
           set -euo pipefail
           npm run check:comprehensive 2>&1 | tee "${RUNNER_TEMP}/rollapp-comprehensive.log"
-          npm run test:profile 2>&1 | tee -a "${RUNNER_TEMP}/rollapp-comprehensive.log"
+          jq -e --arg expected "$GITHUB_SHA" '
+            .commit == $expected and .dirty == false and .status == "passed"
+            and any(.checks[]; .name == "test:profile" and .status == "passed")
+          ' "$ROLLAPP_CHECK_OUTPUT" >/dev/null
 
       - name: Preserve complete release verification
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.verification == 'full')

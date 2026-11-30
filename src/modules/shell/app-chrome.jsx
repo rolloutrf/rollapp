@@ -20,6 +20,7 @@ import { useSession } from "../auth/session.jsx";
 import { useToast } from "./toast.jsx";
 import { PLANNING_SERVICE, SERVICE_SWITCHER_ITEMS, isFriendsDirectoryPath, serviceChromeFromPath, isAssistantPath } from "./service-menu.jsx";
 import { SphereSwitcher, AppBrand } from "./brand.jsx";
+import { hasEnabledPlanningSections } from "../../../shared/modules/profile/profile-planning.js";
 
 export function GlobalAppChrome() {
   const location = useLocation();
@@ -28,6 +29,7 @@ export function GlobalAppChrome() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user, loading: sessionLoading } = useSession();
+  const hasPlanning = Boolean(user) && hasEnabledPlanningSections(user);
   const waitlistLanding = TELEGRAM_WAITLIST_ENABLED && location.pathname === "/" && !user;
   const { collection } = useContext(CollectionNavigationContext);
   const collectionSpace = collection?.pathname === location.pathname ? collection.space : null;
@@ -110,7 +112,7 @@ export function GlobalAppChrome() {
         <ShadcnButton data-control-icon className="global-app-chrome__share rounded-full" variant="outline" size="icon" type="button" aria-label="Поделиться" title="Поделиться" onClick={share}><Share2 aria-hidden="true" /></ShadcnButton>
       </div>}
     </ControlBar>
-    {isMobile && location.pathname !== "/register" && <ControlBar as="nav" className="mobile-app-navigation" data-has-planning={Boolean(user) || undefined} aria-label="Навигация приложения">
+    {isMobile && location.pathname !== "/register" && <ControlBar as="nav" className="mobile-app-navigation" data-has-planning={hasPlanning || undefined} aria-label="Навигация приложения">
       <SphereSwitcher docked />
       {sectionSelector && <div className="mobile-app-navigation__section">{sectionSelector}</div>}
     </ControlBar>}

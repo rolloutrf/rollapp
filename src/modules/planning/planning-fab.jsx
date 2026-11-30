@@ -53,7 +53,8 @@ function PlanningControls({ user }) {
   const pageParams = new URLSearchParams(location.search);
   pageParams.delete("formScreen");
   const pageLocation = `${location.pathname}?${pageParams}`;
-  const openNoteId = location.pathname === PLANNING_SERVICE.path && pageParams.get("tab") === "notes" ? pageParams.get("note") : null;
+  const openNoteId = location.pathname === PLANNING_SERVICE.path && pageParams.get("tab") === "notes"
+    && isPlanningSectionEnabled(user, "notes") ? pageParams.get("note") : null;
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [initialConversationId, setInitialConversationId] = useState(null);
   const [assistantWish, setAssistantWish] = useState(null);

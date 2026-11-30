@@ -21,12 +21,14 @@ const SPACE_COPY = {
   column: { create: "Добавить список", title: "Новый список на доске", description: "Список для карточек на этой доске.", example: "В работе" },
 };
 
-export function PlanningSpacesProvider({ children, enabled = true, account = null }) {
+export function PlanningSpacesProvider({ children, enabled = true }) {
   const { pathname, search } = useLocation();
+  const user = useSession()?.user;
   const params = new URLSearchParams(search);
-  const tab = resolvePlanningSectionId(account, params.get("tab"));
+  const requestedTab = params.get("tab");
+  const tab = resolvePlanningSectionId(user, requestedTab);
   let kind = null;
-  if (enabled && tab && pathname === "/app/planning" && tab !== "notes" && tab !== "canvas") {
+  if (enabled && pathname === "/app/planning" && tab && (!requestedTab || requestedTab === tab) && tab !== "notes" && tab !== "canvas") {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }
@@ -66,8 +68,7 @@ export function usePlanningSpaceSelection() {
 export function PlanningSpaceSwitcher() {
   const state = usePlanningSpaceSelection();
   const [search] = useSearchParams();
-  const { user } = useSession();
-  const activeTab = resolvePlanningSectionId(user, search.get("tab"));
+  const activeTab = resolvePlanningSectionId(useSession()?.user, search.get("tab"));
   if (activeTab === "notes") return <Link to="?tab=notes" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="К списку заметок"><FileText aria-hidden="true" /><span className="space-select__label">Заметки</span></Link>;
   if (activeTab === "canvas") return <Link to="?tab=canvas" className={cn(buttonVariants({ variant: "outline" }), "space-select global-service-select")} aria-label="Холст планирования"><Network aria-hidden="true" /><span className="space-select__label">Холст</span></Link>;
   return state && <PlanningSpaceMenu {...state} />;
