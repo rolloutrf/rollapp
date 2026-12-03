@@ -10,6 +10,10 @@ on:
         type: choice
         options: [full, snippets, identity-reports, health, page-rails, ui-copy, gift-cards, profile, drawers, image, none]
         default: full
+      build_applications:
+        description: "Build native application artifacts"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -24,7 +28,7 @@ concurrency:
 jobs:
   build-macos:
     name: Build Rollapp for macOS
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.verification == 'image')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.build_applications || inputs.verification == 'image'))
     runs-on: macos-15
     timeout-minutes: 15
     permissions:

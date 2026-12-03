@@ -181,8 +181,10 @@ reader на восьми размерах, но остаётся diagnostic. `ch
 
 В workflow деплоя `build-macos` собирает и проверяет DMG на macOS параллельно
 со сборкой Linux-образа `build-and-scan`. Артефакт `rollapp-macos-<SHA>-<попытка>` относится к SHA
-запуска workflow. Для проверки веб-релиза сверять SHA в production health с
-ожидаемым коммитом.
+запуска workflow. Для явно запрошенного web-only выпуска ручной input
+`build_applications=false` пропускает этот job; push-релизы и обычные ручные
+выпуски сохраняют сборку приложения. Для проверки веб-релиза сверять SHA в
+production health с ожидаемым коммитом.
 
 `npm run test:stars` входит в `check:release`. Проверяет кошелёк Stars на
 восьми размерах, в том числе потерянный ответ, приватный поиск по запросу,
@@ -982,7 +984,10 @@ VM identity guards, immutable SHA, сериализация production rollout �
 с точной версией сохраняются. Для merge/push этого явно разрешённого выпуска
 используется `[skip ci]`, затем отдельный workflow_dispatch с `verification=none`;
 не запускать обычный push gate параллельно. Незавершённые аудиты помечаются отменёнными,
-а не успешными. Этот режим не используется без отдельного прямого запроса пользователя.
+а не успешными. При отдельном прямом запросе web-only выпуска input
+`build_applications=false` также пропускает нативный артефакт, не меняя Docker,
+Trivy, schema verify и exact-SHA health. Этот режим не используется без отдельного
+прямого запроса пользователя.
 
 Для явно запрошенного целевого выпуска с изменением только UI-подписи или отображаемого порядка пунктов меню используется manual `verification=ui-copy`: unit/UI, полный controls и build. Режим сохраняет обязательный geometry gate в deployment workflow, schema verify, pool2, immutable SHA, сериализацию и exact-health/live review; не применяется к изменению поведения форм, редактора или данных. Default/full и остальные targeted matrices не меняются.
 
