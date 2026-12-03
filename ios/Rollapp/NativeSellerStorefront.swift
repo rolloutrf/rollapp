@@ -162,13 +162,14 @@ struct NativeSellerStorefront: View {
     }
 }
 
-private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
+struct NativeStorefrontPanel<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String
     let backLabel: String
     let prefix: String
     let busy: Bool
     let close: () -> Void
+    var hasActions = true
     @ViewBuilder let content: (Bool, CGFloat) -> Content
     @ViewBuilder let actions: (Bool) -> Actions
 
@@ -214,11 +215,14 @@ private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
             .rollappTransparentScrollEdge(.vertical)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier(prefix + "-scroll")
-            HStack(spacing: RollappStyle.gap) {
-                if !wide { back(wide: false) }
-                actions(wide)
+            if !wide || hasActions {
+                HStack(spacing: RollappStyle.gap) {
+                    if !wide { back(wide: false) }
+                    if hasActions { actions(wide) }
+                    else { Spacer(minLength: 0) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 
@@ -588,7 +592,6 @@ private struct NativeStorefrontDetails: View {
     @State private var duration = 24
     @State private var request = BusinessOfferRequest()
     @State private var working = false
-    @State private var copied = false
     @State private var error: String?
 
     private var canSend: Bool {
@@ -599,32 +602,10 @@ private struct NativeStorefrontDetails: View {
     }
 
     var body: some View {
-        NativeStorefrontPanel(title: item.title, subtitle: [item.brand?.nonempty ?? item.business?.name, scope.space.title]
-            .compactMap { $0 }.joined(separator: " · "), backLabel: "Закрыть товар", prefix: "native-storefront-detail",
+        NativeStorefrontPanel(title: item.title, subtitle: item.detailSubtitle(in: scope.space, storefront: true),
+            backLabel: "Закрыть товар", prefix: "native-storefront-detail",
             busy: working, close: { dismiss() }) { _, _ in
-            if let url = item.cover {
-                NativeRemoteImage(url: url, contentMode: .fit) {
-                    Image(systemName: "photo").foregroundStyle(RollappStyle.muted)
-                }
-                .frame(maxWidth: .infinity, maxHeight: 384)
-                .accessibilityLabel(item.title)
-            }
-            if let description = item.description?.nonempty {
-                Text(description).font(RollappStyle.font(18)).lineSpacing(6).textSelection(.enabled)
-            }
-            if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18)) }
-            if let business = item.business {
-                Button("Страница продавца · " + business.name, action: seller)
-                    .buttonStyle(.plain).font(RollappStyle.font(18)).underline()
-                    .disabled(working)
-            }
-            if let link = RollappURL.link(item.actionUrl, allowHTTP: true) {
-                Button(copied ? "Ссылка скопирована" : "Скопировать ссылку продавца") {
-                    UIPasteboard.general.url = link
-                    copied = true
-                }
-                .buttonStyle(RollappPageActionStyle(stretches: true))
-            }
+            NativeBusinessItemSummary(item: item, seller: seller).disabled(working)
             fields
             if let error {
                 Text(error).font(RollappStyle.font(13)).foregroundStyle(.red)

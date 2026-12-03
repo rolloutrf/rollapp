@@ -54,7 +54,7 @@ struct FriendsScreen: View {
             .background(RollappStyle.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAddress) { address in
-                PublicWishlistScreen(address: address, subscriptionChanged: { revision += 1 })
+                PublicWishlistScreen(address: address, onShellAction: onShellAction, subscriptionChanged: { revision += 1 })
             }
             .fullScreenCover(isPresented: $showingProfile) {
                 if case let .signedIn(account) = store.session {
@@ -380,8 +380,10 @@ private struct FriendTabsLayout: Layout {
 }
 
 struct PublicWishlistScreen: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
     @Environment(\.rollappBusinessGrant) private var grant
+    @Environment(\.rollappShellNavigation) private var inheritedNavigation
     @State private var space: WishSpace
     @State private var listID: String?
     @State private var profile: Result<RollappPublicProfile, Error>?
@@ -409,11 +411,14 @@ struct PublicWishlistScreen: View {
     @State private var revision = 0
     @State private var showingProfileSignIn = false
     @State private var requestedPublication: WishlistSection?
+    @State private var planning: NativePlanningFlow.Destination?
+    @State private var afterPlanning: RollappShellAction?
 
     let address: String
     var close: (() -> Void)?
     let returnLabel: String
     var openBusinessClients: (() -> Void)?
+    var onShellAction: ((RollappShellAction) -> Void)?
     var subscriptionChanged: () -> Void
     let grantedSpace: WishSpace?
 
@@ -435,12 +440,14 @@ struct PublicWishlistScreen: View {
          initialPublication: WishlistSection? = nil, initialTarget: NativePublicWishlistTarget? = nil, close: (() -> Void)? = nil,
          returnLabel: String = "Назад",
          grantedSpace: WishSpace? = nil, openBusinessClients: (() -> Void)? = nil,
+         onShellAction: ((RollappShellAction) -> Void)? = nil,
          subscriptionChanged: @escaping () -> Void = {}) {
         self.address = address
         self.close = close
         self.returnLabel = returnLabel
         self.grantedSpace = grantedSpace
         self.openBusinessClients = openBusinessClients
+        self.onShellAction = onShellAction
         self.subscriptionChanged = subscriptionChanged
         _space = State(initialValue: initialSpace)
         _listID = State(initialValue: initialListID)
@@ -452,6 +459,7 @@ struct PublicWishlistScreen: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let inset = RollappStyle.inset(width)
+            let compact = width < 768
             ScrollView {
                 VStack(spacing: 24) {
                     switch visibleProfile {
@@ -475,55 +483,25 @@ struct PublicWishlistScreen: View {
                     case nil: ProgressView("Загрузка…").frame(maxWidth: .infinity, minHeight: 100)
                     }
                 }
-                .padding(.vertical, 24)
-                .padding(.bottom, editableListProfile == nil ? 0 : RollappStyle.control + RollappDockMetrics.bottom)
+                .padding(.top, RollappStyle.headerTop(width) + RollappStyle.control + 24)
+                .padding(.bottom, 24)
+                .padding(.bottom, bottomClearance(compact: compact))
                 .frame(maxWidth: .infinity)
             }
             .rollappTransparentScrollEdge(.vertical)
             .refreshable { revision += 1 }
-            .overlay(alignment: .bottomTrailing) {
-                if let scope = currentStorefront, storefrontReady == scope {
-                    Button { storefrontAdd = UUID() } label: {
-                        RollappControl(symbol: "plus", prominent: true, glass: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(scope.addTitle)
-                    .accessibilityIdentifier("native-storefront-add")
-                    .padding(.trailing, RollappStyle.chromeInset(width))
-                    .padding(.bottom, RollappDockMetrics.bottom)
-                } else if let data = editableListProfile {
-                    publicListAdd(data)
-                        .padding(.trailing, RollappStyle.chromeInset(width))
-                        .padding(.bottom, RollappDockMetrics.bottom)
-                }
+            .overlay(alignment: .top) {
+                profileHeader(width: width, compact: compact)
+            }
+            .overlay(alignment: .bottom) {
+                bottomControls(width: width, compact: compact)
             }
         }
         .background(RollappStyle.background.ignoresSafeArea())
         .onPreferenceChange(NativeStorefrontAvailability.self) { storefrontReady = $0 }
-        .navigationTitle("Вишлист")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $openedGroup) { groupID in
             profileGroup(groupID).modifier(NativeGuestWishCardSaving())
-        }
-        .toolbar {
-            if let close {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(action: close) { RollappControl(symbol: "arrow.left", glass: true) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(returnLabel)
-                        .accessibilityIdentifier("native-public-profile-back")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    UIPasteboard.general.url = shareAddress
-                    copiedLink = true
-                } label: { RollappControl(symbol: copiedLink ? "checkmark" : "square.and.arrow.up", glass: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Поделиться профилем")
-            }
         }
         .fullScreenCover(item: $detail) { wish in
             if case let .success(data) = profile, data.isOwner, grant == nil, grantedSpace == nil {
@@ -535,7 +513,15 @@ struct PublicWishlistScreen: View {
         .fullScreenCover(item: $guestDetail) { item in
             NativeGuestWishDetails(route: item) { wish in updateWish(wish, profileID: item.profile.id) }
         }
-        .sheet(item: $listing) { item in NativeBusinessItemDetails(item: item, space: space) }
+        .fullScreenCover(item: $planning, onDismiss: finishPlanning) { destination in
+            NativePlanningFlow(destination, onAssistantAction: serviceNavigation.map { _ in
+                { leavePlanning(.assistant($0)) }
+            })
+            .environment(\.rollappShellNavigation, serviceNavigation == nil ? nil : leavePlanning)
+        }
+        .fullScreenCover(item: $listing) { item in
+            NativeBusinessItemDetails(item: item, space: space, storefront: true, onSeller: listingSeller(for: item))
+        }
         .sheet(item: $listEditor, onDismiss: restoreListSettingsFocus) { route in
             if case let .list(list, formSpace) = route, case let .success(data) = profile, let owner = listOwner(data) {
                 WishListForm(list: list, space: formSpace, expectedAccountID: owner, didDelete: { removed in
@@ -586,6 +572,8 @@ struct PublicWishlistScreen: View {
                 settings = nil
                 giftCardRoute = nil
                 publication = nil
+                afterPlanning = nil
+                planning = nil
             }
         }
         .task(id: copiedLink) {
@@ -614,6 +602,113 @@ struct PublicWishlistScreen: View {
         return data
     }
 
+    private var businessOwner: RollappAccount? {
+        guard grant == nil, grantedSpace == nil, case let .success(data) = visibleProfile,
+              data.isOwner, data.profile.accountType == "business" else { return nil }
+        return data.profile
+    }
+
+    private var showsSpacePicker: Bool {
+        guard grant == nil, grantedSpace == nil, missingTarget == nil,
+              case .success = visibleProfile else { return false }
+        return businessOwner == nil
+    }
+
+    private var showsAdd: Bool { editableListProfile != nil || currentStorefront.map { $0 == storefrontReady } == true }
+
+    private var dockAccount: RollappAccount? {
+        guard grant == nil, grantedSpace == nil, case let .signedIn(account) = store.session else { return nil }
+        return account
+    }
+
+    private var serviceNavigation: ((RollappShellAction) -> Void)? { onShellAction ?? inheritedNavigation }
+
+    private func bottomClearance(compact: Bool) -> CGFloat {
+        if let account = dockAccount { return RollappDockMetrics.clearance(for: account, hasAdd: showsAdd) }
+        return (compact && showsSpacePicker) || showsAdd ? RollappDockMetrics.rowInset : 0
+    }
+
+    private func leavePlanning(_ action: RollappShellAction) {
+        afterPlanning = action
+        planning = nil
+    }
+
+    private func finishPlanning() {
+        guard let action = afterPlanning else { return }
+        afterPlanning = nil
+        serviceNavigation?(action)
+    }
+
+    private func profileHeader(width: CGFloat, compact: Bool) -> some View {
+        RollappAppHeader(width: width) {
+            Button {
+                if let close { close() }
+                else { dismiss() }
+            } label: {
+                RollappControl(symbol: "arrow.left", glass: true)
+            }
+            .accessibilityLabel(returnLabel)
+            .accessibilityIdentifier("native-public-profile-back")
+            .keyboardShortcut(.cancelAction)
+            if let account = dockAccount, let onShellAction {
+                RollappHomeButton { onShellAction(.home) }
+                if !compact { sphereSwitcher(account, navigate: onShellAction) }
+            }
+        } scope: {
+            if let businessOwner {
+                RollappBusinessCategoryLabel(account: businessOwner)
+            } else if !compact && showsSpacePicker {
+                spacePicker
+            }
+        } trailing: {
+            if grant == nil, grantedSpace == nil, missingTarget == nil,
+               case let .success(data) = visibleProfile {
+                Button { share(data) } label: {
+                    RollappControl(symbol: copiedLink ? "checkmark" : "square.and.arrow.up", glass: true)
+                }
+                .accessibilityLabel("Поделиться профилем")
+                .accessibilityValue(copiedLink ? "Ссылка скопирована" : "")
+            }
+        }
+    }
+
+    private func sphereSwitcher(_ account: RollappAccount, navigate: @escaping (RollappShellAction) -> Void) -> some View {
+        RollappSphereSwitcher(account: account, active: .wishlist) { navigate(.sphere($0)) }
+    }
+
+    @ViewBuilder private func bottomControls(width: CGFloat, compact: Bool) -> some View {
+        if let account = dockAccount {
+            RollappActionDock(account: account, width: width, hasAdd: showsAdd,
+                              onAssistantDestination: serviceNavigation.map { navigate in { navigate(.assistant($0)) } },
+                              openPlanning: { planning = .init($0) }) {
+                if compact {
+                    if let onShellAction { sphereSwitcher(account, navigate: onShellAction) }
+                    if showsSpacePicker { spacePicker }
+                    else { Spacer(minLength: 0) }
+                } else { Spacer(minLength: 0) }
+            } add: { profileAdd }
+            .environment(\.rollappShellNavigation, serviceNavigation)
+            .id(account.id)
+        } else if compact && showsSpacePicker {
+            spacePicker
+                .padding(.horizontal, RollappStyle.chromeInset(width))
+                .padding(.bottom, RollappDockMetrics.bottom)
+        }
+    }
+
+    @ViewBuilder private var profileAdd: some View {
+        if let scope = currentStorefront, storefrontReady == scope {
+            Button { storefrontAdd = UUID() } label: {
+                RollappControl(symbol: "plus", prominent: true, glass: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(scope.addTitle)
+            .accessibilityIdentifier("native-storefront-add")
+        } else if let data = editableListProfile {
+            publicListAdd(data)
+        }
+    }
+
     private func publicListAdd(_ data: RollappPublicProfile) -> some View {
         Menu {
             Button("Добавить желание") {
@@ -638,20 +733,34 @@ struct PublicWishlistScreen: View {
         }
     }
 
-    private var shareAddress: URL {
-        let data = try? profile?.get()
-        let address = data?.profile.address ?? address
-        if let publication,
-           let url = RollappURL.addingQuery([.init(name: "tab", value: space.rawValue)],
-                                           to: RollappURL.page(address + "/" + publication.rawValue)) { return url }
-        if let listID, let list = data?.board.lists.first(where: { $0.id == listID }) {
-            if list.privacy == "public" || list.privacy == "followers" {
-                return RollappURL.page(address + "/lists/" + list.id)
+    private func share(_ data: RollappPublicProfile) {
+        let root = RollappURL.origin.appending(component: data.profile.address)
+        let link: URL
+        if let publication {
+            link = publication == .calendar ? root.appending(path: "calendar/book") : root.appending(component: publication.rawValue)
+        } else if let listID, let list = data.board.lists.first(where: { $0.id == listID && $0.category == space }) {
+            switch list.privacy {
+            case "private":
+                error = "Приватный список виден только вам."
+                return
+            case "link":
+                guard let token = list.shareToken, let shared = NativeSharedWishlistRoute.webAddress(token: token) else {
+                    error = "Не удалось скопировать ссылку на список."
+                    return
+                }
+                link = shared
+            case "public", "followers":
+                link = root.appending(component: "lists").appending(component: list.id)
+            default:
+                error = "Не удалось скопировать ссылку на список."
+                return
             }
-            if list.privacy == "link", let token = list.shareToken,
-               let url = NativeSharedWishlistRoute.webAddress(token: token) { return url }
+        } else {
+            link = root.appending(component: space.rawValue)
         }
-        return RollappURL.page(address + "/" + space.rawValue)
+        UIPasteboard.general.url = link
+        copiedLink = true
+        UIAccessibility.post(notification: .announcement, argument: "Ссылка скопирована")
     }
 
     private func content(_ data: RollappPublicProfile, width: CGFloat, inset: CGFloat) -> some View {
@@ -660,6 +769,9 @@ struct PublicWishlistScreen: View {
         return VStack(spacing: 24) {
             RollappProfileHero(account: data.profile, width: width,
                                openProfile: data.isOwner ? { settings = data.profile } : nil) {
+                if grant != nil || grantedSpace != nil {
+                    Text("Только чтение").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                }
                 if data.isOwner, let member = data.profile.memberNumber {
                     Text("ID #\(member)").font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
                         .frame(minHeight: RollappStyle.control)
@@ -683,9 +795,8 @@ struct PublicWishlistScreen: View {
                     publication = nil
                 }
             }
-            if grantedSpace == nil {
+            if grant == nil && grantedSpace == nil {
                 profileActions(data, width: width)
-                spacePicker
             }
 
             if let publication {
@@ -751,8 +862,14 @@ struct PublicWishlistScreen: View {
     }
 
     private var currentStorefront: NativeStorefrontScope? {
-        guard publication == nil, case let .success(data) = profile else { return nil }
+        guard publication == nil, missingTarget == nil, case let .success(data) = visibleProfile else { return nil }
         return storefrontScope(data)
+    }
+
+    private func listingSeller(for item: NativeBusinessItem) -> ((String) -> Void)? {
+        guard grant == nil, grantedSpace == nil, case let .success(data) = visibleProfile,
+              item.business?.username.caseInsensitiveCompare(data.profile.username) == .orderedSame else { return nil }
+        return { _ in listing = nil }
     }
 
     private func storefrontScope(_ data: RollappPublicProfile) -> NativeStorefrontScope? {
@@ -763,25 +880,23 @@ struct PublicWishlistScreen: View {
 
     private var spacePicker: some View {
         Menu {
-                ForEach(WishSpace.allCases) { category in
-                    Button {
-                        if space != category {
-                            listID = nil
-                            publication = nil
-                            space = category
-                        }
-                    } label: {
-                        Label(category.title, systemImage: space == category ? "checkmark" : category.symbol)
+            ForEach(WishSpace.allCases) { category in
+                Button {
+                    if space != category {
+                        listID = nil
+                        publication = nil
+                        space = category
                     }
+                } label: {
+                    Label(category.title, systemImage: space == category ? "checkmark" : category.symbol)
                 }
-            } label: {
-                Label(space.title, systemImage: "chevron.up.chevron.down")
-                    .font(RollappStyle.font(18, weight: 500))
-                    .padding(.horizontal, 24)
-                    .frame(minHeight: RollappStyle.control)
-                    .background(RollappStyle.card, in: Capsule())
-                    .overlay(Capsule().strokeBorder(RollappStyle.border))
+                .accessibilityAddTraits(space == category ? .isSelected : [])
             }
+        } label: {
+            RollappScopeControlLabel(title: space.title) { RollappGlyph(symbol: space.symbol) }
+        }
+        .buttonStyle(.plain)
+        .menuOrder(.fixed)
         .accessibilityLabel("Раздел вишлиста")
         .accessibilityValue(space.title)
     }

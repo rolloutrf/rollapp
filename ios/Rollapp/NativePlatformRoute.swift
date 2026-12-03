@@ -149,7 +149,7 @@ enum NativePlatformRoute: Identifiable, Hashable {
     case planning(Planner)
     case notes(note: UUID?, group: UUID?)
     case privateNotes
-    case canvas
+    case canvas(String?)
     case friends(FriendScope?, sourceSpace: WishSpace?)
     case listings(WishSpace, seller: String?)
     case catalog(NativeCatalogLink)
@@ -381,7 +381,7 @@ enum NativePlatformRoute: Identifiable, Hashable {
 
     private static func planningRoute(_ query: [URLQueryItem], defaultSection: String?) -> Self? {
         let aliases = ["раздел": "tab", "дата": "date", "вид": "view", "список": "space",
-                       "заметка": "note", "группа-заметок": "noteGroup"]
+                       "заметка": "note", "группа-заметок": "noteGroup", "холст": "canvas"]
         let sections = ["дела": "todo", "календарь": "calendar", "канбан": "kanban", "заметки": "notes", "холст": "canvas"]
         let periods = ["день": "day", "неделя": "week", "месяц": "month", "год": "year", "список": "list"]
         var values: [String: String] = [:]
@@ -402,7 +402,11 @@ enum NativePlatformRoute: Identifiable, Hashable {
                   group.map({ UUID(uuidString: $0) != nil }) ?? true else { return nil }
             return .notes(note: note.flatMap(UUID.init(uuidString:)), group: group.flatMap(UUID.init(uuidString:)))
         }
-        if tab == "canvas" { return values.isEmpty ? .canvas : nil }
+        if tab == "canvas" {
+            let id = values.removeValue(forKey: "canvas")
+            guard values.isEmpty, id.map(NativeCanvasSummary.validID) != false else { return nil }
+            return .canvas(id)
+        }
         guard let section = Planner.Section(rawValue: tab) else { return nil }
         let day = section == .kanban ? nil : values.removeValue(forKey: "date")
         let view = section == .calendar ? values.removeValue(forKey: "view") : nil
@@ -451,8 +455,8 @@ struct NativePlatformRouteScreen: View {
                                    onAssistantAction: onAssistantAction)
             case .privateNotes:
                 NativeDiskNoteScreen(accountID: account.id).id(account.id)
-            case .canvas:
-                NativePlanningFlow(.canvas, onAssistantAction: onAssistantAction)
+            case let .canvas(id):
+                NativePlanningFlow(.canvas(id: id), onAssistantAction: onAssistantAction)
             case let .friends(section, sourceSpace):
                 FriendsScreen(initialSection: section, sourceSpace: sourceSpace, onShellAction: onShellAction)
             case let .listings(space, seller):
@@ -504,7 +508,7 @@ struct NativePlatformRouteScreen: View {
             let publication = link.section == .wishes ? nil : link.section
             NavigationStack {
                 PublicWishlistScreen(address: account.address, initialSpace: space, initialPublication: publication,
-                                     close: { dismiss() })
+                                     close: { dismiss() }, returnLabel: returnLabel, onShellAction: onShellAction)
             }
         } else {
             WishlistScreen(account: account, initialWishlist: link, returnLabel: returnLabel, returnToSource: { dismiss() }).id(account.id)

@@ -1,9 +1,9 @@
 import UIKit
 import UniformTypeIdentifiers
 
-struct NativeProseCellImageTransfer {
+struct NativeProseNestedEdit {
     let isCurrent: @MainActor () -> Bool
-    let commit: @MainActor (String) -> Bool
+    let commit: @MainActor (String, Bool) -> Bool
 }
 
 @MainActor

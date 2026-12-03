@@ -10,6 +10,7 @@ final class NativeProseTableState: ObservableObject {
 
     @Published private(set) var table: NativeProseTable
     @Published private(set) var editable: Bool
+    @Published private(set) var imageEditingEnabled: Bool
     @Published private(set) var focusedCell: UUID?
     @Published private(set) var focus: Focus?
 
@@ -19,7 +20,7 @@ final class NativeProseTableState: ObservableObject {
     let uploadImage: NativeProseImageUpload?
     var commit: (NativeProseTable?, Bool) -> Bool = { _, _ in false }
     var blockResized: () -> Void = {}
-    var documentTransferGuard: () -> (() -> Bool)? = { nil }
+    var documentEditGuard: () -> (() -> Bool)? = { nil }
     var focusChanged: (NativeProseTextView?) -> Void = { _ in }
     var ended: () -> Void = {}
     var saveWithKeyboard: (() -> Void)?
@@ -27,17 +28,20 @@ final class NativeProseTableState: ObservableObject {
     private var recordNextEdit: UUID?
 
     init(table: NativeProseTable, editable: Bool, history: UndoManager, plainQuote: Bool,
-         destination: @escaping (String) -> (() -> Void)?, uploadImage: NativeProseImageUpload?) {
+         destination: @escaping (String) -> (() -> Void)?, uploadImage: NativeProseImageUpload?,
+         imageEditingEnabled: Bool) {
         self.table = table
         self.editable = editable
         self.history = history
         self.plainQuote = plainQuote
         self.destination = destination
         self.uploadImage = uploadImage
+        self.imageEditingEnabled = imageEditingEnabled
     }
 
-    func update(_ table: NativeProseTable, editable: Bool) {
+    func update(_ table: NativeProseTable, editable: Bool, imageEditingEnabled: Bool) {
         if self.table.source != table.source { self.table = table }
+        if self.imageEditingEnabled != imageEditingEnabled { self.imageEditingEnabled = imageEditingEnabled }
         if self.editable != editable {
             self.editable = editable
             if !editable {
@@ -81,18 +85,22 @@ final class NativeProseTableState: ObservableObject {
         recordNextEdit = cell
     }
 
-    func beginImageTransfer(cell: UUID, block: UUID) -> NativeProseCellImageTransfer? {
-        guard editable, let documentOwned = documentTransferGuard() else { return nil }
+    func beginNestedEdit(cell: UUID, block: UUID) -> NativeProseNestedEdit? {
+        guard editable, activeEditor?.markedTextRange == nil, let documentOwned = documentEditGuard(),
+              table.cells.first(where: { $0.id == cell })?.blocks.contains(where: { $0.id == block && $0.editable }) == true
+        else { return nil }
         let baseline = table.source
+        let mediaEnabled = imageEditingEnabled
         let owned: () -> Bool = { [weak self] in
-            guard let self, self.editable, self.table.source == baseline else { return false }
+            guard let self, self.editable, self.imageEditingEnabled == mediaEnabled,
+                  self.activeEditor?.markedTextRange == nil, self.table.source == baseline else { return false }
             return documentOwned()
         }
-        return .init(isCurrent: owned, commit: { [weak self] markdown in
+        return .init(isCurrent: owned, commit: { [weak self] markdown, record in
             guard let self, owned(), let next = self.table.replacingBlock(cell: cell, block: block, markdown: markdown) else {
                 return false
             }
-            return self.change(next)
+            return self.commit(next, record)
         })
     }
 
@@ -166,9 +174,10 @@ final class NativeProseTableAttachment: NSTextAttachment, NativeProseHostedBlock
         return CGRect(x: 0, y: 0, width: viewport, height: measuredHeight ?? 44)
     }
 
-    func update(_ table: NativeProseTable, editable: Bool) {
-        if state.table.source != table.source || state.editable != editable { measuredHeight = nil }
-        state.update(table, editable: editable)
+    func update(_ table: NativeProseTable, editable: Bool, imageEditingEnabled: Bool) {
+        if state.table.source != table.source || state.editable != editable ||
+            state.imageEditingEnabled != imageEditingEnabled { measuredHeight = nil }
+        state.update(table, editable: editable, imageEditingEnabled: imageEditingEnabled)
     }
 
     func updateLayout(from height: CGFloat?) -> Bool {
@@ -318,20 +327,29 @@ private struct NativeProseTableView: View {
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(cell.blocks) { block in
                 if block.editable {
-                    NativeProseEditor(source: block.markdown, label: label, placeholder: "",
+                    let code = block.codeText
+                    let editor = NativeProseEditor(source: block.markdown, label: code == nil ? label : "Блок кода", placeholder: "",
                         plainQuote: state.plainQuote, editable: state.editable, insideTable: true,
                         cellHeader: cell.header, cellAlignment: cell.alignment,
-                        sharedHistory: state.history,
+                        code: code != nil, sharedHistory: state.history,
                         beginSharedUndoStep: { state.recordNextEdit(in: cell.id) },
                         requestedFocus: state.focus?.cell == cell.id && block.id == cell.blocks.first?.id ? state.focus?.id : nil,
                         focusChanged: { view in state.editor(view, in: cell.id) },
-                        tab: { reverse in state.move(from: cell.id, reverse: reverse) },
+                        tab: code == nil ? { reverse in state.move(from: cell.id, reverse: reverse) } : nil,
                         destination: state.destination,
-                        uploadImage: state.uploadImage,
-                        cellImageTransfer: { state.beginImageTransfer(cell: cell.id, block: block.id) },
+                        uploadImage: state.uploadImage, imageEditingEnabled: state.imageEditingEnabled,
+                        nestedEdit: { state.beginNestedEdit(cell: cell.id, block: block.id) },
                         blockResized: state.blockResized,
                         changed: { text in state.edit(cell: cell.id, block: block.id, text: text) },
                         ended: state.ended, saveWithKeyboard: state.saveWithKeyboard)
+                    if let code {
+                        NativeProseCodeBlockView(code: code, editor: editor)
+                    } else {
+                        editor
+                    }
+                } else if block.html?.hasPrefix("<blockquote") == true {
+                    NativeProseEditor(source: block.markdown, label: label, plainQuote: state.plainQuote,
+                        editable: false, insideTable: true, destination: state.destination, blockResized: state.blockResized)
                 } else if NativeProseImage.canonical(block.markdown) != nil {
                     NativeProseEditor(source: NativeProseImage.blockMarker + block.markdown + "</div>",
                         label: label, editable: false, insideTable: true, destination: state.destination,

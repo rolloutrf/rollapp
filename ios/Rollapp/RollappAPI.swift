@@ -422,10 +422,16 @@ final class RollappAPI {
         return data
     }
 
-    func contactAvatar(url: URL, cookie: HTTPCookie, accountID: String) async throws -> Data {
+    func contactAvatar(url: URL, cookie: HTTPCookie, accountID: String, owner: String?) async throws -> Data {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let versions = items.filter { $0.name == "v" }
+        let owners = items.filter { $0.name == "owner" }
         guard RollappURL.isFirstParty(url),
-              url.path.range(of: #"^/api/contacts/[A-Za-z0-9_-]{1,200}/avatar$"#, options: .regularExpression) != nil,
-              url.query == nil, url.fragment == nil else { throw RollappAPIError.invalidResponse }
+              url.path.range(of: #"\A/api/contacts/[A-Za-z0-9_-]{1,200}/avatar\z"#, options: .regularExpression) != nil,
+              url.fragment == nil, versions.count <= 1, items.count == versions.count + owners.count,
+              versions.allSatisfy({ item in item.value?.range(of: #"\A-?[0-9]{1,17}\z"#, options: .regularExpression) != nil }),
+              owner.map({ value in !value.isEmpty && owners == [URLQueryItem(name: "owner", value: value)] }) ?? owners.isEmpty
+        else { throw RollappAPIError.invalidResponse }
         return try await authenticatedImage(url: url, cookie: cookie, accountID: accountID)
     }
 
@@ -1269,10 +1275,11 @@ final class RollappStore: ObservableObject {
         }
     }
 
-    func saveNativePlanningCanvas(_ body: Data, accountID: String) async throws -> Data {
-        try await read { cookie, account in
+    func saveNativePlanningCanvas(_ body: Data, canvasID: String?, accountID: String) async throws -> Data {
+        guard canvasID.map(NativeCanvasSummary.validID) != false else { throw RollappAPIError.invalidResponse }
+        return try await read { cookie, account in
             guard account.id == accountID else { throw CancellationError() }
-            return try await api.nativeJSON(path: NativePlanningCanvasSync.path, method: "PATCH", body: body,
+            return try await api.nativeJSON(path: NativeCanvasSummary.path(id: canvasID), method: "PATCH", body: body,
                                             cookie: cookie, accountID: account.id)
         }
     }
@@ -1287,8 +1294,12 @@ final class RollappStore: ObservableObject {
     }
 
     func contactAvatar(url: URL) async throws -> Data {
+        try await contactAvatar(url: url, owner: nil)
+    }
+
+    func contactAvatar(url: URL, owner: String?) async throws -> Data {
         try await read { cookie, account in
-            try await api.contactAvatar(url: url, cookie: cookie, accountID: account.id)
+            try await api.contactAvatar(url: url, cookie: cookie, accountID: account.id, owner: owner)
         }
     }
 
@@ -1373,6 +1384,47 @@ final class RollappStore: ObservableObject {
             guard expectedAccountID == nil || expectedAccountID == account.id else { throw CancellationError() }
             return try await api.uploadImage(data, mimeType: mimeType, cookie: cookie, accountID: account.id)
         }
+    }
+
+    func stageContactAvatar(_ input: NativeContactAvatarInput, accountID: String) async throws -> NativeContactPendingAvatar {
+        struct SocialAvatarResponse: Decodable {
+            let id: String
+            let imageUrl: String
+            let source: String?
+        }
+        let cookie = try await read { cookie, account in
+            guard account.id == accountID else { throw CancellationError() }
+            return cookie
+        }
+        let result: NativeImageUpload
+        let message: String
+        switch input {
+        case let .photo(data):
+            result = try await api.uploadImage(data, mimeType: "image/jpeg", cookie: cookie, accountID: accountID)
+            message = "Фото загружено вручную"
+        case let .social(links):
+            let body = try JSONEncoder().encode(["links": links])
+            let data = try await api.nativeJSON(path: "/api/contacts/avatar/resolve", method: "POST", body: body,
+                                                cookie: cookie, accountID: accountID)
+            let response = try JSONDecoder().decode(SocialAvatarResponse.self, from: data)
+            result = NativeImageUpload(id: response.id, imageUrl: response.imageUrl)
+            message = "Фото получено из \(response.source?.nonempty ?? "соцсети")"
+        }
+        guard UUID(uuidString: result.id) != nil else { throw RollappAPIError.invalidResponse }
+        let upload = NativeContactPendingAvatar(address: "/api/media/\(result.id)", message: message, discard: { [api] in
+            _ = try? await api.nativeJSON(path: "/api/uploads/images/\(result.id)", method: "DELETE", body: nil,
+                                          cookie: cookie, accountID: accountID)
+        })
+        guard result.imageUrl == upload.address else {
+            await upload.discard()
+            throw RollappAPIError.invalidResponse
+        }
+        guard !Task.isCancelled, await api.sessionCookie()?.value == cookie.value,
+              case let .signedIn(active) = session, active.id == accountID else {
+            await upload.discard()
+            throw CancellationError()
+        }
+        return upload
     }
 
     func uploadDocumentImage(_ file: NativeProseImageFile,

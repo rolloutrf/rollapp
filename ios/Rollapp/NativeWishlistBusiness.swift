@@ -445,6 +445,51 @@ struct NativeBusinessItem: Decodable, Identifiable {
 
     var cover: URL? { RollappURL.link(imageUrl?.nonempty) }
     var attribution: String? { brand?.nonempty ?? business?.pageTitle?.nonempty ?? business?.name }
+
+    func detailSubtitle(in space: WishSpace, storefront: Bool) -> String {
+        let seller = storefront ? business?.name : business?.pageTitle?.nonempty ?? business?.name
+        return [brand?.nonempty ?? seller, space.title].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+struct NativeBusinessItemSummary: View {
+    let item: NativeBusinessItem
+    var seller: (() -> Void)?
+    @State private var copied = false
+
+    var body: some View {
+        if let url = item.cover {
+            NativeRemoteImage(url: url, contentMode: .fit) {
+                Image(systemName: "photo").foregroundStyle(RollappStyle.muted)
+            }
+            .frame(maxWidth: .infinity, maxHeight: 384)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel(item.title)
+        }
+        if let description = item.description?.nonempty {
+            Text(description).font(RollappStyle.font(18)).lineSpacing(6).textSelection(.enabled)
+        }
+        if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18)) }
+        if let business = item.business, let seller {
+            Button(action: seller) {
+                Text("Страница продавца · " + business.name)
+                    .font(RollappStyle.font(18)).underline()
+                    .frame(minHeight: RollappStyle.control, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        if let link = RollappURL.link(item.actionUrl, allowHTTP: true) {
+            Button(copied ? "Ссылка скопирована" : "Скопировать ссылку продавца") {
+                UIPasteboard.general.url = link
+                copied = true
+                UIAccessibility.post(notification: .announcement, argument: "Ссылка скопирована")
+            }
+            .buttonStyle(RollappPageActionStyle(stretches: true))
+            .accessibilityIdentifier("native-listing-copy")
+        }
+    }
 }
 
 struct NativeBusinessItemDetails: View {
@@ -452,79 +497,73 @@ struct NativeBusinessItemDetails: View {
     @EnvironmentObject private var store: RollappStore
     let item: NativeBusinessItem
     let space: WishSpace
+    var storefront = false
     var onSeller: ((String) -> Void)?
     var onConversation: ((UUID) -> Void)?
-    @State private var copied = false
-    @State private var openingConversation = false
+    @State private var request: Contact?
     @State private var contactError: String?
 
-    private var contact: (account: String, participant: String)? {
+    private struct Contact: Equatable {
+        let accountID: String
+        let participantID: String
+    }
+
+    private var viewerID: String? {
+        guard case let .signedIn(account) = store.session else { return nil }
+        return account.id
+    }
+
+    private var contact: Contact? {
         guard onConversation != nil, item.personalSale == true, let seller = item.business?.id?.nonempty,
-              case let .signedIn(account) = store.session, account.id != seller else { return nil }
-        return (account.id, seller)
+              let viewerID, viewerID != seller else { return nil }
+        return .init(accountID: viewerID, participantID: seller)
+    }
+
+    private var sellerAction: (() -> Void)? {
+        guard let username = item.business?.username, NativePlatformRoute.validSeller(username),
+              let onSeller else { return nil }
+        return { onSeller(username) }
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if item.cover != nil {
-                        WishCover(url: item.cover, symbol: space.symbol, ratio: space == .media ? 16.0 / 9 : 1, corner: 20)
-                    }
-                    Text(item.title).font(RollappStyle.font(30, weight: 760))
-                        .accessibilityAddTraits(.isHeader)
-                    if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18, weight: 600)) }
-                    if let name = item.attribution { Text(name).foregroundStyle(RollappStyle.muted) }
-                    if let description = item.description?.nonempty { Text(description).lineSpacing(6).textSelection(.enabled) }
-                    if let seller = item.business, let onSeller {
-                        Button("Страница продавца · " + seller.name) { onSeller(seller.username) }
-                            .buttonStyle(RollappPageActionStyle())
-                            .disabled(openingConversation)
-                    }
-                    if let link = item.actionUrl?.nonempty, RollappURL.link(link, allowHTTP: true) != nil {
-                        Button(copied ? "Ссылка скопирована" : "Скопировать ссылку") {
-                            UIPasteboard.general.string = link
-                            copied = true
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                    }
-                    if let contact {
-                        Button(openingConversation ? "Открываем диалог…" : "Написать продавцу") {
-                            openConversation(account: contact.account, participant: contact.participant)
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                        .disabled(openingConversation)
-                    }
-                    if let contactError { Text(contactError).foregroundStyle(RollappStyle.muted) }
-                }
-                .font(RollappStyle.font(18))
-                .frame(maxWidth: 648, alignment: .leading)
-                .padding(16)
-                .frame(maxWidth: .infinity)
+        NativeStorefrontPanel(title: item.title, subtitle: item.detailSubtitle(in: space, storefront: storefront),
+            backLabel: "Закрыть объявление", prefix: "native-listing-detail", busy: request != nil,
+            close: { dismiss() }, hasActions: contact != nil) { _, _ in
+            NativeBusinessItemSummary(item: item, seller: sellerAction).disabled(request != nil)
+            if let contactError {
+                Text(contactError).font(RollappStyle.font(13)).foregroundStyle(.red)
+                    .accessibilityIdentifier("native-listing-contact-error")
             }
-            .background(RollappStyle.background.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }.disabled(openingConversation)
+        } actions: { _ in
+            if let contact {
+                Button(request == nil ? "Написать продавцу" : "Открываем диалог…") {
+                    contactError = nil
+                    request = contact
                 }
+                .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                .disabled(request != nil)
+                .accessibilityIdentifier("native-listing-contact")
             }
         }
-        .interactiveDismissDisabled(openingConversation)
+        .task(id: request) { [request] in
+            if let request { await openConversation(request) }
+        }
+        .onChange(of: viewerID) {
+            request = nil
+            contactError = nil
+        }
     }
 
-    private func openConversation(account: String, participant: String) {
-        guard !openingConversation else { return }
-        openingConversation = true
-        contactError = nil
-        Task {
-            defer { openingConversation = false }
-            do {
-                let chat = try await NativeMessengerAPI(store: store, accountID: account).open(participantID: participant)
-                guard case let .signedIn(current) = store.session, current.id == account else { return }
-                onConversation?(chat.id)
-            } catch {
-                contactError = error.localizedDescription
-            }
+    private func openConversation(_ target: Contact) async {
+        defer { if request == target { request = nil } }
+        guard contact == target, request == target, !Task.isCancelled else { return }
+        do {
+            let chat = try await NativeMessengerAPI(store: store, accountID: target.accountID)
+                .open(participantID: target.participantID)
+            guard contact == target, request == target, !Task.isCancelled else { return }
+            onConversation?(chat.id)
+        } catch {
+            if contact == target, request == target, !Task.isCancelled { contactError = error.localizedDescription }
         }
     }
 }
@@ -575,6 +614,7 @@ struct NativeBusinessListingsScreen: View {
         NavigationStack {
             NativeBusinessListingsPage(accountID: accountID, space: space, seller: seller, root: true)
         }
+        .id(accountID)
     }
 }
 
@@ -637,15 +677,14 @@ private struct NativeBusinessListingsPage: View {
         .navigationDestination(item: $selectedProfile) { address in
             PublicWishlistScreen(address: address, initialSpace: space)
         }
-        .sheet(item: $selectedItem, onDismiss: finishDetails) { item in
-            NativeBusinessItemDetails(item: item, space: space) { username in
-                guard NativePlatformRoute.validSeller(username) else { return }
+        .fullScreenCover(item: $selectedItem, onDismiss: finishDetails) { item in
+            NativeBusinessItemDetails(item: item, space: space, onSeller: { username in
                 afterDetails = .seller(username)
                 selectedItem = nil
-            } onConversation: { id in
+            }, onConversation: { id in
                 afterDetails = .conversation(id)
                 selectedItem = nil
-            }
+            })
         }
         .fullScreenCover(item: $conversation) { route in
             NativePlatformRouteScreen(route: route, onShellAction: { _ in })
@@ -708,6 +747,7 @@ private struct NativeBusinessListingsPage: View {
     private func finishDetails() {
         let target = afterDetails
         afterDetails = nil
+        guard case let .signedIn(account) = store.session, account.id == accountID else { return }
         switch target {
         case let .seller(username): selectedProfile = username
         case let .conversation(id): conversation = .messenger(id)

@@ -5,11 +5,14 @@ import UIKit
 final class NativeProseColumnsState: ObservableObject {
     @Published private(set) var value: NativeProseColumns
     @Published private(set) var editable: Bool
+    @Published private(set) var imageEditingEnabled: Bool
     @Published private(set) var firstFocus: UUID?
     let plainQuote: Bool
     let history: UndoManager
     let destination: (String) -> (() -> Void)?
+    let uploadImage: NativeProseImageUpload?
     var commit: (NativeProseColumns, Bool) -> Bool = { _, _ in false }
+    var documentEditGuard: () -> (() -> Bool)? = { nil }
     var resized: () -> Void = {}
     var focusChanged: (NativeProseTextView?) -> Void = { _ in }
     var ended: () -> Void = {}
@@ -19,18 +22,22 @@ final class NativeProseColumnsState: ObservableObject {
     private var nextEditStartsUndoStep = false
 
     init(_ value: NativeProseColumns, editable: Bool, plainQuote: Bool, history: UndoManager,
-         destination: @escaping (String) -> (() -> Void)?) {
+         destination: @escaping (String) -> (() -> Void)?, uploadImage: NativeProseImageUpload?,
+         imageEditingEnabled: Bool) {
         self.value = value
         self.editable = editable
         self.plainQuote = plainQuote
         self.history = history
         self.destination = destination
+        self.uploadImage = uploadImage
+        self.imageEditingEnabled = imageEditingEnabled
     }
 
     var canEdit: Bool { editable && activeEditor?.markedTextRange == nil }
 
-    func update(_ next: NativeProseColumns, editable: Bool) {
+    func update(_ next: NativeProseColumns, editable: Bool, imageEditingEnabled: Bool) {
         if value.source != next.source { value = next }
+        if self.imageEditingEnabled != imageEditingEnabled { self.imageEditingEnabled = imageEditingEnabled }
         if self.editable != editable {
             self.editable = editable
             if !editable {
@@ -66,6 +73,24 @@ final class NativeProseColumnsState: ObservableObject {
         nextEditStartsUndoStep = false
         guard canEdit, let next = value.replacingBlock(column: column, block: block, markdown: markdown) else { return }
         _ = commit(next, record)
+    }
+
+    func beginNestedEdit(column: UUID, block: UUID) -> NativeProseNestedEdit? {
+        guard canEdit, let documentOwned = documentEditGuard(),
+              value.columns.first(where: { $0.id == column })?.blocks.contains(where: { $0.id == block && $0.editable }) == true
+        else { return nil }
+        let baseline = value.source
+        let mediaEnabled = imageEditingEnabled
+        let owned: () -> Bool = { [weak self] in
+            guard let self, self.canEdit, self.imageEditingEnabled == mediaEnabled,
+                  self.value.source == baseline else { return false }
+            return documentOwned()
+        }
+        return .init(isCurrent: owned, commit: { [weak self] markdown, record in
+            guard let self, owned(), let next = self.value.replacingBlock(column: column, block: block, markdown: markdown)
+            else { return false }
+            return self.commit(next, record)
+        })
     }
 
     func resize(after index: Int, fraction: Double, matching source: String) {
@@ -115,9 +140,10 @@ final class NativeProseColumnsAttachment: NSTextAttachment, NativeProseHostedBlo
         return CGRect(x: 0, y: 0, width: viewport, height: measuredHeight ?? 28)
     }
 
-    func update(_ value: NativeProseColumns, editable: Bool) {
-        if state.value.source != value.source || state.editable != editable { invalidateSize() }
-        state.update(value, editable: editable)
+    func update(_ value: NativeProseColumns, editable: Bool, imageEditingEnabled: Bool) {
+        if state.value.source != value.source || state.editable != editable ||
+            state.imageEditingEnabled != imageEditingEnabled { invalidateSize() }
+        state.update(value, editable: editable, imageEditingEnabled: imageEditingEnabled)
     }
 
     func invalidateSize() { measuredHeight = nil }
@@ -207,14 +233,23 @@ private struct NativeProseColumnsView: View {
     private func contents(_ column: NativeProseColumns.Column, at index: Int) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(column.blocks) { block in
-                NativeProseEditor(source: block.markdown, label: "Колонка \(index + 1)", placeholder: "",
-                    plainQuote: state.plainQuote, editable: state.editable && block.editable, insideColumn: true,
-                    minimumHeight: 28, sharedHistory: state.history, beginSharedUndoStep: state.beginUndoStep,
+                let code = block.codeText
+                let editor = NativeProseEditor(source: block.markdown, label: code == nil ? "Колонка \(index + 1)" : "Блок кода",
+                    placeholder: "", plainQuote: state.plainQuote, editable: state.editable && block.editable,
+                    insideColumn: true, code: code != nil, minimumHeight: 28, sharedHistory: state.history,
+                    beginSharedUndoStep: state.beginUndoStep,
                     requestedFocus: index == 0 && block.id == column.blocks.first?.id ? state.firstFocus : nil,
                     focusChanged: { state.focus($0, block: block.id) }, destination: state.destination,
+                    uploadImage: state.uploadImage, imageEditingEnabled: state.imageEditingEnabled,
+                    nestedEdit: { state.beginNestedEdit(column: column.id, block: block.id) },
                     blockResized: state.resized,
                     changed: { state.edit($0, column: column.id, block: block.id) },
                     ended: state.ended, saveWithKeyboard: state.saveWithKeyboard)
+                if let code {
+                    NativeProseCodeBlockView(code: code, editor: editor)
+                } else {
+                    editor
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

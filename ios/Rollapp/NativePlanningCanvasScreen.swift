@@ -4,24 +4,27 @@ import UniformTypeIdentifiers
 struct NativePlanningCanvasScreen: View {
     @StateObject private var board: NativePlanningCanvasBoard
     let planner: RollappPlanningNavigation?
+    let close: () -> Void
 
-    init(accountID: String, planner: RollappPlanningNavigation? = nil) {
-        _board = StateObject(wrappedValue: NativePlanningCanvasBoard(sync: NativePlanningCanvasSync(accountID: accountID)))
+    init(accountID: String, canvasID: String?, planner: RollappPlanningNavigation, close: @escaping () -> Void) {
+        _board = StateObject(wrappedValue: NativePlanningCanvasBoard(
+            sync: NativePlanningCanvasSync(accountID: accountID, canvasID: canvasID)))
         self.planner = planner
+        self.close = close
     }
 
     var body: some View {
-        NativeCanvasWorkspace(sync: board.sync, board: board, planner: planner)
+        NativeCanvasWorkspace(sync: board.sync, board: board, planner: planner, close: close)
     }
 }
 
 private struct NativeCanvasWorkspace: View {
     @EnvironmentObject private var store: RollappStore
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var sync: NativePlanningCanvasSync
     @ObservedObject var board: NativePlanningCanvasBoard
     let planner: RollappPlanningNavigation?
+    let close: () -> Void
     @FocusState private var editing: Bool
     @State private var clear = false
     @State private var showConflict = false
@@ -73,7 +76,7 @@ private struct NativeCanvasWorkspace: View {
         VStack(spacing: 8) {
             if planner != nil, wide, board.editor == nil, case let .signedIn(account) = store.session {
                 RollappPlanningHeader(account: account, width: size.width,
-                                      destination: NativePlanningFlow.Destination.canvas.url, beforeLeaving: leave) {
+                                      destination: NativePlanningFlow.Destination.canvas(id: sync.canvasID).url, beforeLeaving: leave) {
                     canvasScope
                 }
             }
@@ -106,7 +109,7 @@ private struct NativeCanvasWorkspace: View {
     }
 
     private var canvasScope: some View {
-        RollappPlanningScopeLabel(title: "Холст", symbol: "point.3.connected.trianglepath.dotted")
+        RollappPlanningScopeLabel(title: sync.title ?? "Холст", symbol: "point.3.connected.trianglepath.dotted")
             .accessibilityLabel("Холст планирования")
     }
 
@@ -302,7 +305,7 @@ private struct NativeCanvasWorkspace: View {
     }
 
     private var backButton: some View {
-        control("chevron.left", "Назад", disabled: leaving) { leave { dismiss() } }
+        control("chevron.left", "Назад", disabled: leaving) { leave(close) }
     }
 
     @ViewBuilder private func zoomControls(wide: Bool) -> some View {

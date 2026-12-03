@@ -1273,7 +1273,6 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
 
     var body: some View {
         let compact = width <= 820
-        let frame = RoundedRectangle(cornerRadius: compact ? 21 : 24)
         VStack(alignment: .leading, spacing: 9) {
             let button = Button(action: open) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1305,17 +1304,24 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
             Rectangle().fill(RollappStyle.foreground.opacity(0.07)).frame(height: 1)
             footer()
         }
-        .padding(compact ? 8 : 12)
-        .frame(maxWidth: .infinity, minHeight: compact ? 238 : 268, alignment: .topLeading)
-        .background {
-            frame.fill(RollappStyle.card)
-                .overlay {
-                    frame.fill(RadialGradient(colors: [accent.opacity(0.13), .clear],
-                                              center: .init(x: 0.12, y: 0.02), startRadius: 0, endRadius: 140))
-                }
-                .overlay(frame.strokeBorder(RollappStyle.foreground.opacity(0.09)))
-        }
-        .foregroundStyle(RollappStyle.foreground)
+        .rollappContactCardFrame(compact: compact, accent: accent)
+    }
+}
+
+extension View {
+    func rollappContactCardFrame(compact: Bool, accent: Color) -> some View {
+        let frame = RoundedRectangle(cornerRadius: compact ? 21 : 24)
+        return padding(compact ? 8 : 12)
+            .frame(maxWidth: .infinity, minHeight: compact ? 238 : 268, alignment: .topLeading)
+            .background {
+                frame.fill(RollappStyle.card)
+                    .overlay {
+                        frame.fill(RadialGradient(colors: [accent.opacity(0.13), .clear],
+                                                  center: .init(x: 0.12, y: 0.02), startRadius: 0, endRadius: 140))
+                    }
+                    .overlay(frame.strokeBorder(RollappStyle.foreground.opacity(0.09)))
+            }
+            .foregroundStyle(RollappStyle.foreground)
     }
 }
 

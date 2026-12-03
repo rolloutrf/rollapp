@@ -9,6 +9,7 @@ swiftc -module-cache-path "$scratch/SwiftCache" \
   "$root/Rollapp/NativeProseSource.swift" "$root/Rollapp/NativeProseLinks.swift" \
   "$root/Rollapp/NativeProseTable.swift" "$root/Rollapp/NativeTableHTML.swift" \
   "$root/Rollapp/NativeProseImage.swift" "$root/Rollapp/NativeProseColumns.swift" \
+  "$root/Rollapp/NativeProseList.swift" \
   "$root/tests/NativeProseSourceChecks.swift" \
   -o "$scratch/native-prose-checks"
 "$scratch/native-prose-checks"

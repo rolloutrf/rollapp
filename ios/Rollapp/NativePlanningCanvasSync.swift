@@ -3,15 +3,34 @@ import Foundation
 import SwiftUI
 
 struct NativeCanvasSnapshot: Codable, Equatable {
+    let id: String?
+    let title: String?
     let revision: Int
     let document: NativePlanningCanvasDocument
     let updatedAt: String?
 }
 
+struct NativeCanvasSummary: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let revision: Int
+    let createdAt: String?
+    let updatedAt: String?
+
+    static func validID(_ value: String) -> Bool {
+        value.range(of: #"\A[A-Za-z0-9_-]{1,200}\z"#, options: .regularExpression) != nil
+    }
+
+    var isValid: Bool { Self.validID(id) && revision > 0 && !title.trimmed.isEmpty }
+
+    static func path(id: String? = nil) -> String {
+        let base = "/api/planning/canvas"
+        return id.map { base + "/" + $0 } ?? base
+    }
+}
+
 @MainActor
 final class NativePlanningCanvasSync: ObservableObject {
-    static let path = "/api/planning/canvas"
-
     enum Status: Equatable {
         case loading, saved, pending, saving, failed(String), conflict
 
@@ -44,6 +63,8 @@ final class NativePlanningCanvasSync: ObservableObject {
     @Published private(set) var status = Status.loading
     @Published private(set) var remoteGeneration = 0
 
+    let canvasID: String?
+    var title: String? { base?.title }
     private let accountID: String
     private var store: RollappStore?
     private var base: NativeCanvasSnapshot?
@@ -55,8 +76,9 @@ final class NativePlanningCanvasSync: ObservableObject {
     private var writer: Task<Void, Never>?
     private var activation = UUID()
 
-    init(accountID: String) {
+    init(accountID: String, canvasID: String? = nil) {
         self.accountID = accountID
+        self.canvasID = canvasID
     }
 
     func start(store: RollappStore) async {
@@ -163,8 +185,9 @@ final class NativePlanningCanvasSync: ObservableObject {
                 self.status = .saving
                 do {
                     let body = try JSONEncoder().encode(Change(revision: base.revision, document: document))
-                    let result = try await store.saveNativePlanningCanvas(body, accountID: self.accountID)
-                    let response = try Self.decodeSnapshot(result)
+                    let result = try await store.saveNativePlanningCanvas(body, canvasID: self.canvasID,
+                                                                          accountID: self.accountID)
+                    let response = try self.decodeSnapshot(result)
                     try Task.checkCancellation()
                     guard self.activation == activation else { return }
                     self.base = response
@@ -239,13 +262,13 @@ final class NativePlanningCanvasSync: ObservableObject {
     }
 
     private func read(from store: RollappStore) async throws -> NativeCanvasSnapshot {
-        let data = try await store.nativeData(path: Self.path, expectedAccountID: accountID)
-        return try Self.decodeSnapshot(data)
+        let data = try await store.nativeData(path: NativeCanvasSummary.path(id: canvasID), expectedAccountID: accountID)
+        return try decodeSnapshot(data)
     }
 
-    private static func decodeSnapshot(_ data: Data) throws -> NativeCanvasSnapshot {
+    private func decodeSnapshot(_ data: Data) throws -> NativeCanvasSnapshot {
         let snapshot = try JSONDecoder().decode(Response.self, from: data).canvas
-        guard snapshot.revision >= 0, snapshot.document.isValid else {
+        guard snapshot.revision >= 0, snapshot.document.isValid, canvasID == nil || canvasID == snapshot.id else {
             throw RollappAPIError.response(0, "Сервер вернул повреждённый документ холста.")
         }
         return snapshot
@@ -262,6 +285,7 @@ final class NativePlanningCanvasSync: ObservableObject {
         guard let url = recoveryURL, let data = try? Data(contentsOf: url), data.count < 8_000_000 else { return nil }
         guard let recovery = try? JSONDecoder().decode(Recovery.self, from: data),
               recovery.base.revision >= 0, recovery.base.document.isValid, recovery.document.isValid,
+              recovery.base.id == nil || canvasID == nil || recovery.base.id == canvasID,
               recovery.submitted?.isValid != false else { return nil }
         return recovery
     }
@@ -285,7 +309,10 @@ final class NativePlanningCanvasSync: ObservableObject {
             values.isExcludedFromBackup = true
             try folder.setResourceValues(values)
         } catch { return nil }
-        let key = SHA256.hash(data: Data(accountID.utf8)).map { String(format: "%02x", $0) }.joined()
+        // The server migrates the original canvas to the owner's id.
+        // Reusing the original filename retains an offline draft of that canvas.
+        let identity = canvasID.flatMap { $0 == accountID ? nil : accountID + "/" + $0 } ?? accountID
+        let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         return folder.appending(path: key).appendingPathExtension("json")
     }
 }

@@ -48,14 +48,17 @@ struct NativeProseTable {
         let opening: String?
         let closing: String?
         let editable: Bool
+        let codeText: String?
 
-        init(markdown: String, html: String? = nil, opening: String? = nil, closing: String? = nil, editable: Bool = true) {
+        init(markdown: String, html: String? = nil, opening: String? = nil, closing: String? = nil,
+             editable: Bool = true, codeText: String? = nil) {
             self.id = UUID()
             self.markdown = markdown
             self.html = html
             self.opening = opening
             self.closing = closing
             self.editable = editable
+            self.codeText = codeText
         }
 
         var contents: String? {
@@ -65,16 +68,22 @@ struct NativeProseTable {
         }
 
         func changing(_ value: String) -> Block {
+            if codeText != nil, let opening, let closing {
+                return Block(id: id, markdown: value, opening: opening, closing: closing, editable: editable,
+                             codeText: value, html: opening + NativeProseHTML.escape(value) + closing)
+            }
             return Block(id: id, markdown: value, opening: opening, closing: closing, editable: editable)
         }
 
-        private init(id: UUID, markdown: String, opening: String?, closing: String?, editable: Bool) {
+        private init(id: UUID, markdown: String, opening: String?, closing: String?, editable: Bool,
+                     codeText: String? = nil, html: String? = nil) {
             self.id = id
             self.markdown = markdown
             self.opening = opening
             self.closing = closing
             self.editable = editable
-            html = nil
+            self.codeText = codeText
+            self.html = html
         }
     }
 
@@ -487,6 +496,19 @@ struct NativeProseTable {
                         if !NativeProseSource(candidate).lines.contains(where: { $0.role == .literal }) {
                             return Block(markdown: candidate, html: child.raw, opening: child.opening, closing: child.closing)
                         }
+                    }
+                    if NativeProseImage.canonical(child.raw) != nil {
+                        return Block(markdown: NativeProseImage.blockMarker + child.raw + "</div>", html: child.raw)
+                    }
+                    if let list = NativeProseList.parse(child) {
+                        return Block(markdown: list.source, html: child.raw)
+                    }
+                    if let code = NativeProseColumns.codeText(child) {
+                        return Block(markdown: code, html: child.raw, opening: child.opening, closing: child.closing, codeText: code)
+                    }
+                    if child.tag == "blockquote" {
+                        let projection = NativeProseColumns.Block(child)
+                        return Block(markdown: projection.markdown, html: child.raw, editable: false)
                     }
                     return Block(markdown: child.raw, html: child.raw, editable: false)
                 }
