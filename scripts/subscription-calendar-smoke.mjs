@@ -157,15 +157,16 @@ try {
       (amounts) => amounts.some((amount) => amount.scrollWidth > amount.clientWidth),
     );
     assert.equal(clipped, false, "Common amounts must fit in the mobile month grid");
-    const dayView = page.locator('.schedule[data-view="day"]');
-    await dayView.getByRole("button", { name: "Следующий период", exact: true }).click();
+    const monthView = page.locator('.schedule[data-view="month"]');
+    await monthView.getByRole("button", { name: "Следующий период", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("date") === "2027-01-03");
     await summary.getByText(/За месяц.*январь/).waitFor();
     assert.match(await summary.innerText(), /За месяц.*январь/);
     assert.match(await monthTotal.innerText(), /1\s*498,75\s*₽/);
     await page.locator('.schedule-month__cell[data-date="2027-01-03"] button').click();
     await page.waitForURL((url) => url.searchParams.get("view") === "day" && url.searchParams.get("date") === "2027-01-03");
-    await page.getByRole("button", { name: "Следующий период", exact: true }).click();
+    const dayView = page.locator('.schedule[data-view="day"]');
+    await dayView.getByRole("button", { name: "Следующий период", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("date") === "2027-01-04");
     await summary.getByText("Нет списаний", { exact: true }).waitFor();
     assert.match(await summary.innerText(), /1\s*498,75\s*₽.*За день.*Нет списаний/s);
