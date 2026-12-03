@@ -126,6 +126,8 @@ test("check-only performs exactly one verified FULL read, no write or operation 
 
 test("workflow retains complete release gate, OIDC, serialized rollout and exact production health checks", async () => {
   const workflow = await readFile(new URL("../.github/workflows/deploy-yandex-cloud.yml", import.meta.url), "utf8");
+  assert.match(workflow, /build_applications:\s+description: "Build native application artifacts"\s+type: boolean\s+default: true/);
+  assert.match(workflow, /build-macos:\s+name: Build Rollapp for macOS\s+if: github.event_name == 'push' \|\| \(github.event_name == 'workflow_dispatch' && \(inputs.build_applications \|\| inputs.verification == 'image'\)\)/);
   assert.match(workflow, /run: npm run check:release/);
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(workflow, /id-token: write/);
