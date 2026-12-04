@@ -9,7 +9,10 @@ import {useVisualViewport} from '@/hooks/use-visual-viewport';
 import '../../src/styles.css';
 import '../../src/index.css';
 const params=new URLSearchParams(location.search);
-const user={id:'notes-fixture-owner',canDiscoverSpheres:true,accountType:'personal'};
+const user={
+ id:'notes-fixture-owner',canDiscoverSpheres:true,accountType:'personal',
+ enabledPlanningSections:['canvas','notes','kanban','calendar','todo'],
+};
 // Unsaved presentation props only. The runner rejects every real /api request.
 const notes=params.has('empty')?[]:[{id:'first',updatedAt:'2026-11-01T10:00:00Z',createdAt:'2026-10-25T10:00:00Z',title:'Мысли и идеи',content:'Первый абзац\n\n## План\n\n- [ ] Записать мысль\n\n'+Array.from({length:20},(_,i)=>`Абзац ${i+1}: заметки сохраняют обычную прокрутку страницы.`).join('\n\n')},{id:'second',updatedAt:'2026-10-30T10:00:00Z',createdAt:'2026-10-24T10:00:00Z',title:'Другая заметка',content:'Второй документ'}];
 if(params.has('grouping'))notes.push({id:'third',title:'Третья заметка',content:'Третий документ'});

@@ -44,6 +44,18 @@ async function checkGroups(browser, origin, width, height, errors) {
    await page.locator('.notes-grid').evaluate(async grid => {
     await Promise.all(grid.getAnimations({subtree:true}).map(animation => animation.finished.catch(()=>{})));
    });
+   if (wait) {
+    // Measure a stationary drop away from the autoscroll edge. On a short
+    // viewport an edge gesture can carry another tile under the same point.
+    await note(target).evaluate(node => {
+     const bounds = node.getBoundingClientRect();
+     const center = bounds.top + bounds.height * .54;
+     const edgeSize = Math.min(88, Math.max(40, innerHeight / 4));
+     if (center < edgeSize || center > innerHeight - edgeSize) {
+      scrollBy({top:center-innerHeight/2,behavior:'instant'});
+     }
+    });
+   }
    const trigger = touch ? note(source).locator('..').getByRole('button',{name:`Перетащить «${source}»`}) : note(source);
    const from = await trigger.boundingBox(), to = await note(target).boundingBox();
    const start = {x:from.x + from.width/2,y:from.y + from.height/2};
@@ -51,7 +63,7 @@ async function checkGroups(browser, origin, width, height, errors) {
    if (touch) { await finger('touchStart',start); await finger('touchMove',end); }
    else { await page.mouse.move(start.x,start.y); await page.mouse.down(); await page.mouse.move(end.x,end.y); }
    if (wait) {
-    await page.locator('.notes-card.is-group-target').waitFor({timeout:5000}).catch(async cause => {
+    await page.locator('.notes-card.is-group-target').filter({has:note(target)}).waitFor({timeout:5000}).catch(async cause => {
      const state = await page.evaluate(({start,end}) => ({
       startHit:document.elementFromPoint(start.x,start.y)?.outerHTML.slice(0,180),
       endHit:document.elementFromPoint(end.x,end.y)?.outerHTML.slice(0,180),

@@ -259,7 +259,9 @@ try{
   assert.equal(await page.locator('.profile-section-navigation').count(),0,'Shared spheres must not display owner navigation');
   await page.goto(`${origin}/__action-rails?variant=wishlist-error`);
   await page.getByText('Не удалось загрузить Вишлист',{exact:true}).waitFor();
-  assert.equal(await page.getByRole('navigation',{name:'Разделы Вишлиста'}).getByRole('link',{name:'Календарь',exact:true}).count(),1,'Publication links remain available when the Wishlist fails to load');
+  const wishlistNavigation = page.getByRole('navigation',{name:'Разделы Вишлиста'});
+  assert.equal(await wishlistNavigation.getByRole('link',{name:'Доска объявлений',exact:true}).count(),1,'Publication links remain available when the Wishlist fails to load');
+  assert.equal(await wishlistNavigation.getByRole('link',{name:'Календарь',exact:true}).count(),0,'The owner manages their calendar in Planning even when the Wishlist fails to load');
   assert.equal(await page.getByRole('heading',{name:'В этом списке пока пусто',exact:true}).count(),0,'Connection failure must never pretend the Wishlist is empty');
   await page.getByRole('button',{name:'Повторить',exact:true}).click();
   await page.waitForFunction(()=>window.wishlistLoadAttempts===2);
