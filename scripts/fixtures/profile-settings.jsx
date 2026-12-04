@@ -14,7 +14,7 @@ const mode = new URLSearchParams(location.search).get("state");
 const fixtureUser = {
   id: "unsaved-profile", name: "Имя профиля", username: "profile", bio: "", hasYandex: mode !== "error", canInvite: true, memberNumber: null,
   accountType: "personal", enabledSpheres: ["wishlist"],
-  enabledPlanningSections: ["notes", "kanban", "calendar", "todo", "canvas"],
+  enabledPlanningSections: [],
   ...(mode === "hero" && {
     name: new URLSearchParams(location.search).get("name") || "Имя профиля",
     avatarUrl: "/api/media/01234567-89ab-4cde-8fab-0123456789ab",
@@ -213,14 +213,15 @@ api.uploadImage = async (file) => {
   return { id: avatarId, imageUrl: avatarUrl };
 };
 api.patch = async (path, data) => {
-  if (path === "/me" && Array.isArray(data.enabledSpheres)) {
-    window.profileSphereSaves = [...(window.profileSphereSaves || []), data.enabledSpheres];
-    fixtureUser.enabledSpheres = [...data.enabledSpheres];
-    return { user: { ...fixtureUser } };
-  }
-  if (path === "/me" && Array.isArray(data.enabledPlanningSections)) {
-    window.profilePlanningSaves = [...(window.profilePlanningSaves || []), data.enabledPlanningSections];
-    fixtureUser.enabledPlanningSections = [...data.enabledPlanningSections];
+  if (path === "/me" && (Array.isArray(data.enabledSpheres) || Array.isArray(data.enabledPlanningSections))) {
+    if (Array.isArray(data.enabledSpheres)) {
+      window.profileSphereSaves = [...(window.profileSphereSaves || []), data.enabledSpheres];
+      fixtureUser.enabledSpheres = [...data.enabledSpheres];
+    }
+    if (Array.isArray(data.enabledPlanningSections)) {
+      window.profilePlanningSaves = [...(window.profilePlanningSaves || []), data.enabledPlanningSections];
+      fixtureUser.enabledPlanningSections = [...data.enabledPlanningSections];
+    }
     return { user: { ...fixtureUser } };
   }
   if (mode === "avatar" && path === "/me" && JSON.stringify(data) === JSON.stringify({ avatarUrl })) {

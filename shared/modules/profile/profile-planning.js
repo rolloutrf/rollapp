@@ -6,9 +6,9 @@ export const PROFILE_PLANNING_SECTION_IDS = Object.freeze([
   "canvas",
 ]);
 
-// Planning was available in full before per-section profile preferences were
-// introduced. Keep that behaviour for existing and newly created accounts.
-export const DEFAULT_ENABLED_PLANNING_SECTIONS = PROFILE_PLANNING_SECTION_IDS;
+// Planning tools are opt-in. Persisted arrays remain authoritative, so changing
+// the default does not hide sections that an existing account already saved.
+export const DEFAULT_ENABLED_PLANNING_SECTIONS = Object.freeze([]);
 
 export function normalizeEnabledPlanningSections(value) {
   const requested = new Set(Array.isArray(value) ? value : DEFAULT_ENABLED_PLANNING_SECTIONS);

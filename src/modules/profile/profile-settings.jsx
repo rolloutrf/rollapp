@@ -72,11 +72,11 @@ const PROFILE_SPHERE_SETTINGS = ["wishlist", "identity", "health", "education", 
     : "Выключение скрывает сферу, но сохраняет все данные.",
 }));
 const PROFILE_PLANNING_SETTINGS = [
+  { id: "canvas", label: "Холст" },
   { id: "notes", label: "Заметки" },
   { id: "kanban", label: "Kanban-доска" },
   { id: "calendar", label: "Календарь" },
   { id: "todo", label: "To Do на каждый день" },
-  { id: "canvas", label: "Холст" },
 ].map((section) => ({ ...section, description: "Выключение скрывает раздел, но сохраняет все данные." }));
 
 export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onProfileUpdated, onWishlistsImported, finalFocus, diskSyncCallback, openingPortraitTop }) {
@@ -157,8 +157,9 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     { id: "accounts", title: "Аккаунты" },
     { id: "native-device", title: "Приложение iPhone" },
     { id: "personal", title: "Персональная информация" },
-    ...(user.accountType !== "business" ? [{ id: "spheres", title: "Сферы" }] : []),
-    { id: "planning", title: "Планирование" },
+    ...(user.accountType !== "business"
+      ? [{ id: "spheres", title: "Сферы" }]
+      : [{ id: "planning", title: "Планирование" }]),
     ...(user.accountType !== "business" ? [{ id: "mood", title: "Настроение" }] : []),
     { id: "contact-card", title: "Визитка и QR-код" },
     ...(user.accountType !== "business" ? [{ id: "wishlists", title: "Внешние вишлисты" }] : []),
@@ -402,15 +403,22 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   };
   const submitSpheres = async (event) => {
     event.preventDefault();
-    if (busy || !spheresChanged) return;
+    if (busy || (!spheresChanged && !planningChanged)) return;
     setLoading(true);
     try {
-      const { user: savedUser } = await api.patch("/me", { enabledSpheres });
+      const patch = {
+        ...(spheresChanged ? { enabledSpheres } : {}),
+        ...(planningChanged ? { enabledPlanningSections } : {}),
+      };
+      const { user: savedUser } = await api.patch("/me", patch);
       const savedSpheres = normalizeEnabledSpheres(savedUser.enabledSpheres, savedUser.accountType);
+      const savedSections = normalizeEnabledPlanningSections(savedUser.enabledPlanningSections);
       setInitialEnabledSpheres(savedSpheres);
       setEnabledSpheres(savedSpheres);
+      setInitialEnabledPlanningSections(savedSections);
+      setEnabledPlanningSections(savedSections);
       onProfileUpdated(savedUser);
-      toast("Сферы обновлены");
+      toast("Настройки сфер обновлены");
     } catch (error) {
       toast(error.message, "error");
     } finally {
@@ -449,7 +457,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   );
   const spheresFooter = section === "spheres" && (
     <DrawerFooter className="mx-auto w-full max-w-full">
-      <ShadcnButton type="submit" form="profile-spheres-form" disabled={!spheresChanged || busy} aria-busy={loading || undefined}>
+      <ShadcnButton type="submit" form="profile-spheres-form" disabled={(!spheresChanged && !planningChanged) || busy} aria-busy={loading || undefined}>
         Сохранить
       </ShadcnButton>
     </DrawerFooter>
@@ -547,31 +555,60 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
       ))}
     </form>
   ) : section === "spheres" ? (
-    <form id="profile-spheres-form" className="grid gap-4 p-4" aria-label="Сферы" onSubmit={submitSpheres}>
-      <p className="text-muted-foreground">Выберите сферы, которые хотите видеть в переключателе приложений.</p>
-      <FieldGroup className="gap-0 divide-y rounded-xl border px-4">
-        {PROFILE_SPHERE_SETTINGS.map(({ id, label, description }) => {
-          const controlId = `settings-sphere-${id}`;
-          const descriptionId = `${controlId}-description`;
-          const checked = enabledSpheres.includes(id);
-          return <Field key={id} orientation="horizontal" className="min-h-16 items-center py-3">
-            <div className="grid min-w-0 flex-1 gap-1">
-              <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-              <FieldDescription id={descriptionId}>{description}</FieldDescription>
-            </div>
-            <Switch
-              id={controlId}
-              checked={checked}
-              disabled={busy || id === "wishlist"}
-              aria-describedby={descriptionId}
-              onCheckedChange={(enabled) => setEnabledSpheres((current) => normalizeEnabledSpheres(
-                enabled ? [...current, id] : current.filter((sphere) => sphere !== id),
-                user.accountType,
-              ))}
-            />
-          </Field>;
-        })}
-      </FieldGroup>
+    <form id="profile-spheres-form" className="grid gap-6 p-4" aria-label="Сферы" onSubmit={submitSpheres}>
+      <section className="grid gap-4" aria-label="Сферы приложений">
+        <p className="text-muted-foreground">Выберите сферы, которые хотите видеть в переключателе приложений.</p>
+        <FieldGroup className="gap-0 divide-y rounded-xl border px-4">
+          {PROFILE_SPHERE_SETTINGS.map(({ id, label, description }) => {
+            const controlId = `settings-sphere-${id}`;
+            const descriptionId = `${controlId}-description`;
+            const checked = enabledSpheres.includes(id);
+            return <Field key={id} orientation="horizontal" className="min-h-16 items-center py-3">
+              <div className="grid min-w-0 flex-1 gap-1">
+                <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+                <FieldDescription id={descriptionId}>{description}</FieldDescription>
+              </div>
+              <Switch
+                id={controlId}
+                checked={checked}
+                disabled={busy || id === "wishlist"}
+                aria-describedby={descriptionId}
+                onCheckedChange={(enabled) => setEnabledSpheres((current) => normalizeEnabledSpheres(
+                  enabled ? [...current, id] : current.filter((sphere) => sphere !== id),
+                  user.accountType,
+                ))}
+              />
+            </Field>;
+          })}
+        </FieldGroup>
+      </section>
+      <section className="grid gap-4" aria-labelledby="settings-planning-heading">
+        <header className="grid gap-1">
+          <h3 id="settings-planning-heading">Планирование</h3>
+          <p className="text-muted-foreground">Включите нужные инструменты. По умолчанию они выключены; если не выбрать ни одного, вход в планирование будет скрыт.</p>
+        </header>
+        <FieldGroup className="gap-0 divide-y rounded-xl border px-4">
+          {PROFILE_PLANNING_SETTINGS.map(({ id, label, description }) => {
+            const controlId = `settings-planning-${id}`;
+            const descriptionId = `${controlId}-description`;
+            return <Field key={id} orientation="horizontal" className="min-h-16 items-center py-3">
+              <div className="grid min-w-0 flex-1 gap-1">
+                <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+                <FieldDescription id={descriptionId}>{description}</FieldDescription>
+              </div>
+              <Switch
+                id={controlId}
+                checked={enabledPlanningSections.includes(id)}
+                disabled={busy}
+                aria-describedby={descriptionId}
+                onCheckedChange={(enabled) => setEnabledPlanningSections((current) => normalizeEnabledPlanningSections(
+                  enabled ? [...current, id] : current.filter((sectionId) => sectionId !== id),
+                ))}
+              />
+            </Field>;
+          })}
+        </FieldGroup>
+      </section>
     </form>
   ) : section === "planning" ? (
     <form id="profile-planning-form" className="grid gap-4 p-4" aria-label="Планирование" onSubmit={submitPlanning}>

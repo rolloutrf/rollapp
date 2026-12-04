@@ -106,7 +106,7 @@ try {
     const mobile = width < 768;
     await menu.waitFor();
     assert.deepEqual((await menu.getByRole("button").allTextContents()).map(text => text.trim()), [
-      "Аккаунты", "Приложение iPhone", "Персональная информация", "Сферы", "Планирование", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
+      "Аккаунты", "Приложение iPhone", "Персональная информация", "Сферы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
     ]);
     assert.equal(await menu.locator("[aria-expanded]").count(), 0);
     const photoBox = await photo.boundingBox();
@@ -177,22 +177,17 @@ try {
     }
     await healthSphere.click();
     assert(await healthSphere.isChecked());
-    await button("Сохранить").click();
-    await page.waitForFunction(() => window.profileSphereSaves?.length === 1);
-    assert.deepEqual(await page.evaluate(() => window.profileSphereSaves[0]), ["health", "wishlist"]);
-    assert.equal(await button("Сохранить").isDisabled(), true);
-    await back.click();
-    await menu.waitFor();
-    await button("Планирование").click();
-    const planningForm = page.getByRole("form", { name: "Планирование" });
-    await planningForm.waitFor();
-    for (const planningSection of ["Заметки", "Kanban-доска", "Календарь", "To Do на каждый день", "Холст"]) {
-      assert.equal(await planningForm.getByRole("switch", { name: planningSection, exact: true }).isChecked(), true);
+    const planningLabels = ["Холст", "Заметки", "Kanban-доска", "Календарь", "To Do на каждый день"];
+    for (const planningSection of planningLabels) {
+      const toggle = sphereForm.getByRole("switch", { name: planningSection, exact: true });
+      assert.equal(await toggle.isChecked(), false, `${planningSection} must be opt-in`);
+      await toggle.click();
+      assert.equal(await toggle.isChecked(), true, `${planningSection} can be enabled independently`);
     }
-    await planningForm.getByRole("switch", { name: "Холст", exact: true }).click();
     await button("Сохранить").click();
-    await page.waitForFunction(() => window.profilePlanningSaves?.length === 1);
-    assert.deepEqual(await page.evaluate(() => window.profilePlanningSaves[0]), ["notes", "kanban", "calendar", "todo"]);
+    await page.waitForFunction(() => window.profileSphereSaves?.length === 1 && window.profilePlanningSaves?.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.profileSphereSaves[0]), ["health", "wishlist"]);
+    assert.deepEqual(await page.evaluate(() => window.profilePlanningSaves[0]), ["notes", "kanban", "calendar", "todo", "canvas"]);
     assert.equal(await button("Сохранить").isDisabled(), true);
     await back.click();
     await menu.waitFor();

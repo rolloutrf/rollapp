@@ -17,7 +17,7 @@ import { giftCardsSchema } from "./modules/loyalty/gift-cards-schema.js";
 import { planningSchema } from "./modules/planning/planning.js";
 import { profileWishlistLinksColumn } from "./modules/profile/profile-wishlists.js";
 import { profileSpheresColumn } from "./modules/profile/profile-spheres.js";
-import { profilePlanningSectionsColumn } from "./modules/profile/profile-planning.js";
+import { profilePlanningSectionsColumn, profilePlanningSectionsDefault } from "./modules/profile/profile-planning.js";
 import { notesSchema } from "./modules/planning/notes.js";
 import { noteGroupsSchema } from "./modules/planning/note-groups.js";
 import { planningCanvasSchema } from "./modules/planning/planning-canvas.js";
@@ -68,6 +68,7 @@ const schema = `
   ${profileWishlistLinksColumn};
   ${profileSpheresColumn};
   ${profilePlanningSectionsColumn};
+  ${profilePlanningSectionsDefault};
   ${businessCategorySchema};
   ${wishlistBusinessSchema}
   ${placeListingsSchema}

@@ -9,7 +9,7 @@ import {
   resolvePlanningSectionId,
 } from "./profile-planning.js";
 
-test("planning sections are independently selectable without deleting legacy access", () => {
+test("planning sections are opt-in and independently selectable", () => {
   assert.deepEqual(normalizeEnabledPlanningSections(), DEFAULT_ENABLED_PLANNING_SECTIONS);
   assert.deepEqual(normalizeEnabledPlanningSections(["todo", "notes", "todo", "unknown"]), ["notes", "todo"]);
   assert.deepEqual(enabledPlanningSectionIds({ enabled_planning_sections: [] }), []);
@@ -19,7 +19,7 @@ test("planning sections are independently selectable without deleting legacy acc
 });
 
 test("planning routes prefer Kanban and fall back to the first enabled section", () => {
-  assert.equal(resolvePlanningSectionId({}, null), "kanban");
+  assert.equal(resolvePlanningSectionId({}, null), null);
   assert.equal(resolvePlanningSectionId({ enabledPlanningSections: ["todo", "notes"] }, "todo"), "todo");
   assert.equal(resolvePlanningSectionId({ enabledPlanningSections: ["notes", "todo"] }, "calendar"), "notes");
   assert.equal(resolvePlanningSectionId({ enabledPlanningSections: [] }, "kanban"), null);

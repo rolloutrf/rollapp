@@ -1178,8 +1178,8 @@ async function insertYandexUser(client, yandexUser, userId, unusablePasswordHash
   for (const username of candidates) {
     if ((await findProfileByUsername(client, username)).rowCount) continue;
     const created = await client.query(
-      `INSERT INTO users (id,email,username,name,password_hash,avatar_url,account_type,business_category,seller_space)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO users (id,email,username,name,password_hash,avatar_url,account_type,business_category,seller_space,enabled_planning_sections)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,ARRAY[]::TEXT[])
        ON CONFLICT DO NOTHING
        RETURNING *`,
       [userId, yandexUser.email, username, yandexUser.name, unusablePasswordHash, yandexUser.avatarUrl,

@@ -35,7 +35,7 @@ struct RollappAccount: Decodable, Identifiable {
     }
 
     func canOpenPlanningSection(_ id: String) -> Bool {
-        enabledPlanningSections?.contains(id) ?? true
+        enabledPlanningSections?.contains(id) ?? false
     }
 
     var canOpenPlanning: Bool {

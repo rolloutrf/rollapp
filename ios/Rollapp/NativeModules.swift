@@ -1274,10 +1274,11 @@ struct NativeProfileSettingsPresentation: View {
                             NavigationLink {
                                 NativeProfileSettingsScreen(account: account, page: .spheres)
                             } label: { settingsRow("Сферы") }
+                        } else {
+                            NavigationLink {
+                                NativeProfileSettingsScreen(account: account, page: .planning)
+                            } label: { settingsRow("Планирование") }
                         }
-                        NavigationLink {
-                            NativeProfileSettingsScreen(account: account, page: .planning)
-                        } label: { settingsRow("Планирование") }
                         if account.accountType != "business" {
                             NavigationLink {
                                 NativeProfileMoodScreen(accountID: account.id)
@@ -1483,11 +1484,11 @@ struct NativeProfileSettingsScreen: View {
         ("career", "Карьера", "briefcase"),
     ]
     private let planningSections: [(String, String, String)] = [
+        ("canvas", "Холст", "point.3.connected.trianglepath.dotted"),
         ("notes", "Заметки", "doc.text"),
         ("kanban", "Kanban-доска", "rectangle.split.3x1"),
         ("calendar", "Календарь", "calendar"),
         ("todo", "To Do на каждый день", "checklist"),
-        ("canvas", "Холст", "point.3.connected.trianglepath.dotted"),
     ]
 
     init(account: RollappAccount, page: Page, personalDraft: Binding<NativePersonalProfileDraft?> = .constant(nil),
@@ -1509,24 +1510,46 @@ struct NativeProfileSettingsScreen: View {
                 if page == .personal {
                     personalFields
                 } else if page == .spheres && account.accountType != "business" {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "gift").frame(width: 28)
-                            Text("Вишлист").font(RollappStyle.font(18, weight: 500))
-                            Spacer()
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(RollappStyle.foreground)
-                        }
-                        .frame(minHeight: 48)
-                        ForEach(optionalSpheres, id: \.0) { id, title, symbol in
-                            Toggle(isOn: Binding(
-                                get: { enabledSpheres.contains(id) },
-                                set: { enabled in
-                                    if enabled { enabledSpheres.insert(id) } else { enabledSpheres.remove(id) }
-                                }
-                            )) {
-                                Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
+                    VStack(alignment: .leading, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Выберите сферы, которые хотите видеть в переключателе приложений.")
+                                .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                            HStack(spacing: 12) {
+                                Image(systemName: "gift").frame(width: 28)
+                                Text("Вишлист").font(RollappStyle.font(18, weight: 500))
+                                Spacer()
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(RollappStyle.foreground)
                             }
                             .frame(minHeight: 48)
+                            ForEach(optionalSpheres, id: \.0) { id, title, symbol in
+                                Toggle(isOn: Binding(
+                                    get: { enabledSpheres.contains(id) },
+                                    set: { enabled in
+                                        if enabled { enabledSpheres.insert(id) } else { enabledSpheres.remove(id) }
+                                    }
+                                )) {
+                                    Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
+                                }
+                                .frame(minHeight: 48)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Планирование").font(RollappStyle.font(20, weight: 600))
+                            Text("Включите нужные инструменты. По умолчанию они выключены; если не выбрать ни одного, вход в планирование будет скрыт.")
+                                .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                            ForEach(planningSections, id: \.0) { id, title, symbol in
+                                Toggle(isOn: Binding(
+                                    get: { enabledPlanningSections.contains(id) },
+                                    set: { enabled in
+                                        if enabled { enabledPlanningSections.insert(id) }
+                                        else { enabledPlanningSections.remove(id) }
+                                    }
+                                )) {
+                                    Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
+                                }
+                                .frame(minHeight: 48)
+                            }
                         }
                     }
                 } else if page == .planning {
@@ -1773,7 +1796,10 @@ struct NativeProfileSettingsScreen: View {
             guard personal != initial, valid else { return }
             payload = personal.patch(from: initial)
         case .spheres:
-            payload = ["enabledSpheres": ["wishlist"] + optionalSpheres.map(\.0).filter(enabledSpheres.contains)]
+            payload = [
+                "enabledSpheres": ["wishlist"] + optionalSpheres.map(\.0).filter(enabledSpheres.contains),
+                "enabledPlanningSections": planningSections.map(\.0).filter(enabledPlanningSections.contains),
+            ]
         case .planning:
             payload = ["enabledPlanningSections": planningSections.map(\.0).filter(enabledPlanningSections.contains)]
         }
