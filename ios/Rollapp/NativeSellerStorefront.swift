@@ -214,11 +214,10 @@ private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
             .rollappTransparentScrollEdge(.vertical)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier(prefix + "-scroll")
-            HStack(spacing: RollappStyle.gap) {
+            RollappSheetFooter {
                 if !wide { back(wide: false) }
                 actions(wide)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
         }
     }
 

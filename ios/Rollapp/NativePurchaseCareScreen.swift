@@ -171,10 +171,11 @@ struct NativePurchaseCareScreen: View {
             .rollappTransparentScrollEdge()
 
             if draft != nil && record?.purchase.purchaseType != "subscription" {
-                Button("Сохранить") { Task { await saveCare() } }
-                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                    .disabled(busy || conflict || !changed || draftError != nil)
-                    .padding(inset)
+                RollappSheetFooter(inset: inset) {
+                    Button("Сохранить") { Task { await saveCare() } }
+                        .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                        .disabled(busy || conflict || !changed || draftError != nil)
+                }
             }
         }
     }

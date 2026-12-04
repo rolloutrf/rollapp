@@ -411,31 +411,34 @@ private struct NativeWishFundraiserPanel: View {
     }
 
     private var footer: some View {
-        let paired = wide && !dynamicTypeSize.isAccessibilitySize && (editing || purchase != nil)
-        let layout = paired ? AnyLayout(HStackLayout(spacing: RollappStyle.gap))
-            : AnyLayout(VStackLayout(spacing: RollappStyle.gap))
-        return VStack(spacing: RollappStyle.gap) {
-            layout { fundraiserActions }
-            if error != nil {
-                action(data == nil ? "Повторить" : "Обновить сбор") {
-                    fundraiser.restorePending()
-                    Task { await fundraiser.load(context, using: store, clearMutationError: true) }
+        RollappSheetFooter {
+            VStack(spacing: RollappStyle.gap) {
+                if editing || purchase != nil {
+                    RollappSheetActionPair(allowsRow: wide && !dynamicTypeSize.isAccessibilitySize) { fundraiserActions }
+                } else {
+                    fundraiserActions
                 }
-                .disabled(busy || fundraiser.reading)
-            }
-            if cardError != nil && !cardReady {
-                action("Перечитать карту", run: loadCard).disabled(!ready)
+                if error != nil {
+                    action(data == nil ? "Повторить" : "Обновить сбор") {
+                        fundraiser.restorePending()
+                        Task { await fundraiser.load(context, using: store, clearMutationError: true) }
+                    }
+                    .disabled(busy || fundraiser.reading)
+                }
+                if cardError != nil && !cardReady {
+                    action("Перечитать карту", run: loadCard).disabled(!ready)
+                }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var fundraiserActions: some View {
         if editing {
             action(fund == nil ? "Открыть сбор" : "Сохранить", primary: true, run: saveTarget)
                 .disabled(!ready || enteredTarget == nil)
+                .accessibilityIdentifier("native-fundraiser-save")
             action("Отмена") { editing = false; field = nil }.disabled(busy)
+                .accessibilityIdentifier("native-fundraiser-cancel")
         } else if canEdit {
             if let fund {
                 if purchase != nil {
@@ -459,6 +462,7 @@ private struct NativeWishFundraiserPanel: View {
                 }
             } else {
                 action("Организовать сбор", primary: true, run: editTarget).disabled(!ready)
+                    .accessibilityIdentifier("native-fundraiser-start")
             }
         } else if canContribute {
             action(pending == nil ? "Внести роллы" : "Проверить взнос", primary: true, run: confirmContribution)

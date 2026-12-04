@@ -81,14 +81,13 @@ struct NativeRollReceiptScreen: View {
             }
             .rollappTransparentScrollEdge()
 
-            HStack(spacing: RollappStyle.gap) {
+            RollappSheetFooter(inset: inset) {
                 if !panel { back }
                 Button(panel ? "Скачать квитанцию" : "Скачать") { exporting = true }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     .accessibilityLabel("Скачать квитанцию")
                     .disabled(receipt == nil)
             }
-            .padding(inset)
         }
     }
 

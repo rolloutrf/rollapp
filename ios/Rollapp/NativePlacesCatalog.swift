@@ -341,15 +341,18 @@ private struct NativePlaceDetails<Wait: View>: View {
                     }
                     .rollappTransparentScrollEdge(.vertical)
                     .accessibilityIdentifier("native-place-detail-scroll")
-                    if let place {
-                        waitButton(place).padding(16)
-                    } else if error != nil {
-                        Button("Повторить") {
-                            Task { loading = true; await retry(); loading = false }
+                    if place != nil || error != nil {
+                        RollappSheetFooter {
+                            if let place {
+                                waitButton(place)
+                            } else {
+                                Button("Повторить") {
+                                    Task { loading = true; await retry(); loading = false }
+                                }
+                                .buttonStyle(RollappPageActionStyle(stretches: true))
+                                .disabled(loading)
+                            }
                         }
-                        .buttonStyle(RollappPageActionStyle(stretches: true))
-                        .disabled(loading)
-                        .padding(16)
                     }
                 }
             }

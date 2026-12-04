@@ -419,7 +419,7 @@ private struct NativeWishEditor: View {
     }
 
     private func footer(wide: Bool) -> some View {
-        HStack(spacing: RollappStyle.gap) {
+        RollappSheetFooter {
             if !wide {
                 Button(action: requestClose) { RollappControl(symbol: "arrow.left", glass: true) }
                     .buttonStyle(.plain)
@@ -443,7 +443,6 @@ private struct NativeWishEditor: View {
                 .disabled(busy)
             }
         }
-        .padding(16)
     }
 
     private func tracked(_ binding: Binding<String>, _ field: MetadataField) -> Binding<String> {

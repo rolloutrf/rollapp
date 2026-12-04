@@ -54,14 +54,11 @@ struct NativeWishDetailsSurface<Content: View, Actions: View>: View {
     }
 
     private var footer: some View {
-        HStack(spacing: RollappStyle.gap) {
+        RollappSheetFooter(maximumWidth: Self.width) {
             if !wide { backButton }
             actions()
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: Self.width)
-        .padding(16)
-        .frame(maxWidth: .infinity)
     }
 
     private var backButton: some View {

@@ -218,7 +218,7 @@ struct NativePlanningRelatedPicker: View {
             .scrollDismissesKeyboard(.interactively)
             .rollappTransparentScrollEdge()
             .accessibilityIdentifier("native-planning-related-scroll")
-            HStack(spacing: RollappStyle.gap) {
+            RollappSheetFooter(inset: inset, topInset: 0) {
                 if !wide { back }
                 Button(selected.isEmpty ? "Готово" : "Готово · \(selected.count)") {
                     apply(selected)
@@ -226,8 +226,6 @@ struct NativePlanningRelatedPicker: View {
                 }
                 .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             }
-            .padding(.horizontal, inset)
-            .padding(.bottom, inset)
         }
         .font(RollappStyle.font(18))
     }

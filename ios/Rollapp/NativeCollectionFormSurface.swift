@@ -80,12 +80,10 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
     }
 
     private func footer(wide: Bool) -> some View {
-        HStack(spacing: RollappStyle.gap) {
+        RollappSheetFooter {
             if !wide { closeButton(wide: false) }
             actions(wide)
         }
-        .padding(.horizontal, Self.inset)
-        .padding(.vertical, Self.inset)
     }
 
     private func closeButton(wide: Bool) -> some View {

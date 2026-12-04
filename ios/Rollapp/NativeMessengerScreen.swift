@@ -61,6 +61,60 @@ struct RollappMessagePanel<Content: View>: View {
     }
 }
 
+struct RollappSheetFooter<Actions: View>: View {
+    var inset: CGFloat = 16
+    var maximumWidth: CGFloat = .infinity
+    var topInset: CGFloat? = nil
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: RollappStyle.gap, content: actions)
+            .frame(maxWidth: maximumWidth)
+            .padding(.horizontal, inset)
+            .padding(.top, topInset ?? inset)
+            .padding(.bottom, inset)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// Equal-width text actions share a row only when both labels have room.
+struct RollappSheetActionPair: Layout {
+    var allowsRow: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let idealWidth = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? (2 * idealWidth + RollappStyle.gap)
+        let arrangement = arrangement(for: width, subviews: subviews)
+        let height = arrangement.isRow
+            ? arrangement.sizes.map(\.height).max() ?? 0
+            : arrangement.sizes.map(\.height).reduce(0, +) + RollappStyle.gap
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arrangement = arrangement(for: bounds.width, subviews: subviews)
+        var position = bounds.origin
+        for (subview, size) in zip(subviews, arrangement.sizes) {
+            subview.place(at: position, anchor: .topLeading, proposal: ProposedViewSize(size))
+            if arrangement.isRow {
+                position.x += size.width + RollappStyle.gap
+            } else {
+                position.y += size.height + RollappStyle.gap
+            }
+        }
+    }
+
+    private func arrangement(for width: CGFloat, subviews: Subviews) -> (isRow: Bool, sizes: [CGSize]) {
+        let peerWidth = max(0, (width - RollappStyle.gap) / 2)
+        let isRow = allowsRow && subviews.allSatisfy { $0.sizeThatFits(.unspecified).width <= peerWidth }
+        let actionWidth = isRow ? peerWidth : width
+        let sizes = subviews.map {
+            CGSize(width: actionWidth, height: $0.sizeThatFits(ProposedViewSize(width: actionWidth, height: nil)).height)
+        }
+        return (isRow, sizes)
+    }
+}
+
 struct NativeMessengerScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase

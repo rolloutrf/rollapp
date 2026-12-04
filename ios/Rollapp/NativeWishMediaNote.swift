@@ -224,14 +224,13 @@ private struct NativeMediaNoteSurface<Content: View>: View {
                 if wide && !saving && travel > 70 && abs(value.translation.height) < travel / 2 { close() }
             })
             content()
-            HStack(spacing: 8) {
+            RollappSheetFooter {
                 if !wide { back }
                 Button(saving ? "Сохраняем…" : "Сохранить", action: save)
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     .accessibilityIdentifier("native-media-note-save")
                     .disabled(!canSave)
             }
-            .padding(16)
         }
         .foregroundStyle(RollappStyle.foreground)
     }

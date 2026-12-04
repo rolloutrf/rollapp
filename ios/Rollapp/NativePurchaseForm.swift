@@ -78,9 +78,7 @@ struct NativePurchaseForm<Content: View, Footer: View>: View {
             .rollappTransparentScrollEdge()
             .scrollDismissesKeyboard(.interactively)
 
-            HStack(spacing: RollappStyle.gap) { footer() }
-                .padding(.horizontal, inset)
-                .padding(.bottom, inset)
+            RollappSheetFooter(inset: inset, topInset: 0, actions: footer)
         }
         .font(RollappStyle.font(18))
     }
