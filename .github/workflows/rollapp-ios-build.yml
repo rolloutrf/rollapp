@@ -38,6 +38,7 @@ jobs:
           xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath ios/build/simulator build
+          bash ios/audit-native.sh ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app
           mkdir -p ios/build/deliverables
           ditto -c -k --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app \
             ios/build/deliverables/Rollapp-iOS-Simulator.zip
@@ -47,6 +48,7 @@ jobs:
           xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath ios/build/Rollapp.xcarchive CODE_SIGNING_ALLOWED=NO archive
+          bash ios/audit-native.sh ios/build/Rollapp.xcarchive/Products/Applications/Rollapp.app
           ditto -c -k --keepParent ios/build/Rollapp.xcarchive \
             ios/build/deliverables/Rollapp-iOS-Unsigned.xcarchive.zip
       - name: Upload simulator package and device archive
