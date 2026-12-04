@@ -20,6 +20,13 @@ struct WishListDraftChecks {
         let changed = try payload(sharing)
         precondition(changed["privacy"] == "link" && changed["space"] == nil,
                      "Only an explicit choice should update a list's visibility.")
+        let unchanged = MacWishDraft.editedMemberships(original: ["technical", "first"], selected: ["first"],
+                                                       editableIDs: ["first", "second"])
+        precondition(unchanged == nil, "An unchanged list selection must be omitted from the edit.")
+        let reassigned = MacWishDraft.editedMemberships(original: ["technical", "first"], selected: ["second"],
+                                                        editableIDs: ["first", "second"])
+        precondition(reassigned == ["technical", "second"], "Edits must preserve memberships outside the picker.")
         print("PASS macOS Wishlist list metadata preserves existing visibility and space")
+        print("PASS macOS Wish list edits preserve memberships outside the picker")
     }
 }

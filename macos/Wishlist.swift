@@ -79,6 +79,15 @@ struct MacWishDraft: Encodable {
     let space: String?
     let listIds: [String]?
     let privacy: String?
+
+    static func editedMemberships(original: [String], selected: Set<String>, editableIDs: [String]) -> [String]? {
+        let editable = Set(editableIDs)
+        let retained = original.filter { !editable.contains($0) || selected.contains($0) }
+        let previous = Set(original)
+        let added = editableIDs.filter { !previous.contains($0) && selected.contains($0) }
+        let updated = retained + added
+        return updated == original ? nil : updated
+    }
 }
 
 struct MacWishListDraft: Encodable {
@@ -254,10 +263,8 @@ struct MacWishEditor: View {
         }
         let memberships: [String]?
         if let wish {
-            let original = wish.listIds ?? []
-            memberships = selectedLists == Set(original) ? nil
-                : original.filter { selectedLists.contains($0) }
-                    + availableLists.map(\.id).filter { selectedLists.contains($0) && !original.contains($0) }
+            memberships = MacWishDraft.editedMemberships(original: wish.listIds ?? [], selected: selectedLists,
+                                                          editableIDs: availableLists.map(\.id))
         } else {
             memberships = listID.map { [$0] } ?? []
         }
