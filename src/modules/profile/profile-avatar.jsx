@@ -7,8 +7,8 @@ export function avatarInitials(user) {
 export function Avatar({ user, size = "md", className = "", ...props }) {
   const avatarUrl = user?.avatarUrl || user?.avatar_url || "";
   const initials = avatarInitials(user);
-  const shadcnSize = size === "sm" ? "sm" : ["lg", "xl"].includes(size) ? "lg" : "default";
-  const appSizeClass = { sm: "!size-9", md: "!size-12", lg: "!size-[var(--avatar-lg-size)]", xl: "!size-[var(--avatar-xl-size)]" }[size] || "";
+  const shadcnSize = ["xs", "sm"].includes(size) ? "sm" : ["lg", "xl"].includes(size) ? "lg" : "default";
+  const appSizeClass = { xs: "!size-4", sm: "!size-9", md: "!size-12", lg: "!size-[var(--avatar-lg-size)]", xl: "!size-[var(--avatar-xl-size)]" }[size] || "";
   return (
     <ShadcnAvatar
       role="img"

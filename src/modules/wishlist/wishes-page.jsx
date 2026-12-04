@@ -27,7 +27,7 @@ import {
   moveWishGroupToTarget,
 } from "./wish-groups.js";
 import { filterWishesWithoutList } from "./wish-lists.js";
-import { GROUP_INTENT_DELAY_MS } from "../../lib/card-order.js";
+import { useConfirmedGroupIntent } from "@/hooks/use-confirmed-group-intent";
 import {
   moveWishToTargetPosition,
   moveWishWithinSubset,
@@ -104,7 +104,6 @@ export function WishesPage({ onAdd, version }) {
   const listSettingsTriggerRef = useRef(null);
   const [draggedWishId, setDraggedWishId] = useState(null);
   const [draggedGroupId, setDraggedGroupId] = useState(null);
-  const [dropTarget, setDropTarget] = useState(null);
   const [orderedWishIds, setOrderedWishIds] = useState([]);
   const [openedGroupId, setOpenedGroupId] = useState(null);
   const groupOpenerRef = useRef(null);
@@ -117,9 +116,6 @@ export function WishesPage({ onAdd, version }) {
   const pointerListenerCleanupRef = useRef(null);
   const pointerAutoScrollFrameRef = useRef(null);
   const pointerAutoScrollTimeRef = useRef(null);
-  const groupTimerRef = useRef(null);
-  const hoverTargetRef = useRef(null);
-  const armedDropTargetRef = useRef(null);
   const lastReorderTargetRef = useRef(null);
   const orderedWishIdsRef = useRef([]);
   const dragInitialOrderRef = useRef([]);
@@ -138,6 +134,8 @@ export function WishesPage({ onAdd, version }) {
   const deferredAuthoritativeOrderRef = useRef(null);
   const removingGroupIdRef = useRef(null);
   const cancelDragRef = useRef(null);
+  const groupIntent = useConfirmedGroupIntent();
+  const dropTarget = groupIntent.armedTarget;
   useLayoutEffect(() => { cancelDragRef.current?.(); }, [selectedSpace, selected, openedGroupId, user?.id, publication]);
   useEffect(() => {
     const tab = new URLSearchParams(location.search).get("tab");
@@ -179,7 +177,6 @@ export function WishesPage({ onAdd, version }) {
   useEffect(() => () => {
     clearTimeout(pointerTimerRef.current);
     clearTimeout(reorderTimerRef.current);
-    clearTimeout(groupTimerRef.current);
     cancelAnimationFrame(pointerAutoScrollFrameRef.current);
     pointerListenerCleanupRef.current?.();
     clickGuardCleanupRef.current?.();
@@ -342,13 +339,7 @@ export function WishesPage({ onAdd, version }) {
     if (selectedValue === listModal.id) setSelected("all");
     await reload({ background: true });
   };
-  const clearGroupIntent = () => {
-    clearTimeout(groupTimerRef.current);
-    groupTimerRef.current = null;
-    hoverTargetRef.current = null;
-    armedDropTargetRef.current = null;
-    setDropTarget(null);
-  };
+  const clearGroupIntent = groupIntent.clear;
   const clearReorderIntent = () => {
     clearTimeout(reorderTimerRef.current);
     reorderTimerRef.current = null;
@@ -487,18 +478,7 @@ export function WishesPage({ onAdd, version }) {
     clientX, clientY,
   });
   const armGroupIntent = (target) => {
-    if (hoverTargetRef.current === target) return;
-    clearTimeout(groupTimerRef.current);
-    hoverTargetRef.current = target;
-    armedDropTargetRef.current = null;
-    setDropTarget(null);
-    groupTimerRef.current = setTimeout(() => {
-      groupTimerRef.current = null;
-      if (!dragSessionRef.current || hoverTargetRef.current !== target) return;
-      armedDropTargetRef.current = target;
-      setDropTarget(target);
-      navigator.vibrate?.(12);
-    }, GROUP_INTENT_DELAY_MS);
+    groupIntent.arm(target, () => dragSessionRef.current);
   };
   const beginDragSession = (wishId, group = null) => {
     const scopeWishIds = reorderScopeWishIds(
@@ -615,7 +595,7 @@ export function WishesPage({ onAdd, version }) {
     event.dataTransfer.dropEffect = "move";
     if (sourceWishId === wishId) {
       clearReorderIntent();
-      if (hoverTargetRef.current) clearGroupIntent();
+      clearGroupIntent();
       lastReorderTargetRef.current = null;
       return;
     }
@@ -812,7 +792,7 @@ export function WishesPage({ onAdd, version }) {
     } else if (dragScope?.kind === "group") {
       if (dragScope.groupId === targetGroupId && dragScope.wishIds.has(targetWishId)) finishDrag();
       else finishDrag({ persist: false, restore: true });
-    } else if (armedDropTargetRef.current === `wish:${targetWishId}`) {
+    } else if (groupIntent.confirmed(`wish:${targetWishId}`, Boolean(groupingListId))) {
       void createGroup(sourceWishId, targetWishId);
     } else {
       reorderWish(sourceWishId, targetWishId);
@@ -832,7 +812,7 @@ export function WishesPage({ onAdd, version }) {
       reorderWishToGroup(sourceWishId, groupId);
       finishDrag();
     }
-    else if (armedDropTargetRef.current === `group:${groupId}`) void addToGroup(sourceWishId, groupId);
+    else if (groupIntent.confirmed(`group:${groupId}`, Boolean(groupingListId))) void addToGroup(sourceWishId, groupId);
     else {
       reorderWish(sourceWishId, groupId, "group");
       finishDrag();
@@ -1130,8 +1110,9 @@ export function WishesPage({ onAdd, version }) {
       return;
     }
     const dragGroupId = drag.group?.id || null;
-    const hoverGroupTarget = drag.hoverTarget === `group:${armedDropTargetRef.current}`
-      ? armedDropTargetRef.current : null;
+    const hoverGroupTarget = drag.hoverTarget?.startsWith("group:")
+      ? groupIntent.confirmed(drag.hoverTarget.slice("group:".length), Boolean(groupingListId))
+      : null;
     const hoveredGroupId = hoverGroupTarget?.startsWith("group:") ? hoverGroupTarget.slice("group:".length) : null;
     const hoveredWishId = hoverGroupTarget?.startsWith("wish:") ? hoverGroupTarget.slice("wish:".length) : null;
     if (dragGroupId && orderDirtyRef.current) finishDrag();

@@ -69,8 +69,11 @@ try {
     });
     await page.goto(`${origin}/__subscription-calendar?date=2026-12-03&view=day`);
     await page.locator('[data-calendar-mode="subscriptions"]').waitFor();
-    const subscription = page.locator('[data-calendar-event="subscription-1@2026-12-03"]');
-    await subscription.locator(".schedule-event").waitFor();
+    const subscription = page.locator(".schedule-agenda__row", { hasText: "Музыка" });
+    const subscriptionButton = subscription.locator(".schedule-agenda__task");
+    await subscriptionButton.waitFor();
+    assert.equal(await page.locator(".schedule-timegrid").count(), 0, "Date-only subscriptions must not render hourly slots");
+    assert.equal(await page.getByRole("tab", { name: "Неделя", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Синхронизация с Apple Calendar" }).count(), 0);
     assert.match(await subscription.innerText(), /Музыка/);
     assert.match(await subscription.innerText(), /499\s*₽/);
@@ -84,10 +87,10 @@ try {
     assert.match(await summary.innerText(), /За месяц.*декабрь/);
     assert.match(await monthTotal.innerText(), /^499\s*₽$/);
     assert.equal(exchangeRequests, 0, "An amount already in the primary currency does not need rates");
-    assert.match(await subscription.locator(".schedule-event").getAttribute("aria-description"), /Списание 3 декабря/);
-    assert.match(await subscription.locator(".schedule-event").getAttribute("aria-description"), /music\.example\.com/);
+    assert.match(await subscriptionButton.getAttribute("aria-description"), /Списание 3 декабря/);
+    assert.match(await subscriptionButton.getAttribute("aria-description"), /music\.example\.com/);
 
-    await subscription.locator(".schedule-event").click();
+    await subscriptionButton.click();
     await page.getByRole("heading", { name: "Редактировать подписку", exact: true }).waitFor();
     assert.equal(await page.getByLabel("Сервис", { exact: true }).inputValue(), "Музыка");
     assert.equal(await page.getByLabel("Ссылка на сервис", { exact: true }).inputValue(), "https://music.example.com/account");
@@ -182,7 +185,7 @@ try {
     await monthTotal.getByText(/499\s*₽/).waitFor();
     assert.match(await primaryCurrency.innerText(), /RUB/);
     await page.goto(`${origin}/__subscription-calendar?date=2026-12-03&view=day&preview-notifications=1`);
-    await subscription.locator(".schedule-event").click();
+    await subscriptionButton.click();
     await page.getByRole("button", { name: "Проверить напоминание", exact: true }).click();
     await page.getByText("Проверочное напоминание во «Входящих»", { exact: true }).waitFor();
     await page.getByRole("button", { name: width < 768 ? "Назад" : "Закрыть подписку", exact: true }).click();

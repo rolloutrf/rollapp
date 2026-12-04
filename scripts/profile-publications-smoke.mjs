@@ -361,24 +361,7 @@ try {
         assert.equal(await listNavigation.count(), 0, `${routing}: publication must not render Wishlist tiles`);
         assert.equal(await wish.count(), 0);
       };
-      await calendarLink.click();
-      await page.getByRole("heading", { name: "Первая встреча", exact: true }).waitFor();
-      const calendarHeading = page.getByRole("heading", { name: "Календарь", exact: true });
-      const introCount = routing === "wishlist" ? 0 : 1;
-      assert.equal(await calendarHeading.count(), introCount);
-      assert.equal(await publicationBack.count(), introCount);
-      assert.equal(await calendarLink.getAttribute("aria-current"), "page");
-      await page.waitForFunction(() => {
-        const row = [...document.querySelectorAll("[data-control-bar]")].find(node => node.querySelector('[aria-label="Календарь"][aria-current="page"]'));
-        const active = row?.querySelector('[aria-current="page"]');
-        if (!active) return false;
-        const inactive = row.querySelector('[aria-label="Доска объявлений"]');
-        return getComputedStyle(active).backgroundColor !== getComputedStyle(inactive).backgroundColor;
-      });
-      await assertPublication();
-      if (routing === "wishlist" && ((width === 390 && height === 844) || width === 1440)) {
-        await page.screenshot({ path: `/tmp/rollapp-wishlist-calendar-${width}.png`, animations: "disabled" });
-      }
+      assert.equal(await calendarLink.count(), 0, `${routing}: owner calendar is managed only in Planning`);
       await boardLink.click();
       await page.getByRole("heading", { name: "Открыта запись на ноябрь", exact: true }).waitFor();
       assert.equal(await boardLink.getAttribute("aria-current"), "page");
@@ -389,17 +372,14 @@ try {
         await page.screenshot({ path: `/tmp/rollapp-publication-shell-${routing}-${width}.png`, animations: "disabled" });
       }
       await page.goBack();
-      await page.getByRole("heading", { name: "Первая встреча", exact: true }).waitFor();
-      await assertPublication();
-      await page.goBack();
       await wish.waitFor();
       await assertShell();
       assert.equal(await list.getAttribute("aria-pressed"), "true");
       await page.goForward();
-      await page.getByRole("heading", { name: "Первая встреча", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Открыта запись на ноябрь", exact: true }).waitFor();
       await assertPublication();
-      const wishlistLink = routing === "wishlist" ? rail.getByRole("link", { name: "Вишлист", exact: true }) : publicationBack;
-      await wishlistLink.click();
+      if (routing === "wishlist") await rail.getByRole("link", { name: "Вишлист", exact: true }).click();
+      else await page.goBack();
       await wish.waitFor();
       await assertShell();
       assert.equal(await listNavigation.count(), 1);
@@ -412,7 +392,6 @@ try {
           ["Открыть магазин", "/app/store?tab=products", page.getByRole("button", { name: /^Купить «.*» за / }).first()],
           ["Открыть предложения", "/app/wishes/offers?tab=products", page.getByText("Предложений пока нет", { exact: true })],
           ["Мои продажи", "/app/wishes/sales?tab=products", page.getByText("Объявлений пока нет", { exact: true })],
-          ["Календарь", "/app/wishes?tab=products&publication=calendar", page.getByRole("heading", { name: "Первая встреча" })],
           ["Доска объявлений", "/app/wishes?tab=products&publication=announcements", page.getByRole("heading", { name: "Открыта запись на ноябрь" })],
         ];
         assert.deepEqual(await rail.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("aria-label"))), destinations.map(([name]) => name));
@@ -456,7 +435,7 @@ try {
           const start = await measureRail();
           assert(Math.abs(start.left) < 1 && Math.abs(start.right - viewportWidth) < 1);
           assert.equal(start.overflowX, "auto");
-          assert.equal(start.overflows, viewportWidth < 472);
+          assert.equal(start.overflows, viewportWidth < 416);
           if (start.overflows) {
             assert.equal(start.first, start.gutter);
             await rail.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: "instant" }));
@@ -507,7 +486,7 @@ try {
           await touch("touchEnd");
           await page.waitForFunction(() => document.querySelector(".wishlist-section-navigation").scrollLeft > 0);
           await session.detach();
-          for (const boundary of [471, 472]) {
+          for (const boundary of [415, 416]) {
             await page.setViewportSize({ width: boundary, height });
             assert.equal(await rail.getByRole("link").evaluateAll(links => new Set(links.map(link => link.getBoundingClientRect().top)).size), 1);
             await assertRail(boundary);
@@ -535,16 +514,22 @@ try {
         const mediaRail = page.getByRole("navigation", { name: "Разделы Вишлиста" });
         await mediaRail.getByRole("link", { name: "Вишлист", exact: true }).waitFor();
         assert.deepEqual(await mediaRail.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("aria-label"))),
-          ["Вишлист", "Открыть ленту", "Открыть каталог брендов", "Открыть предложения", "Календарь"],
+          ["Вишлист", "Открыть ленту", "Открыть каталог брендов", "Открыть предложения"],
           "Магазин, продажи и доска объявлений скрыты вне «Товаров»");
       } else {
         const mediaActions = page.getByRole("group", { name: "Действия со списком желаний" });
-        await mediaActions.getByRole("link", { name: "Календарь", exact: true }).waitFor();
+        assert.equal(await mediaActions.getByRole("link", { name: "Календарь", exact: true }).count(), 0,
+          "Владелец управляет календарём только в Planning");
         assert.equal(await mediaActions.getByRole("link", { name: "Доска объявлений", exact: true }).count(), 0,
           "Доска объявлений скрыта вне «Товаров»");
       }
       assert.deepEqual(await page.evaluate(() => window.publicationTransport.calls), []);
     }
+    await page.goto(`${origin}/__profile-publications?routing=public&viewer=visitor`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    const visitorActions = page.getByRole("group", { name: "Действия с профилем" });
+    const visitorCalendar = visitorActions.getByRole("link", { name: "Календарь", exact: true });
+    await visitorCalendar.waitFor();
+    assert.equal(await visitorCalendar.getAttribute("href"), "/host/calendar?tab=products");
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}×${height} · booking, confirmation, conflict, batch retry, preview, announcements, responsive geometry`);
     await page.close();

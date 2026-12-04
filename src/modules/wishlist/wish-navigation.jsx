@@ -44,6 +44,7 @@ export function WishlistSectionNavigation({ user }) {
       {isOwner && user.username && <ProfilePublicationLinks activeSection={publication}
         toSection={section => wishlistPublicationPath(space, section)}
         manageCalendar={user.accountType === "business"}
+        hideCalendar
         onlySections={marketplaceSpace ? null : ["calendar"]} />}
     </ProfileSectionNavigation>
   );

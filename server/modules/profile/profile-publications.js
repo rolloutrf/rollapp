@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { findProfileForAddress, profileAddress } from "./profile-addresses.js";
-import { BOOKING_CALENDAR_PATH } from "../../../shared/modules/calendar/booking-calendar.js";
+import { BOOKING_CALENDAR_PATH, BOOKING_WINDOW_MS } from "../../../shared/modules/calendar/booking-calendar.js";
 import { normalizeBookingPayment } from "../../../shared/modules/calendar/booking-payment.js";
 
 export const profilePublicationsSchema = `
@@ -124,7 +124,10 @@ export function publicSessionSlot(row, { viewerId, isOwner, summary = false }) {
     bookingStatus: row.booking_status ?? null,
     requestedAt: row.booking_created_at ?? null,
     bookedByMe,
-    ...(isOwner && row.booking_id ? { guestName: row.guest_name } : {}),
+    ...(isOwner && row.booking_id ? {
+      guestName: row.guest_name,
+      guestAvatarUrl: row.guest_avatar_url || "",
+    } : {}),
   };
 }
 
@@ -168,7 +171,8 @@ export function registerProfilePublicationRoutes(app, {
               CASE WHEN NOT $4 AND ($3 OR b.guest_id=$2) THEN s.payment_url END AS payment_url,
               CASE WHEN NOT $4 AND ($3 OR b.guest_id=$2) THEN s.payment_qr END AS payment_qr,
               b.status AS booking_status,b.created_at AS booking_created_at,
-              CASE WHEN $3 THEN u.name END AS guest_name
+              CASE WHEN $3 THEN u.name END AS guest_name,
+              CASE WHEN $3 THEN u.avatar_url END AS guest_avatar_url
        FROM profile_session_slots s
        LEFT JOIN profile_session_bookings b ON b.slot_id=s.id AND b.status IN ('pending','confirmed')
        LEFT JOIN users u ON u.id=b.guest_id
@@ -219,8 +223,11 @@ export function registerProfilePublicationRoutes(app, {
       });
       if (!additions.length) return;
       const { rows: [{ now }] } = await client.query("SELECT clock_timestamp() AS now");
-      if (additions.some(slot => slot.start <= +now || slot.start >= +now + 365 * 86_400_000)) {
-        throw new PublicationError(400, "Выберите время в пределах ближайших 365 дней");
+      if (additions.some(slot => slot.start <= +now)) {
+        throw new PublicationError(400, "Нельзя добавить слот в прошлом");
+      }
+      if (additions.some(slot => slot.start >= +now + BOOKING_WINDOW_MS)) {
+        throw new PublicationError(400, "Слот можно добавить не более чем на 365 дней вперёд");
       }
       if (existing.filter(row => row.upcoming).length + additions.length > maxPublications) {
         throw new PublicationError(409, "В календаре может быть до 200 предстоящих слотов");

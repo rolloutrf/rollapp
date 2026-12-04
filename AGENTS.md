@@ -1,5 +1,10 @@
 # Rollapp workspace instructions
 
+## End-to-end completion
+
+- Treat every requested change as unfinished until the implementation, required integration, requested release and observable end result are all complete. Do not stop at a partial code change, a queued deployment or an unverified assumption. If completion is impossible, report the exact blocking condition and the remaining work instead of presenting the task as done.
+- When the user requests a production deployment, follow it through to the terminal workflow result and verify the exact deployed SHA and production health before reporting completion.
+
 ## Modules
 
 - Consult [the Rollapp module map](docs/modules/README.md) when changing a feature or reusing it. Keep feature code in its owner folder under `src/modules`, `server/modules` or `shared/modules`. Application entry points compose these modules and retain the existing routing and access contracts. Update the module instructions when ownership or integration points change.

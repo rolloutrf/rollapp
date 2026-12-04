@@ -162,10 +162,41 @@ try {
     await openDrawer();
     const footer = drawer.locator('[data-slot="drawer-footer"]');
     const issueCard = footer.getByRole("button", { name: "Выпустить виртуальную карту", exact: true });
-    await footer.getByRole("button", { name: "Организовать сбор" }).waitFor();
+    const organize = footer.getByRole("button", { name: "Организовать сбор" });
+    const publish = footer.getByRole("button", { name: "Открыть сбор", exact: true });
+    const cancel = footer.getByRole("button", { name: "Отмена", exact: true });
+    const measureAction = button => button.evaluate(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const css = getComputedStyle(node);
+      return { x, y, width, height, radius: css.borderTopLeftRadius,
+        padding: [css.paddingInlineStart, css.paddingInlineEnd], opacity: css.opacity,
+        clipped: node.scrollWidth > node.clientWidth };
+    });
+    await organize.waitFor();
     await geometry();
-    if ([320, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraising-empty-footer-${width}.png` });
-    await footer.getByRole("button", { name: "Организовать сбор" }).click();
+    const footerWidth = await footer.evaluate(node => {
+      const css = getComputedStyle(node);
+      return node.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd);
+    });
+    assert(Math.abs((await measureAction(organize)).width - footerWidth) < 1, `${width}: single action must fill the footer`);
+    if ([320, 820, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraising-empty-footer-${width}.png` });
+    await organize.click();
+    assert(await publish.isDisabled());
+    const [mainAction, cancelAction] = await Promise.all([measureAction(publish), measureAction(cancel)]);
+    for (const action of [mainAction, cancelAction]) {
+      assert.equal(action.height, 48, `${width}: drawer action height`);
+      assert.equal(action.radius, "24px");
+      assert.deepEqual(action.padding, ["24px", "24px"]);
+      assert.equal(action.opacity, "1");
+      assert.equal(action.clipped, false);
+    }
+    if (width >= 768) {
+      assert(Math.abs(mainAction.width - cancelAction.width) < 1, `${width}: tablet actions must have the same width`);
+      assert.equal(mainAction.y, cancelAction.y);
+      assert(Math.abs(cancelAction.x - mainAction.x - mainAction.width - 8) < 1);
+    }
+    await cancel.click();
+    await organize.click();
     await page.getByLabel("Цель сбора, роллы", { exact: true }).fill("1000");
     await geometry();
     if (width === 320) await page.getByLabel("Цель сбора, роллы", { exact: true }).press("Enter");

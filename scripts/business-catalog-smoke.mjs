@@ -54,9 +54,9 @@ try {
         const button = trigger?.getBoundingClientRect();
         const frame = node.getBoundingClientRect();
         return {
-          aligned: [title, handle].every(box => Math.abs(box.left - avatar.left) <= 1),
+          aligned: [title, handle].every(box => Math.abs((box.left + box.width / 2) - (avatar.left + avatar.width / 2)) <= 1),
+          centered: Math.abs((avatar.left + avatar.width / 2) - (frame.left + frame.width / 2)) <= 1,
           textAlign: getComputedStyle(identity).textAlign,
-          inset: avatar.left - frame.left,
           ordered: avatar.bottom < title.top && title.bottom <= handle.top,
           accent: getComputedStyle(node).getPropertyValue("--contact-accent"),
           background: getComputedStyle(node).backgroundImage,
@@ -67,9 +67,8 @@ try {
           actionFits: !button || (button.top >= handle.bottom && button.left >= frame.left && button.right <= frame.right),
         };
       });
-      assert(bounds.fits && bounds.aligned && bounds.ordered, JSON.stringify(bounds));
-      assert.equal(bounds.textAlign, "start");
-      assert.equal(bounds.inset, width <= 560 ? 16 : 21);
+      assert(bounds.fits && bounds.aligned && bounds.centered && bounds.ordered, JSON.stringify(bounds));
+      assert.equal(bounds.textAlign, "center");
       assert.match(bounds.accent, /^#[0-9a-f]{6}$/);
       assert.match(bounds.background, /^radial-gradient/);
       assert.equal(bounds.radius, width <= 560 ? "21px" : "24px");

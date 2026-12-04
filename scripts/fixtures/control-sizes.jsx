@@ -34,7 +34,11 @@ function Fixture() {
   }));
   const create = (value = {}) => setEditor({ title: "", dueOn: typeof value === "string" ? value : "2026-10-15", columnId: "todo" });
   // Presentation props only: the fixture never authenticates or writes records.
-  const user = search.has("guest") ? null : { canDiscoverSpheres: true, accountType: "personal" };
+  const user = search.has("guest") ? null : {
+    canDiscoverSpheres: true,
+    accountType: "personal",
+    enabledPlanningSections: ["canvas", "notes", "kanban", "calendar", "todo"],
+  };
   return <SessionContext.Provider value={{ user }}><ToastContext.Provider value={() => {}}><CollectionNavigationContext.Provider value={{ collection: null }}><PlanningSpacesProvider enabled={Boolean(user)}><MobileFormPages>
     <GlobalAppChrome /><PlanningFab />
     <div className={`app-layout app-layout--dark ${planning ? "app-layout--planning" : ""}`}><main className="app-main">

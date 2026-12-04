@@ -294,6 +294,13 @@ async function checkDirectSale(width, height) {
       const css = getComputedStyle(node);
       return [node.offsetWidth, node.offsetHeight, parseFloat(css.borderRadius), Boolean(node.closest("[data-add-fab]"))];
     }), [48, 48, 24, true]);
+    if (width < 768) {
+      assert(await add.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        const selector = document.querySelector(".mobile-app-navigation .space-select")?.getBoundingClientRect();
+        return !selector || bounds.left - selector.right >= 8;
+      }), "The floating Add action must have its own slot even with Planning disabled");
+    }
     const editor = page.locator("[data-wishlist-item-editor]");
     const title = editor.getByRole("combobox", { name: "Название", exact: true });
     const submit = editor.locator("button[type=submit]");
@@ -517,7 +524,7 @@ async function checkPersistentBusinessProfile(width, height) {
     }
     await open("Календарь");
     await page.waitForURL((url) => `${url.pathname}${url.search}` === BOOKING_CALENDAR_PATH);
-    await page.getByRole("heading", { name: "Календарь для бронирования", exact: true }).waitFor();
+    await page.locator('[data-calendar-mode="booking"]').waitFor();
     await page.goBack();
     await clients.waitFor();
     await original.dispose();
@@ -536,7 +543,7 @@ async function checkPersistentBusinessProfile(width, height) {
     await item.waitFor();
     await verify("Витрина");
     await open("Календарь");
-    await page.getByRole("heading", { name: "Календарь для бронирования", exact: true }).waitFor();
+    await page.locator('[data-calendar-mode="booking"]').waitFor();
     const calendarUrl = new URL(page.url());
     assert.equal(calendarUrl.pathname, "/app/planning");
     assert.equal(calendarUrl.searchParams.get("tab"), "calendar");

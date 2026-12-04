@@ -12,7 +12,7 @@ import { localDateKey } from "../../shared/modules/planning/planning.js";
 import "../../src/styles.css";
 import "../../src/index.css";
 
-const user = { id: "owner", username: "host", profileSlug: "host", name: "Организатор", accountType: "personal" };
+const user = { id: "owner", username: "host", profileSlug: "host", name: "Организатор", accountType: "personal", enabledPlanningSections: ["calendar"] };
 const date = new Date();
 date.setDate(date.getDate() + 7);
 date.setHours(10, 0, 0, 0);
@@ -23,10 +23,12 @@ const iso = (hour) => {
   return value.toISOString();
 };
 let slots = [
-  { id: "booked", title: "Знакомство", startsAt: iso(10), endsAt: iso(11), bookingId: "reservation", bookingStatus: "confirmed", guestName: "Светлана" },
+  { id: "booked", title: "Знакомство", startsAt: iso(10), endsAt: iso(11), bookingId: "reservation", bookingStatus: "confirmed", guestName: "Светлана", guestAvatarUrl: "" },
   { id: "open", title: "Консультация", startsAt: iso(12), endsAt: iso(13), bookingId: null },
-  { id: "paid", title: "Разбор проекта", startsAt: iso(18), endsAt: iso(19), bookingId: "paid-request", bookingStatus: "pending", guestName: "Ярик", priceRub: 900 },
-  { id: "requested", title: "Разбор", startsAt: iso(16), endsAt: iso(17), bookingId: "request", bookingStatus: "pending", guestName: "Алексей" },
+  { id: "short", title: "Короткая встреча", startsAt: iso(13), endsAt: new Date(Date.parse(iso(13)) + 15 * 60_000).toISOString(),
+    bookingId: "short-booking", bookingStatus: "confirmed", guestName: "Елена", guestAvatarUrl: "" },
+  { id: "paid", title: "Разбор проекта", startsAt: iso(18), endsAt: iso(19), bookingId: "paid-request", bookingStatus: "pending", guestName: "Ярик", guestAvatarUrl: "", priceRub: 900 },
+  { id: "requested", title: "Разбор", startsAt: iso(16), endsAt: iso(17), bookingId: "request", bookingStatus: "pending", guestName: "Алексей", guestAvatarUrl: "" },
 ];
 const transport = window.bookingCalendarTransport = { calls: [], day };
 

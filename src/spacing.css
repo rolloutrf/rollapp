@@ -230,6 +230,9 @@
     .mobile-app-navigation[data-has-planning] {
       right: calc(max(var(--layout-page-inset), env(safe-area-inset-right)) + var(--layout-control-size) + var(--layout-inline-gap));
     }
+    :root:has([data-add-fab]) .mobile-app-navigation {
+      right: calc(max(var(--layout-page-inset), var(--layout-planning-navigation-side)) + var(--layout-control-size) + var(--layout-inline-gap));
+    }
     .mobile-app-navigation > * { pointer-events: auto; }
     .mobile-app-navigation__section { min-width: 0; }
     .mobile-app-navigation .space-select {

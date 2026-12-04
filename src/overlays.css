@@ -112,6 +112,13 @@
     flex: 1 1 auto;
   }
   .app-form-actions > [class~="group/button"]:only-child { flex-grow: 1; }
+  /* Drawer actions fill their row evenly when labels fit. Intrinsic label
+     widths decide when another row is needed, including on narrow screens. */
+  [data-slot="drawer-footer"].app-form-actions > [class~="group/button"]:not([data-control-icon]) {
+    flex: 1 1 0;
+    min-width: auto;
+    padding-inline: 1.5rem;
+  }
   .app-form-actions > [data-control-icon] {
     flex: 0 0 var(--layout-control-size);
   }

@@ -24,8 +24,10 @@ const sections = {
 };
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full" });
 
-export function ProfilePublicationLinks({ activeSection, toSection, state, onlySections = null, manageCalendar = false }) {
-  const visible = Object.entries(sections).filter(([section]) => !onlySections || onlySections.includes(section));
+export function ProfilePublicationLinks({ activeSection, toSection, state, onlySections = null, manageCalendar = false, hideCalendar = false }) {
+  const visible = Object.entries(sections).filter(([section]) => (
+    (!onlySections || onlySections.includes(section)) && !(hideCalendar && section === "calendar")
+  ));
   return visible.map(([section, { title, icon: Icon }]) => (
     <Link key={section} to={manageCalendar && section === "calendar" ? BOOKING_CALENDAR_PATH : toSection(section)} state={state}
       className={buttonVariants({ variant: activeSection === section ? "default" : "outline", size: "icon" })}

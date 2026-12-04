@@ -3996,9 +3996,10 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--layout-inline-gap);
   padding: 8px;
+  text-align: center;
 }
 .business-access-card__body > [data-slot="badge"] {
   max-width: 100%;
@@ -4057,6 +4058,8 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  justify-items: center;
+  text-align: center;
 }
 .business-access-card__scope > span:first-child {
   display: flex;
@@ -5925,6 +5928,8 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   align-items: flex-start;
   gap: 6px;
 }
+.business-access-card__identity,
+.business-catalog-card__identity { align-items: center; text-align: center; }
 .contact-card__identity,
 .business-access-card__identity,
 .business-catalog-card__identity { margin-top: 18px; }

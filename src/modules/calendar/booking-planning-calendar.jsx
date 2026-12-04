@@ -19,13 +19,12 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  BOOKING_CALENDAR_ID, BOOKING_SLOT_TITLE, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule,
+  BOOKING_CALENDAR_ID, BOOKING_SLOT_TITLE, BOOKING_WINDOW_MS, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule, bookingSlotWindowError,
 } from "../../../shared/modules/calendar/booking-calendar.js";
 import { publicBookingPath, publicProfileAddress } from "../../../shared/modules/profile/profile-links.js";
+import { localDateKey } from "../../../shared/modules/planning/planning.js";
 
 const columns = [{ id: "booking", title: "Бронирование", complete: false }];
-const year = 365 * 86_400_000;
-
 const startLabel = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
 
 function NewBookingSlot({ draft, onClose, onAfterClose, onPublish }) {
@@ -100,6 +99,14 @@ export function BookingPlanningCalendar() {
   const address = publicProfileAddress(user);
   const endpoint = `/profile/${encodeURIComponent(address)}/calendar`;
   const sharePath = publicBookingPath(user);
+  const selectedDate = searchParams.get("date");
+  const today = localDateKey(new Date());
+  const lastDate = localDateKey(new Date(Date.now() + BOOKING_WINDOW_MS));
+  const selectedDateNotice = selectedDate && selectedDate < today
+    ? "Этот день уже прошёл. Слоты можно добавлять только на будущее."
+    : selectedDate && selectedDate > lastDate
+      ? "Этот день находится дальше чем через 365 дней. Выберите более близкую дату."
+      : "";
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     const sequence = ++fetchSequence.current;
@@ -149,10 +156,11 @@ export function BookingPlanningCalendar() {
   function createSlot(schedule) {
     if (mutation.current || draft) return;
     const payload = bookingSlotPayload(schedule, { id: crypto.randomUUID(), title: BOOKING_SLOT_TITLE });
-    const startsAt = payload && Date.parse(payload.startsAt);
     if (!payload) return toast.error("Это локальное время недоступно. Выберите другой интервал.");
     if (payload.duration < 15 || payload.duration > 480) return toast.error("Слот может длиться от 15 минут до 8 часов.");
-    if (startsAt <= Date.now() || startsAt >= Date.now() + year) return toast.error("Выберите время в пределах ближайших 365 дней.");
+    const windowError = bookingSlotWindowError(schedule);
+    if (windowError === "past") return toast.error("Нельзя добавить слот в прошлом.");
+    if (windowError === "too-far") return toast.error("Слот можно добавить не более чем на 365 дней вперёд.");
     if (slots.length >= 200) return toast.error("В календаре может быть до 200 предстоящих слотов.");
     if (bookingSlotOverlaps(slots, schedule)) return toast.error("Это время пересекается с другим слотом.");
     setDraft({ slot: payload, open: true, opener: document.activeElement });
@@ -182,7 +190,7 @@ export function BookingPlanningCalendar() {
         ? `${endpoint}/${selected.id}/bookings/${selected.bookingId}`
         : `${endpoint}/${selected.id}`);
       setSlots((current) => booking
-        ? current.map((slot) => slot.id === selected.id ? { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined } : slot)
+        ? current.map((slot) => slot.id === selected.id ? { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined, guestAvatarUrl: undefined } : slot)
         : current.filter((slot) => slot.id !== selected.id));
       closeSelected();
       toast.success(booking ? "Запись отменена, слот снова доступен" : "Слот удалён");
@@ -206,7 +214,7 @@ export function BookingPlanningCalendar() {
       });
       setSlots((current) => current.map((slot) => slot.id !== selected.id ? slot : decision === "confirm"
         ? { ...slot, bookingStatus: result.bookingStatus }
-        : { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined }));
+        : { ...slot, bookingId: null, bookingStatus: null, requestedAt: null, guestName: undefined, guestAvatarUrl: undefined }));
       closeSelected();
       toast.success(decision === "confirm" ? "Запись подтверждена" : "Запрос отклонён, слот снова доступен");
     } catch (cause) {
@@ -244,9 +252,10 @@ export function BookingPlanningCalendar() {
     <div className="not-typeset planning-tools rollapp-body">
       {loading ? <p className="planning-space__status" role="status">Загружаем слоты…</p>
         : error ? <Alert variant="destructive"><AlertDescription>{error}<Button variant="outline" onClick={() => load()}>Повторить</Button></AlertDescription></Alert>
-          : <PlanningCalendar booking createSpace={createSpace} spaceId={BOOKING_CALENDAR_ID}
-            tasks={tasks} columns={columns} onEdit={setSelected} onCreate={createSlot} onSave={() => {}}
-            toolbarActions={toolbarActions} />}
+          : <>{selectedDateNotice && <Alert><AlertDescription>{selectedDateNotice}</AlertDescription></Alert>}
+            <PlanningCalendar booking createSpace={createSpace} spaceId={BOOKING_CALENDAR_ID}
+              tasks={tasks} columns={columns} onEdit={setSelected} onCreate={createSlot} onSave={() => {}}
+              canCreateSchedule={(schedule) => !bookingSlotWindowError(schedule)} toolbarActions={toolbarActions} /></>}
     </div>
     {draft && <NewBookingSlot draft={draft} onPublish={publishSlot} onClose={() => setDraft(current => ({ ...current, open: false }))}
       onAfterClose={() => setDraft(null)} />}

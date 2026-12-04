@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Gift, Send } from "lucide-react";
+import { Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-export function WishlistSnippetImage({ src, fallbackSrc, alt, loading, icon = Gift, className, placeholderClassName }) {
-  return <SnippetImage key={JSON.stringify([src, fallbackSrc])} src={src} fallbackSrc={fallbackSrc} alt={alt} loading={loading} icon={icon} className={className} placeholderClassName={placeholderClassName} />;
+export function WishlistSnippetImage({ src, fallbackSrc, alt, loading, icon = Gift, fallbackText = "", className, placeholderClassName }) {
+  return <SnippetImage key={JSON.stringify([src, fallbackSrc])} src={src} fallbackSrc={fallbackSrc} alt={alt} loading={loading} icon={icon} fallbackText={fallbackText} className={className} placeholderClassName={placeholderClassName} />;
 }
 
-function SnippetImage({ src, fallbackSrc, alt, loading, icon: Icon, className, placeholderClassName }) {
+function SnippetImage({ src, fallbackSrc, alt, loading, icon: Icon, fallbackText, className, placeholderClassName }) {
   const [failedSources, setFailedSources] = useState([]);
   const imageUrl = [src, fallbackSrc].find((url) => url && !failedSources.includes(url));
   return imageUrl ? (
@@ -23,8 +23,14 @@ function SnippetImage({ src, fallbackSrc, alt, loading, icon: Icon, className, p
       onError={() => setFailedSources((current) => [...current, imageUrl])}
     />
   ) : (
-    <span className={placeholderClassName || "wish-card__placeholder"} aria-hidden="true"><Icon size={36} /></span>
+    <span className={placeholderClassName || "wish-card__placeholder"} aria-hidden="true">
+      {fallbackText ? <span className="wish-card__contact-avatar-text">{fallbackText}</span> : <Icon size={36} />}
+    </span>
   );
+}
+
+function avatarText(value = "") {
+  return value.trim().split(/\s+/u).filter(Boolean).slice(0, 2).map(part => [...part][0]).join("").toLocaleUpperCase("ru-RU") || "?";
 }
 
 export function WishlistSnippet({
@@ -49,7 +55,6 @@ export function WishlistSnippet({
   className,
   ...props
 }) {
-  const ContactIcon = contact?.kind === "telegram" ? Send : icon;
   return (
     <Card
       {...props}
@@ -81,7 +86,8 @@ export function WishlistSnippet({
               fallbackSrc={fallbackImageUrl}
               alt=""
               loading={imageLoading}
-              icon={ContactIcon}
+              icon={icon}
+              fallbackText={contact.kind === "telegram" ? avatarText(title) : ""}
               className="wish-card__contact-avatar-image"
               placeholderClassName="wish-card__contact-avatar-placeholder"
             />}
@@ -100,12 +106,13 @@ export function WishlistSnippet({
           {contact.url ? <Button
             nativeButton={false}
             role="link"
+            variant="outline"
             render={<a href={contact.url} target="_blank" rel="noopener noreferrer" />}
             className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2"
             onClick={(event) => event.stopPropagation()}
           >
             {contact.actionLabel}
-          </Button> : <Button className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2" disabled>
+          </Button> : <Button variant="outline" className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2" disabled>
             {contact.missingActionLabel}
           </Button>}
         </footer>

@@ -5,6 +5,7 @@ export const BOOKING_CALENDAR_ID = "booking";
 export const BOOKING_CALENDAR_TITLE = "Календарь для бронирования";
 export const BOOKING_SLOT_TITLE = "Встреча";
 export const BOOKING_CALENDAR_PATH = `/app/planning?tab=calendar&space=${BOOKING_CALENDAR_ID}`;
+export const BOOKING_WINDOW_MS = 365 * 86_400_000;
 
 export function bookingSlotSchedule(slot) {
   const start = new Date(slot.startsAt);
@@ -21,6 +22,7 @@ export function bookingSlotSchedule(slot) {
     bookingStatus: slot.bookingStatus,
     requestedAt: slot.requestedAt,
     guestName: slot.guestName,
+    guestAvatarUrl: slot.guestAvatarUrl,
     startsAt: slot.startsAt,
     endsAt: slot.endsAt,
   };
@@ -39,6 +41,15 @@ export function bookingSlotPayload(schedule, { id, title = BOOKING_SLOT_TITLE } 
     startsAt: start.toISOString(),
     duration: schedule.durationMinutes || 60,
   };
+}
+
+export function bookingSlotWindowError(schedule, now = Date.now()) {
+  const payload = bookingSlotPayload(schedule, { id: "window-check" });
+  if (!payload) return "invalid";
+  const startsAt = Date.parse(payload.startsAt);
+  if (startsAt <= now) return "past";
+  if (startsAt >= now + BOOKING_WINDOW_MS) return "too-far";
+  return "";
 }
 
 export function bookingSlotOverlaps(slots, schedule) {

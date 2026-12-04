@@ -61,7 +61,6 @@ function Fixture() {
    <div className="wish-grid snippet-grid mt-6" data-telegram-channel-reference>
     <WishlistSnippet
      title="Гриненко про ИИ, бизнес и образование"
-     imageUrl="/__snippet-assets/good-a.svg"
      contact={{kind:'telegram',description:'Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',emptyDescription:'Описание канала пока не добавлено',url:'/snippet-destination',actionLabel:'Перейти в канал'}}
      openButton={{'aria-label':'Открыть Telegram-канал',onClick:()=>call('open-channel','telegram-channel')}}
     />

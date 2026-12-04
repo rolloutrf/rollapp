@@ -37,8 +37,10 @@ try {
 
     await page.goto(`${origin}/__birthday-calendar?date=2026-12-03&view=day`);
     await page.locator('[data-calendar-mode="birthdays"]').waitFor();
-    const birthday = page.locator('[data-calendar-event="birthday-1@2026-12-03"] .schedule-event');
+    const birthday = page.locator(".schedule-agenda__row", { hasText: "Анна" }).locator(".schedule-agenda__task");
     await birthday.waitFor();
+    assert.equal(await page.locator(".schedule-timegrid").count(), 0, "Date-only birthdays must not render hourly slots");
+    assert.equal(await page.getByRole("tab", { name: "Неделя", exact: true }).count(), 0);
     assert.match(await birthday.innerText(), /Анна/);
     assert.match(await birthday.getAttribute("aria-description"), /День рождения 3 декабря/);
     assert.equal(await page.getByRole("button", { name: "Синхронизация с Apple Calendar" }).count(), 0);

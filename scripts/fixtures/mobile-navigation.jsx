@@ -12,7 +12,9 @@ import '../../src/index.css';
 function Fixture(){
  useVisualViewport();const[form,setForm]=useState(false);
  // Presentation props only; no SessionProvider, API calls or persisted records.
- const user=new URLSearchParams(location.search).has('guest')?null:{canDiscoverSpheres:true,accountType:'personal'};
+ const user=new URLSearchParams(location.search).has('guest')?null:{
+   canDiscoverSpheres:true,accountType:'personal',enabledPlanningSections:['canvas','notes','kanban','calendar','todo']
+ };
  return <SessionContext.Provider value={{user}}><ToastContext.Provider value={()=>{}}><CollectionNavigationContext.Provider value={{collection:null}}><MobileFormPages>
   <GlobalAppChrome/><PlanningFab/>
   <div className="app-layout app-layout--dark"><main className="app-main"><div className="app-shell-chrome-spacer"/><Routes>

@@ -174,6 +174,11 @@ try{
   assert.equal(channelGeometry.rootBorder,'1px','Telegram channel lost its contact-card border');
   assert.notEqual(channelGeometry.rootBackground,'rgba(0, 0, 0, 0)','Telegram channel lost its contact-card surface');
   assert(Math.abs(channelGeometry.avatar.width-channelGeometry.avatar.height)<.1&&parseFloat(channelGeometry.avatarRadius)>=channelGeometry.avatar.width/2-1,'Telegram avatar is not circular');
+  assert.equal(await channelCard.locator('.wish-card__contact-avatar-text').textContent(),'ГП','Telegram fallback avatar must use the channel title');
+  assert(await channelCard.evaluate(card=>{
+   const root=card.closest('[data-wishlist-snippet]').getBoundingClientRect(),avatar=card.querySelector('.wish-card__contact-avatar').getBoundingClientRect();
+   return Math.abs((avatar.left+avatar.width/2)-(root.left+root.width/2))<=1&&getComputedStyle(card.querySelector('.wish-card__contact-body')).textAlign==='center';
+  }),'Telegram channel content must be centred');
   assert(channelGeometry.link.height>=48&&parseFloat(channelGeometry.linkRadius)>=channelGeometry.link.height/2-1,'Telegram channel link is not a 48px capsule');
   assert.deepEqual({fontSize:channelGeometry.linkFontSize,lineHeight:channelGeometry.linkLineHeight},{fontSize:'18px',lineHeight:'28px'});
   assert(channelGeometry.linkOverflow<=1,'Telegram channel link label overflows');

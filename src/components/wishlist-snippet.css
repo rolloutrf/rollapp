@@ -201,6 +201,17 @@
     height: 100%;
   }
 
+  .wish-card__contact-avatar-text {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 1;
+    font-weight: 680;
+    letter-spacing: .02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .wish-card__contact-avatar-image {
     display: block;
     object-fit: cover;
@@ -319,6 +330,26 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+
+  .wish-card--telegram-channel .wish-card__contact-top {
+    position: relative;
+    justify-content: center;
+  }
+
+  .wish-card--telegram-channel .wish-card__contact-actions {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    flex: 0 0 auto;
+  }
+
+  .wish-card--telegram-channel .wish-card__contact-body {
+    align-items: center;
+    text-align: center;
+  }
+
+  .wish-card--telegram-channel .wish-card__contact-status { align-self: center; }
+  .wish-card--telegram-channel :is(.wish-card__contact-title, .wish-card__contact-description) { width: 100%; }
 
   /* Domain content within the same cover: keep logos legible and status clear
      of the touch drag handle and the menu. */

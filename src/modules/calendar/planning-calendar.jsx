@@ -2,11 +2,12 @@ import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { ControlBar } from "@/components/control-bar";
 import { CalendarSyncButton } from "@/modules/calendar/calendar-sync-button.jsx";
+import { Avatar } from "@/modules/profile/profile-avatar.jsx";
 import { useDeviceCalendar } from "@/modules/calendar/use-device-calendar.js";
 import { calendarTaskSchedules } from "../../../shared/modules/calendar/planning-calendar.js";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, CalendarDays } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
 import { useCalendarGesture } from "@/modules/calendar/use-calendar-gesture.js";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
@@ -53,13 +54,31 @@ function CalendarTaskButton({ task, children, className, onMove, ...props }) {
   </Popover>;
   return <Button variant="ghost" className={className} {...props} {...interaction} onClick={() => { if (!busy) onEdit(task); }}>{children}</Button>;
 }
+function BookingGuest({ task, compact = false }) {
+  const pending = task.bookingStatus === "pending";
+  const name = task.guestName || "Участник";
+  const status = pending ? "Ожидает подтверждения" : "Запись подтверждена";
+  const StatusIcon = pending ? Clock3 : Check;
+  return <span className="schedule-booking-guest" data-compact-guest={compact || undefined} title={`${name} · ${status}`}>
+    <Avatar user={{ name, avatarUrl: task.guestAvatarUrl }} size={compact ? "xs" : "sm"} className="schedule-booking-guest__avatar" />
+    {compact && <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />}
+    <span className="schedule-booking-guest__copy">
+      <strong>{name}</strong>
+      <span className={compact ? "sr-only" : undefined}>{status}</span>
+    </span>
+  </span>;
+}
+
 function EventButton({ task, compact = false, style, onResize, onMove, subscriptions = false, birthdays = false }) {
   const amount = subscriptions && task.subscriptionPrice ? formatSubscriptionPrice(task.subscriptionPrice) : "";
+  const compactBooking = compact && Boolean(task.bookingId);
   return <div className="schedule-event-wrap" style={style} data-calendar-event={task.id} data-compact={compact || undefined}
     data-booking-slot={task.bookingSlot || undefined} data-booked={task.bookingId ? true : undefined}
     data-booking-status={task.bookingStatus || undefined}>
     <CalendarTaskButton task={task} onMove={onMove} className={`schedule-event ${compact ? "schedule-event--compact" : ""}`} data-completed={task.completed || undefined} aria-description={subscriptions ? `Списание ${label(task.dueOn)}${task.location ? `. ${serviceLabel(task.location)}` : ""}` : birthdays ? `День рождения ${label(task.dueOn)}` : `${taskTimeLabel(task)}${task.location ? `. ${task.location}` : ""}`}>
-      <span className="schedule-event__content">{!subscriptions && !birthdays && compact && task.startTime && <span className="schedule-event__start">{task.startTime}</span>}{" "}<span className="schedule-event__title">{task.title}</span>{" "}
+      <span className="schedule-event__content">{!subscriptions && !birthdays && compact && !compactBooking && task.startTime && <span className="schedule-event__start">{task.startTime}</span>}{" "}
+        <span className={compactBooking ? "sr-only" : "schedule-event__title"}>{task.title}</span>{" "}
+        {task.bookingId && <BookingGuest task={task} compact={compactBooking} />}
         {subscriptions ? <span className="schedule-event__subscription-amount schedule-caption">{amount || "Без суммы"}</span>
           : birthdays ? <span className="schedule-caption schedule-event__time">День рождения</span>
             : !compact && <span className="schedule-caption schedule-event__time">{taskTimeLabel(task)}</span>}
@@ -75,14 +94,20 @@ function Agenda({ date, tasks, columns, heading = true, subscriptions = false, b
   return <section className="planning-agenda schedule-agenda" aria-label={`${subscriptions ? "Списания" : birthdays ? "Дни рождения" : "Задачи"} на ${label(date)}`}>
     {heading && <header className="schedule-agenda__header"><h3 className="text-lg font-semibold">{label(date, { weekday: "long", day: "numeric", month: "long" })}</h3></header>}
     {subscriptions && tasks.length > 0 && <SubscriptionDayTotals tasks={tasks} className="schedule-subscription-totals" />}
-    {tasks.length ? tasks.map((task) => <div className="schedule-agenda__row" key={task.id}><CalendarTaskButton task={task} className="schedule-agenda__task" data-completed={task.completed || undefined}><span>{task.title}</span><span className="schedule-caption">{subscriptions ? "Списание по подписке" : birthdays ? "День рождения" : task.bookingSlot ? (task.bookingId ? task.bookingStatus === "pending" ? `Запрос на запись${task.guestName ? `: ${task.guestName}` : ""}` : `Забронирован${task.guestName ? `: ${task.guestName}` : ""}` : "Доступен для бронирования") : task.shared ? `Организатор: ${task.organizer?.name || "пользователь"}` : columns.find((column) => column.id === task.columnId)?.title}</span>{task.location && <span className="schedule-caption">{subscriptions ? serviceLabel(task.location) : task.location}</span>}{task.relatedItems?.length > 0 && <span className="schedule-caption">{task.relatedItems.map((item) => item.title).join(", ")}</span>}</CalendarTaskButton>{!birthdays && <span className="schedule-caption schedule-agenda__time">{subscriptions ? (task.subscriptionPrice ? formatSubscriptionPrice(task.subscriptionPrice) : "Без суммы") : taskTimeLabel(task)}</span>}</div>) : <p className="text-muted-foreground">{subscriptions ? "На этот день списаний нет." : birthdays ? "На этот день дней рождения нет." : "На этот день планов нет."}</p>}
+    {tasks.length ? tasks.map((task) => <div className="schedule-agenda__row" key={task.id}><CalendarTaskButton task={task} className="schedule-agenda__task" data-completed={task.completed || undefined} aria-description={subscriptions ? `Списание ${label(task.dueOn)}${task.location ? `. ${serviceLabel(task.location)}` : ""}` : birthdays ? `День рождения ${label(task.dueOn)}` : undefined}>
+      <span>{task.title}</span>
+      {task.bookingId && <BookingGuest task={task} />}
+      {!task.bookingId && <span className="schedule-caption">{subscriptions ? "Списание по подписке" : birthdays ? "День рождения" : task.bookingSlot ? "Доступен для бронирования" : task.shared ? `Организатор: ${task.organizer?.name || "пользователь"}` : columns.find((column) => column.id === task.columnId)?.title}</span>}
+      {task.location && <span className="schedule-caption">{subscriptions ? serviceLabel(task.location) : task.location}</span>}
+      {task.relatedItems?.length > 0 && <span className="schedule-caption">{task.relatedItems.map((item) => item.title).join(", ")}</span>}
+    </CalendarTaskButton>{!birthdays && <span className="schedule-caption schedule-agenda__time">{subscriptions ? (task.subscriptionPrice ? formatSubscriptionPrice(task.subscriptionPrice) : "Без суммы") : taskTimeLabel(task)}</span>}</div>) : <p className="text-muted-foreground">{subscriptions ? "На этот день списаний нет." : birthdays ? "На этот день дней рождения нет." : "На этот день планов нет."}</p>}
   </section>;
 }
 
-function Timeline({ dates, selected, today, tasks, onSelect, onCreate, booking = false, subscriptions = false, birthdays = false }) {
+function Timeline({ dates, selected, today, tasks, onSelect, onCreate, canCreateSchedule, booking = false, subscriptions = false, birthdays = false }) {
   const { saveSchedule, dropTask, allowDrop, busy, cancelInteractionRef, sourceTasks } = useContext(CalendarActions);
   const scroll = useRef(null);
-  const { preview, beginMove, beginRange, beginResize, guardClick, resetClick } = useCalendarGesture({ scroll, sourceTasks, scopeKey: dates.join(), busy, onCreate, saveSchedule, cancelInteractionRef });
+  const { preview, beginMove, beginRange, beginResize, guardClick, resetClick } = useCalendarGesture({ scroll, sourceTasks, scopeKey: dates.join(), busy, onCreate, saveSchedule, canCreate: canCreateSchedule, cancelInteractionRef });
   const [now, setNow] = useState(() => new Date());
   const dateSignature = dates.join();
   const hasAllDayTasks = tasks.some((task) => dates.includes(task.dueOn) && task.startTime === "00:00" && task.durationMinutes === 1440);
@@ -128,7 +153,11 @@ function Timeline({ dates, selected, today, tasks, onSelect, onCreate, booking =
       <div className="schedule-timegrid__body">
         <div className="schedule-hour-labels" aria-hidden="true">{Array.from({ length: 24 }, (_, hour) => <span key={hour} className="schedule-caption" style={{ top: hour * 96 }}>{minutesTime(hour * 60)}</span>)}</div>
         {dates.map((date) => <div className="schedule-time-column" key={date} data-date={date} role="group" aria-label={label(date)} data-weekend={[0, 6].includes(dateFromKey(date).getDay()) || undefined} onDragOver={allowDrop} onDrop={(event) => dropTask(event, date, minuteAt(event, event.currentTarget))}>
-          {Array.from({ length: 48 }, (_, slot) => <Button variant="ghost" key={slot} className="schedule-slot" aria-label={`${booking ? "Добавить слот" : subscriptions ? "Добавить подписку" : birthdays ? "Добавить день рождения" : "Добавить задачу"} ${label(date)}, ${minutesTime(slot * 30)}`} onPointerDown={(event) => beginRange(event, date)} onClick={(event) => { if (busy) return; onCreate({ dueOn: date, startTime: minutesTime(slot * 30), durationMinutes: slot === 47 ? 30 : 60 }); }} />)}
+          {Array.from({ length: 48 }, (_, slot) => {
+            const schedule = { dueOn: date, startTime: minutesTime(slot * 30), durationMinutes: slot === 47 ? 30 : 60 };
+            const createEnabled = !canCreateSchedule || canCreateSchedule(schedule);
+            return <Button variant="ghost" key={slot} className="schedule-slot" disabled={!createEnabled} aria-label={`${booking ? "Добавить слот" : subscriptions ? "Добавить подписку" : birthdays ? "Добавить день рождения" : "Добавить задачу"} ${label(date)}, ${schedule.startTime}`} onPointerDown={createEnabled ? (event) => beginRange(event, date) : undefined} onClick={() => { if (!busy && createEnabled) onCreate(schedule); }} />;
+          })}
           {layoutCalendarEvents(rendered.filter((task) => task.dueOn === date)).map(({ task, start, end, lane, lanes }) => <EventButton key={task.id} task={task} compact={end - start < 60} subscriptions={subscriptions} birthdays={birthdays} onResize={beginResize} onMove={beginMove} style={{ position: "absolute", top: start * 1.6, height: (end - start) * 1.6 - 2, left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} />)}
           {preview && preview.kind !== "resize" && preview.date === date && <div className="schedule-range" data-calendar-preview={preview.kind} aria-live="polite" style={{ top: timeMinutes(preview.startTime) * 1.6, height: preview.durationMinutes * 1.6 }}><span className={preview.kind === "move" ? "sr-only" : undefined}>{preview.task && <strong>{preview.task.title} · </strong>}{taskTimeLabel(preview)}</span></div>}
           {date === today && <div role="img" className="schedule-now" style={{ top: (now.getHours() * 60 + now.getMinutes()) * 1.6 }} aria-label={`Сейчас ${minutesTime(now.getHours() * 60 + now.getMinutes())}`} />}
@@ -137,7 +166,7 @@ function Timeline({ dates, selected, today, tasks, onSelect, onCreate, booking =
     </div><ScrollBar orientation="horizontal" />
   </ScrollArea>;
 }
-export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate, onSave, spaceId = "main", subscriptionTransport, deviceSync = false, createSpace, booking = false, subscriptions = false, birthdays = false, toolbarActions = null }) {
+export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate, onSave, spaceId = "main", subscriptionTransport, deviceSync = false, createSpace, booking = false, subscriptions = false, birthdays = false, canCreateSchedule, toolbarActions = null }) {
   const tasks = sourceTasks;
   // Display slots are projections. Editing must always start from stored data.
   const editTask = (task) => onEdit(sourceTasks.find((item) => item.id === (task.sourceId || task.id)) || task);
@@ -145,7 +174,9 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
   const deviceCalendar = useDeviceCalendar(spaceId, deviceSync, subscriptionTransport);
   const today = localDateKey(new Date());
   const selected = isPlanningDate(search.get("date")) ? search.get("date") : today;
-  const view = CALENDAR_VIEWS.some((item) => item.id === search.get("view")) ? search.get("view") : "month";
+  const dateOnly = subscriptions || birthdays;
+  const availableViews = CALENDAR_VIEWS.filter((item) => !dateOnly || item.id !== "week");
+  const view = availableViews.some((item) => item.id === search.get("view")) ? search.get("view") : "month";
   const mobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -222,7 +253,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
     if (event.target.closest('input, textarea, [contenteditable="true"], [data-slot="popover-content"], [data-calendar-sync]') || !(event.metaKey || event.ctrlKey)) return;
     if (["ArrowLeft", "ArrowRight"].includes(event.key)) { event.preventDefault(); navigate(shiftCalendarDate(selected, view, event.key === "ArrowLeft" ? -1 : 1)); }
     if (event.key.toLowerCase() === "t") { event.preventDefault(); navigate(today); }
-    const mode = CALENDAR_VIEWS[Number(event.key) - 1];
+    const mode = availableViews[Number(event.key) - 1];
     if (mode) { event.preventDefault(); navigate(selected, mode.id); }
   };
   const navigation = <div className="schedule-navigation"><Button data-control-icon variant="outline" size="icon" className="rounded-full" aria-label="Предыдущий период" onClick={() => navigate(shiftCalendarDate(selected, view, -1))}><ChevronLeft /></Button><Button variant="outline" className="schedule-current-date rounded-full" aria-description="Перейти к сегодняшней дате" title="Перейти к сегодняшней дате" onClick={() => navigate(today)}><span className="sr-only">Сегодня. Выбрано: </span><span className="hidden xl:inline">{label(selected, { day: "numeric", month: "long", year: "numeric" })}, {label(selected, { weekday: "long" })}</span><span className="xl:hidden">{label(selected, { day: "2-digit", month: "2-digit" })}<span className="schedule-current-date__weekday">, {label(selected, { weekday: "short" })}</span></span></Button><Button data-control-icon variant="outline" size="icon" className="rounded-full" aria-label="Следующий период" onClick={() => navigate(shiftCalendarDate(selected, view, 1))}><ChevronRight /></Button></div>;
@@ -234,7 +265,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
     <Tabs value={view} onValueChange={(value) => navigate(selected, value)} className="schedule-window">
       <ControlBar className="schedule-toolbar">
         {navigation}
-        <TabsList className="rounded-full" aria-label="Вид календаря">{CALENDAR_VIEWS.filter((item) => item.id !== "list").map((item, index) => <TabsTrigger className="rounded-full" key={item.id} value={item.id} title={`⌘ / Ctrl + ${index + 1}`}>{item.label}</TabsTrigger>)}</TabsList>
+        <TabsList className="rounded-full" aria-label="Вид календаря">{availableViews.filter((item) => item.id !== "list").map((item, index) => <TabsTrigger className="rounded-full" key={item.id} value={item.id} title={`⌘ / Ctrl + ${index + 1}`}>{item.label}</TabsTrigger>)}</TabsList>
         <div className="schedule-window-actions">{toolbarActions}{!booking && !subscriptions && !birthdays && <CalendarSyncButton spaceId={spaceId} transport={subscriptionTransport} onUpdate={deviceCalendar.refresh} />}</div>
       </ControlBar>
       {subscriptions && <div className="schedule-subscription-summary">
@@ -262,7 +293,10 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
               </Button>
             </div>;
           })}</div></div>{mobile && <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={false} />}</TabsContent>
-          {['day', 'week'].map((mode) => <TabsContent key={mode} value={mode} className="schedule-timeline-panel">{view === mode && <Timeline dates={mode === 'week' ? calendarWeek(selected) : [selected]} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} booking={booking} subscriptions={subscriptions} birthdays={birthdays} />}</TabsContent>)}
+          <TabsContent value="day" className={dateOnly ? "schedule-list-panel" : "schedule-timeline-panel"}>{view === "day" && (dateOnly
+            ? <Agenda date={selected} tasks={dayTasks} {...agendaProps} />
+            : <Timeline dates={[selected]} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />)}</TabsContent>
+          {!dateOnly && <TabsContent value="week" className="schedule-timeline-panel">{view === "week" && <Timeline dates={calendarWeek(selected)} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />}</TabsContent>}
           <TabsContent value="year" className="schedule-year-panel"><div className="schedule-year">{Array.from({ length: 12 }, (_, index) => <MiniMonth key={index} month={`${selected.slice(0, 4)}-${String(index + 1).padStart(2, "0")}-01`} selected={selected} today={today} tasks={visible} onSelect={(date) => navigate(date, "day")} onOpenMonth={(date) => navigate(date, "month")} />)}</div></TabsContent>
           <TabsContent value="list" className="schedule-list-panel">{listContent}</TabsContent>
         </div>

@@ -26,6 +26,7 @@ future.setUTCDate(future.getUTCDate() + 2);
 const date = future.toISOString().slice(0, 10);
 const baseSlot = { startsAt: `${date}T09:00:00Z`, endsAt: `${date}T10:00:00Z` };
 const paymentMethod = params.get("payment");
+const browsingAsVisitor = params.get("viewer") === "visitor";
 const paymentUrl = "https://pay.vtb.ru/?order-id=fixture%2Fconsultation";
 const payment = paymentMethod === "link" ? { paymentUrl }
   : paymentMethod === "qr" ? { paymentQr: await QRCode.toDataURL(paymentUrl) } : null;
@@ -36,7 +37,7 @@ const initialSlot = payment && mode === "visitor" && sessionStorage.getItem(paym
   ? { ...open, ...payment, ...reservation } : open;
 const booked = {
   startsAt: `${date}T10:00:00Z`, endsAt: `${date}T11:00:00Z`, id: "booked", bookingId: "booking", bookingStatus: "confirmed", title: "Встреча по итогам недели",
-  bookedByMe: !owner, ...(owner && { guestName: "Светлана" }),
+  bookedByMe: !owner, ...(owner && { guestName: "Светлана", guestAvatarUrl: "" }),
 };
 const announcement = {
   id: "announcement", createdAt: baseSlot.startsAt, title: "Открыта запись на ноябрь",
@@ -56,6 +57,9 @@ const endpoint = `/profile/host/${section}`;
 const openBooking = `${endpoint}/open/bookings/open-booking`;
 if (routing) {
   const account = { ...profile, id: "owner", accountType: "personal" };
+  const viewerAccount = browsingAsVisitor
+    ? { id: "visitor", username: "visitor", name: "Посетитель", accountType: "personal" }
+    : account;
   const collection = {
     profile: account,
     lists: [
@@ -63,20 +67,20 @@ if (routing) {
       { id: `${spaceId}-list`, title: spaceId === "media" ? "Медиатека" : "Подборка", space: spaceId, privacy: "public" },
     ],
     wishes: [{ id: "film", title: "Фильм для вечера", space: spaceId, listIds: [`${spaceId}-list`], status: "active", userId: account.id }],
-    groups: [], isOwner: true, followersCount: 0, followingCount: 0,
+    groups: [], isOwner: !browsingAsVisitor, followersCount: 0, followingCount: 0,
   };
   api.get = async path => {
-    if (path === "/me") return { user: routing === "booking" ? null : account };
+    if (path === "/me") return { user: routing === "booking" ? null : viewerAccount };
     if (path === "/sphere-shares/incoming") return { shares: [] };
     if (path === "/dashboard" || path === "/profile/host") return collection;
     if (path === "/gift-suggestions") return { items: [] };
-    if (path.startsWith("/sphere-shares/context?")) return { isOwner: true, requests: [] };
+    if (path.startsWith("/sphere-shares/context?")) return { isOwner: collection.isOwner, requests: [] };
     if (path.startsWith("/catalog?")) return { items: [], total: 0 };
     if (path === "/wishlist-business/" + spaceId + "/accounts") return { accounts: [] };
     if (path === "/personal-offers") return { offers: [], nextOffset: null };
     if (path === `/wishlist-business/${spaceId}/offers` || path === `/wishlist-business/${spaceId}/sales`) return { items: [] };
     if (path === "/profile/host/calendar" || path === "/profile/host/calendar?summary=1" || path === "/profile/host/announcements") {
-      return { ...snapshot, isOwner: routing !== "booking" };
+      return { ...snapshot, isOwner: routing !== "booking" && collection.isOwner };
     }
     throw new Error(`Unexpected GET ${path}`);
   };

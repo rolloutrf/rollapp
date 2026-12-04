@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOOKING_CALENDAR_PATH, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule } from "./booking-calendar.js";
+import { BOOKING_CALENDAR_PATH, bookingSlotOverlaps, bookingSlotPayload, bookingSlotSchedule, bookingSlotWindowError } from "./booking-calendar.js";
 
 test("booking slots round-trip through the local calendar schedule", () => {
   const schedule = { dueOn: "2026-02-03", startTime: "10:30", durationMinutes: 45 };
@@ -22,6 +22,7 @@ test("booking slots round-trip through the local calendar schedule", () => {
     bookingStatus: undefined,
     requestedAt: undefined,
     guestName: undefined,
+    guestAvatarUrl: undefined,
     startsAt: slot.startsAt,
     endsAt: slot.endsAt,
   });
@@ -34,4 +35,11 @@ test("booking calendar rejects invalid local times and detects interval overlap"
   const slots = [{ ...existing, endsAt: new Date(Date.parse(existing.startsAt) + 60 * 60_000).toISOString() }];
   assert.equal(bookingSlotOverlaps(slots, { dueOn: "2026-02-03", startTime: "10:45", durationMinutes: 30 }), true);
   assert.equal(bookingSlotOverlaps(slots, { dueOn: "2026-02-03", startTime: "11:00", durationMinutes: 30 }), false);
+});
+
+test("booking slot creation reports past and out-of-window intervals separately", () => {
+  const now = new Date("2026-12-04T12:00:00+03:00").getTime();
+  assert.equal(bookingSlotWindowError({ dueOn: "2026-12-04", startTime: "11:30", durationMinutes: 60 }, now), "past");
+  assert.equal(bookingSlotWindowError({ dueOn: "2026-12-04", startTime: "12:30", durationMinutes: 60 }, now), "");
+  assert.equal(bookingSlotWindowError({ dueOn: "2027-12-05", startTime: "12:30", durationMinutes: 60 }, now), "too-far");
 });

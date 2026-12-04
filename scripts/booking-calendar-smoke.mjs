@@ -46,7 +46,7 @@ try {
     await requestDialog.getByRole("heading", { name: "Запрос на запись", exact: true }).waitFor();
     await requestDialog.getByText("Алексей хочет забронировать это время. Подтвердите или отклоните запрос.", { exact: true }).waitFor();
     await requestDialog.getByRole("button", { name: "Подтвердить", exact: true }).click();
-    await page.getByText("Запись подтверждена", { exact: true }).waitFor();
+    await page.getByLabel("Notifications alt+T").getByText("Запись подтверждена", { exact: true }).waitFor();
     await page.locator('[data-calendar-event="requested"][data-booking-status="confirmed"]').waitFor();
     await requestDialog.waitFor({ state: "hidden" });
     assert.equal(new URL(page.url()).searchParams.has("booking"), false, "Handled notification intent stayed in the URL");
@@ -62,6 +62,16 @@ try {
     await page.getByRole("menuitem", { name: "Подписки", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.locator('[data-calendar-event="booked"][data-booked]').waitFor();
+    await page.locator('[data-calendar-event="booked"][data-booking-status="confirmed"]').getByRole("img", { name: "Светлана" }).waitFor();
+    assert.match(await page.locator('[data-calendar-event="booked"]').innerText(), /Светлана.*Запись подтверждена/s);
+    assert.match(await page.locator('[data-calendar-event="paid"]').innerText(), /Ярик.*Ожидает подтверждения/s);
+    const shortBooking = page.locator('[data-calendar-event="short"][data-compact][data-booking-status="confirmed"]');
+    await shortBooking.getByRole("img", { name: "Елена" }).waitFor();
+    assert(await shortBooking.locator("[data-compact-guest] strong").evaluate(node => {
+      const name = node.getBoundingClientRect();
+      const slot = node.closest("[data-calendar-event]").getBoundingClientRect();
+      return name.height > 0 && name.top >= slot.top && name.bottom <= slot.bottom;
+    }), "The guest name must be readable inside a 15-minute booking");
     assert.equal(await page.getByRole("button", { name: "Копировать ссылку на бронирование" }).count(), 1);
     assert.equal(await page.getByRole("link", { name: "Открыть страницу бронирования" }).getAttribute("href"), "/host/calendar/book");
 
@@ -99,6 +109,17 @@ try {
     await page.locator(`[data-calendar-event="${createdId}"] .schedule-event`).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Убрать слот", exact: true }).click();
     await page.locator(`[data-calendar-event="${createdId}"]`).waitFor({ state: "hidden" });
+
+    const past = await page.evaluate(() => {
+      const date = new Date();
+      date.setDate(date.getDate() - 1);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    });
+    await page.goto(`${origin}/app/planning?tab=calendar&space=booking&date=${past}&view=day`);
+    await page.getByText("Этот день уже прошёл. Слоты можно добавлять только на будущее.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Добавить слот/ }).count(), 48);
+    assert.equal(await page.getByRole("button", { name: /^Добавить слот/, disabled: true }).count(), 48);
+    assert.equal(await page.locator("[data-calendar-preview]").count(), 0);
 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(errors, []);

@@ -192,6 +192,7 @@ private struct NativeWishFundraiserPanel: View {
     @State private var amount = ""
     @State private var confirmation: UInt64?
     @State private var card: NativeFundraiserDemoCard?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var cardReady = false
     @State private var cardError: String?
     @State private var cardNotice: String?
@@ -410,42 +411,11 @@ private struct NativeWishFundraiserPanel: View {
     }
 
     private var footer: some View {
-        RollappFlowLayout {
-            if editing {
-                action(fund == nil ? "Открыть сбор" : "Сохранить", primary: true, run: saveTarget)
-                    .disabled(!ready || enteredTarget == nil)
-                action("Отмена") { editing = false; field = nil }.disabled(busy)
-            } else if canEdit {
-                if let fund {
-                    if purchase != nil {
-                        action("Подтвердить покупку", primary: true, run: buyWithDemoCard).disabled(!ready || !cardReady)
-                        action("Отмена") { purchase = nil }.disabled(busy)
-                    } else {
-                        if card == nil {
-                            action("Выпустить карту", primary: true, run: issueCard)
-                                .accessibilityLabel("Выпустить виртуальную карту").disabled(!ready || !cardReady)
-                        } else {
-                            action(wide ? "Эмулировать покупку" : "Покупка", primary: true, run: confirmDemoPurchase)
-                                .accessibilityLabel("Эмулировать покупку").disabled(!ready || !cardReady || demoPurchaseAmount == nil)
-                        }
-                        action("Изменить цель", run: editTarget).disabled(!ready)
-                        if fund.status == .closed {
-                            action("Возобновить") {
-                                Task { _ = await fundraiser.save(target: fund.target, accepting: true, using: store) }
-                            }
-                            .disabled(!ready)
-                        }
-                    }
-                } else {
-                    action("Организовать сбор", primary: true, run: editTarget).disabled(!ready)
-                }
-            } else if canContribute {
-                action(pending == nil ? "Внести роллы" : "Проверить взнос", primary: true, run: confirmContribution)
-                    .disabled(busy || fundraiser.reading || fundraiser.storageError != nil ||
-                              (pending == nil && (!ready || enteredAmount == nil)))
-            } else if canSignIn {
-                action("Войти", primary: true, run: signIn)
-            }
+        let paired = wide && !dynamicTypeSize.isAccessibilitySize && (editing || purchase != nil)
+        let layout = paired ? AnyLayout(HStackLayout(spacing: RollappStyle.gap))
+            : AnyLayout(VStackLayout(spacing: RollappStyle.gap))
+        return VStack(spacing: RollappStyle.gap) {
+            layout { fundraiserActions }
             if error != nil {
                 action(data == nil ? "Повторить" : "Обновить сбор") {
                     fundraiser.restorePending()
@@ -458,11 +428,49 @@ private struct NativeWishFundraiserPanel: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var fundraiserActions: some View {
+        if editing {
+            action(fund == nil ? "Открыть сбор" : "Сохранить", primary: true, run: saveTarget)
+                .disabled(!ready || enteredTarget == nil)
+            action("Отмена") { editing = false; field = nil }.disabled(busy)
+        } else if canEdit {
+            if let fund {
+                if purchase != nil {
+                    action("Подтвердить покупку", primary: true, run: buyWithDemoCard).disabled(!ready || !cardReady)
+                    action("Отмена") { purchase = nil }.disabled(busy)
+                } else {
+                    if card == nil {
+                        action("Выпустить карту", primary: true, run: issueCard)
+                            .accessibilityLabel("Выпустить виртуальную карту").disabled(!ready || !cardReady)
+                    } else {
+                        action(wide ? "Эмулировать покупку" : "Покупка", primary: true, run: confirmDemoPurchase)
+                            .accessibilityLabel("Эмулировать покупку").disabled(!ready || !cardReady || demoPurchaseAmount == nil)
+                    }
+                    action("Изменить цель", run: editTarget).disabled(!ready)
+                    if fund.status == .closed {
+                        action("Возобновить") {
+                            Task { _ = await fundraiser.save(target: fund.target, accepting: true, using: store) }
+                        }
+                        .disabled(!ready)
+                    }
+                }
+            } else {
+                action("Организовать сбор", primary: true, run: editTarget).disabled(!ready)
+            }
+        } else if canContribute {
+            action(pending == nil ? "Внести роллы" : "Проверить взнос", primary: true, run: confirmContribution)
+                .disabled(busy || fundraiser.reading || fundraiser.storageError != nil ||
+                          (pending == nil && (!ready || enteredAmount == nil)))
+        } else if canSignIn {
+            action("Войти", primary: true, run: signIn)
+        }
     }
 
     private func action(_ title: String, primary: Bool = false, run: @escaping () -> Void) -> some View {
-        Button(title, action: run).buttonStyle(RollappPageActionStyle(filled: primary))
+        Button(title, action: run).buttonStyle(RollappPageActionStyle(filled: primary, stretches: true))
     }
 
     private func editTarget() {

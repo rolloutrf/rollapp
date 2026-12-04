@@ -1,14 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   cardRectOverlapRatio,
-  GROUP_INTENT_DELAY_MS,
   reorderCards,
   reorderCardToTarget,
   resolveCardHoverMode,
-  resolveConfirmedGroupDrop,
 } from "@/lib/card-order";
 
 import { createCardDragPreview, guardDragClick } from "@/lib/card-drag-preview";
+import { useConfirmedGroupIntent } from "@/hooks/use-confirmed-group-intent";
 
 const TOUCH_HOLD_DELAY_MS = 260;
 const POINTER_DRAG_THRESHOLD_PX = 9;
@@ -43,10 +42,7 @@ export function useCardReorder({
   const pointerCleanupRef = useRef(null);
   const autoScrollFrameRef = useRef(null);
   const autoScrollTimeRef = useRef(null);
-  const groupTimerRef = useRef(null);
   const reorderTimerRef = useRef(null);
-  const groupIntentTargetRef = useRef("");
-  const armedGroupTargetRef = useRef("");
   const ghostRef = useRef(null);
   const ghostSizeRef = useRef({ width: 0, height: 0 });
   const flipPositionsRef = useRef(new Map());
@@ -57,7 +53,8 @@ export function useCardReorder({
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [announcement, setAnnouncement] = useState("");
-  const [groupTarget, setGroupTarget] = useState("");
+  const groupIntent = useConfirmedGroupIntent();
+  const groupTarget = groupIntent.armedTarget;
 
   itemsRef.current = items;
   onItemsChangeRef.current = onItemsChange;
@@ -132,27 +129,10 @@ export function useCardReorder({
     pointerCleanupRef.current = null;
   };
 
-  const clearGroupIntent = () => {
-    clearTimeout(groupTimerRef.current);
-    groupTimerRef.current = null;
-    groupIntentTargetRef.current = "";
-    armedGroupTargetRef.current = "";
-    setGroupTarget("");
-  };
+  const clearGroupIntent = groupIntent.clear;
 
   const armGroupIntent = (drag, target) => {
-    if (!target || groupIntentTargetRef.current === target) return;
-    clearTimeout(groupTimerRef.current);
-    groupIntentTargetRef.current = target;
-    armedGroupTargetRef.current = "";
-    setGroupTarget("");
-    groupTimerRef.current = window.setTimeout(() => {
-      groupTimerRef.current = null;
-      if (pointerDragRef.current !== drag || !drag.active || groupIntentTargetRef.current !== target) return;
-      armedGroupTargetRef.current = target;
-      setGroupTarget(target);
-      navigator.vibrate?.(12);
-    }, GROUP_INTENT_DELAY_MS);
+    groupIntent.arm(target, () => pointerDragRef.current === drag && drag.active);
   };
 
   const resolvePointerTarget = (drag, clientX, clientY) => {
@@ -386,11 +366,10 @@ export function useCardReorder({
     if (drag.pendingTargetId || drag.clientX !== event.clientX || drag.clientY !== event.clientY) {
       updateDragPosition(drag, event.clientX, event.clientY, true);
     }
-    const confirmedGroupTarget = resolveConfirmedGroupDrop({
+    const confirmedGroupTarget = groupIntent.confirmed(
+      resolveDragIntent(drag, event.clientX, event.clientY).groupTarget,
       groupingEnabled,
-      armedTarget: armedGroupTargetRef.current,
-      dragTarget: resolveDragIntent(drag, event.clientX, event.clientY).groupTarget,
-    });
+    );
     if (groupingEnabled && confirmedGroupTarget) {
       const [targetType, targetId] = confirmedGroupTarget.split(":");
       finishDrag(drag, { persist: false });
@@ -496,7 +475,6 @@ export function useCardReorder({
     removeGhost();
     return () => {
       clearTimeout(pointerTimerRef.current);
-      clearTimeout(groupTimerRef.current);
       clearPointerListeners();
       clickGuardCleanupRef.current?.();
       releasePointerCapture(pointerDragRef.current);

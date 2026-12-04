@@ -57,7 +57,8 @@ api.get = async (path) => {
     if (params.has("hold-profile-session") && !state.sessionReleased) await new Promise(resolve => {
       state.releaseSession = () => { state.sessionReleased = true; resolve(); };
     });
-    return { user: params.has("guest") ? null : owner ? { ...business, accountType: "business", businessCategory, sellerSpace } : { ...user, username: "owner", accountType: "personal" } };
+    const enabledPlanningSections = params.has("profile-sections") ? ["calendar"] : [];
+    return { user: params.has("guest") ? null : owner ? { ...business, accountType: "business", businessCategory, sellerSpace, enabledPlanningSections } : { ...user, username: "owner", accountType: "personal" } };
   }
   if (path === "/sphere-shares/incoming") {
     if (params.has("profile-sections") && !state.accessReleased) await new Promise(resolve => {
@@ -65,7 +66,8 @@ api.get = async (path) => {
     });
     return { shares: [] };
   }
-  if (params.has("profile-sections") && path === "/profile/studio/calendar") return { profile: business, isOwner: true, slots: [] };
+  if (params.has("profile-sections") && path === "/planning/spaces?kind=calendar") return { spaces: [] };
+  if (params.has("profile-sections") && ["/profile/studio/calendar", "/profile/studio/calendar?summary=1"].includes(path)) return { profile: business, isOwner: true, slots: [] };
   if (params.has("brand-certificates") && path === "/catalog/brands?space=products") {
     return { brands: [{ id: "brand", label: "BORK", slug: "bork.ru" }] };
   }

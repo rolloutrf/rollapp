@@ -969,6 +969,10 @@ for (const file of sourceFiles) {
       // Messaging, group fundraising and digital contact cards keep modal panels on phones.
       assert(["src/components/form-surface.jsx", "src/components/messenger.jsx", "src/components/wish-group-fundraiser.jsx", "src/modules/contacts/contact-card-dialog.jsx"].includes(relativeFile), `${relativeFile}: use the responsive form-surface composition for mobile form pages`);
     }
+    if (relativeFile !== "src/components/form-surface.jsx") {
+      assert(!/import\s*\{[^}]*\bDrawerFooter\b[^}]*\}\s*from\s*["'][^"']*\/ui\/drawer(?:\.jsx)?["']/.test(source),
+        `${relativeFile}: use the product DrawerFooter from form-surface for shared action geometry`);
+    }
     assert(!source.includes("@base-ui/react"), `Base UI must only be imported by owned shadcn components: ${relativeFile}`);
   }
   if (file.startsWith(`${uiDir}${path.sep}`)) continue;

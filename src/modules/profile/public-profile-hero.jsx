@@ -74,6 +74,7 @@ export function PublicProfileHero({
           toSection={section => `${publicPublicationPath(profile, section)}?${tab}`}
           state={{ publicationListId }}
           manageCalendar={isOwner && business}
+          hideCalendar={isOwner && !business}
           onlySections={activeSpace === "products" ? null : ["calendar"]} />}
       </ControlBar>
     </section>

@@ -14,12 +14,12 @@ const edgeSpeed = (point, start, end) => {
 
 // The original event/handle remains mounted and owns capture throughout the
 // gesture. A projected destination never participates in pointer hit-testing.
-export function useCalendarGesture({ scroll, sourceTasks, scopeKey, busy, onCreate, saveSchedule, cancelInteractionRef }) {
+export function useCalendarGesture({ scroll, sourceTasks, scopeKey, busy, onCreate, saveSchedule, canCreate, cancelInteractionRef }) {
   const session = useRef(null);
   const skipClick = useRef(false);
   const runtime = useRef(null);
   const [preview, setPreview] = useState(null);
-  runtime.current = { sourceTasks, busy, onCreate, saveSchedule };
+  runtime.current = { sourceTasks, busy, onCreate, saveSchedule, canCreate };
 
   const finish = () => {
     const active = session.current;
@@ -86,6 +86,9 @@ export function useCalendarGesture({ scroll, sourceTasks, scopeKey, busy, onCrea
       active.patch = kind === "move" ? calendarMoveBy(task, target?.dataset.date || task.dueOn, delta)
         : kind === "resize" ? calendarResizeBy(task, delta)
         : calendarRange(active.firstMinute, minuteAt(active.y, column));
+      if (kind === "range" && active.valid && runtime.current.canCreate) {
+        active.valid = runtime.current.canCreate({ dueOn: date, ...active.patch });
+      }
       if (active.ghost) {
         active.ghost.style.left = `${active.x - active.offsetX}px`;
         active.ghost.style.top = `${active.y - active.offsetY}px`;

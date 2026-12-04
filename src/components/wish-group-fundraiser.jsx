@@ -181,7 +181,10 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
     } else if (fund && data.isOwner) {
       actions = <>
         {cardActions}
-        {!confirmingPurchase && <Button type="button" variant={cardActions ? "outline" : "default"} disabled={busy} onClick={() => { setTarget(String(fund.target)); setEditing(true); }}>Изменить цель</Button>}
+        {!confirmingPurchase && <Button type="button" variant={cardActions ? "outline" : "default"} disabled={busy} aria-label="Изменить цель" onClick={() => { setTarget(String(fund.target)); setEditing(true); }}>
+          <span className="[[data-overlay-compact]_&]:hidden">Изменить цель</span>
+          <span className="hidden [[data-overlay-compact]_&]:inline">Цель</span>
+        </Button>}
         {!confirmingPurchase && fund.status === "closed" && <Button type="button" variant="outline" disabled={busy} onClick={() => mutate(async () => {
           const result = await request.patch(endpoint, { target: fund.target, accepting: true });
           if (alive.current) setData(current => ({ ...current, ...result }));
