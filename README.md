@@ -59,7 +59,7 @@ The [Android client](android/README.md) uses Jetpack Compose. The [Android workf
 
 ## macOS app
 
-Rollapp for macOS is a native AppKit/SwiftUI client of the production JSON API. It has a Dock icon, native menus, Keychain-backed session storage and native screens for Wishlist, catalog, planning, personal spheres, orders and rolls. Product navigation does not embed WebKit or open external HTTP pages. Yandex ID is shown only by the system `ASWebAuthenticationSession` with PKCE. The app requires macOS 12 or later and an internet connection.
+Rollapp for macOS is a native AppKit/SwiftUI client of the production JSON API. It includes editable planning, basic Wishlist editing and read-only views for catalog, personal spheres, orders and rolls. Sign-in uses a one-time code with PKCE and stores the resulting session in Keychain. Approve the code on a signed-in device under «Профиль → Приложение iPhone». The client rejects HTTP redirects and does not open a browser or embed WebKit. It requires macOS 12 or later and an internet connection.
 
 Build the universal Apple Silicon and Intel app on a Mac with Xcode Command Line Tools:
 
