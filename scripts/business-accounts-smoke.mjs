@@ -187,18 +187,14 @@ try {
     assert.deepEqual(await page.evaluate(() => window.clientAccessReads.filter(path => path.includes("access") || path.includes("sphere-shares"))), [
       "/sphere-shares/incoming", "/sphere-shares/incoming",
     ]);
-    const menu = page.getByRole("button", { name: "Открыть переключатель сфер", exact: true });
-    await menu.click();
-    const services = page.getByRole("navigation", { name: "Сервисы и сферы Rollapp" });
-    await services.waitFor();
-    assert.deepEqual(await services.getByRole("link").allTextContents(), ["Вишлист", "Клиенты"]);
-    assert.equal(await services.getByRole("link", { name: "Клиенты", exact: true }).getAttribute("aria-current"), "page");
+    assert.equal(await page.getByRole("button", { name: "Открыть переключатель сфер", exact: true }).count(), 0);
+    const clientsLink = page.getByRole("link", { name: "Клиенты", exact: true });
+    assert.equal(await clientsLink.getAttribute("aria-current"), "page");
+    assert.match(await clientsLink.getAttribute("href"), /^\/app\/business\/access/);
     assert.equal(await page.getByRole("navigation", { name: "Разделы, доступные для чтения", exact: true }).count(), 0);
     if ((width === 390 && height > 400) || width === 1440) {
-      await page.locator(".sphere-switcher__panel").screenshot({ path: `${output}/${label}-business-menu.png`, animations: "disabled" });
+      await page.screenshot({ path: `${output}/${label}-business-access.png`, animations: "disabled" });
     }
-    await page.keyboard.press("Escape");
-    await services.waitFor({ state: "hidden" });
 
     await geometry(page, `${label} client access`);
     for (const card of await page.locator(".business-access-card").all()) {

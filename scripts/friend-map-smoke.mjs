@@ -71,11 +71,9 @@ try {
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
-        watchPosition(success) {
+        getCurrentPosition(success) {
           setTimeout(() => success({ coords: { longitude: 30.31, latitude: 59.94, accuracy: 12 } }), 0);
-          return 7;
         },
-        clearWatch() {},
       } });
     });
     await page.route("https://api-maps.yandex.ru/v3/**", route => {

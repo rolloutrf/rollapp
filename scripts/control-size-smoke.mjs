@@ -33,6 +33,9 @@ const browser = await chromium.launch({ ...browserLaunchOptions(), executablePat
 const routes = [
   "/app/wishes?tab=products", "/app/spheres/career?tab=about", "/app/spheres/identity?tab=principles",
   "/app/spheres/education?tab=courses", "/app/spheres/health?tab=medications", "/app/wishes?guest=1",
+  "/app/wishes?tab=products&wishlist-only&no-planning",
+  "/app/wishes?tab=products&wishlist-only&no-planning&no-add",
+  "/app/wishes?tab=products&two-spheres",
   ...["day", "week", "month", "year", "list"].map(view => `/app/planning?tab=calendar&view=${view}&date=2026-10-15`),
   "/app/planning?tab=todo&date=2026-10-15", "/app/planning?tab=kanban&space=work",
 ];
@@ -106,15 +109,18 @@ async function floatingControls(page, label) {
       .map(selector => measure(document.querySelector(selector)));
   });
   const [assistant, messages, planner, add] = controls;
-  assert(assistant && messages && planner, `${label}: floating shortcuts are missing`);
-  assert.equal(planner.background, messages.background, `${label}: planning should share the neutral surface`);
-  assert.equal(planner.border, messages.border, `${label}: planning should share the neutral outline`);
+  assert(assistant && messages, `${label}: floating shortcuts are missing`);
+  assert.equal(Boolean(planner), !new URL(page.url()).searchParams.has("no-planning"));
+  if (planner) {
+    assert.equal(planner.background, messages.background, `${label}: planning should share the neutral surface`);
+    assert.equal(planner.border, messages.border, `${label}: planning should share the neutral outline`);
+  }
   const stack = controls.filter(Boolean);
   for (let index = 1; index < stack.length; index++) {
     assert.equal(stack[index].right, stack[0].right, `${label}: floating controls do not share a right edge`);
     assert.equal(stack[index].top - stack[index - 1].bottom, 8, `${label}: floating controls must follow the same order and gap`);
   }
-  if (add) assert.notEqual(add.background, planner.background, `${label}: creation should retain the accent`);
+  if (add) assert.notEqual(add.background, messages.background, `${label}: creation should retain the accent`);
 }
 async function paintedHeight(button, label) {
   // Closing a native form restores the source after its fields unmount.
@@ -179,6 +185,27 @@ try {
         if (!route.includes("guest=1")) await floatingControls(page, `${label} light`);
         await page.evaluate(() => document.documentElement.classList.add("dark"));
         if (!route.includes("guest=1")) await floatingControls(page, label);
+        if (route.includes("wishlist-only") || route.includes("two-spheres")) {
+          const switcher = page.getByRole("button", { name: "Открыть переключатель сфер", exact: true });
+          if (route.includes("wishlist-only")) {
+            assert.equal(await switcher.count(), 0, `${label}: a single sphere must not have a switcher`);
+            if (width < 768) {
+              const selector = await page.locator(".mobile-app-navigation .space-select").boundingBox();
+              const rail = await page.locator(".mobile-app-navigation").boundingBox();
+              const lowest = await page.locator(route.includes("no-add") ? ".messenger-fab" : "[data-add-fab] button").boundingBox();
+              assert.equal(selector.x, rail.x, `${label}: no empty sphere column is reserved`);
+              assert.equal(lowest.x - (selector.x + selector.width), 8, `${label}: selector must clear the right-hand control`);
+              assert.equal(lowest.y, selector.y);
+            }
+          } else {
+            await switcher.click();
+            const menu = page.getByRole("navigation", { name: "Сервисы и сферы Rollapp" });
+            await menu.waitFor();
+            assert.deepEqual(await menu.getByRole("link").allTextContents(), ["Здоровье", "Вишлист"]);
+            await page.keyboard.press("Escape");
+            await menu.waitFor({ state: "hidden" });
+          }
+        }
         if (!route.includes("/planning")) {
           const pair = page.locator('[aria-label="Единый стиль кнопок"] button');
           const styles = await pair.evaluateAll(buttons => buttons.map(button => {

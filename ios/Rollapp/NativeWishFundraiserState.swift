@@ -27,6 +27,33 @@ struct NativeWishFundraiserSnapshot: Decodable {
     let isOwner: Bool
     let signedIn: Bool
     let balance: UInt64?
+    let account: NativeFundraiserAccount?
+    let accountsAvailable: Bool?
+}
+
+struct NativeFundraiserAccount: Decodable, Identifiable {
+    struct Card: Decodable {
+        let id: String
+        let provider: String
+    }
+
+    let id: String
+    let title: String
+    let target: UInt64
+    let balance: UInt64
+    let legacyAmount: UInt64
+    let status: String
+    let card: Card?
+
+    var statusLabel: String {
+        switch status {
+        case "funded": "Сбор закрыт"
+        case "paused": "Приостановлен"
+        case "awaiting_funds": "Ожидает зачисления"
+        case "archived": "Расформирован"
+        default: "Сбор открыт"
+        }
+    }
 }
 
 struct NativeWishFundraiserMutation: Decodable {
@@ -163,6 +190,7 @@ final class NativeWishFundraiserState: ObservableObject {
             let fund = try await store.changeWishGroupFundraiser(context, target: target, accepting: accepting)
             guard self.context == context else { return false }
             data?.fundraiser = fund
+            await load(context, using: store)
             return true
         } catch is CancellationError {
             return false

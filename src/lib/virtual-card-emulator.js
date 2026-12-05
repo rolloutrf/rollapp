@@ -1,6 +1,5 @@
 // Explicit sandbox provider. No payment credentials, network or wallet writes.
-const prefixFor = (ownerId) => `rollapp:virtual-card-sandbox:${ownerId}:`;
-const keyFor = (ownerId, fundraiserId) => `${prefixFor(ownerId)}${fundraiserId}`;
+const keyFor = (ownerId, fundraiserId) => `rollapp:virtual-card-sandbox:${ownerId}:${fundraiserId}`;
 export function readVirtualCard(storage, ownerId, fundraiserId) {
   const raw = storage.getItem(keyFor(ownerId, fundraiserId));
   if (!raw) return null;
@@ -28,24 +27,7 @@ export function readVirtualCard(storage, ownerId, fundraiserId) {
   return card;
 }
 
-export function listVirtualCards(storage, ownerId) {
-  const prefix = prefixFor(ownerId);
-  const cards = [];
-  let hasUnreadableCards = false;
-  for (let index = 0; index < storage.length; index++) {
-    const key = storage.key(index);
-    if (!key?.startsWith(prefix)) continue;
-    try {
-      const card = readVirtualCard(storage, ownerId, key.slice(prefix.length));
-      if (card) cards.push(card);
-    } catch {
-      hasUnreadableCards = true;
-    }
-  }
-  return { cards, hasUnreadableCards };
-}
-
-export function syncVirtualCard(storage, { ownerId, fundraiser, groupTitle }) {
+function syncVirtualCard(storage, { ownerId, fundraiser, groupTitle }) {
   const card = readVirtualCard(storage, ownerId, fundraiser.id);
   if (!card) return null;
   // A newer read of the collection may include more contributions. Preserve
@@ -58,16 +40,22 @@ export function syncVirtualCard(storage, { ownerId, fundraiser, groupTitle }) {
   return next;
 }
 
-export function issueVirtualCard(storage, { ownerId, fundraiser, groupTitle, isOwner }, uuid = () => crypto.randomUUID()) {
+export function issueVirtualCard(storage, { ownerId, fundraiser, groupTitle, isOwner }) {
+  const account = fundraiser?.account;
   if (!isOwner || !ownerId || ownerId === "guest"
-    || typeof fundraiser?.id !== "string" || !fundraiser.id
-    || !Number.isSafeInteger(fundraiser.raised) || fundraiser.raised < 0) {
-    throw new Error("Выпуск доступен владельцу существующего сбора.");
+    || fundraiser?.status !== "completed" || fundraiser.accepting !== false
+    || account?.id !== fundraiser?.id || account?.status !== "funded"
+    || account.card?.provider !== "emulator" || typeof account.card.id !== "string"
+    || !Number.isSafeInteger(account.balance) || account.balance <= 0
+    || account.balance !== fundraiser.raised || fundraiser.raised !== fundraiser.target) {
+    throw new Error("Карта доступна владельцу после полного зачисления на счёт сбора.");
   }
   const previous = syncVirtualCard(storage, { ownerId, fundraiser, groupTitle });
-  if (previous) return previous;
-  const card = { version: 1, id: `DEMO-${uuid()}`, ownerId, fundraiserId: fundraiser.id, groupTitle,
-    initialBalance: fundraiser.raised, balance: fundraiser.raised, purchases: [] };
+  if (previous?.id === account.card.id) return previous;
+  const card = previous ? { ...previous, id: account.card.id } : {
+    version: 1, id: account.card.id, ownerId, fundraiserId: fundraiser.id, groupTitle,
+    initialBalance: account.balance, balance: account.balance, purchases: [],
+  };
   storage.setItem(keyFor(ownerId, fundraiser.id), JSON.stringify(card));
   return card;
 }

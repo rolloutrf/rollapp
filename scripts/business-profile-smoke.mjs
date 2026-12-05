@@ -375,12 +375,14 @@ async function checkAnnouncementsEntry(width, height) {
       const entry = page.getByRole("link", { name: "Доска объявлений", exact: true });
       await entry.waitFor();
       const switcher = page.getByRole("button", { name: "Открыть переключатель сфер" });
-      await switcher.click();
-      const services = page.getByRole("navigation", { name: "Сервисы и сферы Rollapp" });
-      await services.getByRole("link", { name: "Вишлист", exact: true }).waitFor();
-      assert.equal(await services.locator('a[href="/app/classifieds"]').count(), 0);
-      await page.keyboard.press("Escape");
-      await services.waitFor({ state: "hidden" });
+      if (await switcher.count()) {
+        await switcher.click();
+        const services = page.getByRole("navigation", { name: "Сервисы и сферы Rollapp" });
+        await services.getByRole("link", { name: "Вишлист", exact: true }).waitFor();
+        assert.equal(await services.locator('a[href="/app/classifieds"]').count(), 0);
+        await page.keyboard.press("Escape");
+        await services.waitFor({ state: "hidden" });
+      }
       await revealInPageScroll(entry);
       await entry.click();
       await announcement.waitFor();

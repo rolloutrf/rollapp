@@ -133,7 +133,7 @@ export function registerWishlistRoutes(app, {
     };
   }
 
-  registerWishGroupFundraisingRoutes(app, { requireAuth, query, transaction, canViewWish });
+  registerWishGroupFundraisingRoutes(app, { requireAuth, transaction, canViewWish });
 
   registerWishlistBusinessRoutes(app, { requireAuth, query, transaction });
 

@@ -2,6 +2,7 @@ import { formatTon } from "../../../shared/modules/payments/ton.js";
 import { readMarketplaceOrderAttention } from "./marketplace-order-attention.js";
 import { ensureRollWallet } from "../payments/rolls.js";
 import { readRollAccountingSources, readRollBalanceBreakdown, rollWalletEntries } from "../payments/roll-accounting.js";
+import { readFundraiserAccounts } from "../wishlist/fundraiser-accounts.js";
 
 function rollTransactionFromRow(row) {
   return {
@@ -11,6 +12,7 @@ function rollTransactionFromRow(row) {
     amount: Number(row.amount),
     note: row.kind === "ton_topup" ? `${formatTon(String(row.note))} TON` : row.note,
     wishTitle: row.kind === "wish_reward" ? row.subject : null,
+    ...(["fundraiser_reserve", "fundraiser_release"].includes(row.kind) && { fundraiserTitle: row.subject }),
     ...(["purchase", "refund", "market_reserve", "market_refund", "market_sale"].includes(row.kind) && { productTitle: row.subject }),
     createdAt: row.created_at,
     person: row.kind === "transfer" ? {
@@ -39,6 +41,7 @@ export async function readRollWallet(client, userId, { offset = 0, limit = 30 } 
   return {
     balance: Number(wallet.rows[0].balance),
     balances,
+    fundraiserAccounts: sources.fundraiserAccounts ? await readFundraiserAccounts(client, userId) : [],
     orderAttention,
     transactions: history.rows.slice(0, limit).map(rollTransactionFromRow),
     nextOffset: history.rowCount > limit ? offset + limit : null,

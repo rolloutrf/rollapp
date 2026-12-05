@@ -587,6 +587,10 @@ async function checkNotifications(page, width, height) {
     scheduledAt: '2026-11-19T06:00:00Z', localDay: '2026-11-19', localTime: '09:00', read: true,
   };
   notices.push(subscriptionNotice);
+  notices.push(...Array.from({ length: 10 }, (_, index) => ({
+    id: `read-${index}`, kind: 'daily_overview', scheduledAt: '2026-11-18T05:00:00Z',
+    localDay: '2026-11-18', localTime: '08:00', preview: 'Подъём · Прогулка · Добавки до завтрака', read: true,
+  })));
   await page.route('**/api/profile-bookings/booking-request', async route => {
     bookingDecision = route.request().postDataJSON()?.decision;
     notices[1].bookingStatus = bookingDecision === 'confirm' ? 'confirmed' : 'declined';
@@ -635,10 +639,16 @@ async function checkNotifications(page, width, height) {
   const unreadBell = page.getByRole('button', { name: 'Оповещения, есть непрочитанные', exact: true });
   const bell = await unreadBell.boundingBox();
   const assistant = await page.getByRole('button', { name: 'Ассистент Rollapp', exact: true }).boundingBox();
+  const messages = await page.getByRole('button', { name: 'Открыть сообщения', exact: true }).boundingBox();
+  const add = await page.getByRole('button', { name: 'Добавить запись', exact: true }).boundingBox();
   assert.equal(bell.x, assistant.x);
   assert.equal(bell.width, 48);
   assert.equal(bell.height, 48);
   assert.equal(assistant.y - (bell.y + bell.height), 8);
+  assert.equal(await page.getByRole('button', { name: 'Открыть планирование', exact: true }).count(), 0);
+  assert.equal(messages.y - (assistant.y + assistant.height), 8);
+  assert.equal(add.y - (messages.y + messages.height), 8, 'Disabled planning must not reserve a slot above Add');
+  assert.equal(messages.x, add.x);
   assert(bell.y >= 0);
   assert.equal(await unreadBell.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
   if (width === 390 && height === 844) {
@@ -653,19 +663,47 @@ async function checkNotifications(page, width, height) {
   const settingsTab = dialog.getByRole('tab', { name: 'Настройки', exact: true });
   await inboxTab.waitFor();
   assert.equal(await inboxTab.getAttribute('data-active'), '');
-  await dialog.getByText('Здесь появляются сработавшие напоминания и события из Rollapp.', { exact: true }).waitFor();
-  const subscriptionLink = dialog.getByRole('link', { name: /Подписки.*Списание по подписке «Музыка»/ });
+  const subscriptionLink = dialog.getByRole('link', { name: /Списание по подписке «Музыка».*Подписки/ });
   assert.equal(await subscriptionLink.getAttribute('href'), subscriptionNotice.actionPath);
+  const itemType = await subscriptionLink.locator('[data-slot="item-title"]').evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.fontSize, style.lineHeight];
+  });
+  assert.deepEqual(itemType, ['18px', '28px']);
   await settlePopup(dialog);
   const bounds = await dialog.boundingBox();
   assert.equal(bounds.width, width < 768 ? width : 576);
   assert(bounds.y >= -1 && bounds.y + bounds.height <= height + 1,
     `Notifications drawer escaped the ${width}x${height} viewport: ${JSON.stringify(bounds)}`);
   const overflow = await dialog.evaluate(node => {
-    const body = node.querySelector('.messenger-directory-scroll');
+    const body = node.querySelector('[data-slot="scroll-area-viewport"]');
     return { width: body.clientWidth, scrollWidth: body.scrollWidth };
   });
   assert.equal(overflow.scrollWidth, overflow.width, 'Notification content must not scroll horizontally');
+  const tabs = dialog.getByRole('tablist', { name: 'Разделы оповещений' });
+  assert.equal(await tabs.getAttribute('data-variant'), 'line');
+  const tabBounds = await tabs.boundingBox();
+  assert.equal(tabBounds.height, 48);
+  for (const tab of [inboxTab, remindersTab, settingsTab]) {
+    const box = await tab.boundingBox();
+    assert.equal(box.height, 48);
+    assert(box.x >= tabBounds.x && box.x + box.width <= tabBounds.x + tabBounds.width + 0.1);
+  }
+  const heading = dialog.getByRole('heading', { name: 'Оповещения', exact: true });
+  const mark = dialog.getByRole('button', { name: 'Прочитать всё', exact: true });
+  const viewport = dialog.locator('[data-slot="scroll-area-viewport"]');
+  const fixed = await Promise.all([heading.boundingBox(), settingsTab.boundingBox(), mark.boundingBox()]);
+  await viewport.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await viewport.evaluate(node => new Promise(requestAnimationFrame));
+  assert(await viewport.evaluate(node => node.scrollTop > 0));
+  assert.deepEqual(await Promise.all([heading.boundingBox(), settingsTab.boundingBox(), mark.boundingBox()]), fixed);
+  await viewport.evaluate(node => { node.scrollTop = 0; });
+  await inboxTab.focus();
+  await inboxTab.press('ArrowRight');
+  assert(await remindersTab.evaluate(node => document.activeElement === node));
+  await remindersTab.press('Enter');
+  await dialog.getByText('Нет активных напоминаний', { exact: true }).waitFor();
+  await inboxTab.click();
   const paidNotice = dialog.getByRole('listitem').filter({ hasText: 'Запрос на платную встречу: Разбор' });
   assert.equal(await paidNotice.getByRole('link', { name: 'Проверить перевод' }).getAttribute('href'), notices[2].actionPath);
   assert.equal(await paidNotice.getByRole('button', { name: 'Подтвердить', exact: true }).count(), 0);
@@ -674,11 +712,9 @@ async function checkNotifications(page, width, height) {
   await bookingNotice.getByText('Запрос подтверждён', { exact: true }).waitFor();
   assert.equal(bookingDecision, 'confirm');
   let footer = dialog.locator('[data-slot="drawer-footer"]');
-  const mark = footer.getByRole('button', { name: 'Прочитать всё', exact: true });
   assert.equal((await mark.boundingBox()).height, 48);
   assert.equal(await footer.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
   await remindersTab.click();
-  await dialog.getByRole('heading', { name: 'Активные напоминания', exact: true }).waitFor();
   await dialog.getByText('Нет активных напоминаний', { exact: true }).waitFor();
   footer = dialog.locator('[data-slot="drawer-footer"]');
   const create = footer.getByRole('button', { name: 'Добавить напоминание', exact: true });
@@ -686,6 +722,31 @@ async function checkNotifications(page, width, height) {
   await create.click();
   const subject = page.getByRole('textbox', { name: 'О чём напомнить', exact: true });
   await subject.fill('Полить цветы');
+  const editor = page.getByRole(width < 768 ? 'region' : 'dialog', { name: 'Новое напоминание', exact: true });
+  const fieldBounds = await subject.boundingBox();
+  const editorBounds = await editor.boundingBox();
+  const [leftBorder, rightBorder] = await editor.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [parseFloat(style.borderLeftWidth), parseFloat(style.borderRightWidth)];
+  });
+  assert.equal(fieldBounds.x - editorBounds.x - leftBorder, 16, 'Reminder field must align with the drawer inset');
+  assert.equal(editorBounds.x + editorBounds.width - fieldBounds.x - fieldBounds.width - rightBorder, 16);
+  if (width < 768) {
+    assert.equal(await editor.locator('[data-slot="scroll-area-viewport"]').count(), 0, 'Mobile reminder uses the document scroller');
+  } else {
+    const editorScroll = editor.locator('[data-slot="scroll-area-viewport"]');
+    await editorScroll.waitFor();
+    const firstLabel = editor.getByText('О чём напомнить', { exact: true });
+    const editorHeading = editor.getByRole('heading', { name: 'Новое напоминание', exact: true });
+    assert((await firstLabel.boundingBox()).y >= (await editorHeading.boundingBox()).y + (await editorHeading.boundingBox()).height + 16);
+    if (height === 400) {
+      const fixedControls = await Promise.all([editorHeading.boundingBox(), editor.getByRole('button', { name: 'Сохранить', exact: true }).boundingBox()]);
+      await editorScroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await editorScroll.evaluate(node => new Promise(requestAnimationFrame));
+      assert(await editorScroll.evaluate(node => node.scrollTop > 0), 'Short reminder drawer must scroll');
+      assert.deepEqual(await Promise.all([editorHeading.boundingBox(), editor.getByRole('button', { name: 'Сохранить', exact: true }).boundingBox()]), fixedControls);
+    }
+  }
   const time = page.getByLabel('Время', { exact: true });
   const proposedTime = await time.inputValue();
   assert.match(proposedTime, /^\d{2}:\d{2}$/, 'A new reminder must suggest a future time');
@@ -718,7 +779,8 @@ async function checkNotifications(page, width, height) {
   assert.equal(reminders[0].remindAt, proposedTime);
   assert.equal(reminders[0].repeatsDaily, false);
   await subject.fill('Полить растения');
-  await page.getByRole('radio', { name: 'Каждый день', exact: true }).click();
+  await page.getByText('Начиная с выбранной даты.', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Каждый день', exact: true, checked: true }).waitFor();
   await page.getByLabel('Расписание напоминания').getByText(/^Каждый день с /).waitFor();
   await save.click();
   const edited = dialog.getByRole('button', { name: 'Редактировать напоминание Полить растения' });
@@ -752,7 +814,7 @@ async function checkNotifications(page, width, height) {
   await settingsTab.click();
   const reminder = dialog.getByRole('switch', { name: /Приём препаратов/ });
   await reminder.waitFor();
-  await reminder.click();
+  await dialog.getByText('Приём препаратов', { exact: true }).click();
   await page.waitForFunction(() => {
     const toggle = document.querySelector('[role="switch"]');
     return toggle?.getAttribute('aria-checked') === 'true' && !toggle.disabled;
@@ -775,6 +837,11 @@ async function checkNotifications(page, width, height) {
   const notice = dialog.getByRole('link', { name: /Напоминание о приёме препаратов/ });
   await notice.waitFor();
   if ((width === 390 || width === 1440) && height === 844) {
+    await page.mouse.move(0, 0);
+    await settlePopup(dialog);
+    await tabs.evaluate(async node => {
+      await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished));
+    });
     await page.screenshot({ path: `/tmp/rollapp-notifications-${width}-${height}.png` });
   }
   await dialog.getByRole('button', { name: 'Прочитать всё', exact: true }).click();

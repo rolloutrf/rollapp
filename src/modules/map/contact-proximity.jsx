@@ -9,6 +9,7 @@ const CONTACT_BATCH_SIZE = 200;
 
 export function contactProximityStatus(data, contactId) {
   if (!data?.preferences?.shareLocation) return null;
+  if (data.selfLocationApproximate) return { state: "unavailable", label: "Нужна более точная геопозиция" };
   if (!data.selfLocationAvailable) {
     return { state: "pending", label: "Определяем вашу геопозицию…" };
   }

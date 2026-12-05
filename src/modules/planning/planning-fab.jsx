@@ -162,33 +162,36 @@ function PlanningControls({ user }) {
   const backLabel = backToNotes ? "Назад к заметкам" : backToCanvases ? "Назад к холстам" : "Назад в приложение";
   return (
     <ControlBar className="planning-fab-controls" data-has-back={inPlanning || undefined} data-daily-todo={inPlanning && currentTab === "todo" || undefined}>
-      {user.notificationsEnabled && <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationDrawerOpen}
-        canAccessHealth={canAccessSphere(user, "health")} previewSubscriptions={user.previewSubscriptionNotifications} />}
-      <AssistantDrawer workspace={assistant} enabledSpheres={enabledSphereIds(user)} noteId={openNoteId} noteRequest={noteRequest}
-        onReviewNoteTasks={draft => {
-          if (pendingNoteReview.current || pendingAssistantWish.current || noteTaskReview) return;
-          pendingNoteReview.current = draft;
+      <div className="planning-fab-extras">
+        {user.notificationsEnabled && <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationDrawerOpen}
+          canAccessHealth={canAccessSphere(user, "health")} previewSubscriptions={user.previewSubscriptionNotifications} />}
+        <AssistantDrawer workspace={assistant} enabledSpheres={enabledSphereIds(user)} noteId={openNoteId} noteRequest={noteRequest}
+          onReviewNoteTasks={draft => {
+            if (pendingNoteReview.current || pendingAssistantWish.current || noteTaskReview) return;
+            pendingNoteReview.current = draft;
+            setAssistantDrawerOpen(false);
+          }} open={assistantOpen} onOpenChange={setAssistantDrawerOpen} onWishlistChanged={profileEditor?.refreshWishlist} onReviewWish={(draft) => {
+          if (pendingAssistantWish.current || assistantWishActive.current) return;
+          pendingAssistantWish.current = draft;
           setAssistantDrawerOpen(false);
-        }} open={assistantOpen} onOpenChange={setAssistantDrawerOpen} onWishlistChanged={profileEditor?.refreshWishlist} onReviewWish={(draft) => {
-        if (pendingAssistantWish.current || assistantWishActive.current) return;
-        pendingAssistantWish.current = draft;
-        setAssistantDrawerOpen(false);
-      }} onAfterClose={() => {
-        if (pendingNoteReview.current) {
-          const draft = pendingNoteReview.current;
-          pendingNoteReview.current = null;
-          noteReviewLocation.current = pageLocation;
-          noteReviewReturning.current = true;
-          updateNoteReview(draft.batchId, current => current ?? { rows: createNoteTaskRows(draft.tasks) });
-          setNoteTaskReview(draft);
-          return;
-        }
-        if (!pendingAssistantWish.current) return;
-        assistantWishActive.current = true;
-        assistantWishSource.current = location.pathname;
-        setAssistantWish(pendingAssistantWish.current);
-        pendingAssistantWish.current = null;
-      }} />
+        }} onAfterClose={() => {
+          if (pendingNoteReview.current) {
+            const draft = pendingNoteReview.current;
+            pendingNoteReview.current = null;
+            noteReviewLocation.current = pageLocation;
+            noteReviewReturning.current = true;
+            updateNoteReview(draft.batchId, current => current ?? { rows: createNoteTaskRows(draft.tasks) });
+            setNoteTaskReview(draft);
+            return;
+          }
+          if (!pendingAssistantWish.current) return;
+          assistantWishActive.current = true;
+          assistantWishSource.current = location.pathname;
+          setAssistantWish(pendingAssistantWish.current);
+          pendingAssistantWish.current = null;
+        }} />
+        <MessengerDrawer user={user} open={messagesOpen} onOpenChange={setMessengerDrawerOpen} initialConversationId={initialConversationId} />
+      </div>
       {noteTaskReview && <AssistantNoteTasks key={noteTaskReview.batchId} value={noteTaskReview} review={noteReviews[noteTaskReview.batchId]}
         onUpdate={change => updateNoteReview(noteTaskReview.batchId, change)} onAfterClose={() => {
           if (!noteReviewReturning.current) return;
@@ -199,7 +202,6 @@ function PlanningControls({ user }) {
         }} />}
       {assistantWish && <WishModal initialDraft={assistantWish} onClose={() => closeAssistantWish()}
         onSaved={closeAssistantWish} onAfterClose={finishAssistantWish} />}
-      <MessengerDrawer user={user} open={messagesOpen} onOpenChange={setMessengerDrawerOpen} initialConversationId={initialConversationId} />
       {inPlanning && <Link
         data-control-icon
         to={backTarget}
@@ -208,34 +210,34 @@ function PlanningControls({ user }) {
         title={backLabel}
       ><ArrowLeft aria-hidden="true" /></Link>}
       {inPlanning && isMobile && <div className="planning-fab-space"><PlanningSpaceSwitcher /></div>}
-    {planningEnabled && <Popover open={open} onOpenChange={value => {
-      setOpen(value);
-      if (value) {
-        setAssistantOpen(false);
-        setNotificationsOpen(false);
-        setMessengerDrawerOpen(false);
-      }
-    }}>
-      <PopoverTrigger
-        render={<ShadcnButton data-control-icon className="planning-fab planning-fab--launcher" variant="outline" size="icon" type="button" />}
-        aria-label="Открыть планирование"
-        title="Планирование"
-      >
-        {open ? <X aria-hidden="true" /> : <Columns3 aria-hidden="true" />}
-      </PopoverTrigger>
-      <PopoverContent className="planning-fab__panel app-navigation-popup rollapp-body w-80 max-w-(--available-width) !rounded-2xl !p-2" side="top" align="end" sideOffset={12}>
-        <PopoverTitle className="sr-only">Планирование</PopoverTitle>
-        <nav className="flex flex-col gap-1" aria-label="Инструменты планирования">
-          {planningTabs.map(({ id, label }) => (
-            <Link key={id} to={`${PLANNING_SERVICE.path}?tab=${id}`}
-              className={buttonVariants({ variant: inPlanning && currentTab === id ? "secondary" : "ghost", className: "!h-auto !min-h-12 !justify-start !gap-3 !rounded-xl !px-3 !py-3" })}
-              aria-current={inPlanning && currentTab === id ? "page" : undefined}
-              onClick={() => setOpen(false)}
-            ><span>{label}</span></Link>
-          ))}
-        </nav>
-      </PopoverContent>
-    </Popover>}
+      {planningEnabled && <Popover open={open} onOpenChange={value => {
+        setOpen(value);
+        if (value) {
+          setAssistantOpen(false);
+          setNotificationsOpen(false);
+          setMessengerDrawerOpen(false);
+        }
+      }}>
+        <PopoverTrigger
+          render={<ShadcnButton data-control-icon className="planning-fab planning-fab--launcher" variant="outline" size="icon" type="button" />}
+          aria-label="Открыть планирование"
+          title="Планирование"
+        >
+          {open ? <X aria-hidden="true" /> : <Columns3 aria-hidden="true" />}
+        </PopoverTrigger>
+        <PopoverContent className="planning-fab__panel app-navigation-popup rollapp-body w-80 max-w-(--available-width) !rounded-2xl !p-2" side="top" align="end" sideOffset={12}>
+          <PopoverTitle className="sr-only">Планирование</PopoverTitle>
+          <nav className="flex flex-col gap-1" aria-label="Инструменты планирования">
+            {planningTabs.map(({ id, label }) => (
+              <Link key={id} to={`${PLANNING_SERVICE.path}?tab=${id}`}
+                className={buttonVariants({ variant: inPlanning && currentTab === id ? "secondary" : "ghost", className: "!h-auto !min-h-12 !justify-start !gap-3 !rounded-xl !px-3 !py-3" })}
+                aria-current={inPlanning && currentTab === id ? "page" : undefined}
+                onClick={() => setOpen(false)}
+              ><span>{label}</span></Link>
+            ))}
+          </nav>
+        </PopoverContent>
+      </Popover>}
     </ControlBar>
   );
 }

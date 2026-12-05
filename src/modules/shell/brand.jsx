@@ -40,21 +40,26 @@ function Logo({ className = "" }) {
 }
 
 export function SphereSwitcher({ docked = false }) {
-  const location = useLocation();
-  const { pathname } = location;
   const { user } = useSession();
+  const visibleSpheres = serviceSwitcherItemsForUser(SERVICE_SWITCHER_ITEMS, user);
+  if (visibleSpheres.length < 2) return null;
+  const visibleServices = [
+    ...visibleSpheres,
+    ...(user?.accountType === "business"
+      ? [{ id: "business-access", label: "Клиенты", path: APP_BUSINESS_ACCESS_PATH, icon: Building2, color: "#8b7cf6" }]
+      : []),
+  ];
+  return <SphereSwitcherPopover services={visibleServices} docked={docked} />;
+}
+
+function SphereSwitcherPopover({ services, docked }) {
+  const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
   const activeService = activeServiceFromPath(pathname);
   const serviceHref = path => window.Telegram?.WebApp?.initData
     ? path
     : sphereLink(path, window.location);
-  const sharedOwner = new URLSearchParams(location.search).get("owner");
-  const visibleServices = [
-    ...serviceSwitcherItemsForUser(SERVICE_SWITCHER_ITEMS, user),
-    ...(user?.accountType === "business"
-      ? [{ id: "business-access", label: "Клиенты", path: APP_BUSINESS_ACCESS_PATH, icon: Building2, color: "#8b7cf6" }]
-      : []),
-  ];
+  const sharedOwner = new URLSearchParams(search).get("owner");
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -76,7 +81,7 @@ export function SphereSwitcher({ docked = false }) {
         sideOffset={10}
       >
         <nav className="sphere-switcher__list" aria-label="Сервисы и сферы Rollapp">
-          {visibleServices.map(({ id, label, path, icon: Icon }) => {
+          {services.map(({ id, label, path, icon: Icon }) => {
             const active = id === activeService && !sharedOwner;
             return (
               <Link data-content-control=""

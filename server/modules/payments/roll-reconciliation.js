@@ -2,6 +2,7 @@ import { personalOfferLedgerSql } from "../checkout/personal-offer-ledger.js";
 import { rollTopupSnapshot } from "./roll-topup-audit.js";
 import { hasAutomaticRewardConfirmation } from "../loyalty/need-reward-settlement-terms.js";
 import { readRollAccountingSources, rollHoldingPositions, rollHoldingsByParticipant, rollWalletEntries } from "./roll-accounting.js";
+import { fundraiserReserveTotals } from "../wishlist/fundraiser-accounts.js";
 
 const noIssues = "SELECT NULL::text AS id,NULL::jsonb AS detail WHERE FALSE";
 
@@ -86,7 +87,7 @@ const marketplaceAttention = `
 `;
 
 function reconciliationSql(sources) {
-  const { gifts, rewards, marketplace, personalOffers } = sources;
+  const { gifts, rewards, marketplace, personalOffers, fundraiserAccounts } = sources;
   const cardBalances = gifts ? `
     SELECT c.id,c.balance,COALESCE(e.recorded,0) AS recorded
     FROM business_gift_cards c LEFT JOIN (
@@ -108,7 +109,7 @@ function reconciliationSql(sources) {
         transaction_timestamp()-INTERVAL '1440 hours' AS previous_cutoff
     ),
     entries AS MATERIALIZED (
-      SELECT account_id,kind,amount,direction,created_at FROM (${rollWalletEntries({ gifts, rewards, marketplace })}) entries
+      SELECT account_id,kind,amount,direction,created_at FROM (${rollWalletEntries(sources)}) entries
     ),
     by_account AS (
       SELECT account_id,SUM(CASE direction WHEN 'incoming' THEN amount ELSE -amount END) AS balance
@@ -160,6 +161,17 @@ function reconciliationSql(sources) {
       UNION ALL
       SELECT 'topups',id,jsonb_build_object('provider',provider,'state',state,'evidenceIssue',evidence_issue)
       FROM topups WHERE evidence_issue IS NOT NULL
+      ${fundraiserAccounts ? `UNION ALL
+      SELECT 'fundraisers',f.id,jsonb_build_object('reserved',r.balance::text,'target',f.target::text)
+      FROM wish_group_fundraisers f JOIN (${fundraiserReserveTotals}) r ON r.fundraiser_id=f.id
+      WHERE r.balance<0 OR r.balance>f.target OR (r.balance=f.target AND f.accepting)
+      UNION ALL
+      SELECT 'fundraisers',r.id,jsonb_build_object('fundraiserId',r.fundraiser_id,'contributionId',r.contribution_id)
+      FROM wish_group_fundraiser_reserves r
+      JOIN wish_group_contributions c ON c.transaction_id=r.contribution_id
+      JOIN roll_transactions t ON t.id=c.transaction_id
+      JOIN wish_group_fundraisers f ON f.id=r.fundraiser_id
+      WHERE c.fundraiser_id<>r.fundraiser_id OR t.amount<>r.amount OR t.recipient_id<>f.owner_id` : ""}
     ),
     attention AS MATERIALIZED (
       ${rewards ? rewardAttention : noAttention} UNION ALL ${marketplace ? marketplaceAttention : noAttention}
@@ -202,7 +214,8 @@ function reconciliationSql(sources) {
         COUNT(*) FILTER (WHERE source='card')::int AS cards,
         COALESCE(SUM(amount) FILTER (WHERE source='card'),0) AS card_rolls,
         COALESCE(SUM(amount) FILTER (WHERE source='reward'),0) AS reward_reserve,
-        COALESCE(SUM(amount) FILTER (WHERE source='order'),0) AS order_reserve
+        COALESCE(SUM(amount) FILTER (WHERE source='order'),0) AS order_reserve,
+        COALESCE(SUM(amount) FILTER (WHERE source='fundraiser'),0) AS fundraiser_reserve
       FROM positions
     )
     SELECT COALESCE((SELECT jsonb_object_agg(reason,jsonb_build_object(
@@ -216,6 +229,7 @@ function reconciliationSql(sources) {
       transaction_timestamp() AS "asOf",wallets,wallet_rolls::text AS "walletRolls",
       cards AS "giftCards",card_rolls::text AS "giftCardRolls",
       reward_reserve::text AS "reservedRewardRolls",order_reserve::text AS "reservedMarketplaceRolls",
+      fundraiser_reserve::text AS "reservedFundraiserRolls",
       issued::text AS "issuedRolls",supply."issuedBySource",supply."issuedLast30DaysBySource",redeemed::text AS "redeemedRolls",
       supply."issuedPrevious30DaysBySource",
       jsonb_build_object(
@@ -225,16 +239,17 @@ function reconciliationSql(sources) {
         'netSupplyChangeLast30Days',(recent_issued-recent_redeemed)::text,
         'netSupplyChangePrevious30Days',(previous_issued-previous_redeemed)::text
       ) AS circulation,
-      (issued-redeemed-reward_reserve-order_reserve-wallet_rolls-card_rolls)::text AS "unaccountedRolls",
+      (issued-redeemed-reward_reserve-order_reserve-fundraiser_reserve-wallet_rolls-card_rolls)::text AS "unaccountedRolls",
       (SELECT COUNT(*)::int FROM issues WHERE scope='wallets') AS "walletMismatches",
       (SELECT COUNT(*)::int FROM issues WHERE scope='giftCards') AS "cardMismatches",
       (SELECT COUNT(*)::int FROM issues WHERE scope='rewards') AS "rewardMismatches",
       (SELECT COUNT(*)::int FROM issues WHERE scope='marketplace') AS "marketplaceMismatches",
       (SELECT COUNT(*)::int FROM issues WHERE scope='topups') AS "topupMismatches",
       (SELECT COUNT(*)::int FROM issues WHERE scope='personalOffers') AS "personalOfferMismatches",
+      (SELECT COUNT(*)::int FROM issues WHERE scope='fundraisers') AS "fundraiserMismatches",
       CASE WHEN $1::int > 0 THEN (
         SELECT jsonb_object_agg(scopes.scope,COALESCE(sample.items,'[]'::jsonb))
-        FROM (VALUES ('wallets'),('giftCards'),('rewards'),('marketplace'),('topups'),('personalOffers')) AS scopes(scope)
+        FROM (VALUES ('wallets'),('giftCards'),('rewards'),('marketplace'),('topups'),('personalOffers'),('fundraisers')) AS scopes(scope)
         CROSS JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('id',id) || detail ORDER BY id,detail) AS items
           FROM (SELECT id,detail FROM issues WHERE scope=scopes.scope ORDER BY id,detail LIMIT $1) limited
@@ -256,5 +271,5 @@ export async function reconcileRollAccounting(client, { sampleLimit = 0 } = {}) 
 export function rollAccountingMatches(report) {
   return report.unaccountedRolls === "0" && report.walletMismatches === 0 && report.cardMismatches === 0
     && report.rewardMismatches === 0 && report.marketplaceMismatches === 0 && report.topupMismatches === 0
-    && report.personalOfferMismatches === 0;
+    && report.personalOfferMismatches === 0 && report.fundraiserMismatches === 0;
 }

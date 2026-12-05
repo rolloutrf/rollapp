@@ -20,7 +20,9 @@ export function RollsHistory({ transactions, hasMore, loading, loadingMore, busy
         const topup = item.kind === "stars_topup" || item.kind === "ton_topup";
         const orderLabel = orderLabels[item.kind];
         const Icon = orderLabel ? ShoppingBag : item.kind === "welcome" ? Gift : reward || grant ? Sparkles : incoming ? ArrowDownLeft : ArrowUpRight;
-        const title = orderLabel ? `${orderLabel} · ${item.productTitle}` : item.kind === "welcome"
+        const title = item.kind === "fundraiser_reserve" ? `На счёт сбора «${item.fundraiserTitle}»`
+          : item.kind === "fundraiser_release" ? `Со счёта сбора «${item.fundraiserTitle}»`
+          : orderLabel ? `${orderLabel} · ${item.productTitle}` : item.kind === "welcome"
           ? "Добро пожаловать в Rollapp"
           : giftTopup ? "Пополнение подарочной карты" : item.kind === "need_reserve" ? "Резерв награды за потребность"
           : item.kind === "need_reward" ? "За закрытую потребность"

@@ -37,7 +37,8 @@ function Fixture() {
   const user = search.has("guest") ? null : {
     canDiscoverSpheres: true,
     accountType: "personal",
-    enabledPlanningSections: ["canvas", "notes", "kanban", "calendar", "todo"],
+    enabledSpheres: search.has("wishlist-only") ? ["wishlist"] : search.has("two-spheres") ? ["wishlist", "health"] : undefined,
+    enabledPlanningSections: search.has("no-planning") ? [] : ["canvas", "notes", "kanban", "calendar", "todo"],
   };
   return <SessionContext.Provider value={{ user }}><ToastContext.Provider value={() => {}}><CollectionNavigationContext.Provider value={{ collection: null }}><PlanningSpacesProvider enabled={Boolean(user)}><MobileFormPages>
     <GlobalAppChrome /><PlanningFab />
@@ -50,7 +51,7 @@ function Fixture() {
               : <PlanningKanban tasks={tasks} columns={columns} onEdit={setEditor} onCreate={create} onSave={async () => {}} />}
         </div> : <>
           <h1>Контролы приложения</h1>
-          {user && location.pathname === "/app/wishes" && <AddFab actions={[{ label: "Создать запись", onSelect: create }]} />}
+          {user && location.pathname === "/app/wishes" && !search.has("no-add") && <AddFab actions={[{ label: "Создать запись", onSelect: create }]} />}
           <div className="page-toolbar"><PageActionButton onClick={create}>Добавить</PageActionButton><PageActionButton variant="outline">Редактировать</PageActionButton></div>
           <ControlBar className="flex gap-2" aria-label="Единый стиль кнопок">
             <Button data-control-icon variant="secondary" size="icon" aria-label="Единый стиль: меню"><MoreHorizontal /></Button>

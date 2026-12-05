@@ -44,6 +44,7 @@ enum NativeRollKind: String, CaseIterable, Decodable, Hashable {
     case wishReward = "wish_reward", manualGrant = "manual_grant", starsTopup = "stars_topup", tonTopup = "ton_topup"
     case giftTopup = "gift_topup", needReserve = "need_reserve", needRefund = "need_refund", needReward = "need_reward"
     case marketReserve = "market_reserve", marketRefund = "market_refund", marketSale = "market_sale"
+    case fundraiserReserve = "fundraiser_reserve", fundraiserRelease = "fundraiser_release"
 
     var label: String {
         switch self {
@@ -62,6 +63,8 @@ enum NativeRollKind: String, CaseIterable, Decodable, Hashable {
         case .marketReserve: "Резерв покупки"
         case .marketRefund: "Возврат резерва покупки"
         case .marketSale: "Расчёт с продавцом"
+        case .fundraiserReserve: "Зачисление на счёт сбора"
+        case .fundraiserRelease: "Возврат со счёта сбора"
         case .order: "Заказ"
         }
     }

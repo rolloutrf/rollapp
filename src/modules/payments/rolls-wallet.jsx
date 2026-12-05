@@ -8,7 +8,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { FinanceFundraiserCards } from "@/components/fundraiser-virtual-card";
+import { FinanceFundraiserAccounts } from "@/components/fundraiser-virtual-card";
 import { DrawerFooter } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -399,7 +399,7 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
             {wallet && !wallet.features?.tonWallet && hasTonStatus.current && <Suspense fallback={null}>
               <TonOrderStatus key={user.id} userId={user.id} onPaid={refresh} />
             </Suspense>}
-            <FinanceFundraiserCards key={user.id} ownerId={user.id} />
+            <FinanceFundraiserAccounts key={user.id} accounts={wallet?.fundraiserAccounts} onChanged={refresh} />
             <section className="grid min-w-0 gap-4" aria-label="Операции с роллами">
               <h2 className="font-heading text-2xl font-semibold">Операции с роллами</h2>
               <RollsHistory transactions={wallet?.transactions ?? null} hasMore={wallet?.nextOffset != null}

@@ -28,6 +28,8 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Создание/настройки коллекций | `WishListNavigation`, `AddFab`, общие action rails | `test:action-rails`, `test:wish-groups`, `test:identity-reports`, `test:lab-results`, `test:ui` |
 | Фото и имя в шапке профиля и настройках | `ProfilePortrait`, `.profile-display-name`, `.wishes-page__identity` | Общие кадрирование, типографика и отступ. Положение при открытии на телефоне проверяет `test:profile`. |
 | Пустой раздел | `EmptyState` из модуля оболочки | [Эталон магазина](modules/29-shell.md); `test:profile-publications`, `test:catalog-page` |
+| Оповещения и напоминания | shadcn `Tabs` line в `ControlBar`, `Item`, `Field`, `Switch`, `RadioGroup` | `DrawerBody` задаёт отступ и область прокрутки, `DrawerFooter` остаётся вне неё. На мобильной странице формы прокручивается документ. [Оповещения](notifications.md), `test:notifications` |
+| Счета сборов и тестовая карта | shadcn `Item`, `Progress`, `Card`, `Badge`, `Field` | `Progress` получает сумму и цель сбора. `Card` содержит пробные покупки. `Item` в «Финансах» показывает состояние и остаток счёта. [Сборы групп](wish-group-fundraising.md), `test:wish-groups` |
 | Формы и их действия | `form-surface`, `MobileFormPages`, `MobileFormFooter` | `docs/mobile-overlays.md`; `test:form-pages`, `test:form-actions`, `test:drawers` |
 | Название товара с внешними подсказками | `ProductTitleInput`, shadcn `Combobox` | `docs/product-suggestions.md`; `test:product-suggestions`, `test:business-accounts`, формы |
 | Действия страниц деталей | `ContentPageActions` | `test:details` |

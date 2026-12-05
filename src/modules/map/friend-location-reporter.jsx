@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/modules/runtime/api.js";
+import { FRIEND_LOCATION_PRECISE_METERS, MAX_FRIEND_LOCATION_ACCURACY_METERS } from "../../../shared/modules/map/friend-location.js";
 
-const LOCATION_SEND_INTERVAL_MS = 25_000;
+const LOCATION_REFRESH_INTERVAL_MS = 45_000;
+const LOCATION_RESUME_INTERVAL_MS = 15_000;
 const STATUS_REFRESH_INTERVAL_MS = 5 * 60_000;
 
 function locationErrorMessage(error) {
   if (error?.code === 1) return "Доступ к геопозиции запрещён в настройках браузера.";
-  if (error?.code === 2) return "Не удалось определить геопозицию. Проверьте GPS или сеть.";
+  if (error?.code === 2) return "Устройство пока не передало координаты. Попробуйте ещё раз или укажите точку на карте.";
   if (error?.code === 3) return "Определение геопозиции заняло слишком много времени.";
   return "Не удалось получить геопозицию.";
 }
@@ -15,22 +17,52 @@ function notify(type, detail = {}) {
   window.dispatchEvent(new CustomEvent(`rollapp:friend-map-${type}`, { detail }));
 }
 
+function readPosition(enableHighAccuracy, timeout) {
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+    enableHighAccuracy, maximumAge: enableHighAccuracy ? 0 : 20_000, timeout,
+  }));
+}
+
+async function findPosition(canContinue) {
+  let approximate;
+  try {
+    approximate = await readPosition(false, 7_000);
+    if (approximate.coords.accuracy < FRIEND_LOCATION_PRECISE_METERS) return approximate;
+  } catch (error) {
+    if (error?.code === 1) throw error;
+  }
+  if (!canContinue()) return null;
+  try {
+    const precise = await readPosition(true, 12_000);
+    return approximate && approximate.coords.accuracy < precise.coords.accuracy ? approximate : precise;
+  }
+  catch (error) {
+    if (approximate && error?.code !== 1) return approximate;
+    throw error;
+  }
+}
+
 export function FriendLocationReporter({ userId }) {
   const [sharing, setSharing] = useState(false);
-  const lastSentAt = useRef(0);
-  const sending = useRef(false);
+  const consent = useRef(false);
 
   useEffect(() => {
     let active = true;
-    const load = () => api.get("/friend-map/status")
-      .then(result => { if (active) setSharing(result.preferences.shareLocation); })
-      .catch(() => {});
+    let revision = 0;
+    const updateSharing = enabled => { consent.current = enabled; setSharing(enabled); };
+    const load = () => {
+      const request = ++revision;
+      return api.get("/friend-map/status", { accountId: userId })
+        .then(result => { if (active && request === revision) updateSharing(result.preferences.shareLocation); })
+        .catch(() => {});
+    };
     void load();
     const timer = window.setInterval(load, STATUS_REFRESH_INTERVAL_MS);
-    const update = event => setSharing(event.detail?.shareLocation === true);
+    const update = event => { revision++; updateSharing(event.detail?.shareLocation === true); };
     window.addEventListener("rollapp:friend-map-preferences", update);
     return () => {
       active = false;
+      consent.current = false;
       window.clearInterval(timer);
       window.removeEventListener("rollapp:friend-map-preferences", update);
     };
@@ -38,27 +70,52 @@ export function FriendLocationReporter({ userId }) {
 
   useEffect(() => {
     if (!sharing || !navigator.geolocation) return undefined;
-    const watch = navigator.geolocation.watchPosition(position => {
-      const now = Date.now();
-      if (sending.current || now - lastSentAt.current < LOCATION_SEND_INTERVAL_MS) return;
-      sending.current = true;
-      lastSentAt.current = now;
-      api.post("/friend-map/location", {
-        longitude: position.coords.longitude,
-        latitude: position.coords.latitude,
-        accuracyMeters: Math.min(5000, Math.max(0, position.coords.accuracy || 0)),
-      }).then(result => notify("location", result))
-        .catch(error => {
-          if (error.status === 403) setSharing(false);
-          if (error.status !== 429) notify("location-error", { message: error.message });
-        })
-        .finally(() => { sending.current = false; });
-    }, error => notify("location-error", { message: locationErrorMessage(error) }), {
-      enableHighAccuracy: true,
-      maximumAge: 20_000,
-      timeout: 15_000,
-    });
-    return () => navigator.geolocation.clearWatch(watch);
+    const controller = new AbortController();
+    const canContinue = () => consent.current && !controller.signal.aborted && !document.hidden;
+    let lastAttempt = 0;
+    let locating = false;
+    let denied = false;
+    const locate = async (explicit = false) => {
+      if (!canContinue() || locating || (!explicit && (denied || Date.now() - lastAttempt < LOCATION_RESUME_INTERVAL_MS))) return;
+      locating = true;
+      lastAttempt = Date.now();
+      notify("location-pending", { pending: true });
+      try {
+        const position = await findPosition(canContinue);
+        if (!position || !canContinue()) return;
+        const { longitude, latitude, accuracy } = position.coords;
+        if (![longitude, latitude, accuracy].every(Number.isFinite) || accuracy < 0) {
+          throw new Error("Устройство вернуло неполные координаты. Попробуйте ещё раз.");
+        }
+        const result = await api.post("/friend-map/location", {
+          longitude, latitude,
+          accuracyMeters: Math.min(MAX_FRIEND_LOCATION_ACCURACY_METERS, accuracy),
+        }, { signal: controller.signal, accountId: userId });
+        if (canContinue()) { denied = false; notify("location", result); }
+      } catch (error) {
+        if (!canContinue()) return;
+        if (error.status === 403) { consent.current = false; setSharing(false); }
+        if (error.code === 1) denied = true;
+        if (error.status !== 429) notify("location-error", { message: typeof error.code === "number" ? locationErrorMessage(error) : error.message });
+      } finally {
+        locating = false;
+        if (consent.current && !controller.signal.aborted) notify("location-pending", { pending: false });
+      }
+    };
+    const resume = () => { void locate(); };
+    const retry = () => { void locate(true); };
+    resume();
+    const timer = window.setInterval(resume, LOCATION_REFRESH_INTERVAL_MS);
+    window.addEventListener("focus", resume);
+    window.addEventListener("rollapp:friend-map-location-retry", retry);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("rollapp:friend-map-location-retry", retry);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [sharing, userId]);
 
   return null;

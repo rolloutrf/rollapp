@@ -126,11 +126,13 @@ async function readReservedInvoice(client, senderId, requestKey) {
   return invoice ?? null;
 }
 
-export async function transferRolls(client, senderId, input) {
+export async function transferRolls(client, senderId, input, { creditRecipientWallet = true } = {}) {
   const parsed = rollTransferSchema.safeParse(input);
   if (!parsed.success) throw new RollsError("Укажите получателя, целое количество роллов и комментарий до 280 символов", "INVALID_TRANSFER");
   if (await readReservedInvoice(client, senderId, parsed.data.idempotencyKey)) throw transferKeyConflict();
-  return transferRollsWithKey(client, senderId, parsed.data);
+  const transfer = await transferRollsWithKey(client, senderId, parsed.data, creditRecipientWallet);
+  if (transfer.replayed && creditRecipientWallet && await isFundraiserTransfer(client, transfer.id)) throw transferKeyConflict();
+  return transfer;
 }
 
 export async function transferPersonalOfferRolls(client, senderId, { recipientId, priceRolls, title, offerId }) {
@@ -151,8 +153,15 @@ export async function readRollTransferStatus(client, senderId, requestKey) {
     FROM roll_transactions WHERE kind='transfer' AND sender_id=$1 AND idempotency_key=$2`, [senderId, key.data]);
   if (!row) return null;
   const invoice = await readReservedInvoice(client, senderId, key.data);
-  if (invoice?.purchase_id && invoice.transfer_key === key.data) return null;
+  if ((invoice?.purchase_id && invoice.transfer_key === key.data) || await isFundraiserTransfer(client, row.id)) return null;
   return { id: row.id, recipientId: row.recipient_id, amount: Number(row.amount), note: row.note, createdAt: row.created_at };
+}
+
+async function isFundraiserTransfer(client, transferId) {
+  const { rows: [schema] } = await client.query("SELECT to_regclass('wish_group_contributions') IS NOT NULL AS installed");
+  if (!schema.installed) return false;
+  const contribution = await client.query("SELECT 1 FROM wish_group_contributions WHERE transaction_id=$1", [transferId]);
+  return contribution.rowCount > 0;
 }
 
 export async function reverseRollTransfer(client, { senderId, recipientId, amount, idempotencyKey, transactionId, note }) {
@@ -172,7 +181,7 @@ function transferKeyConflict() {
   return new RollsError("Этот запрос уже использован для другой операции", "IDEMPOTENCY_CONFLICT", 409);
 }
 
-async function transferRollsWithKey(client, senderId, { recipientId, amount, note, idempotencyKey }) {
+async function transferRollsWithKey(client, senderId, { recipientId, amount, note, idempotencyKey }, creditRecipientWallet = true) {
   if (senderId === recipientId) throw new RollsError("Выберите другого участника", "SELF_TRANSFER");
   const recipient = await client.query("SELECT id FROM users WHERE id=$1", [recipientId]);
   if (!recipient.rowCount) throw new RollsError("Участник не найден", "RECIPIENT_NOT_FOUND", 404);
@@ -196,11 +205,13 @@ async function transferRollsWithKey(client, senderId, { recipientId, amount, not
     [amount, senderId],
   );
   if (!debit.rowCount) throw new RollsError("Недостаточно роллов для перевода", "INSUFFICIENT_ROLLS", 409);
-  const credit = await client.query(
-    "UPDATE roll_wallets SET balance=balance+$1 WHERE user_id=$2 AND balance <= $3 RETURNING balance",
-    [amount, recipientId, ROLLS_MAX_BALANCE - amount],
-  );
-  if (!credit.rowCount) throw new RollsError("Кошелёк получателя достиг лимита", "RECIPIENT_BALANCE_LIMIT", 409);
+  if (creditRecipientWallet) {
+    const credit = await client.query(
+      "UPDATE roll_wallets SET balance=balance+$1 WHERE user_id=$2 AND balance <= $3 RETURNING balance",
+      [amount, recipientId, ROLLS_MAX_BALANCE - amount],
+    );
+    if (!credit.rowCount) throw new RollsError("Кошелёк получателя достиг лимита", "RECIPIENT_BALANCE_LIMIT", 409);
+  }
   const id = randomUUID();
   await client.query(
     `INSERT INTO roll_transactions (id,kind,sender_id,recipient_id,amount,note,idempotency_key)

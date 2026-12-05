@@ -203,32 +203,41 @@ try {
     else await footer.getByRole("button", { name: "Открыть сбор", exact: true }).click();
     await page.getByRole("progressbar").waitFor();
     assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuemax"), "1000");
-    await issueCard.click();
+    assert.equal(await issueCard.count(), 0, "Opening a collection must not issue a card");
     const card = drawer.getByRole("region", { name: "Виртуальная карта — эмулятор" });
-    await card.getByText("0 роллов · тестовый баланс", { exact: true }).waitFor();
-    const cardNumber = await card.getByText(/^Тестовая карта · /).textContent();
+    assert.equal(await card.count(), 0);
     assert.deepEqual(await page.evaluate(() => window.fundraisingCalls.map(call => call.input)), [{ target: 1000 }]);
     await geometry();
-    await card.getByRole("link", { name: "Открыть «Финансы»" }).click();
+    await page.evaluate(() => sessionStorage.setItem("rollapp:virtual-card-sandbox:fixture-user:old-fund", JSON.stringify({
+      version: 1, id: "DEMO-old", ownerId: "fixture-user", fundraiserId: "old-fund", groupTitle: "Прежняя тестовая карта",
+      initialBalance: 0, balance: 0, purchases: [],
+    })));
+    await drawer.getByRole("link", { name: "Открыть «Финансы»" }).click();
     await drawer.waitFor({ state: "detached" });
-    const cards = page.getByRole("region", { name: "Карты сборов" });
-    const row = cards.getByRole("listitem").filter({ hasText: cardNumber });
+    const cards = page.getByRole("region", { name: "Счета сборов" });
+    const row = cards.getByRole("listitem").filter({ hasText: "Часы для путешествий" });
     await row.getByText("Часы для путешествий", { exact: true }).waitFor();
-    await row.getByText("0 роллов · тестовый баланс", { exact: true }).waitFor();
+    assert.deepEqual(await row.locator('[data-slot="item-title"]').evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.fontSize, style.lineHeight];
+    }), ["18px", "28px"]);
+    await row.getByText("Сбор открыт · 0 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
+    await cards.getByText("Второй сбор", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Прежняя тестовая карта", { exact: true }).count(), 0);
     assert(await cards.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-${width}.png`, fullPage: true });
     await open("owner");
-    await issueCard.waitFor();
+    assert.equal(await issueCard.count(), 0);
     assert.equal(await footer.getByRole("button", { name: "Приостановить", exact: true }).count(), 0);
     await geometry();
     await page.screenshot({ path: `/tmp/rollapp-fundraising-owner-${width}.png`, fullPage: true });
     await open("closed-owner");
-    await issueCard.waitFor();
+    assert.equal(await issueCard.count(), 0);
     await page.evaluate(() => { window.holdFundraisingPatch = true; });
     await page.getByRole("button", { name: "Возобновить", exact: true }).click();
     await page.waitForFunction(() => typeof window.releaseFundraisingPatch === "function");
     assert(await close.isDisabled());
-    assert(await issueCard.isDisabled());
+    assert(await footer.getByRole("button", { name: "Изменить цель", exact: true }).isDisabled());
     await page.keyboard.press("Escape");
     assert(await drawer.isVisible());
     await page.evaluate(() => { window.holdFundraisingPatch = false; window.releaseFundraisingPatch(); });
@@ -243,6 +252,17 @@ try {
     if (width === 390) await verifyCompactKeyboard();
     await page.getByRole("button", { name: "Сохранить", exact: true }).click();
     await geometry();
+    if ([390, 1440].includes(width)) {
+      await page.getByRole("button", { name: "Изменить цель", exact: true }).click();
+      await target.fill("250");
+      await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+      await card.getByText("250 роллов · тестовый баланс", { exact: true }).waitFor();
+      assert.equal(await footer.getByRole("button", { name: "Изменить цель", exact: true }).count(), 0);
+      await page.evaluate(() => document.documentElement.classList.replace("dark", "light"));
+      await geometry();
+      await card.getByRole("link", { name: "Открыть «Финансы»" }).click();
+      await cards.getByText("Сбор закрыт · 250 роллов на счёте из 250 роллов", { exact: true }).waitFor();
+    }
     await open("member");
     await page.getByLabel("Сумма взноса, роллы", { exact: true }).fill("501");
     assert(await page.getByRole("button", { name: "Внести роллы", exact: true }).isDisabled());
@@ -276,8 +296,8 @@ try {
     }
     await open("completed-owner");
     await geometry();
-    await page.getByRole("button", { name: "Выпустить виртуальную карту", exact: true }).click();
     await page.getByText("1 000 роллов · тестовый баланс", { exact: true }).waitFor();
+    assert.equal(await footer.getByRole("button", { name: "Изменить цель", exact: true }).count(), 0);
     await page.getByLabel("Тестовый магазин", { exact: true }).fill("Тестовый магазин с длинным названием");
     await page.getByLabel("Сумма тестовой покупки, роллы", { exact: true }).fill("1001");
     assert(await page.getByRole("button", { name: "Эмулировать покупку", exact: true }).isDisabled());
@@ -298,10 +318,10 @@ try {
     await page.screenshot({ path: `/tmp/rollapp-virtual-card-${width}.png`, fullPage: true });
     const completedCardNumber = await card.getByText(/^Тестовая карта · /).textContent();
     await card.getByRole("link", { name: "Открыть «Финансы»" }).click();
-    await cards.getByRole("listitem").filter({ hasText: completedCardNumber }).getByText("700 роллов · тестовый баланс", { exact: true }).waitFor();
+    await cards.getByRole("listitem").filter({ hasText: completedCardNumber }).getByText("Сбор закрыт · 1 000 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
     assert.equal(await cards.getByRole("listitem").count(), 2);
+    if ([390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-funded-${width}.png`, fullPage: true });
     await open("card-storage");
-    await page.getByRole("button", { name: "Выпустить виртуальную карту", exact: true }).click();
     await page.getByRole("alert").waitFor();
     assert.equal(await page.getByLabel("Тестовый магазин", { exact: true }).count(), 0);
     assert.deepEqual(await page.evaluate(() => window.fundraisingCalls), []);
@@ -354,7 +374,7 @@ try {
     assert.equal(await summary.count(), 0, "A non-product group must retain its ordinary count");
     await group.getByText("6 желаний", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log(`PASS fundraising ${width}: product-only, focus, scroll, create/edit/resume, zero-balance issue, Finance, purchases, contributions, retry, access and geometry`);
+    console.log(`PASS fundraising ${width}: focus, scroll, settings, Finance accounts, funded card, purchases, contributions and access`);
     await page.close();
   }
 } finally { await browser.close(); await server.close(); }
