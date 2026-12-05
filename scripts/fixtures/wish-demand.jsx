@@ -4,6 +4,7 @@ import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { MobileFormPages } from "@/components/mobile-form-pages";
 import { PageActionButton } from "@/components/page-action-button";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
+import { WishPurchaseReview } from "@/modules/wishlist/wish-purchase-review.jsx";
 import { WishPurchaseNeed } from "@/modules/wishlist/wish-purchase-need.jsx";
 import { WishlistBusinessManager } from "@/modules/wishlist/wishlist-business.jsx";
 import "../../src/styles.css";
@@ -20,11 +21,18 @@ function Fixture() {
   useVisualViewport();
   const [params] = useSearchParams();
   const [open, setOpen] = useState(false);
+  const review = params.has("review");
+  const cycle = { intervalDays: 30 };
+  const need = { ...plan.need, variants: [], demand: { ...plan.need.demand,
+    intervalDays: params.has("once") ? null : plan.need.demand.intervalDays } };
   return <MobileFormPages>
     <main className="app-page page-stack rollapp-body">
       {params.has("seller") ? <WishlistBusinessManager user={seller} space="products" /> : <>
         <PageActionButton onClick={() => setOpen(true)}>Настроить потребность</PageActionButton>
-        {open && <WishPurchaseNeed plan={plan} wishes={[]} onSaved={() => {}} onClose={() => setOpen(false)} />}
+        {open && (review
+          ? <WishPurchaseReview purchase={plan} onClose={() => setOpen(false)}
+            load={async () => ({ need, plan: { ...plan, budgetMinor: plan.purchaseBudget.minor, currency: "RUB", replenishment: cycle } })} />
+          : <WishPurchaseNeed plan={plan} wishes={[]} onSaved={() => {}} onClose={() => setOpen(false)} />)}
       </>}
     </main>
   </MobileFormPages>;

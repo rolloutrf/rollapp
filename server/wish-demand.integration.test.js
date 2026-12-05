@@ -9,9 +9,9 @@ import { readBrandPurchaseNeeds } from "./modules/access/brand-offer-consent.js"
 import { refundPersonalOffer } from "./modules/checkout/personal-offer-refunds.js";
 import { readRollOrders } from "./modules/history/order-history.js";
 import { ensureRollWallet } from "./modules/payments/rolls.js";
-import { savePurchaseNeed } from "./modules/planning/planning.js";
-import { registerPurchaseNeedRoutes } from "./modules/wishlist/purchase-needs.js";
-import { materializeWishDemandEdition, registerWishDemandRoutes } from "./modules/wishlist/wish-demand.js";
+import { readPurchaseTask, savePurchaseNeed } from "./modules/planning/planning.js";
+import { registerWishPurchasePlanRoutes } from "./modules/wishlist/wish-purchase-plan-routes.js";
+import { materializeWishDemandEdition } from "./modules/wishlist/wish-demand.js";
 import { verifyWishDemandSchema } from "./modules/wishlist/wish-demand-schema.js";
 
 test("wish demand on configured production PostgreSQL (all fixture writes roll back)", {
@@ -74,8 +74,7 @@ test("wish demand on configured production PostgreSQL (all fixture writes roll b
       req.user = users.get(req.get("x-fixture-user"));
       return req.user ? next() : res.sendStatus(401);
     };
-    registerWishDemandRoutes(app, { requireAuth, transaction });
-    registerPurchaseNeedRoutes(app, { query, transaction, requireAuth, asyncRoute: handler => (req, res, next) => handler(req, res).catch(next) });
+    registerWishPurchasePlanRoutes(app, { query, transaction, requireAuth, asyncRoute: handler => (req, res, next) => handler(req, res).catch(next) });
     app.use((error, _req, res, _next) => res.status(500).json({ error: error.message }));
     listener = app.listen(0, "127.0.0.1");
     await new Promise(resolve => listener.once("listening", resolve));
@@ -156,6 +155,15 @@ test("wish demand on configured production PostgreSQL (all fixture writes roll b
     await refundPersonalOffer(client, seller, order.offer_id, { expectedPriceRolls: 100 });
     assert.equal((await request(buyer, confirmUrl, 200, pay)).commitment.status, "refunded");
     assert.equal(Number((await query("SELECT balance FROM roll_wallets WHERE user_id=$1", [buyer])).rows[0].balance), 1000);
+
+    const planBeforeReview = await readPurchaseTask(query, buyer, mainNeed);
+    const reviewed = await request(buyer, `wishes/${mainNeed}/purchase-plan/review`, 200, {
+      action: "bought", revision: planBeforeReview.revision, purchasedOn: dates.today, amountMinor: null, intervalDays: 7,
+    });
+    const cycle = reviewed.task.relatedItems[0];
+    assert.equal(cycle.replenishment.intervalDays, 7);
+    assert.equal(cycle.need.demand.intervalDays, 7);
+    assert.equal(cycle.need.demand.consent, null);
 
     const archive = async userId => {
       const chunks = [];

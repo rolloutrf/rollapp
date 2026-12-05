@@ -87,6 +87,17 @@ try {
       else await page.keyboard.press("Escape");
       await page.getByRole("heading", { name: "Изменить потребность" }).waitFor({ state: "hidden" });
 
+      for (const once of [false, true]) {
+        await page.goto(`${base}review${once ? "&once" : ""}`);
+        await page.getByRole("button", { name: "Настроить потребность" }).click();
+        await page.getByRole("button", { name: "Повторить", exact: true }).click();
+        const recurring = page.getByRole("switch", { name: "Регулярная покупка" });
+        assert.equal(await recurring.getAttribute("aria-checked"), String(!once));
+        const interval = page.getByRole("spinbutton", { name: "Интервал пополнения, дней" });
+        if (once) assert.equal(await interval.count(), 0);
+        else assert.equal(await interval.inputValue(), "14");
+      }
+
       await page.goto(`${base}seller`);
       const sellerAction = page.getByRole("button", { name: "Спрос и партии", exact: true });
       assert.deepEqual(await sellerAction.evaluate(el => {

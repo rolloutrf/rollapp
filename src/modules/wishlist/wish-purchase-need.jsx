@@ -36,7 +36,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     saved: plan?.need.savedMinor ? String(plan.need.savedMinor / 100).replace(".", ",") : "",
     country: plan?.need.country || "RU", variantIds: plan?.need.variantIds || [],
     quantity: String(plan?.need.demand?.quantity || 1),
-    interval: String(plan?.need.demand?.intervalDays ?? plan?.replenishment?.intervalDays ?? ""),
+    interval: String((plan?.need.demand ? plan.need.demand.intervalDays : plan?.replenishment?.intervalDays) ?? ""),
     category: plan?.need.demand?.category ?? null, share: Boolean(plan?.need.demand?.consent),
   }));
   const [error, setError] = useState("");

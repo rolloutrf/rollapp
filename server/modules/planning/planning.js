@@ -285,7 +285,11 @@ export async function applyPurchaseReview(q, userId, task, decision, wish) {
     if (purchase.need) {
       const savedVariant = purchase.need.variantIds.includes(wish.id) ? wish.id : null;
       purchase.need = { ...purchase.need, savedMinor: 0, lastWishId: savedVariant, lastDecision: decision,
-        ...(purchase.need.demand && { demand: { ...purchase.need.demand, consent: null } }) };
+        ...(purchase.need.demand && { demand: {
+          ...purchase.need.demand,
+          intervalDays: intervalDays === undefined ? purchase.need.demand.intervalDays : intervalDays,
+          consent: null,
+        } }) };
       if (decision.suited && savedVariant) purchase.need.preferredWishId = savedVariant;
       else if (savedVariant === purchase.need.preferredWishId && decision.suited === false) delete purchase.need.preferredWishId;
     }

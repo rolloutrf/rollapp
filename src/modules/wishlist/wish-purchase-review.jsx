@@ -78,6 +78,7 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
   const need = data?.need;
   const needWish = need?.variants.find(({ id }) => id === (needWishId ?? need.preferredWishId));
   const replenishment = plan?.replenishment;
+  const plannedInterval = need?.demand ? need.demand.intervalDays : replenishment?.intervalDays;
   const today = localDateKey(new Date());
   const intervalDays = Number(interval);
   const invalidInterval = interval !== null && (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > MAX_REPLENISHMENT_DAYS);
@@ -96,7 +97,7 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
   const choose = (next) => {
     setError(null);
     setDueOn(data.plan.dueOn);
-    if (next === "bought") setIntervalDays(replenishment || need?.demand?.intervalDays ? String(replenishment?.intervalDays ?? need.demand.intervalDays) : null);
+    if (next === "bought") setIntervalDays(plannedInterval ? String(plannedInterval) : null);
     if (next === "replace") {
       setReplacement("");
       setReplacementOptions(null);
@@ -141,7 +142,7 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
         if (feedback !== "unset") decision.suited = feedback === "suited";
       }
       if (interval !== null) decision.intervalDays = intervalDays;
-      else if (replenishment) decision.intervalDays = null;
+      else if (replenishment || need?.demand) decision.intervalDays = null;
     }
     if (choice === "postpone") decision.dueOn = dueOn;
     if (choice === "skip") decision.skippedOn = today;
@@ -212,7 +213,7 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
               </Select>
             </Field>}
             <Field orientation="horizontal" className="min-h-12 items-center">
-              <Switch id={`${id}-replenishment`} checked={interval !== null} disabled={busy} onCheckedChange={(checked) => setIntervalDays(checked ? String(replenishment?.intervalDays || 30) : null)} />
+              <Switch id={`${id}-replenishment`} checked={interval !== null} disabled={busy} onCheckedChange={(checked) => setIntervalDays(checked ? String(plannedInterval || 30) : null)} />
               <FieldLabel htmlFor={`${id}-replenishment`}>Регулярная покупка</FieldLabel>
             </Field>
             {interval !== null && <Field>
