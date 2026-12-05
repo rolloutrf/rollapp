@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Граф друзей Facebook</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #171b22;
+    --panel-border: #262c36;
+    --text: #e6e9ee;
+    --muted: #8b93a1;
+    --accent: #4d9fff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--panel-border); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; white-space: nowrap; }
+  header .stats { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1; }
+  .controls input[type="search"] {
+    background: #0d1117; border: 1px solid var(--panel-border); color: var(--text);
+    border-radius: 8px; padding: 7px 12px; min-width: 220px; outline: none; }
+  .controls input[type="search"]:focus { border-color: var(--accent); }
+  .controls label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .controls input[type="range"] { width: 130px; }
+  #graph { flex: 1; min-height: 0; position: relative; }
+  #graph svg { display: block; width: 100%; height: 100%; }
+  #tooltip { position: absolute; pointer-events: none; background: rgba(13,17,23,.94);
+    border: 1px solid var(--panel-border); border-radius: 10px; padding: 10px 12px;
+    max-width: 280px; display: none; z-index: 10; }
+  #tooltip .name { font-weight: 650; margin-bottom: 4px; }
+  #tooltip .meta { color: var(--muted); font-size: 12px; }
+  #tooltip a { color: var(--accent); font-size: 12px; word-break: break-all; }
+  #sidebar { position: absolute; top: 12px; right: 12px; width: 250px; max-height: calc(100% - 24px);
+    overflow: auto; background: rgba(23,27,34,.92); border: 1px solid var(--panel-border);
+    border-radius: 12px; padding: 12px; display: none; z-index: 9; }
+  #sidebar h2 { font-size: 13px; margin: 0 0 8px; }
+  #sidebar .row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0;
+    font-size: 12px; border-bottom: 1px solid rgba(38,44,54,.6); }
+  #sidebar .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sidebar .row span:last-child { color: var(--muted); flex-shrink: 0; }
+  .legend { position: absolute; left: 12px; bottom: 12px; background: rgba(23,27,34,.92);
+    border: 1px solid var(--panel-border); border-radius: 12px; padding: 10px 12px;
+    max-width: 300px; z-index: 8; font-size: 12px; }
+  .legend .item { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+  .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .hint { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Граф друзей Facebook</h1>
+    <div class="stats" id="stats">загрузка…</div>
+    <div class="controls">
+      <input type="search" id="search" placeholder="Поиск друга…">
+      <label>мин. связей: <span id="degVal">0</span>
+        <input type="range" id="deg" min="0" max="50" value="0"></label>
+      <label><input type="checkbox" id="labels"> подписи</label>
+    </div>
+  </header>
+  <div id="graph">
+    <div id="tooltip"></div>
+    <div id="sidebar"><h2 id="sbTitle"></h2><div id="sbBody"></div></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+<script src="vendor/d3.v7.min.js"></script>
+<script src="data.js"></script>
+<script>
+const RAW_NODES = window.FB_GRAPH.nodes;
+const RAW_LINKS = window.FB_GRAPH.links;
+
+const graphEl = document.getElementById('graph');
+const tooltip = document.getElementById('tooltip');
+const sidebar = document.getElementById('sidebar');
+const sbTitle = document.getElementById('sbTitle');
+const sbBody = document.getElementById('sbBody');
+const statsEl = document.getElementById('stats');
+
+const svg = d3.select(graphEl).append('svg');
+const rootG = svg.append('g');
+const linkG = rootG.append('g').attr('class', 'links');
+const nodeG = rootG.append('g').attr('class', 'nodes');
+const labelG = rootG.append('g').attr('class', 'labels');
+
+const zoom = d3.zoom().scaleExtent([0.05, 8]).on('zoom', e => rootG.attr('transform', e.transform));
+svg.call(zoom);
+
+let state = { query: '', minDeg: 0, labels: false };
+let sim = null;
+
+// community color scale
+const communities = [...new Set(RAW_NODES.map(n => n.comm))].sort((a, b) => a - b);
+const color = d3.scaleOrdinal(d3.schemeCategory10.concat(d3.schemeSet3)).domain(communities);
+
+// legend
+const legendEl = document.getElementById('legend');
+const communitySize = d3.rollup(RAW_NODES, v => v.length, d => d.comm);
+const topComms = communities.slice(0, 12);
+const restN = communities.slice(12).reduce((s, c) => s + (communitySize.get(c) || 0), 0);
+legendEl.innerHTML = '<div style="color:var(--muted);margin-bottom:6px">Сообщества (топ-12)</div>' +
+  topComms.map(c => {
+    const n = communitySize.get(c) || 0;
+    return `<div class="item" data-comm="${c}"><span class="dot" style="background:${color(c)}"></span><span>сообщество ${c+1} · ${n} чел.</span></div>`;
+  }).join('') + (restN ? `<div class="item"><span class="dot" style="background:#666"></span><span>прочие · ${restN} чел.</span></div>` : '');
+
+function computeDegrees(links) {
+  const deg = new Map();
+  for (const l of links) {
+    deg.set(l.source, (deg.get(l.source) || 0) + 1);
+    deg.set(l.target, (deg.get(l.target) || 0) + 1);
+  }
+  return deg;
+}
+
+function currentData() {
+  const q = state.query.trim().toLowerCase();
+  const deg = computeDegrees(RAW_LINKS);
+  const keep = new Set();
+  for (const n of RAW_NODES) {
+    const d = deg.get(n.id) || 0;
+    if (d < state.minDeg) continue;
+    if (q && !n.name.toLowerCase().includes(q)) continue;
+    keep.add(n.id);
+  }
+  const nodes = RAW_NODES.filter(n => keep.has(n.id));
+  const links = RAW_LINKS.filter(l => keep.has(l.source) && keep.has(l.target));
+  return { nodes, links, deg };
+}
+
+function render() {
+  const { nodes, links, deg } = currentData();
+  const maxDeg = d3.max(RAW_NODES, n => n.deg) || 50;
+  document.getElementById('deg').max = Math.min(50, maxDeg);
+  statsEl.textContent = `в графе: ${RAW_NODES.length} человек · ${RAW_LINKS.length} связей · показано: ${nodes.length} / ${links.length} · покрытие списка друзей: менее ${Math.min(100, Math.round(RAW_NODES.length / 4949 * 100))}% (обход выборки)`;
+
+  if (sim) sim.stop();
+  rootG.selectAll('*').remove();
+  const lg = rootG.append('g');
+  const ng = rootG.append('g');
+  const tg = rootG.append('g');
+
+  const radiusVal = n => n.mutual || (n.deg || 0) * 8;
+  const radius = d3.scaleSqrt()
+    .domain([0, d3.max(nodes, radiusVal) || 1])
+    .range([3, 18]);
+
+  const link = lg.append('g').selectAll('line').data(links).join('line')
+    .attr('stroke', 'rgba(139,147,161,.28)').attr('stroke-width', 1);
+
+  const node = ng.append('g').selectAll('circle').data(nodes).join('circle')
+    .attr('r', n => radius(radiusVal(n)))
+    .attr('fill', n => color(n.comm))
+    .attr('fill-opacity', .85)
+    .attr('stroke', 'rgba(255,255,255,.25)')
+    .attr('stroke-width', .5)
+    .style('cursor', 'pointer')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) sim.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+  const label = tg.append('g').selectAll('text').data(nodes).join('text')
+    .text(n => n.name)
+    .attr('font-size', 10).attr('fill', '#c9d1d9')
+    .attr('dx', 8).attr('dy', 3)
+    .style('pointer-events', 'none')
+    .style('display', state.labels ? null : 'none');
+
+  node.on('mousemove', (e, d) => {
+    const dd = deg.get(d.id) || 0;
+    tooltip.style.display = 'block';
+    const avatar = d.pic ? `<img src="${d.pic}" width="40" height="40" style="border-radius:50%;float:left;margin-right:8px">` : '';
+    tooltip.innerHTML = `${avatar}<div class="name">${escapeHtml(d.name)}</div>
+      <div class="meta">общих друзей с вами: ${d.mutual ?? 'н/д'} · связей в графе: ${dd} · сообщество ${d.comm + 1}</div>
+      <div style="clear:both"></div>
+      <a href="${d.url}" target="_blank" rel="noopener">${d.url}</a>`;
+    const r = graphEl.getBoundingClientRect();
+    let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
+    tooltip.style.left = Math.min(x, r.width - 300) + 'px';
+    tooltip.style.top = y + 'px';
+  }).on('mouseleave', () => { tooltip.style.display = 'none'; });
+
+  node.on('click', (e, d) => {
+    // highlight neighbors
+    const adj = new Set();
+    link.each(function (l) {
+      const on = (l.source.id === d.id || l.target.id === d.id);
+      d3.select(this).attr('stroke', on ? 'rgba(77,159,255,.85)' : 'rgba(139,147,161,.08)');
+      if (on) { adj.add(l.source.id || l.source); adj.add(l.target.id || l.target); }
+    });
+    node.attr('fill-opacity', n => (!adj.size || adj.has(n.id)) ? .9 : .12);
+    // sidebar: top connections
+    const nb = [...adj].filter(id => id !== d.id)
+      .map(id => nodes.find(n => n.id === id)).filter(Boolean)
+      .sort((a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0));
+    sbTitle.textContent = d.name;
+    sbBody.innerHTML = nb.slice(0, 60).map(n =>
+      `<div class="row"><span title="${escapeHtml(n.name)}">${escapeHtml(n.name)}</span><span>${deg.get(n.id) || 0}</span></div>`).join('')
+      + (nb.length > 60 ? `<div class="row"><span>…и ещё ${nb.length - 60}</span></div>` : '');
+    sidebar.style.display = 'block';
+  });
+
+  svg.on('click', (e) => {
+    if (e.target.tagName === 'svg') {
+      link.attr('stroke', 'rgba(139,147,161,.28)');
+      node.attr('fill-opacity', .85);
+      sidebar.style.display = 'none';
+    }
+  });
+
+  sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(n => n.id).distance(l => 60 - Math.min(40, (l.count || 1) * 2)).strength(.4))
+    .force('charge', d3.forceManyBody().strength(-60))
+    .force('center', d3.forceCenter(graphEl.clientWidth / 2, graphEl.clientHeight / 2))
+    .force('collide', d3.forceCollide().radius(n => radius(radiusVal(n)) + 2))
+    .force('x', d3.forceX(graphEl.clientWidth / 2).strength(.04))
+    .force('y', d3.forceY(graphEl.clientHeight / 2).strength(.04))
+    .on('tick', () => {
+      link.attr('x1', l => l.source.x).attr('y1', l => l.source.y)
+          .attr('x2', l => l.target.x).attr('y2', l => l.target.y);
+      node.attr('cx', n => n.x).attr('cy', n => n.y);
+      label.attr('x', n => n.x).attr('y', n => n.y);
+    });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+document.getElementById('search').addEventListener('input', e => { state.query = e.target.value; render(); });
+document.getElementById('deg').addEventListener('input', e => {
+  state.minDeg = +e.target.value;
+  document.getElementById('degVal').textContent = state.minDeg;
+  render();
+});
+document.getElementById('labels').addEventListener('change', e => { state.labels = e.target.checked; render(); });
+window.addEventListener('resize', () => { if (sim) sim.force('center', d3.forceCenter(graphEl.clientWidth / 2, graphEl.clientHeight / 2)).alpha(.3).restart(); });
+
+render();
+</script>
+</body>
+</html>

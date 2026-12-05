@@ -1,0 +1,9 @@
+{
+  "name": "fb-friend-graph",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Интерактивный граф друзей Facebook",
+  "scripts": {
+    "dev": "node server.js --host 127.0.0.1 --port 7100"
+  }
+}

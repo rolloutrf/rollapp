@@ -1,0 +1,30 @@
+# Facebook session credentials — never commit
+gql-template.txt
+req-*.json
+
+# Debug / scratch files from crawler development
+edge-*.log
+edge-collect.sh
+scrape-loop.sh
+scrape.log
+paginate-loop.sh
+paginate.log
+wheel-cdp.sh
+trusted_*.py
+build_data.py
+preload-slice.txt
+
+# Screenshots and previews
+*.jpg
+*.png
+
+# Runtime state lock/tmp
+*.tmp
+# Graph data (personal data policy: not committed)
+crawl-state.json
+crawl.log
+friends.jsonl
+fb-graph-export.json
+fb-graph.db
+fb-graph.gexf
+site/data.js
