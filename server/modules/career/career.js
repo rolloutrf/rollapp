@@ -150,6 +150,24 @@ export function registerCareerRoutes(app, {
     res.json(payload);
   }));
 
+  app.get("/api/contacts/fb-graph", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {
+    const tableCheck = await query("SELECT to_regclass('fb_graph_nodes') AS nodes, to_regclass('fb_graph_edges') AS edges, to_regclass('fb_graph_meta') AS meta");
+    if (!tableCheck.rows[0].nodes || !tableCheck.rows[0].edges) {
+      return res.status(404).json({ error: "Данные графа ещё не импортированы в базу", code: "FB_GRAPH_NOT_IMPORTED" });
+    }
+    const [nodes, edges, meta] = await Promise.all([
+      query("SELECT node_key AS id, name, url, mutual, degree, community FROM fb_graph_nodes ORDER BY degree DESC, name"),
+      query("SELECT source_key AS source, target_key AS target FROM fb_graph_edges"),
+      query("SELECT key, value FROM fb_graph_meta"),
+    ]);
+    res.set("Cache-Control", "private, no-store");
+    res.json({
+      nodes: nodes.rows,
+      links: edges.rows,
+      meta: Object.fromEntries(meta.rows.map((row) => [row.key, row.value])),
+    });
+  }));
+
   app.post("/api/contacts/avatar/resolve", requireAuth, requirePrivateSphereOwner, contactAvatarResolveRateLimit, asyncRoute(async (req, res) => {
     const parsed = z.object({ links: z.array(contactLinkSchema).min(1).max(12) }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Добавьте корректную ссылку на соцсеть" });

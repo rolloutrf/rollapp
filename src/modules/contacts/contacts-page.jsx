@@ -37,6 +37,7 @@ import { sharePageUrl } from "../../applications/location.js";
 import { AddFab } from "@/components/add-fab";
 import { useContactFeed } from "./use-contact-feed.js";
 import { ContactGraph } from "./contact-graph.jsx";
+import { ContactFbGraph } from "./contact-fb-graph.jsx";
 import { useSession } from "../auth/session.jsx";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
@@ -582,6 +583,7 @@ export function ContactsSpherePage() {
   const [view, setView] = useState("list");
   const canShowGraph = Boolean(user?.id && access.isOwner && !access.readOnly);
   const showGraph = canShowGraph && view === "graph";
+  const showFriendNetwork = canShowGraph && view === "network";
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [company, setCompany] = useState("");
@@ -618,7 +620,7 @@ export function ContactsSpherePage() {
   }, [data, loading, loadingMore, error, loadMore, showGraph]);
   const contacts = data?.contacts || [];
   const contactIds = useMemo(() => (data?.contacts || []).map((contact) => contact.id), [data?.contacts]);
-  const proximity = useContactProximities(contactIds, !access.readOnly && !showGraph);
+  const proximity = useContactProximities(contactIds, !access.readOnly && !showGraph && !showFriendNetwork);
   const companies = data?.facets?.companies || [];
   const categories = data?.facets?.categories || [];
   const hasFilters = Boolean(search || company || category || favoriteOnly);
@@ -665,14 +667,16 @@ export function ContactsSpherePage() {
 
   return (
     <div data-read-only={access.readOnly ? "true" : undefined} className="app-page page-stack sphere-page sphere-page--contacts typeset typeset-rollapp">
-      {!access.readOnly && !showGraph && <AddFab actions={[{ label: "Добавить контакт", onSelect: () => setCreatingContact(true) }]} />}
+      {!access.readOnly && view === "list" && <AddFab actions={[{ label: "Добавить контакт", onSelect: () => setCreatingContact(true) }]} />}
       <section className="contacts-sphere not-typeset" aria-label="Контакты">
         {canShowGraph && <ControlBar as={ToggleGroup} role="group" className="flex-wrap gap-1 rounded-xl border bg-card p-1" aria-label="Вид контактов" value={[view]} onValueChange={([next]) => { if (next) setView(next); }}>
           <ToggleGroupItem value="list" className="h-(--layout-control-size) px-3">Список</ToggleGroupItem>
           <ToggleGroupItem value="graph" className="h-(--layout-control-size) px-3">Граф</ToggleGroupItem>
+          <ToggleGroupItem value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>
         </ControlBar>}
         {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
-        {!showGraph && <>
+        {canShowGraph && <div hidden={!showFriendNetwork}><ContactFbGraph /></div>}
+        {!showGraph && !showFriendNetwork && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">
           <InputGroup className="contacts-sphere__search">
