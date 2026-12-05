@@ -38,7 +38,9 @@ test("booking calendar rejects invalid local times and detects interval overlap"
 });
 
 test("booking slot creation reports past and out-of-window intervals separately", () => {
-  const now = new Date("2026-12-04T12:00:00+03:00").getTime();
+  // Anchor to the local calendar date so the suite passes in any host timezone.
+  const slotStart = new Date(2026, 11, 4, 11, 30).getTime();
+  const now = new Date(2026, 11, 4, 12, 0).getTime();
   assert.equal(bookingSlotWindowError({ dueOn: "2026-12-04", startTime: "11:30", durationMinutes: 60 }, now), "past");
   assert.equal(bookingSlotWindowError({ dueOn: "2026-12-04", startTime: "12:30", durationMinutes: 60 }, now), "");
   assert.equal(bookingSlotWindowError({ dueOn: "2027-12-05", startTime: "12:30", durationMinutes: 60 }, now), "too-far");
