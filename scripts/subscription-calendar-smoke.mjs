@@ -189,7 +189,12 @@ try {
     await page.getByRole("button", { name: "Проверить напоминание", exact: true }).click();
     await page.getByText("Проверочное напоминание во «Входящих»", { exact: true }).waitFor();
     await page.getByRole("button", { name: width < 768 ? "Назад" : "Закрыть подписку", exact: true }).click();
-    await page.getByRole("button", { name: "Оповещения, есть непрочитанные", exact: true }).click();
+    const inboxTrigger = page.getByRole("button", { name: "Оповещения, есть непрочитанные", exact: true });
+    const creationTrigger = page.getByRole("button", { name: "Новая подписка", exact: true });
+    const [inboxBox, creationBox] = await Promise.all([inboxTrigger.boundingBox(), creationTrigger.boundingBox()]);
+    assert(inboxBox && creationBox);
+    assert.equal(creationBox.y - inboxBox.y - inboxBox.height, 8, "Subscription creation and inbox occupy consecutive slots");
+    await inboxTrigger.click();
     const delivered = page.getByRole("dialog", { name: "Оповещения" }).getByRole("link", { name: /Проверка · Списание по подписке «Музыка»/ });
     assert.equal(await delivered.getAttribute("href"), testNotice.actionPath);
     assert(previewChecks > 0);

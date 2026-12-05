@@ -63,8 +63,10 @@ function Fixture() {
       <PlanningCalendar subscriptions spaceId="subscriptions" tasks={tasks} columns={columns} onEdit={setEditor} onCreate={create} onSave={save} />
     </div></section></main></div>
     {editor && <TaskEditor variant="subscription" task={editor} columns={columns} onClose={() => setEditor(null)} onSave={save} onDelete={remove} />}
-    {preview && <ControlBar className="planning-fab-controls">
-      <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationsOpen} previewSubscriptions />
+    {preview && <ControlBar className="planning-fab-controls" data-has-back>
+      <div className="planning-fab-extras">
+        <NotificationDrawer open={notificationsOpen} onOpenChange={setNotificationsOpen} previewSubscriptions />
+      </div>
     </ControlBar>}
     <output hidden data-subscription-state>{JSON.stringify({ tasks, writes })}</output>
     <Toaster />
