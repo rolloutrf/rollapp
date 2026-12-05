@@ -284,7 +284,8 @@ export async function applyPurchaseReview(q, userId, task, decision, wish) {
     purchase.historyRecorded = true;
     if (purchase.need) {
       const savedVariant = purchase.need.variantIds.includes(wish.id) ? wish.id : null;
-      purchase.need = { ...purchase.need, savedMinor: 0, lastWishId: savedVariant, lastDecision: decision };
+      purchase.need = { ...purchase.need, savedMinor: 0, lastWishId: savedVariant, lastDecision: decision,
+        ...(purchase.need.demand && { demand: { ...purchase.need.demand, consent: null } }) };
       if (decision.suited && savedVariant) purchase.need.preferredWishId = savedVariant;
       else if (savedVariant === purchase.need.preferredWishId && decision.suited === false) delete purchase.need.preferredWishId;
     }
@@ -304,6 +305,10 @@ export async function applyPurchaseReview(q, userId, task, decision, wish) {
     } else {
       replenishment.wishId = wish.id;
       title = wish.title;
+    }
+    if (purchase.need?.demand && (action === "bought" || action === "skip")) {
+      const neededBy = purchase.need.neededBy && nextReplenishmentDate(purchase.need.neededBy, replenishment.intervalDays, nextDue);
+      purchase.need = { ...purchase.need, neededBy, demand: { ...purchase.need.demand, consent: null } };
     }
     const item = { ...purchase, title, replenishment };
     if (action === "replace" && item.priceWatch) item.priceWatch = { id: randomUUID(), country: item.priceWatch.country };

@@ -28,7 +28,8 @@ const sources = [
     "health_lab_content", "health_tracker_entries", "reward_need_entries", "messenger_reads",
     "place_waitlist",
   ].map((table) => [table, owned]),
-  // The owner's task record includes subscription prices and reminder settings in related_items.
+  // The owner's task includes subscription details and the private demand
+  // profile and consent. The frozen demand editions are platform aggregates.
   ["planning_tasks", owned],
   ["wishlists", owned, pick("id", "user_id", "title", "description", "privacy", "occasion_date", "color", "created_at", "space")],
   ["wish_participants", `(${owned} OR ${ownedWish})`, pick("wish_id", "user_id", "created_at")],
@@ -108,7 +109,9 @@ async function accountBackupSources(client) {
     to_regclass('friend_map_locations') IS NOT NULL AS friend_map_locations,
     to_regclass('friend_map_proximity') IS NOT NULL AS friend_map_proximity,
     to_regclass('planning_canvases') IS NOT NULL AS planning_canvases,
-    to_regclass('planning_canvas_documents') IS NOT NULL AS planning_canvas_documents`);
+    to_regclass('planning_canvas_documents') IS NOT NULL AS planning_canvas_documents,
+    to_regclass('wish_demand_batches') IS NOT NULL AS demand_batches,
+    to_regclass('wish_demand_commitments') IS NOT NULL AS demand_commitments`);
   if (schema.marketplace_orders !== schema.marketplace_events) throw new Error("Incomplete marketplace settlement schema");
   const notificationTables = [schema.notification_preferences, schema.notification_reminders, schema.user_notifications,
     schema.notification_push_subscriptions, schema.notification_delivery_outbox];
@@ -135,6 +138,16 @@ async function accountBackupSources(client) {
     ["roll_marketplace_order_events", `EXISTS (SELECT 1 FROM roll_marketplace_orders o
       WHERE o.id=t.order_id AND (o.buyer_id=$1 OR o.seller_id=$1))`, strip("operator_label")],
   ] : [];
+  // A seller owns the batch terms and sees an order only after payment.
+  // Readiness and private plan/cycle references always belong to the buyer.
+  const demand = schema.demand_batches && schema.demand_commitments ? [
+    ["wish_demand_batches", `(t.seller_id=$1 OR EXISTS (SELECT 1 FROM wish_demand_commitments c
+      WHERE c.batch_id=t.id AND c.buyer_id=$1))`],
+    ["wish_demand_commitments", `(t.buyer_id=$1 OR (t.purchase_id IS NOT NULL AND EXISTS (SELECT 1
+      FROM wish_demand_batches b WHERE b.id=t.batch_id AND b.seller_id=$1)))`,
+      `${pick("id", "batch_id", "quantity", "confirmed_at", "cancelled_at", "purchase_id", "fulfilled_at")}
+        || CASE WHEN t.buyer_id=$1 THEN jsonb_build_object('need_id',t.need_id) ELSE '{}'::jsonb END`],
+  ] : [];
   const [userSource, ...remaining] = sources;
   const slotDetails = pick("id", "owner_id", "starts_at", "ends_at", "title");
   // The price belongs in both participants' booking history. Only the expert
@@ -152,7 +165,7 @@ async function accountBackupSources(client) {
     schema.mood_ready ? [userSource[0], userSource[1], `${userSource[2]} || ${pick("mood_level", "mood_public")}`] : userSource,
     ...(schema.mood_ready ? [["user_mood_entries", owned, pick("user_id", "id", "level", "recorded_at")]] : []),
     ...bookings,
-    ...settlements,
+    ...settlements, ...demand,
     ...notifications,
     ...friendMap,
     // Revisions are internal concurrency state. Only the owner exports their canvases.

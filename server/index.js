@@ -1,3 +1,4 @@
+import { verifyWishDemandSchema } from "./modules/wishlist/wish-demand-schema.js";
 import { internalSpherePageUrl, spherePageUrl } from "../shared/modules/shell/sphere-page-urls.js";
 import { publicProfileRoute, renamedProfileLocation } from "../shared/modules/profile/profile-links.js";
 import { findProfileForAddress, invalidateProfileDirectory, profileAddress, profileDirectory, saveProfileAddress } from "./modules/profile/profile-addresses.js";
@@ -1809,6 +1810,7 @@ app.get("/api/healthz", asyncRoute(async (_req, res) => {
       notificationsWorker: notificationWorkerHealthy(),
       friendMap: friendMapAvailable && Boolean(process.env.ROLLAPP_YANDEX_MAPS_API_KEY),
       marketplaceDirect: true,
+      wishDemand: wishDemandAvailable,
       nativeDeviceAuth: nativeDeviceAuthEnabled,
       marketplaceSettlements: process.env.ROLLAPP_MARKETPLACE_SETTLEMENTS_ENABLED === "true",
       marketplaceAi: sharedAiConfigured(),
@@ -3482,6 +3484,10 @@ app.use((error, req, res, _next) => {
 });
 
 const databaseInitialization = await initializeRuntimeDatabase({ environment: process.env, isMemoryDatabase, transaction, migrate: initializeDatabase });
+const wishDemandAvailable = !isMemoryDatabase && await transaction(async client => {
+  await client.query("SET TRANSACTION READ ONLY");
+  return verifyWishDemandSchema(client);
+});
 planningCanvasAvailable = databaseInitialization !== "verify" || await transaction(async client => {
   await client.query("SET TRANSACTION READ ONLY");
   return verifyPlanningCanvasSchema(client);

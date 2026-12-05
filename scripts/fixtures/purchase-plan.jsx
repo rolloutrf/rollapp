@@ -113,7 +113,7 @@ function SummaryFixture() {
   const viewer = search.get("collaborator") || "owner";
   const [reviewTask, setReviewTask] = useState(null);
   const [, saved] = useState(0);
-  return <SessionContext.Provider value={{ user: { id: viewer, username: viewer } }}><ToastContext.Provider value={() => {}}><ProfileEditorProvider>
+  return <SessionContext.Provider value={{ user: { id: viewer, username: viewer, enabledPlanningSections: ["todo"] } }}><ToastContext.Provider value={() => {}}><ProfileEditorProvider>
     <div className="app-layout app-layout--dark"><main className="app-main app-main--wishes"><MobileFormPages>
       {search.has("subscription-todo") ? <>
         <Link to="/__purchase-plan?summary&finance=purchases">К покупкам</Link>

@@ -1,3 +1,5 @@
+import { PageActionButton } from "@/components/page-action-button";
+import { WishDemandSeller } from "./wish-demand-seller.jsx";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -132,6 +134,7 @@ function SellerStorefront({ space }) {
   const endpoint = `/wishlist-business/${space}/page`;
   const state = useBusinessData(endpoint);
   const [editor, setEditor] = useState(null);
+  const [demandOpen, setDemandOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [pendingEdit, setPendingEdit] = useState(null);
   const [items, setItems] = useState(null);
@@ -149,6 +152,10 @@ function SellerStorefront({ space }) {
 
   return <Status state={state}>{items && <div className="page-stack">
     <AddFab actions={[{ label: addLabel, onSelect: () => setEditor({}) }]} />
+    {isProduct && <div className="page-toolbar">
+      <PageActionButton type="button" variant="outline" onClick={() => setDemandOpen(true)}>Спрос и партии</PageActionButton>
+    </div>}
+    {demandOpen && <WishDemandSeller items={items} onClose={() => setDemandOpen(false)} />}
     {items.length ? (
       <div className="wish-grid snippet-grid catalog-wish-grid">{items.map((item) => <BusinessItem key={item.id} item={item} storefront onOpen={setSelected} />)}</div>
     ) : (

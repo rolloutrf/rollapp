@@ -96,7 +96,7 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
   const choose = (next) => {
     setError(null);
     setDueOn(data.plan.dueOn);
-    if (next === "bought") setIntervalDays(replenishment ? String(replenishment.intervalDays) : null);
+    if (next === "bought") setIntervalDays(replenishment || need?.demand?.intervalDays ? String(replenishment?.intervalDays ?? need.demand.intervalDays) : null);
     if (next === "replace") {
       setReplacement("");
       setReplacementOptions(null);

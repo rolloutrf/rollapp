@@ -12,6 +12,7 @@ import { createRateLimit } from "../runtime/rate-limit.js";
 import { projectNeedVariants, registerPurchaseNeedRoutes } from "./purchase-needs.js";
 import { registerPurchaseSubscriptionRoutes } from "./purchase-subscriptions.js";
 import { registerPurchaseCareRoutes } from "./purchase-care.js";
+import { registerWishDemandRoutes } from "./wish-demand.js";
 import { registerPurchaseCollaborationRoutes } from "./purchase-collaboration.js";
 
 const fields = z.object({
@@ -72,6 +73,7 @@ export function registerWishPurchasePlanRoutes(app, { query, transaction, requir
   registerPurchaseSubscriptionRoutes(app, { query, transaction, requireAuth, asyncRoute });
   registerPurchaseCareRoutes(app, { query, transaction, requireAuth, asyncRoute });
   registerPurchaseCollaborationRoutes(app, { query, transaction, requireAuth, asyncRoute });
+  registerWishDemandRoutes(app, { transaction, requireAuth });
   app.get("/api/dashboard/purchase-month", requireAuth, asyncRoute(async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     const month = monthField.safeParse(req.query.month);

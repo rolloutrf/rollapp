@@ -5,11 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
-import { MAX_PURCHASE_VARIANTS, PURCHASE_DELIVERY_COUNTRIES, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
+import { MAX_PURCHASE_VARIANTS, MAX_REPLENISHMENT_DAYS, PURCHASE_DELIVERY_COUNTRIES, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
+import { WISH_DEMAND_CATEGORIES, WISH_DEMAND_CITY, WISH_DEMAND_MAX_QUANTITY } from "../../../shared/modules/wishlist/wish-demand.js";
+import { WishDemandBuyer } from "./wish-demand-buyer.jsx";
 import { WISH_CURRENCIES } from "./wish-form-data.jsx";
 import { PurchaseLimitPreview } from "./wish-purchase-limits.jsx";
 
@@ -32,26 +35,40 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     currency: plan?.purchaseBudget.currency || "RUB", budget: plan ? String(plan.purchaseBudget.minor / 100).replace(".", ",") : "",
     saved: plan?.need.savedMinor ? String(plan.need.savedMinor / 100).replace(".", ",") : "",
     country: plan?.need.country || "RU", variantIds: plan?.need.variantIds || [],
+    quantity: String(plan?.need.demand?.quantity || 1),
+    interval: String(plan?.need.demand?.intervalDays ?? plan?.replenishment?.intervalDays ?? ""),
+    category: plan?.need.demand?.category ?? null, share: Boolean(plan?.need.demand?.consent),
   }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
-  const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+  const set = (field, value) => setForm((current) => ({
+    ...current, [field]: value,
+    ...(["category", "quantity", "country", "neededBy"].includes(field) && current[field] !== value && { share: false }),
+  }));
   const eligible = wishes.filter((wish) => wish.currency === form.currency);
   const options = eligible.filter((wish) => !form.variantIds.includes(wish.id)).map(({ id: value, title: label }) => ({ value, label }));
   const budgetMinor = purchaseBudgetMinor(form.budget);
   const savedMinor = form.saved.trim() ? purchaseBudgetMinor(form.saved, { allowZero: true }) : 0;
   const invalidSaved = savedMinor === null || (budgetMinor !== null && savedMinor > budgetMinor);
-  const valid = form.title.trim() && budgetMinor && !invalidSaved && form.dueOn && form.variantIds.every((key) => eligible.some((wish) => wish.id === key));
+  const quantity = Number(form.quantity);
+  const intervalDays = form.interval ? Number(form.interval) : null;
+  const shareAvailable = Boolean(form.category && form.neededBy && form.country === "RU");
+  const validQuantity = Number.isInteger(quantity) && quantity > 0 && quantity <= WISH_DEMAND_MAX_QUANTITY;
+  const validInterval = intervalDays === null || (Number.isInteger(intervalDays) && intervalDays > 0 && intervalDays <= MAX_REPLENISHMENT_DAYS);
+  const valid = validQuantity && validInterval && form.title.trim() && budgetMinor && !invalidSaved && form.dueOn && form.variantIds.every((key) => eligible.some((wish) => wish.id === key));
   async function submit(event) {
     event.preventDefault();
     if (!valid || saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
-    const { budget: _budget, saved: _saved, ...fields } = form;
+    const { budget: _budget, saved: _saved, category, share, quantity: _quantity, interval: _interval, ...fields } = form;
     try {
-      await api.post(`/dashboard/purchase-needs/${id}`, { ...fields, budgetMinor, savedMinor, revision: plan?.revision ?? null });
+      await api.post(`/dashboard/purchase-needs/${id}`, {
+        ...fields, budgetMinor, savedMinor, revision: plan?.revision ?? null,
+        demand: { category, quantity, intervalDays, share: share && shareAvailable },
+      });
       onSaved();
       onClose();
     } catch (cause) {
@@ -122,7 +139,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
               <NeedSelect id={`${formId}-variants`} value={null} placeholder="Добавить вариант" items={options}
                 disabled={busy || !options.length || form.variantIds.length >= MAX_PURCHASE_VARIANTS}
                 onValueChange={(next) => { if (next) setForm((current) => ({ ...current, variantIds: [...current.variantIds, next] })); }} />
-              <FieldDescription>Можно добавить до {MAX_PURCHASE_VARIANTS} товаров в этой валюте.</FieldDescription>
+              <FieldDescription>Порядок вариантов: минимально приемлемый, предпочтительный, идеальный. Бюджет общий.</FieldDescription>
               {form.variantIds.length > 0 && <ul className="grid min-w-0 gap-2">
                 {form.variantIds.map((key) => {
                   const title = eligible.find((wish) => wish.id === key)?.title || "Недоступный товар";
@@ -134,7 +151,40 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
                 })}
               </ul>}
             </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-quantity`}>Количество</FieldLabel>
+              <Input id={`${formId}-quantity`} inputMode="numeric" maxLength={2} required disabled={busy}
+                aria-invalid={!validQuantity || undefined} value={form.quantity} onChange={(event) => set("quantity", event.target.value)} />
+              <FieldDescription>От 1 до {WISH_DEMAND_MAX_QUANTITY} единиц или упаковок.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-interval`}>Пополнять каждые N дней</FieldLabel>
+              <Input id={`${formId}-interval`} inputMode="numeric" maxLength={3} disabled={busy}
+                aria-invalid={!validInterval || undefined} value={form.interval} onChange={(event) => set("interval", event.target.value)} />
+              <FieldDescription>Следующий срок появится после отметки о покупке. Для разовой покупки оставьте поле пустым.</FieldDescription>
+            </Field>
+            {form.country === "RU" && <>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-category`}>Категория пилота · {WISH_DEMAND_CITY}</FieldLabel>
+                <NeedSelect id={`${formId}-category`} value={form.category ?? "none"} disabled={busy}
+                  items={[{ value: "none", label: "Без категории пилота" }, ...Object.entries(WISH_DEMAND_CATEGORIES).map(([value, label]) => ({ value, label }))]}
+                  onValueChange={(category) => set("category", category === "none" ? null : category)} />
+              </Field>
+              <Field orientation="horizontal">
+                <Switch id={`${formId}-share`} checked={form.share} disabled={busy || !shareAvailable}
+                  aria-describedby={`${formId}-share-help`} onCheckedChange={(share) => set("share", share)} />
+                <div className="grid gap-1">
+                  <FieldLabel htmlFor={`${formId}-share`}>Включить в сводку спроса</FieldLabel>
+                  <FieldDescription id={`${formId}-share-help`}>
+                    {shareAvailable
+                      ? "В сводку могут попасть категория, количество, город и месяц получения. Отзыв действует для будущих выпусков. Для следующего цикла нужно новое согласие."
+                      : "Укажите категорию пилота и дату получения, чтобы согласиться на сводку."}
+                  </FieldDescription>
+                </div>
+              </Field>
+            </>}
           </FieldGroup>
+          {plan?.need.demand?.category && <WishDemandBuyer needId={plan.id} parentBusy={busy} />}
         </div>
         <DrawerFooter><Button type="submit" disabled={!valid || busy} aria-busy={Boolean(busy) || undefined}>Сохранить</Button></DrawerFooter>
       </form>

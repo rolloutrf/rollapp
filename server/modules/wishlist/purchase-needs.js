@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { WISH_DEMAND_CATEGORY_IDS, WISH_DEMAND_MAX_QUANTITY, wishDemandCycle } from "../../../shared/modules/wishlist/wish-demand.js";
 import { isPlanningDate } from "../../../shared/modules/planning/planning.js";
-import { MAX_PURCHASE_BUDGET_MINOR, MAX_PURCHASE_VARIANTS, openPurchaseItem, PURCHASE_DELIVERY_COUNTRIES } from "../../../shared/modules/planning/purchase-plan.js";
+import { MAX_PURCHASE_BUDGET_MINOR, MAX_PURCHASE_VARIANTS, MAX_REPLENISHMENT_DAYS, openPurchaseItem, PURCHASE_DELIVERY_COUNTRIES } from "../../../shared/modules/planning/purchase-plan.js";
 import { lockPlanningOwner, readPurchaseTask, savePurchaseNeed } from "../planning/planning.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
 import { mapWish } from "./wish-projection.js";
@@ -17,6 +18,12 @@ const fields = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   country: z.enum(PURCHASE_DELIVERY_COUNTRIES),
   variantIds: z.array(z.string().min(1).max(200)).max(MAX_PURCHASE_VARIANTS).refine((ids) => new Set(ids).size === ids.length),
+  demand: z.object({
+    quantity: z.number().int().min(1).max(WISH_DEMAND_MAX_QUANTITY),
+    intervalDays: z.number().int().min(1).max(MAX_REPLENISHMENT_DAYS).nullable(),
+    category: z.enum(WISH_DEMAND_CATEGORY_IDS).nullable(),
+    share: z.boolean(),
+  }).strict().optional(),
   revision: z.string().min(1).max(50).nullable(),
 }).strict();
 const needId = z.string().regex(/^need-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
@@ -32,7 +39,7 @@ export async function readNeedVariants(q, userId, ids, currency, lock = false) {
 function currentFields(purchase, dueOn) {
   const { title, need, purchaseBudget } = purchase;
   return { title, dueOn, budgetMinor: purchaseBudget.minor, currency: purchaseBudget.currency,
-    criteria: need.criteria, neededBy: need.neededBy, country: need.country, variantIds: need.variantIds, savedMinor: need.savedMinor || 0 };
+    criteria: need.criteria, neededBy: need.neededBy, country: need.country, variantIds: need.variantIds, savedMinor: need.savedMinor || 0, demand: need.demand };
 }
 
 export function registerPurchaseNeedRoutes(app, { query, transaction, requireAuth, asyncRoute, readQuote = readPurchasePriceQuote }) {
@@ -52,7 +59,33 @@ export function registerPurchaseNeedRoutes(app, { query, transaction, requireAut
       if (existing && (!purchase?.need || existing.completed || existing.archived)) return { status: 409, error: "Этот план уже закрыт" };
       const savedMinor = payload.savedMinor ?? (purchase?.purchaseBudget.currency === payload.currency ? purchase.need.savedMinor || 0 : 0);
       if (savedMinor > payload.budgetMinor) return { status: 400, error: "Отложенная сумма больше бюджета потребности" };
-      const updated = { ...payload, savedMinor };
+      const { demand, ...needFields } = payload;
+      const previous = purchase?.need.demand;
+      const sameWindow = purchase?.need.neededBy === payload.neededBy && purchase?.need.country === payload.country;
+      const cycle = purchase ? wishDemandCycle(purchase) : null;
+      let profile = previous;
+      if (demand) {
+        const { share, ...details } = demand;
+        if (share && (!details.category || payload.country !== "RU" || !payload.neededBy)) {
+          return { status: 400, error: "Для сводки выберите категорию и дату получения в Санкт-Петербурге" };
+        }
+        let consent = null;
+        if (share) {
+          const sameSignal = sameWindow && previous?.category === details.category && previous.quantity === details.quantity;
+          if (sameSignal && previous.consent && isDeepStrictEqual(previous.consent.cycle, cycle)) {
+            consent = previous.consent;
+          } else {
+            const { rows: [clock] } = await q(`SELECT clock_timestamp() AS "now",
+              to_char(clock_timestamp() AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD') AS "today"`);
+            if (payload.neededBy < clock.today) return { status: 400, error: "Укажите будущий срок получения" };
+            consent = { cycle, grantedAt: clock.now.toISOString() };
+          }
+        }
+        profile = { ...details, consent };
+      } else if (previous?.consent && !sameWindow) {
+        profile = { ...previous, consent: null };
+      }
+      const updated = { ...needFields, savedMinor, demand: profile };
       if (purchase && isDeepStrictEqual(currentFields(purchase, existing.dueOn), updated)) return { task: existing };
       if ((existing?.revision ?? null) !== revision) return { status: 409, error: "План изменился. Откройте форму заново." };
       if (purchase?.replenishment && payload.currency !== purchase.purchaseBudget.currency) return { status: 400, error: "Валюта пополнения уже задана" };

@@ -38,6 +38,7 @@ function OrderSkeleton() {
 function OrderCard({ order, product, busy, onRefund, onOpenReceipt }) {
   const point = order.delivery?.point;
   const refunded = order.status === "refunded";
+  const fulfillment = order.demandFulfillment;
   const gift = Boolean(order.delivery?.giftCardId);
   return <article className="orders-card @container/order" data-order-status={order.status}>
     <div className="orders-card__media">
@@ -52,7 +53,7 @@ function OrderCard({ order, product, busy, onRefund, onOpenReceipt }) {
         </div>
         <Badge variant={refunded ? "secondary" : "outline"} className="orders-card__status">
           {refunded ? <RotateCcw aria-hidden="true" /> : <Truck aria-hidden="true" />}
-          {refunded ? "Возвращён" : "Оформлен"}
+          {refunded ? "Возвращён" : fulfillment?.fulfilledAt ? "Выдан" : "Оформлен"}
         </Badge>
       </div>
       <div className="orders-card__price">
@@ -63,6 +64,12 @@ function OrderCard({ order, product, busy, onRefund, onOpenReceipt }) {
     {point && <section className="orders-card__delivery" aria-label="Пункт выдачи CDEK">
       <MapPin aria-hidden="true" />
       <div className="min-w-0"><strong>CDEK · {point.city}</strong><span>{point.address}</span><small>{point.code}{point.workTime ? ` · ${point.workTime}` : ""}</small></div>
+    </section>}
+    {fulfillment && <section className="orders-card__delivery" aria-label="Условия выдачи партии">
+      <MapPin aria-hidden="true" />
+      <div className="min-w-0 wrap-anywhere"><strong>Санкт-Петербург · {fulfillment.quantity} ед.</strong>
+        <span>{fulfillment.pickup}</span><small>{dateFormatter.format(new Date(fulfillment.deliveryOn + "T12:00:00"))}</small>
+      </div>
     </section>}
     <ControlBar className="col-span-full flex min-w-0 gap-2" aria-label="Действия заказа" data-order-actions="">
       {!refunded && !order.delivery?.personalOfferId && <Button type="button" variant="outline" className="min-w-0 flex-1" disabled={busy}

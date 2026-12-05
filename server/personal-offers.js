@@ -108,7 +108,12 @@ async function lockPersonalOfferPaymentConsent(client, recipientId, businessId, 
   return grants.rowCount > 0;
 }
 
-async function lockPersonalOfferPaymentAccess(client, offer, recipientId) {
+function isBatchCheckout(checkout, { buyerId, sellerId, itemId, total, key }) {
+  return checkout && buyerId === checkout.buyerId && sellerId === checkout.sellerId
+    && itemId === checkout.itemId && total === checkout.total && key === checkout.key;
+}
+
+async function lockPersonalOfferPaymentAccess(client, offer, recipientId, batchCheckout) {
   // The follow mutation locks the buyer before touching the relationship.
   // Acquire both account locks before item and consent locks so an unfollow
   // cannot slip between the availability check and the transfer.
@@ -117,8 +122,12 @@ async function lockPersonalOfferPaymentAccess(client, offer, recipientId) {
   const business = users.find((user) => user.id === offer.business_user_id);
   const wishlist = Boolean(offer.wishlist_item_id);
   const item = await lockPersonalOfferItem(client, offer.business_user_id, offer.wishlist_item_id || offer.item_id, wishlist);
+  const directCheckout = wishlist && isBatchCheckout(batchCheckout, {
+    buyerId: recipientId, sellerId: offer.business_user_id, itemId: offer.wishlist_item_id,
+    total: Number(offer.price_rolls), key: offer.idempotency_key,
+  });
   if (!business || !item || !personalOfferItemAllowed(business, item, wishlist) ||
-      !await lockPersonalOfferPaymentConsent(client, recipientId, business.id, wishlist && item.space)) {
+      (!directCheckout && !await lockPersonalOfferPaymentConsent(client, recipientId, business.id, wishlist && item.space))) {
     throw new RollsError("Предложение больше недоступно", "OFFER_ACCESS_REVOKED", 403);
   }
 }
@@ -146,7 +155,7 @@ export function personalOfferFromRow(row) {
     recipient: { id: row.recipient_id, name: row.recipient_name } };
 }
 
-export async function createPersonalOffer(client, businessId, input) {
+export async function createPersonalOffer(client, businessId, input, { batchCheckout } = {}) {
   const parsed = createPersonalOfferSchema.safeParse(input);
   if (!parsed.success) throw new RollsError("Укажите получателя, цену и срок от 1 часа до 30 дней", "INVALID_OFFER");
   const data = parsed.data;
@@ -170,7 +179,14 @@ export async function createPersonalOffer(client, businessId, input) {
   }
   const recipient = await client.query("SELECT id FROM users WHERE id=$1 AND account_type='personal'", [data.recipientId]);
   if (!recipient.rowCount) throw new RollsError("Пользователь не найден", "RECIPIENT_NOT_FOUND", 404);
-  if (!await lockBrandOfferConsent(client, data.recipientId, businessId)) {
+  // A buyer can explicitly authorize a single batch checkout without sharing
+  // their other purchase needs with this seller. Only the server batch command
+  // supplies this context after locking and verifying the commitment.
+  const directCheckout = wishlist && isBatchCheckout(batchCheckout, {
+    buyerId: data.recipientId, sellerId: businessId, itemId: data.itemId,
+    total: data.priceRolls, key: data.idempotencyKey,
+  });
+  if (!directCheckout && !await lockBrandOfferConsent(client, data.recipientId, businessId)) {
     throw new RollsError("Покупатель не разрешил предложения вашему бренду", "OFFER_CONSENT_REQUIRED", 403);
   }
   const id = randomUUID();
@@ -193,7 +209,7 @@ export async function createPersonalOffer(client, businessId, input) {
   return { id, replayed: false };
 }
 
-export async function payPersonalOffer(client, recipientId, offerId, { expectedPriceRolls } = {}) {
+export async function payPersonalOffer(client, recipientId, offerId, { expectedPriceRolls, batchCheckout } = {}) {
   if (!z.string().uuid().safeParse(offerId).success) throw new RollsError("Счёт не найден", "OFFER_NOT_FOUND", 404);
   const result = await client.query("SELECT * FROM business_personal_offers WHERE id=$1 AND recipient_id=$2 FOR UPDATE", [offerId, recipientId]);
   if (!result.rowCount) throw new RollsError("Счёт не найден", "OFFER_NOT_FOUND", 404);
@@ -208,7 +224,7 @@ export async function payPersonalOffer(client, recipientId, offerId, { expectedP
     if (!valid.rowCount) throw new RollsError("Срок оффера истёк", "OFFER_EXPIRED", 409);
   };
   await checkExpiry();
-  await lockPersonalOfferPaymentAccess(client, offer, recipientId);
+  await lockPersonalOfferPaymentAccess(client, offer, recipientId, batchCheckout);
   // Acquire both wallet locks before the final expiry check; clock_timestamp
   // must observe time spent waiting, rather than the transaction start time.
   const payment = await transferPersonalOfferRolls(client, recipientId, {
