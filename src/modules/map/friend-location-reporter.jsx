@@ -96,7 +96,10 @@ export function FriendLocationReporter({ userId }) {
         if (!canContinue()) return;
         if (error.status === 403) { consent.current = false; setSharing(false); }
         if (error.code === 1) denied = true;
-        if (error.status !== 429) notify("location-error", { message: typeof error.code === "number" ? locationErrorMessage(error) : error.message });
+        if (error.status !== 429) notify("location-error", {
+          code: typeof error.code === "number" ? error.code : null,
+          message: typeof error.code === "number" ? locationErrorMessage(error) : error.message,
+        });
       } finally {
         locating = false;
         if (consent.current && !controller.signal.aborted) notify("location-pending", { pending: false });

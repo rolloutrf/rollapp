@@ -24,7 +24,7 @@ await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
 const yandexRuntime = `
-  window.__friendMapMock = { locations: [], markers: [] };
+  window.__friendMapMock = { locations: [], markers: [], estimates: 0 };
   class YMap {
     constructor(container, options) { this.container = container; window.__friendMapMock.options = options; }
     addChild(entity) {
@@ -38,7 +38,13 @@ const yandexRuntime = `
   class YMapMarker { constructor(properties, element) { this.properties = properties; this.element = element; } }
   class YMapDefaultSchemeLayer {}
   class YMapDefaultFeaturesLayer {}
-  window.ymaps3 = { ready: Promise.resolve(), YMap, YMapMarker, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer };
+  window.ymaps3 = {
+    ready: Promise.resolve(), YMap, YMapMarker, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer,
+    geolocation: { async getPosition() {
+      window.__friendMapMock.estimates += 1;
+      return { coords: window.__friendMapEstimate };
+    } },
+  };
 `;
 const mapPayload = {
   configured: true,
@@ -108,6 +114,7 @@ try {
     assert.equal(await frame.locator("body").evaluate(() => window.__friendMapMock.locations
       .some(location => Array.isArray(location.bounds))), true);
     assert.deepEqual(locations, [{ longitude: 30.31, latitude: 59.94, accuracyMeters: 12 }]);
+    assert.equal(await frame.locator("body").evaluate(() => window.__friendMapMock.estimates), 0);
     assert.match(yandexRequest, /[?&]apikey=referer-restricted-browser-key(?:&|$)/);
     assert.match(yandexRequest, /[?&]lang=ru_RU(?:&|$)/);
     assert.equal(await page.getByRole("list", { name: "Объекты на карте" }).getByRole("listitem").count(), 2);
@@ -129,6 +136,67 @@ try {
     console.log(`PASS ${viewport.width}x${viewport.height}: Yandex iframe, favorite place, friend marker, selection and proximity settings`);
     await page.close();
   }
+  for (const { code, shareLocation, estimate, expectsEstimate } of [
+    { code: 2, shareLocation: true, estimate: [30.31, 59.94], expectsEstimate: true },
+    { code: 3, shareLocation: true, estimate: [30.31, 99], expectsEstimate: false },
+    { code: 1, shareLocation: true, estimate: [30.31, 59.94], expectsEstimate: false },
+    { code: 2, shareLocation: false, estimate: [30.31, 59.94], expectsEstimate: false },
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const preferences = { shareLocation, nearbyNotifications: false };
+    let selfLocation = null;
+    const publishedLocations = [];
+    await page.addInitScript(({ code, estimate }) => {
+      window.__friendMapEstimate = estimate;
+      Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+        getCurrentPosition(success, failure) {
+          queueMicrotask(() => window.__friendMapDeviceRecovered
+            ? success({ coords: { longitude: 30.32, latitude: 59.95, accuracy: 10 } })
+            : failure({ code }));
+        },
+      } });
+    }, { code, estimate });
+    await page.route("https://api-maps.yandex.ru/v3/**", route =>
+      route.fulfill({ contentType: "application/javascript", body: yandexRuntime }));
+    await page.route("**/api/friend-map**", route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname === "/api/friend-map/status") return route.fulfill({ json: { preferences } });
+      if (pathname === "/api/friend-map/location") {
+        publishedLocations.push(route.request().postDataJSON());
+        selfLocation = { ...mapPayload.selfLocation, coordinates: [30.32, 59.95] };
+        return route.fulfill({ json: { location: selfLocation } });
+      }
+      return route.fulfill({ json: { ...emptyMapPayload, preferences, selfLocation } });
+    });
+    await page.goto(`${origin}/friend-map-smoke`);
+    const frame = page.frameLocator('iframe[title="Избранные места и друзья на Яндекс Картах"]');
+    const approximateMarker = frame.getByRole("button", { name: "Вы: примерная геопозиция", exact: true });
+    if (expectsEstimate) {
+      await approximateMarker.waitFor();
+      await page.getByText("Примерная точка видна только вам.", { exact: false }).waitFor();
+      assert.equal(await frame.locator("body").evaluate(() => window.__friendMapMock.locations.at(-1)?.zoom), 10);
+      assert.deepEqual(publishedLocations, []);
+      const manual = page.getByRole("button", { name: "Указать на карте", exact: true });
+      await manual.click();
+      await page.getByRole("button", { name: "Показать эту точку", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Отмена", exact: true }).click();
+      await page.evaluate(() => { window.__friendMapDeviceRecovered = true; });
+      await page.getByRole("button", { name: "Определить геопозицию", exact: true }).click();
+      await frame.getByRole("button", { name: "Вы: ваша геопозиция", exact: true }).waitFor();
+      assert.equal(await approximateMarker.count(), 0);
+      assert.deepEqual(publishedLocations, [{ longitude: 30.32, latitude: 59.95, accuracyMeters: 10 }]);
+    } else {
+      await frame.getByText("Добавьте любимые места или включите геопозицию друзей.").waitFor();
+      if (shareLocation) await page.getByRole("button", { name: "Указать на карте", exact: true }).waitFor();
+      if (code === 3) await page.getByText("Не удалось определить геопозицию. Укажите точку на карте.", { exact: true }).waitFor();
+      if (code === 1) await page.getByText("Доступ к геопозиции запрещён в настройках браузера.", { exact: true }).waitFor();
+      assert.equal(await approximateMarker.count(), 0);
+      assert.deepEqual(publishedLocations, []);
+    }
+    assert.equal(await frame.locator("body").evaluate(() => window.__friendMapMock.estimates), shareLocation && code !== 1 ? 1 : 0);
+    await page.close();
+  }
+  console.log("PASS browser recovery: private network estimate, exact fix replacement, manual selection, invalid estimate, denied permission and opt-out");
 } finally {
   await browser.close();
   await server.close();

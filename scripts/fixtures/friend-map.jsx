@@ -16,7 +16,7 @@ createRoot(document.getElementById("root")).render(
       <ToastContext.Provider value={() => {}}>
         <AppShell collectionChrome>
           <div className="app-page rollapp-body">
-            <FriendMapPage user={user} />
+            <FriendMapPage accountId={user.id} />
           </div>
         </AppShell>
       </ToastContext.Provider>

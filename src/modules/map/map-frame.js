@@ -63,7 +63,7 @@ function initial(title) {
 function fitMarkers(markers) {
   if (!map || !markers.length) return;
   if (markers.length === 1) {
-    map.setLocation({ center: markers[0].coordinates, zoom: 14, duration: 300 });
+    map.setLocation({ center: markers[0].coordinates, zoom: markers[0].id === "self-estimate" ? 10 : 14, duration: 300 });
     return;
   }
   const longitudes = markers.map(marker => marker.coordinates[0]);
@@ -106,6 +106,21 @@ async function render({ apiKey, markers = [], fit = false, focusSelf = false }) 
   }
 }
 
+async function estimateLocation(requestId) {
+  let coordinates = null;
+  try {
+    const ymaps3 = await apiPromise;
+    const position = await ymaps3.geolocation.getPosition({ timeout: 3000, maximumAge: 20_000 });
+    const [longitude, latitude] = position.coords;
+    if (Number.isFinite(longitude) && Math.abs(longitude) <= 180 && Number.isFinite(latitude) && Math.abs(latitude) <= 85.051129) {
+      coordinates = [longitude, latitude];
+    }
+  } catch {
+    // The manual picker is still available when Yandex cannot estimate a position.
+  }
+  post("network-position", { requestId, coordinates });
+}
+
 window.addEventListener("message", event => {
   if (event.origin !== parentOrigin || event.source !== window.parent) return;
   if (event.data?.source !== "rollapp") return;
@@ -115,6 +130,10 @@ window.addEventListener("message", event => {
   }
   if (event.data.type === "pick-map-center") {
     post("picked-center", { requestId: event.data.requestId, coordinates: map?.center?.slice(0, 2), zoom: map?.zoom });
+    return;
+  }
+  if (event.data.type === "estimate-location") {
+    if (map && typeof event.data.requestId === "string") void estimateLocation(event.data.requestId);
     return;
   }
   if (event.data.type !== "friend-map") return;

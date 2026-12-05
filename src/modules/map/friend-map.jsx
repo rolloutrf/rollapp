@@ -11,8 +11,9 @@ import { FRIEND_LOCATION_PRECISE_METERS, MAX_FRIEND_LOCATION_ACCURACY_METERS } f
 import "./friend-map.css";
 
 const REFRESH_INTERVAL_MS = 30_000;
+const ESTIMATE_TIMEOUT_MS = 10_000;
 
-function mapMarkerData(data, user) {
+function mapMarkerData(data) {
   if (!data) return [];
   const markers = data.favoritePlaces.map(place => ({
     id: place.id,
@@ -31,40 +32,48 @@ function mapMarkerData(data, user) {
   if (data.selfLocation) markers.push({
     id: "self",
     kind: "self",
-    title: `${user?.name || "Вы"}: ваша геопозиция`,
+    title: "Вы: ваша геопозиция",
     coordinates: data.selfLocation.coordinates,
   });
   return markers;
 }
 
-function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, onPick, locationTtlMinutes }) {
+function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, offerEstimate, onPick, locationTtlMinutes }) {
   const frame = useRef(null);
   const ready = useRef(false);
   const firstRender = useRef(true);
-  const foundSelf = useRef(false);
+  const focusedSelf = useRef(null);
+  const estimateRequest = useRef(null);
   const centerRequest = useRef(null);
   const picker = useRef(null);
   const [error, setError] = useState("");
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [estimate, setEstimate] = useState(undefined);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pickError, setPickError] = useState("");
   const selecting = picking && Boolean(onPick);
+  const displayMarkers = useMemo(() => offerEstimate && estimate ? [...markers, {
+    id: "self-estimate",
+    kind: "self",
+    title: "Вы: примерная геопозиция",
+    coordinates: estimate,
+  }] : markers, [offerEstimate, estimate, markers]);
   const send = useCallback(() => {
     if (!ready.current || !frame.current?.contentWindow) return;
-    const hasSelf = markers.some(marker => marker.kind === "self");
-    const focusSelf = !firstRender.current && !selecting && !foundSelf.current && hasSelf;
+    const self = displayMarkers.find(marker => marker.kind === "self");
+    const focusSelf = !firstRender.current && !selecting && Boolean(self && self.id !== focusedSelf.current);
     frame.current.contentWindow.postMessage({
       source: "rollapp",
       type: "friend-map",
       apiKey,
-      markers,
+      markers: displayMarkers,
       fit: firstRender.current,
       focusSelf,
     }, window.location.origin);
-    if (!selecting && hasSelf) foundSelf.current = true;
+    if (!selecting && self) focusedSelf.current = self.id;
     firstRender.current = false;
-  }, [apiKey, markers, selecting]);
+  }, [apiKey, displayMarkers, selecting]);
 
   useEffect(() => {
     const receive = event => {
@@ -74,6 +83,9 @@ function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, onPick, locat
       if (event.data.type === "select") onSelect(event.data.markerId);
       if (event.data.type === "error") { setMapLoaded(false); setError(event.data.message || "Не удалось открыть карту"); }
       if (event.data.type === "rendered") { setMapLoaded(true); setError(""); }
+      if (event.data.type === "network-position" && offerEstimate && event.data.requestId === estimateRequest.current) {
+        setEstimate(event.data.coordinates);
+      }
       if (event.data.type === "picked-center" && selecting && event.data.requestId === centerRequest.current?.id) {
         window.clearTimeout(centerRequest.current.timer);
         centerRequest.current = null;
@@ -90,9 +102,22 @@ function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, onPick, locat
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, [onSelect, onPick, selecting, send]);
+  }, [onSelect, onPick, offerEstimate, selecting, send]);
 
   useEffect(() => { send(); }, [send]);
+
+  useEffect(() => {
+    if (!offerEstimate || !mapLoaded || !frame.current?.contentWindow) return;
+    const requestId = crypto.randomUUID();
+    estimateRequest.current = requestId;
+    setEstimate(undefined);
+    frame.current.contentWindow.postMessage({ source: "rollapp", type: "estimate-location", requestId }, window.location.origin);
+    const timer = window.setTimeout(() => setEstimate(result => result === undefined ? null : result), ESTIMATE_TIMEOUT_MS);
+    return () => {
+      estimateRequest.current = null;
+      window.clearTimeout(timer);
+    };
+  }, [mapLoaded, offerEstimate]);
   useEffect(() => {
     if (selecting) picker.current?.scrollIntoView({ block: "nearest" });
     return () => {
@@ -104,6 +129,11 @@ function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, onPick, locat
   const zoomBy = step => frame.current?.contentWindow?.postMessage({ source: "rollapp", type: "zoom-map", step }, window.location.origin);
 
   return <div ref={picker} className="grid min-w-0 gap-3">
+    {offerEstimate && mapLoaded && !selecting && <p role="status" className="text-sm text-muted-foreground">
+      {estimate === undefined ? "Определяем примерное местоположение…" : estimate === null
+        ? "Не удалось определить геопозицию. Укажите точку на карте."
+        : "Примерная точка видна только вам. VPN может повлиять на её точность."}
+    </p>}
     {selecting ? <p className="text-sm text-muted-foreground">Приблизьте карту и совместите метку со своим местом. После подтверждения точка будет видна взаимным друзьям {locationTtlMinutes} минут.</p> : offerManual && <ControlBar>
       <Button type="button" variant="outline" disabled={!mapLoaded} onClick={() => { setPickError(""); setPicking(true); }}>Указать на карте</Button>
     </ControlBar>}
@@ -138,11 +168,11 @@ function FriendMapCanvas({ apiKey, markers, onSelect, offerManual, onPick, locat
   </div>;
 }
 
-export function FriendMapPage({ user }) {
+export function FriendMapPage({ accountId }) {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [locationError, setLocationError] = useState("");
+  const [locationError, setLocationError] = useState(null);
   const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState("");
@@ -152,14 +182,14 @@ export function FriendMapPage({ user }) {
   const load = useCallback(async ({ quiet = false } = {}) => {
     const request = ++readId.current;
     try {
-      const result = await api.get("/friend-map");
+      const result = await api.get("/friend-map", { accountId });
       if (request !== readId.current) return;
       setData(result);
       setError("");
     } catch (failure) {
       if (!quiet && request === readId.current) setError(failure.message);
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     void load();
@@ -171,15 +201,19 @@ export function FriendMapPage({ user }) {
 
   useEffect(() => {
     const location = event => {
-      setLocationError("");
+      setLocationError(null);
       setData(current => current?.preferences.shareLocation ? { ...current, selfLocation: event.detail?.location || current.selfLocation } : current);
       void load({ quiet: true });
     };
-    const locationError = event => setLocationError(event.detail?.message || "Не удалось получить геопозицию.");
+    const locationError = event => setLocationError({
+      code: event.detail?.code,
+      message: event.detail?.message || "Не удалось получить геопозицию.",
+    });
     const pending = event => setLocating(event.detail?.pending === true);
     window.addEventListener("rollapp:friend-map-location", location);
     window.addEventListener("rollapp:friend-map-location-error", locationError);
     window.addEventListener("rollapp:friend-map-location-pending", pending);
+    window.dispatchEvent(new Event("rollapp:friend-map-location-retry"));
     return () => {
       window.removeEventListener("rollapp:friend-map-location", location);
       window.removeEventListener("rollapp:friend-map-location-error", locationError);
@@ -190,12 +224,12 @@ export function FriendMapPage({ user }) {
   const savePreferences = async preferences => {
     setBusy(true);
     try {
-      const result = await api.patch("/friend-map/preferences", preferences);
+      const result = await api.patch("/friend-map/preferences", preferences, { accountId });
       readId.current++;
       setData(current => ({ ...current, preferences: result.preferences,
         ...(!result.preferences.shareLocation ? { selfLocation: null, friends: [] } : {}) }));
       window.dispatchEvent(new CustomEvent("rollapp:friend-map-preferences", { detail: result.preferences }));
-      setLocationError("");
+      setLocationError(null);
       if (!result.preferences.shareLocation) setLocating(false);
       toast(result.preferences.shareLocation ? "Геопозиция доступна только взаимным друзьям" : "Передача геопозиции выключена");
     } catch (failure) {
@@ -205,12 +239,12 @@ export function FriendMapPage({ user }) {
 
   const publishManual = useCallback(async ([longitude, latitude]) => {
     const wrappedLongitude = ((longitude + 180) % 360 + 360) % 360 - 180;
-    const result = await api.post("/friend-map/location", { longitude: wrappedLongitude, latitude, accuracyMeters: MAX_FRIEND_LOCATION_ACCURACY_METERS }, { accountId: user?.id });
+    const result = await api.post("/friend-map/location", { longitude: wrappedLongitude, latitude, accuracyMeters: MAX_FRIEND_LOCATION_ACCURACY_METERS }, { accountId });
     window.dispatchEvent(new CustomEvent("rollapp:friend-map-location", { detail: result }));
     toast("Точка показана взаимным друзьям");
-  }, [toast, user?.id]);
+  }, [accountId, toast]);
 
-  const markers = useMemo(() => mapMarkerData(data, user), [data, user]);
+  const markers = useMemo(() => mapMarkerData(data), [data]);
   const items = useMemo(() => data ? [
     ...data.friends.map(friend => ({
       id: `friend:${friend.id}`, title: friend.name, subtitle: `@${friend.username} · обновлено недавно`,
@@ -225,12 +259,15 @@ export function FriendMapPage({ user }) {
     <Button type="button" variant="outline" onClick={() => void load()}>Повторить</Button>
   </div>;
 
+  const offerEstimate = data.configured && data.preferences.shareLocation && !data.selfLocation
+    && (locationError?.code === 2 || locationError?.code === 3);
+
   return <section className="friend-map-page" aria-label="Карта друзей и мест">
     <div className="friend-map-settings">
       <label className="friend-map-setting">
         <span className="friend-map-setting__copy">
           <strong className="flex items-center gap-2"><LocateFixed className="size-5" aria-hidden="true" />Показывать меня взаимным друзьям</strong>
-          <small className="text-muted-foreground">Координаты видны только при взаимной подписке и исчезают через {data.locationTtlMinutes} минут без обновления.</small>
+          <small className="text-muted-foreground">Координаты видны только при взаимной подписке и исчезают через {data.locationTtlMinutes} минут без обновления. Если браузер не найдёт точку, Яндекс Карты попробуют определить примерное местоположение по сети для вашей карты.</small>
         </span>
         <Switch checked={data.preferences.shareLocation} disabled={busy || (!data.preferences.shareLocation && !geolocationAvailable && !data.configured)}
           onCheckedChange={shareLocation => void savePreferences({ shareLocation, nearbyNotifications: shareLocation ? data.preferences.nearbyNotifications : false })} />
@@ -247,7 +284,7 @@ export function FriendMapPage({ user }) {
       {!data.notificationsConfigured && <p className="text-sm text-muted-foreground">Серверные оповещения ещё не подключены.</p>}
       {data.preferences.shareLocation && <>
         {!geolocationAvailable && <p role="status" className="text-sm text-muted-foreground">Этот браузер не передаёт геопозицию. Можно указать точку на карте.</p>}
-        {locating ? <p role="status" className="text-sm text-muted-foreground">Определяем геопозицию…</p> : locationError && <p role="status" className="text-sm text-muted-foreground">{locationError}</p>}
+        {!offerEstimate && (locating ? <p role="status" className="text-sm text-muted-foreground">Определяем геопозицию…</p> : locationError && <p role="status" className="text-sm text-muted-foreground">{locationError.message}</p>)}
         {data.selfLocation?.accuracyMeters >= FRIEND_LOCATION_PRECISE_METERS && <p className="text-sm text-muted-foreground">Приблизительная точка видна на карте. Для оповещений рядом требуется более точная геопозиция.</p>}
         {geolocationAvailable && (!data.selfLocation || data.selfLocation.accuracyMeters >= FRIEND_LOCATION_PRECISE_METERS || locationError) && <ControlBar>
           <Button type="button" variant="outline" disabled={locating || busy} onClick={() => window.dispatchEvent(new Event("rollapp:friend-map-location-retry"))}>Определить геопозицию</Button>
@@ -258,6 +295,7 @@ export function FriendMapPage({ user }) {
     {!data.configured ? <EmptyState icon={MapPin} title="Нужен ключ Яндекс Карт"
       text="Добавьте API-ключ с ограничением по HTTP Referer в конфигурацию сервера." /> : <>
       <FriendMapCanvas apiKey={data.mapsApiKey} markers={markers} onSelect={setSelectedId} locationTtlMinutes={data.locationTtlMinutes}
+        offerEstimate={offerEstimate}
         onPick={data.preferences.shareLocation ? publishManual : null}
         offerManual={data.preferences.shareLocation && (!data.selfLocation || data.selfLocation.accuracyMeters >= FRIEND_LOCATION_PRECISE_METERS || Boolean(locationError) || !geolocationAvailable)} />
       <div className="friend-map-legend" aria-label="Обозначения карты">

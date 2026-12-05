@@ -221,7 +221,7 @@ function ProtectedApp({ application }) {
             ? <Navigate to={home} replace />
             : <MemberNumberPage key={user.id} user={user} onDrawn={refresh} />} />
           <Route path="friends" element={<Navigate to="/app/friends/subscriptions" replace />} />
-          <Route path="friends/:section" element={<FriendsPage />} />
+          <Route path="friends/:section" element={<FriendsPage key={user.id} accountId={user.id} />} />
           <Route path="settings" element={<Navigate to={APP_HOME} replace />} />
         </>}
         <Route path="spheres/:sphereId/business/catalog" element={<PrivateSphereRoute><SphereBusinessCatalogRoute /></PrivateSphereRoute>} />

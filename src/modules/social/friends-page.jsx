@@ -44,7 +44,7 @@ const friendSections = {
   },
 };
 
-export function FriendsPage() {
+export function FriendsPage({ accountId }) {
   const { section: requestedSection } = useParams();
   const navigate = useNavigate();
   const section = friendSections[requestedSection] ? requestedSection : null;
@@ -100,7 +100,7 @@ export function FriendsPage() {
               </ToggleGroupItem>;
             })}
           </ToggleGroup>
-          {section === "map" ? <FriendMapPage /> : <>{showSearch && <InputGroup className="friends-search">
+          {section === "map" ? <FriendMapPage accountId={accountId} /> : <>{showSearch && <InputGroup className="friends-search">
             <InputGroupAddon align="inline-start"><Search aria-hidden="true" /></InputGroupAddon>
             <InputGroupInput
               className="h-full rounded-full py-0 font-semibold"
