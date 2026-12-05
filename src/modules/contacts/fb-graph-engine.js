@@ -48,16 +48,46 @@ function jitter(seed) {
 }
 
 function seedPositions(graphNodes) {
-  // Uniform random disc: deterministic, organic looking, and unbiased (no
-  // community structure is used).
+  // Community-aware seeding: each detected community gets its own disc on a
+  // sunflower spiral sized by membership. Springs then tighten the local
+  // structure and bridge edges pull genuinely connected communities together,
+  // while unrelated communities never intermix (pure force separation cannot
+  // un-mix 490 overlapping communities once the simulation starts).
   const rand = jitter(0x5eed);
-  graphNodes.forEach((node) => {
-    const angle = rand() * Math.PI * 2;
-    const radius = 60 + Math.sqrt(rand()) * 560;
-    node.x = Math.cos(angle) * radius;
-    node.y = Math.sin(angle) * radius;
-    node.vx = 0;
-    node.vy = 0;
+  const groups = new Map();
+  for (const node of graphNodes) {
+    const key = node.community == null ? `solo:${node.id}` : `c:${node.community}`;
+    let members = groups.get(key);
+    if (!members) {
+      members = [];
+      groups.set(key, members);
+    }
+    members.push(node);
+  }
+  const ordered = [...groups.values()].sort(
+    (a, b) => b.length - a.length || (a[0].id < b[0].id ? -1 : 1),
+  );
+  const GOLDEN_ANGLE = 2.399963229728653;
+  let previousRadius = 0;
+  ordered.forEach((members, index) => {
+    const groupRadius = 30 * Math.sqrt(members.length);
+    // Seed discs overlap heavily on a compact sunflower; the spring/repulsion
+    // pass relaxes overlaps into separated organic blobs (verified visually).
+    // A sqrt(index) or cumulative spiral either empties the centre into a ring
+    // or marches the discs ~100k px apart, which fit-to-view renders invisible.
+    const spiralRadius = index === 0 ? 0 : previousRadius + groupRadius + 34;
+    previousRadius = groupRadius;
+    const angle = index * GOLDEN_ANGLE;
+    const cx = Math.cos(angle) * spiralRadius;
+    const cy = Math.sin(angle) * spiralRadius;
+    for (const node of members) {
+      const localAngle = rand() * Math.PI * 2;
+      const localRadius = Math.sqrt(rand()) * groupRadius * 0.8;
+      node.x = cx + Math.cos(localAngle) * localRadius;
+      node.y = cy + Math.sin(localAngle) * localRadius;
+      node.vx = 0;
+      node.vy = 0;
+    }
   });
 }
 
@@ -71,13 +101,15 @@ function scatterDirection(link) {
 }
 
 export function buildGraph({ nodes, links }) {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
   const rand = jitter(0x51eed);
   const graphNodes = nodes.map((node) => ({
     ...node,
     x: 0, y: 0, vx: 0, vy: 0,
     r: 2.4 + Math.sqrt(Math.max(1, node.degree || 1)) * 1.35,
   }));
+  // byId must reference the graphNode copies, not the raw payload objects:
+  // springs, rendering and hit-testing all read positions through byId.
+  const byId = new Map(graphNodes.map((node) => [node.id, node]));
   const adjacency = new Map(graphNodes.map((node) => [node.id, []]));
   const graphLinks = [];
   let offset = 0;

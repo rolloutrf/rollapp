@@ -73,18 +73,28 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
 
     let reheatTicks = REHEAT_TICKS * 2; // initial settle from the seed layout
     const physics = { ...DEFAULT_PHYSICS };
+    let lastFrame = performance.now();
 
     const draw = () => {
       if (disposed) return;
+      const now = performance.now();
+      const elapsed = Math.min(120, now - lastFrame);
+      lastFrame = now;
       const current = graphRef.current;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const state = stateRef.current;
       if (state.drag || reheatTicks > 0 || alphaRef.current > ALPHA_FLOOR) {
-        physics.alpha = alphaRef.current;
-        runTick(current, width, height, physics);
-        alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
-        if (reheatTicks > 0) reheatTicks -= 1;
+        // Batched catch-up: background tabs throttle rAF to a few fps, which
+        // would otherwise stretch the settle phase into minutes of wall time.
+        const ticks = state.drag ? 1 : Math.max(1, Math.round(elapsed / 16));
+        for (let i = 0; i < ticks; i += 1) {
+          if (reheatTicks <= 0 && alphaRef.current <= ALPHA_FLOOR) break;
+          physics.alpha = alphaRef.current;
+          runTick(current, width, height, physics);
+          alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
+          if (reheatTicks > 0) reheatTicks -= 1;
+        }
       }
       const { offset, scale, hover: hoverNode } = state;
       const highlightSet = highlight?.size ? highlight : null;
@@ -99,7 +109,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
       // Edges take --foreground with alpha: fixed rgba(140,145,155,0.16) is
       // nearly invisible on the near-black dark canvas.
       const edgeColor = cssVar("--foreground") || "#1c1f24";
-      context.lineWidth = 0.8 / scale;
+      context.lineWidth = 1 / scale;
       context.strokeStyle = edgeColor;
       for (const link of current.links) {
         const a = current.byId.get(link.source);
@@ -107,8 +117,8 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
         if (!a || !b) continue;
         const dimmed = highlightSet && !highlightSet.has(a.id) && !highlightSet.has(b.id);
         context.globalAlpha = hoverNode && (hoverNode.id === a.id || hoverNode.id === b.id)
-          ? 0.55
-          : dimmed ? 0.06 : 0.22;
+          ? 0.7
+          : dimmed ? 0.06 : 0.35;
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
