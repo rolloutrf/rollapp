@@ -5,96 +5,20 @@ import { Spinner } from "@/components/ui/spinner";
 import { Button } from "../shell/page-feedback.jsx";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import "./contact-fb-graph.css";
+import { buildGraph, runTick, DEFAULT_PHYSICS, ALPHA_FLOOR, ALPHA_DECAY } from "./fb-graph-engine.js";
 
-const COMMUNITY_PALETTE = [
-  "#5b8def", "#e66a8f", "#43bd83", "#f2a65a", "#9b72e8", "#49a7a1",
-  "#e8c15a", "#7d83ea", "#c95f3b", "#5aa9e8", "#8fbf4d", "#c76bc2",
-];
+// The simulation always runs with alpha decaying to ALPHA_FLOOR and pauses
+// there; drags re-heat it. Early energy-based exits freeze under-relaxed layouts.
+const REHEAT_TICKS = 150;
 
-const communityColor = (community) => community == null
-  ? "#8a8f98"
-  : COMMUNITY_PALETTE[Math.abs(Number(community) || 0) % COMMUNITY_PALETTE.length];
-
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-function buildGraph({ nodes, links }) {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const graphNodes = nodes.map((node) => ({
-    ...node,
-    x: 0, y: 0, vx: 0, vy: 0,
-    r: 2.4 + Math.sqrt(Math.max(1, node.degree || 1)) * 1.35,
-  }));
-  const adjacency = new Map(graphNodes.map((node) => [node.id, []]));
-  const graphLinks = [];
-  for (const link of links) {
-    const source = byId.get(link.source);
-    const target = byId.get(link.target);
-    if (!source || !target) continue;
-    graphLinks.push({ source: source.id, target: target.id });
-    adjacency.get(link.source)?.push(link.target);
-    adjacency.get(link.target)?.push(link.source);
-  }
-  // Deterministic circular seed so re-renders do not reshuffle the layout.
-  graphNodes.forEach((node, index) => {
-    const angle = (index / Math.max(1, graphNodes.length)) * Math.PI * 2;
-    const ring = 40 + (index % 9) * 36;
-    node.x = Math.cos(angle) * ring;
-    node.y = Math.sin(angle) * ring;
-  });
-  return { nodes: graphNodes, links: graphLinks, adjacency, byId };
-}
-
-function runTick(graph, width, height) {
-  const nodes = graph.nodes;
-  const repulsion = 900;
-  const spring = 0.02;
-  const springLength = 46;
-  const damping = 0.88;
-  const centering = 0.008;
-  for (let i = 0; i < nodes.length; i += 1) {
-    const a = nodes[i];
-    for (let j = i + 1; j < nodes.length; j += 1) {
-      const b = nodes[j];
-      let dx = a.x - b.x;
-      let dy = a.y - b.y;
-      let distSq = dx * dx + dy * dy;
-      if (distSq < 0.01) { dx = 0.1; dy = 0.1; distSq = 0.02; }
-      const force = repulsion / distSq;
-      const dist = Math.sqrt(distSq);
-      const fx = (dx / dist) * force;
-      const fy = (dy / dist) * force;
-      a.vx += fx; a.vy += fy;
-      b.vx -= fx; b.vy -= fy;
-    }
-  }
-  for (const link of graph.links) {
-    const a = graph.byId.get(link.source);
-    const b = graph.byId.get(link.target);
-    if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-    const force = (dist - springLength) * spring;
-    const fx = (dx / dist) * force;
-    const fy = (dy / dist) * force;
-    a.vx += fx; a.vy += fy;
-    b.vx -= fx; b.vy -= fy;
-  }
-  for (const node of nodes) {
-    node.vx = (node.vx + (width / 2 - node.x) * centering) * damping;
-    node.vy = (node.vy + (height / 2 - node.y) * centering) * damping;
-    node.x += clamp(node.vx, -40, 40);
-    node.y += clamp(node.vy, -40, 40);
-  }
-}
-
-function ContactFbGraphCanvas({ graph, highlight }) {
+function ContactFbGraphCanvas({ graph, meta, highlight }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const [hover, setHover] = useState(null);
   const stateRef = useRef({ drag: null, pan: null, offset: { x: 0, y: 0 }, hover: null });
   const graphRef = useRef(graph);
   graphRef.current = graph;
+  const alphaRef = useRef(1);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -119,13 +43,22 @@ function ContactFbGraphCanvas({ graph, highlight }) {
 
     const cssVar = (name) => getComputedStyle(wrap).getPropertyValue(name).trim();
 
+    let reheatTicks = REHEAT_TICKS * 2; // initial settle from the seed layout
+    const physics = { ...DEFAULT_PHYSICS };
+
     const draw = () => {
       if (disposed) return;
       const current = graphRef.current;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      runTick(current, width, height);
-      const { offset, hover: hoverNode } = stateRef.current;
+      const state = stateRef.current;
+      if (state.drag || reheatTicks > 0 || alphaRef.current > ALPHA_FLOOR) {
+        physics.alpha = alphaRef.current;
+        runTick(current, width, height, physics);
+        alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
+        if (reheatTicks > 0) reheatTicks -= 1;
+      }
+      const { offset, hover: hoverNode } = state;
       const highlightSet = highlight?.size ? highlight : null;
 
       context.clearRect(0, 0, width, height);
@@ -154,8 +87,8 @@ function ContactFbGraphCanvas({ graph, highlight }) {
         const isHover = hoverNode?.id === node.id;
         context.beginPath();
         context.arc(node.x, node.y, isHover ? node.r + 2 : node.r, 0, Math.PI * 2);
-        context.fillStyle = dimmed ? "rgba(140,145,155,0.18)" : communityColor(node.community);
-        context.globalAlpha = dimmed ? 0.5 : 1;
+        context.fillStyle = dimmed ? "rgba(140,145,155,0.18)" : "#5b8def";
+        context.globalAlpha = dimmed ? 0.5 : 0.9;
         context.fill();
         if (isHover) {
           context.globalAlpha = 1;
@@ -208,6 +141,14 @@ function ContactFbGraphCanvas({ graph, highlight }) {
     };
     const onPointerUp = (event) => {
       const state = stateRef.current;
+      if (state.drag) {
+        // Let the neighbourhood relax around the dropped node.
+        reheatTicks = REHEAT_TICKS;
+        alphaRef.current = 1;
+      }
+      if (state.drag && Math.hypot(state.drag.node.vx, state.drag.node.vy) === 0 && event.type === "pointerup") {
+        // Click (not drag) opens the profile below via click handler.
+      }
       state.drag = null;
       state.pan = null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -290,12 +231,6 @@ export function ContactFbGraph() {
     return <div className="fb-graph__state"><Spinner aria-label="Загрузка графа" /><p className="fb-graph__state-text">Загружаем граф…</p></div>;
   }
 
-  const communitySizes = new Map();
-  for (const node of data.nodes) communitySizes.set(node.community, (communitySizes.get(node.community) || 0) + 1);
-  const topCommunities = [...communitySizes.entries()]
-    .filter(([community]) => community != null)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
   const meta = data.meta || {};
 
   return (
@@ -311,15 +246,7 @@ export function ContactFbGraph() {
           {meta.visited_pages ? ` · обход: ${meta.visited_pages} страниц` : ""}
         </p>
       </div>
-      <ContactFbGraphCanvas graph={data} highlight={highlight} />
-      <ul className="fb-graph__legend" aria-label="Крупнейшие сообщества">
-        {topCommunities.map(([community, count]) => (
-          <li key={community} className="fb-graph__legend-item">
-            <span className="fb-graph__legend-dot" style={{ background: communityColor(community) }} aria-hidden="true" />
-            сообщество {Number(community) + 1} · {count} чел.
-          </li>
-        ))}
-      </ul>
+      <ContactFbGraphCanvas graph={data} meta={meta} highlight={highlight} />
     </div>
   );
 }
