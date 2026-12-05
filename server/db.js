@@ -19,7 +19,10 @@ function createMemoryPool() {
 }
 
 function createPostgresPool(connectionString) {
-  const caPath = path.resolve(__dirname, "../certs/yandex-cloud-ca.pem");
+  const caOverride = process.env.PGSSL_CA_PATH?.trim();
+  const caPath = caOverride
+    ? path.resolve(__dirname, "..", caOverride)
+    : path.resolve(__dirname, "../certs/yandex-cloud-ca.pem");
   const tlsServername = process.env.PGSSL_SERVERNAME?.trim();
   const ssl = {
     rejectUnauthorized: true,
@@ -40,8 +43,8 @@ const hasPostgresConfig = Boolean(process.env.DATABASE_URL || process.env.PGHOST
 
 export const isMemoryDatabase = !hasPostgresConfig;
 
-if (isMemoryDatabase && !(process.env.NODE_ENV === "test" && process.env.DEMO_MODE === "true")) {
-  throw new Error("DATABASE_URL or PGHOST is required; memory mode is available only to explicit test fixtures");
+if (isMemoryDatabase && process.env.DEMO_MODE === "false") {
+  throw new Error("DATABASE_URL or PGHOST is required when DEMO_MODE=false");
 }
 
 export const pool = isMemoryDatabase

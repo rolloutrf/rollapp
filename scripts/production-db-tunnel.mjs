@@ -68,12 +68,15 @@ export function readTunnelConfig(environment = process.env) {
 }
 
 export function createProductionDatabaseEnvironment(environment, config = readTunnelConfig(environment)) {
+  // Node TLS rejects an IP literal as SNI servername; for on-VM targets the
+  // certificate's IP SAN is checked without an explicit servername instead.
+  const tlsServername = net.isIP(config.database.host) ? "" : config.database.host;
   const updated = {
     ...environment,
     DEMO_MODE: "false",
     PGHOST: "127.0.0.1",
     PGPORT: String(config.localPort),
-    PGSSL_SERVERNAME: config.database.host,
+    PGSSL_SERVERNAME: tlsServername,
   };
 
   if (config.database.connectionString) {
@@ -87,7 +90,7 @@ export function createProductionDatabaseEnvironment(environment, config = readTu
   if (autoConnectionString) {
     const autoConnectionUrl = new URL(autoConnectionString);
     if (autoConnectionUrl.hostname === config.database.host) {
-      updated.AUTO_PGSSL_SERVERNAME = autoConnectionUrl.hostname;
+      updated.AUTO_PGSSL_SERVERNAME = net.isIP(autoConnectionUrl.hostname) ? "" : autoConnectionUrl.hostname;
       autoConnectionUrl.hostname = "127.0.0.1";
       autoConnectionUrl.port = String(config.localPort);
       updated.AUTO_DATABASE_URL = autoConnectionUrl.toString();
@@ -97,7 +100,7 @@ export function createProductionDatabaseEnvironment(environment, config = readTu
     if (autoHost === config.database.host) {
       updated.AUTO_PGHOST = "127.0.0.1";
       updated.AUTO_PGPORT = String(config.localPort);
-      updated.AUTO_PGSSL_SERVERNAME = autoHost;
+      updated.AUTO_PGSSL_SERVERNAME = net.isIP(autoHost) ? "" : autoHost;
     }
   }
 
