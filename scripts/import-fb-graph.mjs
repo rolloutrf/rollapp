@@ -74,7 +74,15 @@ function graphData() {
     community: communities.get(key) ?? null,
   }));
   const nodeKeys = new Set(Object.keys(state.nodes));
-  const edges = state.edges.filter(([a, b]) => a !== b && nodeKeys.has(a) && nodeKeys.has(b));
+  const seenEdges = new Set();
+  const edges = [];
+  for (const [a, b] of state.edges) {
+    if (a === b || !nodeKeys.has(a) || !nodeKeys.has(b)) continue;
+    const edgeKey = `${a}${b}`;
+    if (seenEdges.has(edgeKey)) continue;
+    seenEdges.add(edgeKey);
+    edges.push([a, b]);
+  }
   return { state, nodes, edges };
 }
 
