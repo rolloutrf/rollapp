@@ -1,32 +1,46 @@
-// Pure force-layout engine for the Facebook friends network graph. Shared by
-// the contacts "Граф связей" view (contact-fb-graph.jsx) and the standalone
-// preview page (fb-graph/preview.html) so tuning happens in one place.
-// No React, no DOM: buildGraph seeds deterministically and runTick advances
-// one simulation step.
-
-export const DEFAULT_PHYSICS = {
-  spring: 0.05,          // attraction along edges toward the resting length
-  springLength: 50,
-  neighborRepulsion: 3000, // short-range push between nodes sharing an edge
-  neighborRepulsionRange: 26, // px; only bonded pairs closer than this push apart
-  maxPairForce: 6,       // per-pair force cap
-  centering: 0.005,      // pull toward canvas centre
-  damping: 0.85,
-  maxStep: 18,
-  alpha: 1,              // global force scale; callers decay it to freeze the layout
-};
+// Force-directed layout engine for the Facebook friend graph.
+//
+// Force model (all forces are velocity increments, damped per tick):
+//   1. Edge springs relax bonded pairs toward a jittered resting length; the
+//      per-edge jitter breaks the crystalline symmetry that uniform springs
+//      produce in a sparse graph.
+//   2. A short-range, linearly decaying repulsion between ALL node pairs
+//      within `repulsionRange` keeps the cloud from collapsing into a point.
+//      It is deliberately range-limited (spatial hash grid) and linear — a
+//      1/d² global charge either crystallizes edge-less nodes into a hex
+//      lattice or, when removed entirely, lets the graph fall into a blob.
+//   3. A weak centroid correction contains global drift; it acts on the
+//      cloud's centroid only, so it can never collapse the layout (a
+//      per-node spring toward the canvas center does exactly that).
+//
+// The simulation runs with an alpha that decays to ALPHA_FLOOR and pauses
+// there; drags re-heat it. Early energy-based exits freeze under-relaxed
+// layouts, so callers should rely on alpha, not energy thresholds.
 
 export const ALPHA_FLOOR = 0.02;
 export const ALPHA_DECAY = 0.995;
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+export const DEFAULT_PHYSICS = {
+  spring: 0.02,
+  springLength: 46,
+  repulsionRange: 30,
+  repulsion: 0.55,
+  centroidGain: 0.02,
+  damping: 0.85,
+  maxStep: 18,
+  alpha: 1,
+};
 
-// Deterministic pseudo-random jitter (mulberry32) so seeds look organic but
-// screenshots stay reproducible.
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+// Deterministic PRNG (mulberry32) so layouts are reproducible run to run.
 function jitter(seed) {
   let a = seed >>> 0;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
+  return function next() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -34,8 +48,8 @@ function jitter(seed) {
 }
 
 function seedPositions(graphNodes) {
-  // Uniform random disc with a hole in the middle: deterministic, organic
-  // looking, and unbiased (no community structure is used).
+  // Uniform random disc: deterministic, organic looking, and unbiased (no
+  // community structure is used).
   const rand = jitter(0x5eed);
   graphNodes.forEach((node) => {
     const angle = rand() * Math.PI * 2;
@@ -45,6 +59,15 @@ function seedPositions(graphNodes) {
     node.vx = 0;
     node.vy = 0;
   });
+}
+
+// A stable pseudo-direction for (near-)coincident pairs, derived from the
+// edge index, so overlapping nodes separate instead of sitting on a zero
+// direction vector forever.
+function scatterDirection(link) {
+  const rand = jitter(0xd15c + link.offset * 2654435761);
+  const angle = rand() * Math.PI * 2;
+  return { x: Math.cos(angle) * 0.01, y: Math.sin(angle) * 0.01 };
 }
 
 export function buildGraph({ nodes, links }) {
@@ -57,12 +80,13 @@ export function buildGraph({ nodes, links }) {
   }));
   const adjacency = new Map(graphNodes.map((node) => [node.id, []]));
   const graphLinks = [];
+  let offset = 0;
   for (const link of links) {
     const source = byId.get(link.source);
     const target = byId.get(link.target);
     if (!source || !target) continue;
     // Random resting length per edge has the same anti-crystal role.
-    graphLinks.push({ source: source.id, target: target.id, rest: 0.7 + rand() * 0.9 });
+    graphLinks.push({ source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++ });
     adjacency.get(link.source)?.push(link.target);
     adjacency.get(link.target)?.push(link.source);
   }
@@ -73,37 +97,113 @@ export function buildGraph({ nodes, links }) {
 export function runTick(graph, width, height, physics = DEFAULT_PHYSICS) {
   const nodes = graph.nodes;
   const alpha = physics.alpha == null ? 1 : physics.alpha;
-  // All forces act along graph edges: springs relax bonded pairs toward their
-  // (jittered) resting length, and a short-range repulsion keeps bonded nodes
-  // from overlapping. There is deliberately NO global repulsion — in a sparse
-  // graph it crystallizes edge-less nodes into a hex lattice.
+
+  // 1. Edge springs.
   for (const link of graph.links) {
     const a = graph.byId.get(link.source);
     const b = graph.byId.get(link.target);
     if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const distSq = Math.max(1, dx * dx + dy * dy);
-    const dist = Math.sqrt(distSq);
-    let force = (dist - physics.springLength * (link.rest || 1)) * physics.spring;
-    const range = physics.neighborRepulsionRange;
-    if (dist < range) {
-      force -= Math.min(physics.neighborRepulsion / distSq, physics.maxPairForce);
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let distSq = dx * dx + dy * dy;
+    if (distSq < 1e-6) {
+      const scatter = scatterDirection(link);
+      dx = scatter.x;
+      dy = scatter.y;
+      distSq = dx * dx + dy * dy;
     }
-    force *= alpha;
+    const dist = Math.sqrt(distSq);
+    const force = (dist - physics.springLength * (link.rest || 1)) * physics.spring * alpha;
     const fx = (dx / dist) * force;
     const fy = (dy / dist) * force;
-    a.vx += fx; a.vy += fy;
-    b.vx -= fx; b.vy -= fy;
+    a.vx += fx;
+    a.vy += fy;
+    b.vx -= fx;
+    b.vy -= fy;
   }
+
+  // 2. Short-range repulsion between all pairs (spatial hash grid; each
+  // ordered pair is met from both sides, so the effective strength is 2x
+  // `repulsion` — tuned with that in mind).
+  const range = physics.repulsionRange;
+  const cell = range;
+  // Numeric cell keys (packed coordinate pair) keep the hash grid cheap;
+  // cell coordinates stay far inside the offset for any realistic canvas.
+  const GRID_OFFSET = 4096;
+  const GRID_STRIDE = 8192;
+  const cellKey = (gx, gy) => (gx + GRID_OFFSET) * GRID_STRIDE + gy + GRID_OFFSET;
+  const grid = new Map();
+  for (const node of nodes) {
+    const gx = Math.floor(node.x / cell);
+    const gy = Math.floor(node.y / cell);
+    const key = cellKey(gx, gy);
+    let entry = grid.get(key);
+    if (!entry) {
+      entry = { gx, gy, items: [] };
+      grid.set(key, entry);
+    }
+    entry.items.push(node);
+  }
+  const strength = physics.repulsion * alpha;
+  const rangeSq = range * range;
+  const applyPair = (a, b) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= rangeSq || distSq < 1e-12) return;
+    const dist = Math.sqrt(distSq);
+    const force = strength * (1 - dist / range);
+    const fx = (dx / dist) * force;
+    const fy = (dy / dist) * force;
+    a.vx += fx;
+    a.vy += fy;
+    b.vx -= fx;
+    b.vy -= fy;
+  };
+  // Each unordered pair is visited exactly once: within a cell (i < j) and
+  // against the four forward neighbour cells only.
+  for (const entry of grid.values()) {
+    const { gx, gy, items } = entry;
+    for (let i = 0; i < items.length; i += 1) {
+      for (let j = i + 1; j < items.length; j += 1) applyPair(items[i], items[j]);
+    }
+    const forward = [
+      grid.get(cellKey(gx + 1, gy)),
+      grid.get(cellKey(gx - 1, gy + 1)),
+      grid.get(cellKey(gx, gy + 1)),
+      grid.get(cellKey(gx + 1, gy + 1)),
+    ];
+    for (const neighbour of forward) {
+      if (!neighbour) continue;
+      for (const a of items) {
+        for (const b of neighbour.items) applyPair(a, b);
+      }
+    }
+  }
+
+  // 3. Weak centroid correction: shift the whole cloud toward the graph-space
+  // origin (the canvas center at draw time) without changing its internal
+  // shape. The target is (0, 0), not (width/2, height/2): node coordinates
+  // live in graph space and the renderer adds the canvas-center offset.
+  let meanX = 0;
+  let meanY = 0;
+  for (const node of nodes) {
+    meanX += node.x;
+    meanY += node.y;
+  }
+  meanX /= nodes.length;
+  meanY /= nodes.length;
+  const corrX = -meanX * physics.centroidGain * alpha;
+  const corrY = -meanY * physics.centroidGain * alpha;
+
   let energy = 0;
   for (const node of nodes) {
-    node.vx = (node.vx + (width / 2 - node.x) * physics.centering * alpha) * physics.damping;
-    node.vy = (node.vy + (height / 2 - node.y) * physics.centering * alpha) * physics.damping;
+    node.vx = (node.vx + corrX) * physics.damping;
+    node.vy = (node.vy + corrY) * physics.damping;
     node.x += clamp(node.vx, -physics.maxStep, physics.maxStep);
     node.y += clamp(node.vy, -physics.maxStep, physics.maxStep);
     energy += node.vx * node.vx + node.vy * node.vy;
   }
-  // Mean squared speed; callers use it to stop simulating once the layout settles.
+  // Mean squared speed; callers use it to watch the layout settle.
   return energy / Math.max(1, nodes.length);
 }
