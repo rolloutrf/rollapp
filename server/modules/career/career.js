@@ -156,7 +156,7 @@ export function registerCareerRoutes(app, {
       return res.status(404).json({ error: "Данные графа ещё не импортированы в базу", code: "FB_GRAPH_NOT_IMPORTED" });
     }
     const [nodes, edges, meta] = await Promise.all([
-      query("SELECT node_key AS id, name, url, mutual, degree, community FROM fb_graph_nodes ORDER BY degree DESC, name"),
+      query("SELECT node_key AS id, name, url, mutual, degree, community, photo_url AS \"photoUrl\" FROM fb_graph_nodes ORDER BY degree DESC, name"),
       query("SELECT source_key AS source, target_key AS target FROM fb_graph_edges"),
       query("SELECT key, value FROM fb_graph_meta"),
     ]);

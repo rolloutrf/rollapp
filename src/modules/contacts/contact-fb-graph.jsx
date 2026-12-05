@@ -89,6 +89,22 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
     let layerDetail = 1; // zoom level the layer was rendered at
     let layerStale = true;
 
+    // Photo cache shared across mounts; images arrive after the first layer
+    // paint, so each load marks the layer dirty and the next frame repaints.
+    const photoImages = new Map();
+    const photoImageFor = (url) => {
+      let image = photoImages.get(url);
+      if (!image) {
+        image = new Image();
+        image.referrerPolicy = "no-referrer";
+        image.crossOrigin = "anonymous";
+        image.onload = () => { layerStale = true; };
+        image.src = url;
+        photoImages.set(url, image);
+      }
+      return image;
+    };
+
     const renderLayer = (current) => {
       const pad = 16;
       let minX = Infinity;
@@ -132,6 +148,32 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
       }
       for (const node of current.nodes) {
         const dimmed = highlightSet && !highlightSet.has(node.id);
+        if (node.photoUrl) {
+          const image = photoImageFor(node.photoUrl);
+          if (image.complete && image.naturalWidth > 0) {
+            // Circular cover-cropped photo; radius grows a touch so faces read.
+            const pr = node.r * 1.35;
+            layerCtx.save();
+            layerCtx.globalAlpha = dimmed ? 0.3 : 1;
+            layerCtx.beginPath();
+            layerCtx.arc(node.x, node.y, pr, 0, Math.PI * 2);
+            layerCtx.clip();
+            const side = Math.min(image.naturalWidth, image.naturalHeight);
+            layerCtx.drawImage(
+              image,
+              (image.naturalWidth - side) / 2,
+              (image.naturalHeight - side) / 2,
+              side,
+              side,
+              node.x - pr,
+              node.y - pr,
+              pr * 2,
+              pr * 2,
+            );
+            layerCtx.restore();
+            continue;
+          }
+        }
         layerCtx.globalAlpha = dimmed ? 0.3 : 0.9;
         layerCtx.fillStyle = dimmed ? edgeColor : "#5b8def";
         layerCtx.beginPath();
@@ -269,6 +311,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
           degree: node.degree,
           mutual: node.mutual,
           community: node.community,
+          photoUrl: node.photoUrl,
         });
       }
       state.pressed = null;
@@ -356,13 +399,23 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
             onClick={(event) => event.stopPropagation()}
           >
             <header className="fb-graph__drawer-head">
-              <span
-                className="fb-graph__drawer-avatar"
-                style={{ background: `hsl(${avatarHue} 65% 45%)` }}
-                aria-hidden="true"
-              >
-                {initials}
-              </span>
+              {selected.photoUrl ? (
+                <img
+                  className="fb-graph__drawer-photo"
+                  src={selected.photoUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={(event) => { event.currentTarget.style.display = "none"; }}
+                />
+              ) : (
+                <span
+                  className="fb-graph__drawer-avatar"
+                  style={{ background: `hsl(${avatarHue} 65% 45%)` }}
+                  aria-hidden="true"
+                >
+                  {initials}
+                </span>
+              )}
               <div className="fb-graph__drawer-title">
                 <h3 className="fb-graph__drawer-name">{selected.name}</h3>
                 <p className="fb-graph__drawer-sub">

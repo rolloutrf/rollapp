@@ -165,6 +165,15 @@
   text-transform: uppercase;
 }
 
+.fb-graph__drawer-photo {
+  flex-shrink: 0;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 999px;
+  object-fit: cover;
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+
 .fb-graph__drawer-title {
   flex: 1 1 auto;
   min-width: 0;
