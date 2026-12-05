@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { ExternalLink, Search, X } from "lucide-react";
 import { api } from "../runtime/api.js";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "../shell/page-feedback.jsx";
@@ -11,11 +11,12 @@ import { buildGraph, runTick, DEFAULT_PHYSICS, ALPHA_FLOOR, ALPHA_DECAY } from "
 // there; drags re-heat it. Early energy-based exits freeze under-relaxed layouts.
 const REHEAT_TICKS = 150;
 
-function ContactFbGraphCanvas({ graph, meta, highlight }) {
+function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const [hover, setHover] = useState(null);
-  const stateRef = useRef({ drag: null, pan: null, offset: { x: 0, y: 0 }, scale: 1, hover: null });
+  const [selected, setSelected] = useState(null);
+  const stateRef = useRef({ drag: null, pan: null, pressed: null, offset: { x: 0, y: 0 }, scale: 1, hover: null });
   const graphRef = useRef(graph);
   graphRef.current = graph;
   const alphaRef = useRef(1);
@@ -220,6 +221,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
 
     const onPointerDown = (event) => {
       const node = nodeAt(event);
+      stateRef.current.pressed = { x: event.clientX, y: event.clientY, node };
       if (node) {
         const pos = toGraph(event);
         stateRef.current.drag = { node, dx: node.x - pos.x, dy: node.y - pos.y };
@@ -248,14 +250,28 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
     };
     const onPointerUp = (event) => {
       const state = stateRef.current;
+      const pressed = state.pressed;
       if (state.drag) {
         // Let the neighbourhood relax around the dropped node.
         reheatTicks = REHEAT_TICKS;
         alphaRef.current = 1;
       }
-      if (state.drag && Math.hypot(state.drag.node.vx, state.drag.node.vy) === 0 && event.type === "pointerup") {
-        // Click (not drag) opens the profile below via click handler.
+      if (
+        pressed?.node
+        && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 6
+      ) {
+        // Plain click (not a drag) on a node opens the friend card.
+        const node = pressed.node;
+        setSelected({
+          id: node.id,
+          name: node.name,
+          url: node.url,
+          degree: node.degree,
+          mutual: node.mutual,
+          community: node.community,
+        });
       }
+      state.pressed = null;
       state.drag = null;
       state.pan = null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -293,22 +309,101 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
     };
   }, [highlight]);
 
+  useEffect(() => {
+    if (!selected) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setSelected(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selected != null]);
+
+  const selectedCommunitySize = selected?.community != null ? communitySizes?.get(selected.community) : null;
+  const initials = selected?.name
+    ?.split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "?";
+  // Stable hue per friend so the avatar colour is the same on every open.
+  const avatarHue = selected ? [...selected.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 360 : 0;
+
   return (
     <div ref={wrapRef} className="fb-graph__canvas-wrap">
       <canvas
         ref={canvasRef}
         className="fb-graph__canvas"
         role="application"
-        aria-label="Интерактивный граф связей друзей Facebook. Колёсико мыши — масштаб, перетаскивание — панорама и узлы, нажатие на узел открывает профиль."
-        onClick={() => {
-          const node = stateRef.current.hover;
-          if (node?.url) window.open(node.url, "_blank", "noopener,noreferrer");
-        }}
+        aria-label="Интерактивный граф связей друзей Facebook. Колёсико мыши — масштаб, перетаскивание — панорама и узлы, нажатие на узел открывает карточку друга."
       />
-      {hover && (
+      {hover && !selected && (
         <div className="fb-graph__tooltip" role="status">
           <span className="fb-graph__tooltip-name">{hover.name}</span>
           <span className="fb-graph__tooltip-meta">{hover.degree} {hover.degree === 1 ? "связь" : "связей"} в графе</span>
+        </div>
+      )}
+      {selected && (
+        <div
+          className="fb-graph__drawer-backdrop"
+          role="presentation"
+          onClick={() => setSelected(null)}
+        >
+          <section
+            className="fb-graph__drawer"
+            role="dialog"
+            aria-modal="false"
+            aria-label={`Карточка друга: ${selected.name}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="fb-graph__drawer-head">
+              <span
+                className="fb-graph__drawer-avatar"
+                style={{ background: `hsl(${avatarHue} 65% 45%)` }}
+                aria-hidden="true"
+              >
+                {initials}
+              </span>
+              <div className="fb-graph__drawer-title">
+                <h3 className="fb-graph__drawer-name">{selected.name}</h3>
+                <p className="fb-graph__drawer-sub">
+                  {selected.mutual != null ? `${selected.mutual} общих ${selected.mutual === 1 ? "друг" : selected.mutual < 5 ? "друга" : "друзей"}` : "Друг Facebook"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="fb-graph__drawer-close"
+                aria-label="Закрыть карточку"
+                onClick={() => setSelected(null)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </header>
+            <dl className="fb-graph__drawer-facts">
+              <div className="fb-graph__drawer-fact">
+                <dt>Связей в графе</dt>
+                <dd>{selected.degree ?? "—"}</dd>
+              </div>
+              <div className="fb-graph__drawer-fact">
+                <dt>Сообщество</dt>
+                <dd>
+                  {selected.community != null
+                    ? `№${selected.community}${selectedCommunitySize ? ` · ${selectedCommunitySize} чел.` : ""}`
+                    : "—"}
+                </dd>
+              </div>
+            </dl>
+            {selected.url && (
+              <a
+                className="fb-graph__drawer-link"
+                href={selected.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Открыть профиль в Facebook
+                <ExternalLink aria-hidden="true" />
+              </a>
+            )}
+          </section>
         </div>
       )}
     </div>
@@ -343,6 +438,16 @@ export function ContactFbGraph() {
     return matched.size ? matched : new Set();
   }, [data, query]);
 
+  const communitySizes = useMemo(() => {
+    if (!data) return null;
+    const sizes = new Map();
+    for (const node of data.nodes) {
+      if (node.community == null) continue;
+      sizes.set(node.community, (sizes.get(node.community) || 0) + 1);
+    }
+    return sizes;
+  }, [data]);
+
   if (error) {
     return (
       <div className="fb-graph__state">
@@ -370,7 +475,7 @@ export function ContactFbGraph() {
           {meta.visited_pages ? ` · обход: ${meta.visited_pages} страниц` : ""}
         </p>
       </div>
-      <ContactFbGraphCanvas graph={data} meta={meta} highlight={highlight} />
+      <ContactFbGraphCanvas graph={data} meta={meta} highlight={highlight} communitySizes={communitySizes} />
     </div>
   );
 }
