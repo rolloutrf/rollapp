@@ -15,10 +15,11 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const [hover, setHover] = useState(null);
-  const stateRef = useRef({ drag: null, pan: null, offset: { x: 0, y: 0 }, hover: null });
+  const stateRef = useRef({ drag: null, pan: null, offset: { x: 0, y: 0 }, scale: 1, hover: null });
   const graphRef = useRef(graph);
   graphRef.current = graph;
   const alphaRef = useRef(1);
+  const fitDoneRef = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -41,6 +42,33 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
 
+    // Initial fit-to-view: the settled cloud is larger than the canvas, so
+    // without a transform the user would see a small random window into it.
+    // Computed once per graph; pan keeps the user's transform afterwards.
+    if (!fitDoneRef.current && graphRef.current.nodes.length > 0) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const node of graphRef.current.nodes) {
+        if (node.x < minX) minX = node.x;
+        if (node.x > maxX) maxX = node.x;
+        if (node.y < minY) minY = node.y;
+        if (node.y > maxY) maxY = node.y;
+      }
+      const scale = Math.min(
+        (canvas.clientWidth - 48) / Math.max(1, maxX - minX),
+        (canvas.clientHeight - 48) / Math.max(1, maxY - minY),
+      );
+      if (Number.isFinite(scale) && scale > 0) {
+        const state = stateRef.current;
+        state.scale = Math.min(scale, 2);
+        state.offset.x = (-(minX + maxX) / 2) * state.scale;
+        state.offset.y = (-(minY + maxY) / 2) * state.scale;
+      }
+      fitDoneRef.current = true;
+    }
+
     const cssVar = (name) => getComputedStyle(wrap).getPropertyValue(name).trim();
 
     let reheatTicks = REHEAT_TICKS * 2; // initial settle from the seed layout
@@ -58,7 +86,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
         alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
         if (reheatTicks > 0) reheatTicks -= 1;
       }
-      const { offset, hover: hoverNode } = state;
+      const { offset, scale, hover: hoverNode } = state;
       const highlightSet = highlight?.size ? highlight : null;
 
       context.clearRect(0, 0, width, height);
@@ -66,33 +94,39 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
       context.fillRect(0, 0, width, height);
       context.save();
       context.translate(width / 2 + offset.x, height / 2 + offset.y);
+      context.scale(scale, scale);
 
-      context.lineWidth = 0.6;
+      // Edges take --foreground with alpha: fixed rgba(140,145,155,0.16) is
+      // nearly invisible on the near-black dark canvas.
+      const edgeColor = cssVar("--foreground") || "#1c1f24";
+      context.lineWidth = 0.8 / scale;
+      context.strokeStyle = edgeColor;
       for (const link of current.links) {
         const a = current.byId.get(link.source);
         const b = current.byId.get(link.target);
         if (!a || !b) continue;
         const dimmed = highlightSet && !highlightSet.has(a.id) && !highlightSet.has(b.id);
-        context.strokeStyle = hoverNode && (hoverNode.id === a.id || hoverNode.id === b.id)
-          ? "rgba(120,130,150,0.55)"
-          : dimmed ? "rgba(140,145,155,0.05)" : "rgba(140,145,155,0.16)";
+        context.globalAlpha = hoverNode && (hoverNode.id === a.id || hoverNode.id === b.id)
+          ? 0.55
+          : dimmed ? 0.06 : 0.22;
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
         context.stroke();
       }
+      context.globalAlpha = 1;
 
       for (const node of current.nodes) {
         const dimmed = highlightSet && !highlightSet.has(node.id);
         const isHover = hoverNode?.id === node.id;
         context.beginPath();
-        context.arc(node.x, node.y, isHover ? node.r + 2 : node.r, 0, Math.PI * 2);
-        context.fillStyle = dimmed ? "rgba(140,145,155,0.18)" : "#5b8def";
-        context.globalAlpha = dimmed ? 0.5 : 0.9;
+        context.arc(node.x, node.y, isHover ? node.r + 2 / scale : node.r, 0, Math.PI * 2);
+        context.fillStyle = dimmed ? edgeColor : "#5b8def";
+        context.globalAlpha = dimmed ? 0.3 : 0.9;
         context.fill();
         if (isHover) {
           context.globalAlpha = 1;
-          context.lineWidth = 2;
+          context.lineWidth = 2 / scale;
           context.strokeStyle = cssVar("--foreground") || "#1c1f24";
           context.stroke();
         }
@@ -103,14 +137,21 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
     };
     frame = requestAnimationFrame(draw);
 
-    const nodeAt = (event) => {
+    const toGraph = (event) => {
       const rect = canvas.getBoundingClientRect();
-      const x = event.clientX - rect.left - rect.width / 2 - stateRef.current.offset.x;
-      const y = event.clientY - rect.top - rect.height / 2 - stateRef.current.offset.y;
+      const state = stateRef.current;
+      return {
+        x: (event.clientX - rect.left - rect.width / 2 - state.offset.x) / state.scale,
+        y: (event.clientY - rect.top - rect.height / 2 - state.offset.y) / state.scale,
+      };
+    };
+
+    const nodeAt = (event) => {
+      const pos = toGraph(event);
       let best = null;
-      let bestDist = 14;
+      let bestDist = 14 / stateRef.current.scale;
       for (const node of graphRef.current.nodes) {
-        const dist = Math.hypot(node.x - x, node.y - y);
+        const dist = Math.hypot(node.x - pos.x, node.y - pos.y);
         if (dist < bestDist + node.r) { best = node; bestDist = dist; }
       }
       return best;
@@ -118,15 +159,20 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
 
     const onPointerDown = (event) => {
       const node = nodeAt(event);
-      if (node) stateRef.current.drag = { node, dx: node.x - (event.clientX - canvas.getBoundingClientRect().left - canvas.clientWidth / 2 - stateRef.current.offset.x), dy: node.y - (event.clientY - canvas.getBoundingClientRect().top - canvas.clientHeight / 2 - stateRef.current.offset.y) };
-      else stateRef.current.pan = { x: event.clientX - stateRef.current.offset.x, y: event.clientY - stateRef.current.offset.y };
+      if (node) {
+        const pos = toGraph(event);
+        stateRef.current.drag = { node, dx: node.x - pos.x, dy: node.y - pos.y };
+      } else {
+        stateRef.current.pan = { x: event.clientX - stateRef.current.offset.x, y: event.clientY - stateRef.current.offset.y };
+      }
       canvas.setPointerCapture(event.pointerId);
     };
     const onPointerMove = (event) => {
       const state = stateRef.current;
       if (state.drag) {
-        state.drag.node.x = event.clientX - canvas.getBoundingClientRect().left - canvas.clientWidth / 2 - state.offset.x + state.drag.dx;
-        state.drag.node.y = event.clientY - canvas.getBoundingClientRect().top - canvas.clientHeight / 2 - state.offset.y + state.drag.dy;
+        const pos = toGraph(event);
+        state.drag.node.x = pos.x + state.drag.dx;
+        state.drag.node.y = pos.y + state.drag.dy;
         state.drag.node.vx = 0; state.drag.node.vy = 0;
       } else if (state.pan) {
         state.offset.x = event.clientX - state.pan.x;
