@@ -65,6 +65,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
         state.scale = Math.min(scale, 2);
         state.offset.x = (-(minX + maxX) / 2) * state.scale;
         state.offset.y = (-(minY + maxY) / 2) * state.scale;
+        state.minScale = Math.max(0.02, state.scale * 0.2);
       }
       fitDoneRef.current = true;
     }
@@ -75,6 +76,71 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
     const physics = { ...DEFAULT_PHYSICS };
     let lastFrame = performance.now();
 
+    // Static layer: edges and nodes render once into an offscreen bitmap at
+    // graph resolution; frames then blit it. Re-stroking 7.7k edges and
+    // re-filling 5.3k nodes every rAF frame kept the main thread busy
+    // permanently — the blit costs ~1 ms, so idle pan/zoom is now cheap.
+    const layer = document.createElement("canvas");
+    const layerCtx = layer.getContext("2d");
+    let layerScale = 1; // device px per graph unit in the layer
+    let layerOriginX = 0; // graph coordinate mapped to layer pixel (0, 0)
+    let layerOriginY = 0;
+    let layerDetail = 1; // zoom level the layer was rendered at
+    let layerStale = true;
+
+    const renderLayer = (current) => {
+      const pad = 16;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const node of current.nodes) {
+        if (node.x < minX) minX = node.x;
+        if (node.x > maxX) maxX = node.x;
+        if (node.y < minY) minY = node.y;
+        if (node.y > maxY) maxY = node.y;
+      }
+      if (!Number.isFinite(minX)) return;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      const detail = Math.max(1, Math.min(4, stateRef.current.scale));
+      const spanX = maxX - minX + pad * 2;
+      const spanY = maxY - minY + pad * 2;
+      const maxDim = 4200; // ~70 MB bitmap ceiling
+      layerScale = Math.max(0.05, Math.min(ratio * detail, maxDim / Math.max(spanX, spanY)));
+      layerDetail = detail;
+      layerOriginX = minX - pad;
+      layerOriginY = minY - pad;
+      layer.width = Math.max(1, Math.ceil(spanX * layerScale));
+      layer.height = Math.max(1, Math.ceil(spanY * layerScale));
+      const edgeColor = cssVar("--foreground") || "#1c1f24";
+      const highlightSet = highlight?.size ? highlight : null;
+      layerCtx.setTransform(layerScale, 0, 0, layerScale, 0, 0);
+      layerCtx.translate(-layerOriginX, -layerOriginY);
+      layerCtx.lineWidth = 1 / layerScale;
+      layerCtx.strokeStyle = edgeColor;
+      for (const link of current.links) {
+        const a = current.byId.get(link.source);
+        const b = current.byId.get(link.target);
+        if (!a || !b) continue;
+        const dimmed = highlightSet && !highlightSet.has(a.id) && !highlightSet.has(b.id);
+        layerCtx.globalAlpha = dimmed ? 0.06 : 0.35;
+        layerCtx.beginPath();
+        layerCtx.moveTo(a.x, a.y);
+        layerCtx.lineTo(b.x, b.y);
+        layerCtx.stroke();
+      }
+      for (const node of current.nodes) {
+        const dimmed = highlightSet && !highlightSet.has(node.id);
+        layerCtx.globalAlpha = dimmed ? 0.3 : 0.9;
+        layerCtx.fillStyle = dimmed ? edgeColor : "#5b8def";
+        layerCtx.beginPath();
+        layerCtx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+        layerCtx.fill();
+      }
+      layerCtx.globalAlpha = 1;
+      layerStale = false;
+    };
+
     const draw = () => {
       if (disposed) return;
       const now = performance.now();
@@ -84,6 +150,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const state = stateRef.current;
+      let ticking = false;
       if (state.drag || reheatTicks > 0 || alphaRef.current > ALPHA_FLOOR) {
         // Batched catch-up: background tabs throttle rAF to a few fps, which
         // would otherwise stretch the settle phase into minutes of wall time.
@@ -94,53 +161,37 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
           runTick(current, width, height, physics);
           alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
           if (reheatTicks > 0) reheatTicks -= 1;
+          ticking = true;
         }
       }
-      const { offset, scale, hover: hoverNode } = state;
-      const highlightSet = highlight?.size ? highlight : null;
+      if (ticking || state.scale > layerDetail * 1.6) layerStale = true;
+      if (layerStale) renderLayer(current);
 
+      const { offset, scale, hover: hoverNode } = state;
       context.clearRect(0, 0, width, height);
       context.fillStyle = cssVar("--background") || "#ffffff";
       context.fillRect(0, 0, width, height);
       context.save();
       context.translate(width / 2 + offset.x, height / 2 + offset.y);
       context.scale(scale, scale);
-
-      // Edges take --foreground with alpha: fixed rgba(140,145,155,0.16) is
-      // nearly invisible on the near-black dark canvas.
-      const edgeColor = cssVar("--foreground") || "#1c1f24";
-      context.lineWidth = 1 / scale;
-      context.strokeStyle = edgeColor;
-      for (const link of current.links) {
-        const a = current.byId.get(link.source);
-        const b = current.byId.get(link.target);
-        if (!a || !b) continue;
-        const dimmed = highlightSet && !highlightSet.has(a.id) && !highlightSet.has(b.id);
-        context.globalAlpha = hoverNode && (hoverNode.id === a.id || hoverNode.id === b.id)
-          ? 0.7
-          : dimmed ? 0.06 : 0.35;
-        context.beginPath();
-        context.moveTo(a.x, a.y);
-        context.lineTo(b.x, b.y);
-        context.stroke();
-      }
-      context.globalAlpha = 1;
-
-      for (const node of current.nodes) {
-        const dimmed = highlightSet && !highlightSet.has(node.id);
-        const isHover = hoverNode?.id === node.id;
-        context.beginPath();
-        context.arc(node.x, node.y, isHover ? node.r + 2 / scale : node.r, 0, Math.PI * 2);
-        context.fillStyle = dimmed ? edgeColor : "#5b8def";
-        context.globalAlpha = dimmed ? 0.3 : 0.9;
-        context.fill();
-        if (isHover) {
+      context.drawImage(
+        layer,
+        layerOriginX,
+        layerOriginY,
+        layer.width / layerScale,
+        layer.height / layerScale,
+      );
+      // Hover ring on top — no layer re-render needed.
+      if (hoverNode) {
+        const node = current.byId.get(hoverNode.id);
+        if (node) {
           context.globalAlpha = 1;
           context.lineWidth = 2 / scale;
           context.strokeStyle = cssVar("--foreground") || "#1c1f24";
+          context.beginPath();
+          context.arc(node.x, node.y, node.r + 2 / scale, 0, Math.PI * 2);
           context.stroke();
         }
-        context.globalAlpha = 1;
       }
       context.restore();
       frame = requestAnimationFrame(draw);
@@ -209,6 +260,22 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
       state.pan = null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     };
+    const onWheel = (event) => {
+      event.preventDefault();
+      const state = stateRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const cx = event.clientX - rect.left;
+      const cy = event.clientY - rect.top;
+      const factor = Math.exp(-event.deltaY * 0.0015);
+      const next = Math.max(state.minScale || 0.05, Math.min(8, state.scale * factor));
+      const k = next / state.scale;
+      // Anchor the zoom at the cursor: the graph point under the cursor
+      // stays under the cursor after the scale change.
+      state.offset.x = cx - rect.width / 2 - (cx - rect.width / 2 - state.offset.x) * k;
+      state.offset.y = cy - rect.height / 2 - (cy - rect.height / 2 - state.offset.y) * k;
+      state.scale = next;
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -218,6 +285,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -231,7 +299,7 @@ function ContactFbGraphCanvas({ graph, meta, highlight }) {
         ref={canvasRef}
         className="fb-graph__canvas"
         role="application"
-        aria-label="Интерактивный граф связей друзей Facebook. Перетаскивайте узлы, двигайте поле, нажимайте на узел, чтобы открыть профиль."
+        aria-label="Интерактивный граф связей друзей Facebook. Колёсико мыши — масштаб, перетаскивание — панорама и узлы, нажатие на узел открывает профиль."
         onClick={() => {
           const node = stateRef.current.hover;
           if (node?.url) window.open(node.url, "_blank", "noopener,noreferrer");
