@@ -92,7 +92,7 @@ struct NativeMedicationScheduleFields: View {
                             Button(role: .destructive) {
                                 times.removeAll { $0.id == time.id }
                             } label: {
-                                RollappControl(symbol: "trash")
+                                RollappControl(symbol: "trash", destructive: true)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Удалить время приёма \(index + 1)")

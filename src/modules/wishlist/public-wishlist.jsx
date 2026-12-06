@@ -14,6 +14,7 @@ import {
   UNSORTED_LIST_TITLE,
 } from "../categories/list-navigation.js";
 import { buildWishGroupGridItems, filterWishGroups } from "./wish-groups.js";
+import { fundraiserShareUrl } from "./fundraiser-links.js";
 import { useToast } from "../shell/toast.jsx";
 import { WishGroupTile } from "./wish-group.jsx";
 import { sharePageUrl } from "../../applications/location.js";
@@ -64,9 +65,13 @@ export function SharedWishes({ wishes, profile, onOpen, onChanged }) {
   </section>;
 }
 
-export function PublicWishGrid({ wishes, allWishes, groups = [], detailsOpen = false, initialGroupId = null, visibleLimit, ownerCollection, onReorder, onOpen, viewerId, ...cardProps }) {
-  const [openedGroupId, setOpenedGroupId] = useState(initialGroupId);
-  useEffect(() => { setOpenedGroupId(initialGroupId); }, [initialGroupId]);
+export function PublicWishGrid({ wishes, allWishes, groups = [], detailsOpen = false, initialGroupId = null, fundraiserGroupId = null, visibleLimit, ownerCollection, onReorder, onOpen, viewerId, ...cardProps }) {
+  const [openedGroupId, setOpenedGroupId] = useState(fundraiserGroupId || initialGroupId);
+  const [autoOpenFundraiser, setAutoOpenFundraiser] = useState(Boolean(fundraiserGroupId));
+  useEffect(() => {
+    setOpenedGroupId(fundraiserGroupId || initialGroupId);
+    setAutoOpenFundraiser(Boolean(fundraiserGroupId));
+  }, [fundraiserGroupId, initialGroupId]);
   const openedGroup = groups.find((group) => group.id === openedGroupId);
   const toast = useToast();
   const { gridRef, orderedWishes, cardProps: dragProps, suppressClickRef, saving } = useWishReorder({
@@ -92,11 +97,13 @@ export function PublicWishGrid({ wishes, allWishes, groups = [], detailsOpen = f
         ? <WishGroupTile key={item.id} group={item.group} wishes={item.wishes} onOpen={() => setOpenedGroupId(item.id)} />
         : renderWish(item.wish))}
     </div>
-    {openedGroup && <GroupDialog onClose={() => setOpenedGroupId(null)} suspended={detailsOpen} className="wish-group-open" aria-label={`Группа «${openedGroup.title}»`}>
+    {openedGroup && <GroupDialog onClose={() => { setOpenedGroupId(null); setAutoOpenFundraiser(false); }} suspended={detailsOpen} className="wish-group-open" aria-label={`Группа «${openedGroup.title}»`}>
       <WishGroupHeader
         group={openedGroup}
         viewerId={viewerId}
         shareToken={cardProps.shareToken}
+        shareUrl={fundraiserShareUrl(cardProps.profile, cardProps.lists?.find(list => list.id === openedGroup.listId), openedGroup, cardProps.shareToken)}
+        openFundraiser={autoOpenFundraiser && openedGroup.id === fundraiserGroupId}
         description={`${openedGroupWishes.length} ${wishCountNoun(openedGroupWishes.length)}`}
       />
       <div className="wish-grid snippet-grid">{openedGroupWishes.map(renderWish)}</div>
@@ -359,7 +366,7 @@ export function PublicProfile({ shared = false }) {
   }
   const collectionContent = <>
     {businessStorefront && !publication && <div className="page-stack">
-      <BusinessGiftCertificates business={data.profile} user={user} />
+      {!sellerProfile && <BusinessGiftCertificates business={data.profile} user={user} />}
       <section className="page-stack rollapp-body" aria-label="Товары и предложения бизнеса">
         {managesStorefront
           ? <WishlistBusinessManager user={user} space={sellerSpace} />
@@ -395,6 +402,7 @@ export function PublicProfile({ shared = false }) {
         allWishes={data.wishes}
         detailsOpen={Boolean(selectedWish)}
         initialGroupId={location.state?.groupId || null}
+        fundraiserGroupId={new URLSearchParams(location.search).get("fundraiser")}
         groups={filterWishGroups({ groups: data.groups, listId: shared ? data.list.id : selectedList?.id || lists.find(isGeneralList)?.id, selectedSpace: activeSpace, scopeBySpace: !selectedList, visibleWishIds: new Set(wishes.map((wish) => wish.id)) })}
         visibleLimit={visibleLimit}
         ownerCollection={ownerCollection}

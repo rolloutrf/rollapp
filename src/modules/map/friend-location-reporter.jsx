@@ -23,6 +23,11 @@ function readPosition(enableHighAccuracy, timeout) {
   }));
 }
 
+async function hasLocationPermission() {
+  try { return (await navigator.permissions?.query({ name: "geolocation" }))?.state === "granted"; }
+  catch { return false; }
+}
+
 async function findPosition(canContinue) {
   let approximate;
   try {
@@ -45,6 +50,7 @@ async function findPosition(canContinue) {
 export function FriendLocationReporter({ userId }) {
   const [sharing, setSharing] = useState(false);
   const consent = useRef(false);
+  const requestOnEnable = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -58,11 +64,18 @@ export function FriendLocationReporter({ userId }) {
     };
     void load();
     const timer = window.setInterval(load, STATUS_REFRESH_INTERVAL_MS);
-    const update = event => { revision++; updateSharing(event.detail?.shareLocation === true); };
+    const update = event => {
+      revision++;
+      const enabled = event.detail?.shareLocation === true;
+      if (enabled && !consent.current) requestOnEnable.current = true;
+      if (!enabled) requestOnEnable.current = false;
+      updateSharing(enabled);
+    };
     window.addEventListener("rollapp:friend-map-preferences", update);
     return () => {
       active = false;
       consent.current = false;
+      requestOnEnable.current = false;
       window.clearInterval(timer);
       window.removeEventListener("rollapp:friend-map-preferences", update);
     };
@@ -79,8 +92,12 @@ export function FriendLocationReporter({ userId }) {
       if (!canContinue() || locating || (!explicit && (denied || Date.now() - lastAttempt < LOCATION_RESUME_INTERVAL_MS))) return;
       locating = true;
       lastAttempt = Date.now();
-      notify("location-pending", { pending: true });
+      let reading = false;
       try {
+        if (!explicit && !await hasLocationPermission()) return;
+        if (!canContinue()) return;
+        reading = true;
+        notify("location-pending", { pending: true });
         const position = await findPosition(canContinue);
         if (!position || !canContinue()) return;
         const { longitude, latitude, accuracy } = position.coords;
@@ -96,18 +113,17 @@ export function FriendLocationReporter({ userId }) {
         if (!canContinue()) return;
         if (error.status === 403) { consent.current = false; setSharing(false); }
         if (error.code === 1) denied = true;
-        if (error.status !== 429) notify("location-error", {
-          code: typeof error.code === "number" ? error.code : null,
-          message: typeof error.code === "number" ? locationErrorMessage(error) : error.message,
-        });
+        if (error.status !== 429) notify("location-error", { code: typeof error.code === "number" ? error.code : null, message: typeof error.code === "number" ? locationErrorMessage(error) : error.message });
       } finally {
         locating = false;
-        if (consent.current && !controller.signal.aborted) notify("location-pending", { pending: false });
+        if (reading && consent.current && !controller.signal.aborted) notify("location-pending", { pending: false });
       }
     };
     const resume = () => { void locate(); };
     const retry = () => { void locate(true); };
-    resume();
+    const requestPermission = requestOnEnable.current;
+    requestOnEnable.current = false;
+    void locate(requestPermission);
     const timer = window.setInterval(resume, LOCATION_REFRESH_INTERVAL_MS);
     window.addEventListener("focus", resume);
     window.addEventListener("rollapp:friend-map-location-retry", retry);

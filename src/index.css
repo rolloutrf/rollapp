@@ -420,6 +420,10 @@
     background-clip: border-box !important;
   }
 
+  :is([class~="group/button"], [data-slot="toggle"]):not(:where([data-content-control], [data-slot="calendar"] [data-slot="button"])) {
+    border-radius: calc(var(--layout-control-size) / 2);
+  }
+
   /* Product navigation outlines must not inherit Base Nova's translucent
      dark input surface. Keep the original primitives unchanged. */
   [data-control-bar] [class~="group/button"][data-control-icon]:not([class~="bg-primary"], [class~="text-destructive"]) {

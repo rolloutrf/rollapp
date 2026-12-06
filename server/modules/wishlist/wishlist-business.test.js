@@ -143,7 +143,7 @@ test("classifieds read only the authenticated owner's active listings in permitt
     assert.deepEqual(calls[0].params, ["seller", ["transport"]]);
     assert.match(calls[0].sql, /WHERE i\.business_user_id=\$1 AND i\.space=ANY\(\$2::text\[\]\) AND i\.active/);
     assert.match(calls[0].sql, /u\.account_type='personal' AND starts_with\(i\.id, 'wish-sale:'\)/);
-    assert.doesNotMatch(calls[0].sql, /LIMIT|AND p\.published/);
+    assert.doesNotMatch(calls[0].sql.split(" WHERE ")[1], /LIMIT|AND p\.published/);
 
     user = { ...user, sellerSpace: null };
     assert.equal((await fetch(endpoint)).status, 200);

@@ -15,6 +15,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { WISHLIST_LISTING_LIFETIME_DAYS, WISHLIST_LISTING_LIMIT } from "../../../shared/modules/wishlist/wishlist-business.js";
 
 const itemDefaults = { title: "", description: "", brand: "", imageUrl: "", actionUrl: "", price: "", active: true };
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -137,7 +138,9 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
   const noun = isProduct ? "товар" : "позицию";
   const unreadable = Boolean(file && file === unreadableFile);
   const dirty = Boolean(file) || Object.keys(initial).some((key) => form[key] !== initial[key]);
-  const active = !sale || form.active;
+  const active = form.active;
+  const business = !sale || sale.business;
+  const publishes = active && (!item.id || (business && !initial.active));
 
   useEffect(() => {
     if (!file) return;
@@ -213,6 +216,11 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
       uploading = false;
       setPhase("saving");
       const payload = { ...form, active, title, actionUrl, imageUrl, brand: form.brand.trim(), price: form.price.trim(), description: form.description.trim() };
+      if (business && item.id) {
+        if (publishes) payload.republish = true;
+        // Keep the expired status when saving content with the switch left off.
+        if (item.publicationExpiresAt && !initial.active && !active) payload.active = true;
+      }
       const endpoint = `/wishlist-business/${space}/${sale ? "sales" : "items"}`;
       const options = { signal: AbortSignal.timeout(25_000) };
       let result;
@@ -263,8 +271,8 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
   };
 
   const photo = file ? (localPreview?.file === file ? localPreview.url : "") : form.imageUrl;
-  const publishes = sale ? !item.id && active : !item.id || !initial.active;
-  const submitLabel = publishes ? "Опубликовать" : item.id ? "Сохранить" : "Сохранить скрытым";
+  const submitLabel = publishes ? (item.publicationExpiresAt ? "Опубликовать снова" : "Опубликовать")
+    : item.id ? "Сохранить" : "Сохранить скрытым";
   const heading = sale
     ? (item.id ? "Редактировать объявление" : sale.wishId ? "Выставить на продажу" : `Добавить ${noun}`)
     : (item.id ? `Редактировать ${noun}` : `Добавить ${noun}`);
@@ -351,20 +359,21 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
               </section>
 
               <div className="grid min-w-0 gap-3 border-t pt-5">
-                {sale && (
-                  <section aria-labelledby={`${prefix}-visibility`} className="grid min-w-0 gap-3">
-                    <h2 id={`${prefix}-visibility`} className="font-heading text-xl font-semibold">Видимость</h2>
-                    <div className="flex min-w-0 items-start justify-between gap-3 rounded-xl border bg-muted/25 p-3">
-                      <div className="grid min-w-0 gap-1">
-                        <FieldLabel htmlFor={`${prefix}-active`}>Опубликовать объявление</FieldLabel>
-                        <p id={`${prefix}-visibility-hint`} className="text-xs text-muted-foreground">
-                          {active ? "Покупатели увидят карточку после сохранения." : "Карточка видна только вам."}
-                        </p>
-                      </div>
-                      <Switch id={`${prefix}-active`} aria-describedby={`${prefix}-visibility-hint`} checked={active} onCheckedChange={(value) => set("active", value)} disabled={Boolean(phase)} />
+                <section aria-labelledby={`${prefix}-visibility`} className="grid min-w-0 gap-3">
+                  <h2 id={`${prefix}-visibility`} className="font-heading text-xl font-semibold">Видимость</h2>
+                  <div className="flex min-w-0 items-start justify-between gap-3 rounded-xl border bg-muted/25 p-3">
+                    <div className="grid min-w-0 gap-1">
+                      <FieldLabel htmlFor={`${prefix}-active`}>Опубликовать объявление</FieldLabel>
+                      <p id={`${prefix}-visibility-hint`} className="text-xs text-muted-foreground">
+                        {active ? "Покупатели увидят карточку после сохранения." : "Карточка видна только вам."}
+                      </p>
                     </div>
-                  </section>
-                )}
+                    <Switch id={`${prefix}-active`} aria-describedby={`${prefix}-visibility-hint`} checked={active} onCheckedChange={(value) => set("active", value)} disabled={Boolean(phase)} />
+                  </div>
+                  {business && <p className="text-muted-foreground">
+                    Публикация действует {WISHLIST_LISTING_LIFETIME_DAYS} дня. Одновременно можно опубликовать до {WISHLIST_LISTING_LIMIT} объявлений.
+                  </p>}
+                </section>
                 <ControlBar className="flex">
                   <Button
                     type="button" variant="outline" className="w-full" aria-expanded={showPreview} aria-controls={`${prefix}-preview`}

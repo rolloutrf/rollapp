@@ -44,31 +44,6 @@
   border: 0;
 }
 
-.friend-map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1rem;
-}
-
-.friend-map-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-.friend-map-legend i {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 999px;
-  background: #f05f4f;
-}
-
-.friend-map-legend .friend-map-legend__friend { background: #5967f2; }
-.friend-map-legend .friend-map-legend__self { background: #43bd83; }
-
 .friend-map-items {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));

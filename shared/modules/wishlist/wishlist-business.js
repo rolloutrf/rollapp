@@ -19,3 +19,5 @@ export function canManageWishSales(account, space) {
   return WISHLIST_SPACE_IDS.includes(space)
     && ((account?.accountType ?? account?.account_type) === "personal" || canManageWishlistSpace(account, space));
 }
+export const WISHLIST_LISTING_LIMIT = 24;
+export const WISHLIST_LISTING_LIFETIME_DAYS = 24;

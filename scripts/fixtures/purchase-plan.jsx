@@ -7,7 +7,7 @@ import { SessionContext } from "@/modules/auth/session";
 import { WishCard } from "@/modules/card/wish-card";
 import { MarketplaceOffers } from "@/modules/assistant/marketplace-offers.jsx";
 import { PlanningDailyTodo } from "@/modules/daily-todo/planning-daily-todo";
-import { RollsWallet } from "@/modules/payments/rolls-wallet.jsx";
+import { WishPurchasesPanel } from "@/modules/wishlist/wish-purchases-panel.jsx";
 import { PlanningSpace } from "@/modules/planning/planning-space";
 import { ProfileEditorProvider } from "@/modules/profile/profile-editor";
 import { ToastContext } from "@/modules/shell/toast";
@@ -128,7 +128,7 @@ function SummaryFixture() {
           <WishesPage key={viewer} version={0} onAdd={() => {}} />
           <Link to="/__purchase-plan?summary&finance=purchases">К покупкам</Link>
         </> : <>
-          <RollsWallet key={viewer} user={{ id: viewer, username: viewer }} />
+          <div className="app-page"><WishPurchasesPanel key={viewer} viewerId={viewer} /></div>
           <Link to="?summary&finance=purchases&wishes">Открыть Мои желания</Link>
         </>}
         <Link to="?summary&finance=purchases&need-todo&date=2026-12-03">Открыть задачи потребностей</Link>

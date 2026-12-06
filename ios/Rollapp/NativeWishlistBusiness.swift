@@ -442,10 +442,15 @@ struct NativeBusinessItem: Decodable, Identifiable {
     let personalSale: Bool?
     let sourceWishId: String?
     let sold: Bool?
+    let publicationExpiresAt: String?
 
     var cover: URL? { RollappURL.link(imageUrl?.nonempty) }
     var attribution: String? { brand?.nonempty ?? business?.pageTitle?.nonempty ?? business?.name }
 
+    var visibilityLabel: String? {
+        guard active == false else { return nil }
+        return publicationExpiresAt == nil ? "Скрыт" : "Срок истёк"
+    }
     func detailSubtitle(in space: WishSpace, storefront: Bool) -> String {
         let seller = storefront ? business?.name : business?.pageTitle?.nonempty ?? business?.name
         return [brand?.nonempty ?? seller, space.title].compactMap { $0 }.joined(separator: " · ")
@@ -594,12 +599,14 @@ struct NativeBusinessItemGrid: View {
     var body: some View {
         LazyVGrid(columns: RollappStyle.wishColumns(width), alignment: .leading, spacing: width <= 640 ? 32 : 48) {
             ForEach(items, id: \.id) { item in
+                let status = item.sold == true ? "Продано" : owner ? item.visibilityLabel : nil
                 RollappSnippet(title: item.title, price: item.price?.nonempty, cover: item.cover, space: space,
                                width: width, video: NativeWishMediaLink.isVideo(item.actionUrl),
                                attribution: storefront ? item.brand?.nonempty : item.attribution,
-                               status: item.sold == true ? "Продано" : owner && item.active == false ? "Скрыт" : nil,
-                               accessibleName: item.sold == true ? nil : storefront && owner ? "Открыть «\(item.title)»" : nil,
-                               open: item.sold == true ? nil : { open(item) }) { EmptyView() }
+                               status: status,
+                               accessibleName: owner || item.sold == true ? "Открыть «\(item.title)»" : nil,
+                               accessibleDetails: [status, item.price?.nonempty].compactMap { $0 }.joined(separator: ", "),
+                               open: { open(item) }) { EmptyView() }
             }
         }
     }
@@ -855,9 +862,19 @@ struct NativeSaleSheet: View {
     @State private var error: String?
     @State private var revision = 0
 
+    private var target: NativeSaleRoute? { route.wishID == nil ? route : loaded }
+
     var body: some View {
+        if let target, let item = target.item, item.sold == true {
+            NativeBusinessItemDetails(item: item, space: target.space)
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
-            if let target = route.wishID == nil ? route : loaded {
+            if let target {
                 SaleEditor(route: target, item: target.item) { onSaved(target.space) }
             } else {
                 Group {
@@ -1037,6 +1054,10 @@ private struct SaleEditor: View {
             let endpoint = "/api/wishlist-business/\(route.space.rawValue)/sales"
             let data: Data
             if let id = item?.id {
+                if item?.publicationExpiresAt != nil, item?.active == false {
+                    if draft.active { payload["republish"] = true }
+                    else { payload["active"] = true }
+                }
                 data = try await store.nativeJSON(path: endpoint + "/" + id, method: "PATCH", object: payload,
                                                   expectedAccountID: route.expectedAccountID)
             } else {

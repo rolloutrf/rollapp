@@ -96,23 +96,25 @@ struct MacPlanningView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Планирование").font(.system(size: 30, weight: .bold))
-                    Text("Задачи, календарь и результаты").font(.title3).foregroundStyle(.secondary)
+                    Text("Планирование").font(MacRollappStyle.font(36, weight: 600))
+                        .accessibilityAddTraits(.isHeader)
                 }
                 Spacer()
-                Picker("Вид", selection: $calendarMode) {
-                    Text("Доска").tag(false)
-                    Text("Календарь").tag(true)
+                HStack(spacing: MacRollappStyle.gap) {
+                    Button("Доска") { calendarMode = false }
+                        .buttonStyle(MacRollappAction(primary: !calendarMode))
+                        .accessibilityAddTraits(!calendarMode ? .isSelected : [])
+                    Button("Календарь") { calendarMode = true }
+                        .buttonStyle(MacRollappAction(primary: calendarMode))
+                        .accessibilityAddTraits(calendarMode ? .isSelected : [])
                 }
-                .pickerStyle(.segmented).frame(width: 220)
-                Button { editor = .init(task: nil, dueOn: calendarMode ? MacPlanningDate.string(selectedDate) : nil) } label: {
-                    Label("Добавить", systemImage: "plus")
+                Button("Добавить") {
+                    editor = .init(task: nil, dueOn: calendarMode ? MacPlanningDate.string(selectedDate) : nil)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(MacRollappAction(primary: true))
                 .disabled(columns.isEmpty)
             }
             .padding(28)
-            Divider()
             switch state {
             case .loading:
                 ProgressView("Загружаем задачи…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -121,7 +123,7 @@ struct MacPlanningView: View {
                     Image(systemName: "wifi.exclamationmark").font(.system(size: 32)).foregroundStyle(.secondary)
                     Text("Не удалось открыть планирование").font(.title2.weight(.semibold))
                     Text(message).foregroundStyle(.secondary)
-                    Button("Повторить") { Task { await load() } }
+                    Button("Повторить") { Task { await load() } }.buttonStyle(MacRollappAction())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).padding(28)
             case let .ready(board):
@@ -144,9 +146,11 @@ struct MacPlanningView: View {
         VStack(spacing: 0) {
             if calendarMode {
                 HStack(spacing: 10) {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 30) }
+                    Button { shift(-1) } label: { MacRollappControl(symbol: "chevron.left") }
+                        .buttonStyle(.plain).accessibilityLabel("Предыдущий день")
                     DatePicker("Дата", selection: $selectedDate, displayedComponents: .date).labelsHidden()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 30) }
+                    Button { shift(1) } label: { MacRollappControl(symbol: "chevron.right") }
+                        .buttonStyle(.plain).accessibilityLabel("Следующий день")
                     Spacer()
                 }
                 .padding(.horizontal, 28).padding(.vertical, 14)
@@ -300,7 +304,7 @@ private struct MacPlanningTaskEditor: View {
                 Text(task == nil ? "Новая задача" : "Задача").font(.title2.weight(.semibold))
                 Spacer()
                 Button("Отмена") { dismiss() }.disabled(busy)
-                Button("Сохранить", action: save).buttonStyle(.borderedProminent)
+                Button("Сохранить", action: save).buttonStyle(MacRollappAction(primary: true))
                     .disabled(title.trimmed.isEmpty || columnID.isEmpty || busy)
             }
             .padding(20)

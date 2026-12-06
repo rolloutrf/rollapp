@@ -685,6 +685,7 @@ try {
         const footer = editor.locator("[data-native-form-actions], .app-form-actions");
         const back = editor.getByRole("button", { name: width < 768 ? "Назад" : "Закрыть редактор", exact: true });
         const submit = footer.locator("button[type=submit]");
+        const publication = editor.getByRole("switch", { name: "Опубликовать объявление" });
         if (width < 768) {
           await page.evaluate(() => window.scrollTo({ top: 260, behavior: "instant" }));
         }
@@ -789,8 +790,8 @@ try {
           }
           await coverImage.waitFor();
           await coverImage.evaluate((node) => node.decode());
-          assert.equal(await editor.getByRole("heading", { name: "Видимость", exact: true }).count(), 0);
-          assert.equal(await editor.getByRole("switch").count(), 0);
+          await editor.getByRole("heading", { name: "Видимость", exact: true }).waitFor();
+          assert.equal(await publication.isChecked(), true);
           assert.equal(await submit.textContent(), "Опубликовать");
           await editor.getByRole("button", { name: "Предпросмотр", exact: true }).click();
           const preview = editor.locator('[aria-label="Предпросмотр карточки"]');
@@ -846,6 +847,9 @@ try {
           await olderItem.click();
           await page.getByRole("button", { name: "Редактировать товар", exact: true }).click();
           await editor.getByRole("heading", { name: "Редактировать товар", exact: true }).waitFor();
+          assert.equal(await publication.isChecked(), false);
+          assert.equal(await submit.textContent(), "Сохранить");
+          await publication.press("Space");
           assert.equal(await submit.textContent(), "Опубликовать");
           const callsBeforePublish = await page.evaluate(() => giftHarness.calls.length);
           assert.equal(await page.evaluate(() => giftHarness.sellerItems.find((item) => item.id === "seller-item").active), false);
@@ -857,6 +861,7 @@ try {
           const publicationCalls = await page.evaluate((from) => giftHarness.calls.slice(from), callsBeforePublish);
           assert.deepEqual(publicationCalls.map((call) => call.path), ["/wishlist-business/products/items/seller-item"]);
           assert.equal(publicationCalls[0].payload.active, true);
+          assert.equal(publicationCalls[0].payload.republish, true);
           await page.getByRole("button", { name: "Редактировать профиль Мастерская подарков и хорошего настроения", exact: false }).click();
           await page.getByRole("button", { name: "Персональная информация", exact: true }).click();
           const name = page.getByLabel("Название бизнеса", { exact: true });

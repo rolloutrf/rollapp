@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { api } from "../../src/modules/runtime/api.js";
 import { RollsWallet } from "../../src/modules/payments/rolls-wallet.jsx";
 import { MobileFormPages } from "../../src/components/mobile-form-pages.jsx";
+import { PageActionButton } from "../../src/components/page-action-button.jsx";
+import { PurchaseHistoryImport } from "../../src/modules/history/purchase-history-import.jsx";
 import { ProfileSettingsModal, SessionContext, ToastContext, WishlistSectionNavigation } from "../../src/App.jsx?purchase-history-smoke";
 import "../../src/styles.css";
 import "../../src/index.css";
 
-const user = { id: "purchase-history", username: "purchase-history", name: "Профиль" };
+const user = { id: "purchase-history", username: "purchase-history", name: "Профиль", commercePreferences: { finance: true, transfers: true } };
 const lists = [
   { id: "general", title: "Мои желания", description: "Всё, чему я буду рад" },
   { id: "books", title: "Книги" },
@@ -52,8 +54,7 @@ api.get = async (path) => {
   if (path === "/auth/yandex/config") return { enabled: false };
   if (path === "/rolls") return walletFixture();
   if (path.startsWith("/rolls?offset=")) return walletFixture(Number(path.split("=").at(-1)));
-  if (path === "/dashboard/purchases") return { purchasePlans: [], wishes: [], subscriptions: [], purchaseCollaborations: [] };
-  if (path.startsWith("/dashboard/purchase-month?")) return { totals: [], openTotals: [], limits: [] };
+  if (path === "/dashboard/purchases" || path.startsWith("/dashboard/purchase-month?")) window.purchaseReads = (window.purchaseReads || 0) + 1;
   if (path.startsWith("/rolls/recipients?")) return { people: [transferRecipient] };
   if (path.startsWith("/rolls/transfers/")) {
     const state = transferFixture();
@@ -110,17 +111,24 @@ api.post = async (path, body) => {
 
 function Fixture() {
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const importOpener = useRef(null);
   return (
     <BrowserRouter>
       <ToastContext.Provider value={() => {}}>
         <SessionContext.Provider value={{ user }}>
           <MobileFormPages>
             <main className="app-layout--dark">
-              {standalone ? <RollsWallet user={user} /> : <div className="app-page page-stack">
+              {fixtureParams.has("import") ? <div className="app-page page-stack">
+                <PageActionButton ref={importOpener} type="button" variant="outline" aria-label="Импорт покупок" onClick={() => setImportOpen(true)}>Импорт покупок</PageActionButton>
+                {importOpen && <PurchaseHistoryImport returnFocusRef={importOpener} onClose={() => setImportOpen(false)} onSaved={({ created }) => {
+                  setImportOpen(false);
+                  if (created) window.wishlistRefreshes += 1;
+                }} />}
+              </div> : standalone ? <RollsWallet user={user} /> : <div className="app-page page-stack">
                 <WishlistSectionNavigation user={user} />
                 <button type="button" onClick={() => setOpen(true)}>Профиль</button>
-                {open && <ProfileSettingsModal user={user} onClose={() => setOpen(false)}
-                  onWishlistsImported={() => { window.wishlistRefreshes += 1; }} />}
+                {open && <ProfileSettingsModal user={user} onClose={() => setOpen(false)} />}
               </div>}
             </main>
           </MobileFormPages>

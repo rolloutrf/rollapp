@@ -9,6 +9,9 @@ enum RollappStyle {
     static let secondary = Color(white: 38.0 / 255)
     static let muted = Color(white: 163.0 / 255)
     static let primary = Color(white: 229.0 / 255)
+    static let destructive = Color(red: 1, green: 100.0 / 255, blue: 103.0 / 255)
+    static let destructiveSurface = Color(red: 54.0 / 255, green: 35.0 / 255, blue: 34.0 / 255)
+    static let disabledDestructiveSurface = Color(red: 54.0 / 255, green: 44.0 / 255, blue: 43.0 / 255)
     static let border = Color.white.opacity(0.15)
     static let control: CGFloat = 48
     static let gap: CGFloat = 8
@@ -81,12 +84,16 @@ struct RollappControl: View {
             .accessibilityHidden(true)
 
         Group {
-            if #available(iOS 26.0, *), glass, isEnabled {
+            if destructive {
+                icon.foregroundStyle(isEnabled ? RollappStyle.destructive : RollappStyle.destructive.opacity(0.65))
+                    .background(isEnabled ? RollappStyle.destructiveSurface : RollappStyle.disabledDestructiveSurface, in: Circle())
+                    .overlay(Circle().strokeBorder(RollappStyle.destructive.opacity(0.24)))
+            } else if #available(iOS 26.0, *), glass, isEnabled {
                 icon.foregroundStyle(prominent ? RollappStyle.card : RollappStyle.foreground)
                     .glassEffect(prominent ? .regular.tint(RollappStyle.primary).interactive() : .regular.interactive(), in: Circle())
             } else {
                 icon.foregroundStyle(isEnabled
-                    ? (destructive ? Color.red : prominent ? RollappStyle.card : RollappStyle.foreground)
+                    ? (prominent ? RollappStyle.card : RollappStyle.foreground)
                     : RollappStyle.muted)
                     .background(isEnabled ? (prominent ? RollappStyle.primary : RollappStyle.card) : RollappStyle.secondary, in: Circle())
                     .overlay(Circle().strokeBorder(prominent && isEnabled ? .clear : RollappStyle.border))
@@ -125,10 +132,13 @@ struct WishlistScreen: View {
     @State private var path: [WishlistRoute] = []
     @AccessibilityFocusState private var groupCardFocus: String?
     @AccessibilityFocusState private var groupWishFocus: String?
+    @State private var groupEditorOpener: GroupEditorOpener?
     @State private var menu: DockMenu?
     @State private var editor: WishlistEditorRoute?
+    @State private var listEditor: NativeWishListFormRoute?
     @State private var wishEditor: NativeWishFormRoute?
     @State private var wishDetails: NativeOwnWishRoute?
+    @State private var soldListing: NativeSaleRoute?
     @State private var planningPurchase: RollappWish?
     @State private var creatingSubscription = false
     @State private var creatingPurchaseNeed = false
@@ -188,6 +198,11 @@ struct WishlistScreen: View {
     }
     private enum WishlistRoute: Hashable {
         case group(String), profile(String, WishSpace), businessGrant(NativeBusinessGrant)
+    }
+
+    private struct GroupEditorOpener {
+        let groupID: String
+        let wishID: String
     }
 
     private var selection: WishBoardSelection? { store.board?.selection(space: space, requested: selectedLists[space]) }
@@ -270,14 +285,15 @@ struct WishlistScreen: View {
                     NativeBusinessGrantScreen(grant: grant)
                 }
             }
+            .fullScreenCover(item: $listEditor, onDismiss: restoreEditorFocus) { route in
+                WishListForm(list: route.list, space: route.space, expectedAccountID: account.id, didDelete: { removed in
+                    if selectedLists[route.space] == removed { selectedLists[route.space] = "all" }
+                }) { saved in
+                    if route.list == nil { selectedLists[route.space] = saved.id }
+                }
+            }
             .sheet(item: $editor, onDismiss: restoreEditorFocus) { route in
                 switch route {
-                case let .list(list, space):
-                    WishListForm(list: list, space: space, expectedAccountID: account.id, didDelete: { removed in
-                        if selectedLists[space] == removed { selectedLists[space] = "all" }
-                    }) { saved in
-                        if list == nil { selectedLists[space] = saved.id }
-                    }
                 case let .announcement(item):
                     NativeAnnouncementEditor(address: account.address, item: item) { refreshSection += 1 }
                 case let .sale(route):
@@ -287,20 +303,14 @@ struct WishlistScreen: View {
                     }
                 }
             }
-            .rollappWishEditor(item: $wishEditor, didSave: { wish in
-                if reviewingAssistantWish { assistantWishSaved = wish }
-            }, onDismiss: editorDismissed)
-            .fullScreenCover(item: $wishDetails) { route in
-                NativeOwnWishDetails(route: route)
+            .fullScreenCover(item: $soldListing) { route in
+                if let item = route.item {
+                    NativeBusinessItemDetails(item: item, space: route.space)
+                }
             }
             .fullScreenCover(isPresented: $showingProfileSettings, onDismiss: { menu = nil }) {
                 NativeProfileSettingsPresentation(account: account,
                                                   reportError: { error = $0 })
-            }
-            .fullScreenCover(item: $planningPurchase) { wish in
-                NativeWishPurchasePlanScreen(wish: wish, accountID: account.id) {
-                    purchasePlanNotice = "Покупка в To Do на " + NativePurchaseSchedule.dateLabel($0)
-                }
             }
             .fullScreenCover(isPresented: $creatingSubscription) {
                 NativePurchaseSubscriptionScreen(accountID: account.id, subscriptionID: nil) { _ in
@@ -351,6 +361,17 @@ struct WishlistScreen: View {
                 if let message { error = message; brands.error = nil }
             }
         }
+        .rollappWishEditor(item: $wishEditor, didSave: { wish in
+            if reviewingAssistantWish { assistantWishSaved = wish }
+        }, onDismiss: editorDismissed)
+        .fullScreenCover(item: $wishDetails) { route in
+            NativeOwnWishDetails(route: route)
+        }
+        .fullScreenCover(item: $planningPurchase) { wish in
+            NativeWishPurchasePlanScreen(wish: wish, accountID: account.id) {
+                purchasePlanNotice = "Покупка в To Do на " + NativePurchaseSchedule.dateLabel($0)
+            }
+        }
         .modifier(NativeDocumentDestinationPresenter(destination: $presentedLink, returnLabel: "Назад"))
         .onChange(of: linkReadyToPresent, initial: true) { _, route in
             guard let route else { return }
@@ -381,7 +402,7 @@ struct WishlistScreen: View {
 
     private var linkReadyToPresent: NativeDocumentDestination? {
         guard presentedLink == nil, !showingProfileSettings, !showingFriends, !showingNotifications, planning == nil,
-              editor == nil, wishEditor == nil, wishDetails == nil, planningPurchase == nil,
+              editor == nil, listEditor == nil, wishEditor == nil, wishDetails == nil, soldListing == nil, planningPurchase == nil,
               !creatingSubscription, !creatingPurchaseNeed else { return nil }
         return incomingLink
     }
@@ -701,7 +722,9 @@ struct WishlistScreen: View {
             Group {
                 if canManageSales {
                     NativeBusinessItems(space: space, width: width, revision: refreshSection) { item in
-                        editor = .sale(.init(space: space, item: item))
+                        let route = NativeSaleRoute(space: space, item: item, expectedAccountID: account.id)
+                        if item.sold == true { soldListing = route }
+                        else { editor = .sale(route) }
                     }
                 } else {
                     RollappEmptyState(symbol: "tag.slash", title: "Продажи недоступны",
@@ -812,7 +835,7 @@ struct WishlistScreen: View {
             selectedLists[space] = id
         } settings: { list in
             settingsOpener = list.id
-            editor = .list(list, space)
+            listEditor = .init(list: list, space: space)
         }
         .id(space)
     }
@@ -838,7 +861,10 @@ struct WishlistScreen: View {
                 switch entry {
                 case let .wish(wish):
                     WishCard(wish: wish, width: width, open: { wishDetails = .init(wish: wish, account: account) },
-                             edit: { wishEditor = .init(wish: wish, space: wish.category ?? space) }, space: space,
+                             edit: {
+                                 groupEditorOpener = group.map { .init(groupID: $0.id, wishID: wish.id) }
+                                 wishEditor = .init(wish: wish, space: wish.category ?? space)
+                             }, space: space,
                              owner: .init(account: account), participantAccountID: account.id,
                              planPurchase: wish.sharedBy == nil && wish.status == "active"
                                 ? { planningPurchase = wish } : nil,
@@ -856,7 +882,7 @@ struct WishlistScreen: View {
 
     private var canDragWishes: Bool {
         section == .wishes && sphere == nil && !showingClients && !store.isSaving && !store.isRefreshing
-            && editor == nil && wishEditor == nil && wishDetails == nil && planning == nil && !showingFriends
+            && editor == nil && listEditor == nil && wishEditor == nil && wishDetails == nil && planning == nil && !showingFriends
     }
 
     private var selectedGroupingListID: String? {
@@ -1077,7 +1103,7 @@ struct WishlistScreen: View {
                     }
                     menuRow("Новый список", icon: "list.bullet.badge.plus") {
                         self.menu = nil
-                        editor = .list(nil, space)
+                        listEditor = .init(list: nil, space: space)
                     }
                 }
             }
@@ -1223,6 +1249,14 @@ struct WishlistScreen: View {
 
     private func editorDismissed() {
         menu = nil
+        if let opener = groupEditorOpener {
+            groupEditorOpener = nil
+            if path.last == .group(opener.groupID),
+               case let .group(_, wishes)? = selection?.entries.first(where: { $0.id == "group/" + opener.groupID }),
+               wishes.contains(where: { $0.id == opener.wishID }) {
+                groupWishFocus = opener.wishID
+            }
+        }
         guard reviewingAssistantWish else { return }
         reviewingAssistantWish = false
         if let saved = assistantWishSaved {

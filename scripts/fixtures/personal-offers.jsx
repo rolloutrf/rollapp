@@ -16,6 +16,7 @@ const item = { id: "item", title: "Персональная консультац
 const base = { ...item, priceRolls: 50, business: { id: "seller", name: "Бизнес" }, recipient: { id: "buyer", name: "Получатель" }, expiresAt: new Date(Date.now()+86400000).toISOString() };
 const params = new URLSearchParams(location.search);
 const scenario = params.get("case");
+if (params.get("theme") === "light") document.documentElement.classList.remove("dark");
 const catalog = scenario === "sphere-catalog";
 const wishlistBuyerScenario = scenario === "wishlist-buyer" || scenario === "wishlist-recorded";
 const offersRoute = params.get("surface") === "offers" || wishlistBuyerScenario;
@@ -43,6 +44,8 @@ function persistFixture() {
 }
 const rollbackError = (message, code) => Object.assign(new Error(message), { status: 409, code });
 const wishlistItem = { id:"wishlist-item",title:"Wishlist товар",description:"Описание товара",price:"999 RUB",active:true,brand:"Бренд",business:{id:"seller",name:"Продавец",username:"seller",pageTitle:"Магазин"} };
+const expiredListing = { ...wishlistItem, id: "expired-listing", title: "Объявление с истёкшим сроком", active: false, publicationExpiresAt: new Date(0).toISOString() };
+let publicationFailed = false;
 const deliveryTerms = "В течение 3 дней после оплаты";
 const wishlistOffer = { ...base, id: "wishlist-invoice", itemId: wishlistItem.id, title: wishlistItem.title,
   priceRolls: 75, itemType: "product", fulfillmentTerms: deliveryTerms, business: wishlistItem.business };
@@ -76,7 +79,8 @@ const client = {
     };
     if(path.endsWith("/buyers"))return {buyers:[{id:"buyer",name:"Получатель",username:"buyer"}]};
     if (path.startsWith("/wishlist-business/")) {
-      if (path.endsWith("/page")) return { page: { title: "Магазин", description: "", published: true }, items: [wishlistItem] };
+      if (path.endsWith("/page")) return { page: { title: "Магазин", description: "", published: true },
+        items: scenario === "wishlist-manager" ? [{ ...wishlistItem, publicationExpiresAt: base.expiresAt }, expiredListing] : [wishlistItem] };
       const position = { ...wishlistItem, personalOffer: { ...wishlistOffer, status: paid ? "paid" : "active" } };
       return { items: offersRoute && !scenario ? [position, recommendation] : [position] };
     }
@@ -112,6 +116,15 @@ const client = {
     ];
     if (offersRoute && !scenario) offers.unshift({ ...wishlistOffer, description: wishlistItem.description, status: "active" });
     return { offers };
+  },
+  async patch(path, body) {
+    if (path !== "/wishlist-business/products/items/expired-listing") throw new Error(`Unexpected PATCH ${path}`);
+    window.offerCalls.push({ path, body });
+    if (!publicationFailed) {
+      publicationFailed = true;
+      throw rollbackError("Одновременно можно публиковать до 24 объявлений.", "WISHLIST_LISTING_LIMIT");
+    }
+    return { item: { ...expiredListing, active: true, publicationExpiresAt: base.expiresAt } };
   },
   async post(path, body) {
     if (catalog && sphere === "career" && path === "/friend-map/contact-proximities"
@@ -160,6 +173,7 @@ const client = {
 // network requests remain forbidden by the runner.
 api.get = client.get;
 api.post = client.post;
+api.patch = client.patch;
 const businessUser = sellerScenario || scenario === "business-page";
 const user = { id: businessUser ? "seller" : "buyer", name: "Пользователь", username: "fixture",
   accountType: businessUser ? "business" : "personal",

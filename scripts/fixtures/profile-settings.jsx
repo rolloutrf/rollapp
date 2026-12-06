@@ -15,11 +15,15 @@ const fixtureUser = {
   id: "unsaved-profile", name: "Имя профиля", username: "profile", bio: "", hasYandex: mode !== "error", canInvite: true, memberNumber: null,
   accountType: "personal", enabledSpheres: ["wishlist"],
   enabledPlanningSections: [],
+  ...(!["commerce", "commerce-route"].includes(mode) && {
+    commercePreferences: { finance: true, transfers: true, fundraisers: true, certificates: true, marketplace: true },
+  }),
   ...(mode === "hero" && {
     name: new URLSearchParams(location.search).get("name") || "Имя профиля",
     avatarUrl: "/api/media/01234567-89ab-4cde-8fab-0123456789ab",
   }),
   canViewTelegramWaitlist: mode === "telegram-waitlist",
+  ...(mode === "commerce" && new URLSearchParams(location.search).has("business") && { accountType: "business" }),
   ...(mode === "business-card" && {
     accountType: "business", name: "Пример бизнеса", username: "example-business", profileSlug: "пример-бизнеса",
   }),
@@ -59,6 +63,8 @@ window.mcpKeyRequests = [];
 window.nativePhoneApprovals = [];
 // Explicit component-only transport; no API requests or database writes.
 api.get = async (path) => {
+  if (mode === "commerce-route" && path === "/me") return { user: fixtureUser };
+  if (mode === "commerce-route" && path === "/dashboard") return { wishes: [], lists: [] };
   if (path === "/auth/native-device/config") return { enabled: true };
   if (path === "/me" && mode === "backup-result") return { user: fixtureUser };
   if (path === "/auth/phone/config" && mode === "backup-result") return { enabled: false };
@@ -103,6 +109,11 @@ api.get = async (path) => {
   if (path === "/dashboard/purchases") return { purchasePlans: [], wishes: [], subscriptions: [], purchaseCollaborations: [] };
   if (path.startsWith("/dashboard/purchase-month?")) return { totals: [], openTotals: [], limits: [] };
   if (path === "/rolls") {
+    if (mode === "commerce") return {
+      balance: 50, balances: { giftCards: "20" },
+      fundraiserAccounts: [{ id: "fundraiser", title: "Сбор на подарок", status: "collecting", balance: 5, target: 20 }],
+      transactions: [{ id: "grant", kind: "manual_grant", direction: "incoming", amount: 50, createdAt: "2026-09-23T10:07:00Z" }],
+    };
     if (!window.finishWalletLoad) {
       await new Promise((resolve) => { window.finishWalletLoad = resolve; });
       throw new Error("Кошелёк временно недоступен");
@@ -213,7 +224,12 @@ api.uploadImage = async (file) => {
   return { id: avatarId, imageUrl: avatarUrl };
 };
 api.patch = async (path, data) => {
-  if (path === "/me" && (Array.isArray(data.enabledSpheres) || Array.isArray(data.enabledPlanningSections))) {
+  if (path === "/me" && (data.enabledSpheres || data.enabledPlanningSections || data.commercePreferences)) {
+    if (data.commercePreferences) {
+      window.profileCommerceSaves = [...(window.profileCommerceSaves || []), data.commercePreferences];
+      if (window.rejectCommerceSave) throw new Error("Не удалось сохранить настройки");
+      fixtureUser.commercePreferences = { ...fixtureUser.commercePreferences, ...data.commercePreferences };
+    }
     if (Array.isArray(data.enabledSpheres)) {
       window.profileSphereSaves = [...(window.profileSphereSaves || []), data.enabledSpheres];
       fixtureUser.enabledSpheres = [...data.enabledSpheres];
@@ -246,5 +262,5 @@ function Fixture() {
   </MobileFormPages></ToastContext.Provider></SessionContext.Provider>;
 }
 createRoot(document.getElementById("root")).render(
-  <BrowserRouter>{mode === "backup-result" ? <React.StrictMode><App /></React.StrictMode> : <Fixture />}</BrowserRouter>,
+  <BrowserRouter>{["backup-result", "commerce-route"].includes(mode) ? <React.StrictMode><App /></React.StrictMode> : <Fixture />}</BrowserRouter>,
 );

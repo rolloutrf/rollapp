@@ -1,17 +1,19 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   isBookingPaymentQr, isBookingPaymentUrl, MAX_BOOKING_PAYMENT_URL_LENGTH, MAX_BOOKING_PRICE_RUB,
   MAX_BOOKING_QR_BYTES, normalizeBookingPayment,
 } from "../../../shared/modules/calendar/booking-payment.js";
 
 export const initialBookingPayment = {
-  paid: false, price: "", method: "link", url: "", qr: "", reading: null, error: "",
+  paid: false, price: "", method: "link", url: "", qr: "", qrFilename: "", reading: null, error: "",
 };
 
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 });
@@ -52,6 +54,7 @@ function PaymentQr({ url, qr }) {
 
 export function BookingPaymentFields({ value, onChange, disabled = false }) {
   const id = useId();
+  const fileInput = useRef(null);
   function change(patch) {
     onChange(previous => ({ ...previous, ...patch }));
   }
@@ -59,12 +62,12 @@ export function BookingPaymentFields({ value, onChange, disabled = false }) {
   function upload(file) {
     if (!file) return;
     const update = (qr, error = "") => onChange(previous => previous.reading === file
-      ? { ...previous, reading: null, qr, error } : previous);
+      ? { ...previous, reading: null, qr, qrFilename: qr ? file.name : "", error } : previous);
     if (!["image/png", "image/jpeg"].includes(file.type) || file.size > MAX_BOOKING_QR_BYTES) {
-      change({ qr: "", reading: null, error: "Выберите файл PNG или JPEG размером до 256 КиБ." });
+      change({ qr: "", qrFilename: "", reading: null, error: "Выберите файл PNG или JPEG размером до 256 КиБ." });
       return;
     }
-    change({ qr: "", reading: file, error: "" });
+    change({ qr: "", qrFilename: "", reading: file, error: "" });
     const reader = new FileReader();
     reader.onload = () => {
       if (isBookingPaymentQr(reader.result)) update(reader.result);
@@ -86,29 +89,44 @@ export function BookingPaymentFields({ value, onChange, disabled = false }) {
           required disabled={disabled} value={value.price} onChange={event => change({ price: event.target.value })} />
       </Field>
       <Field>
-        <FieldLabel id={`${id}-method`}>Реквизиты для перевода</FieldLabel>
-        <RadioGroup aria-labelledby={`${id}-method`} value={value.method} disabled={disabled}
-          onValueChange={method => change({ method })}>
-          <FieldLabel htmlFor={`${id}-by-link`}><RadioGroupItem id={`${id}-by-link`} value="link" />Ссылка из банка</FieldLabel>
-          <FieldLabel htmlFor={`${id}-by-qr`}><RadioGroupItem id={`${id}-by-qr`} value="qr" />Готовый QR-код</FieldLabel>
-        </RadioGroup>
+        <FieldTitle id={`${id}-method`}>Реквизиты для перевода</FieldTitle>
+        <Tabs value={value.method} onValueChange={method => change({ method })}>
+          <ControlBar>
+            <TabsList aria-labelledby={`${id}-method`} className="w-full rounded-full">
+              <TabsTrigger value="link" aria-label="Ссылка из банка" className="min-w-0 rounded-full" disabled={disabled}>Ссылка</TabsTrigger>
+              <TabsTrigger value="qr" aria-label="Готовый QR-код" className="min-w-0 rounded-full" disabled={disabled}>QR-код</TabsTrigger>
+            </TabsList>
+          </ControlBar>
+          <TabsContent value="link">
+            <Field>
+              <FieldLabel htmlFor={`${id}-url`}>Платёжная ссылка</FieldLabel>
+              <Input id={`${id}-url`} type="url" inputMode="url" placeholder="https://" maxLength={MAX_BOOKING_PAYMENT_URL_LENGTH}
+                required disabled={disabled} value={value.url} aria-describedby={`${id}-url-help`}
+                onChange={event => change({ url: event.target.value })} />
+              <FieldDescription id={`${id}-url-help`}>Вставьте ссылку ВТБ QR, СБП или другого поддерживаемого банка. Участник увидит QR-код сразу после бронирования.</FieldDescription>
+              {isBookingPaymentUrl(value.url.trim()) && <PaymentQr url={value.url.trim()} />}
+            </Field>
+          </TabsContent>
+          <TabsContent value="qr">
+            <Field className="items-start">
+              <Input ref={fileInput} hidden aria-label="QR-код из банка" type="file" accept="image/png,image/jpeg" disabled={disabled}
+                onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }} />
+              <PageActionButton type="button" variant="outline" className="w-fit" aria-describedby={`${id}-help`}
+                disabled={disabled || Boolean(value.reading)} aria-busy={Boolean(value.reading) || undefined} onClick={() => fileInput.current?.click()}>
+                {value.reading ? "Читаем файл…" : value.qr ? "Заменить QR-код" : "Прикрепить QR-код"}
+              </PageActionButton>
+              <FieldDescription id={`${id}-help`}>PNG или JPEG, до 256 КиБ. QR-код увидит участник после запроса на запись.</FieldDescription>
+              {value.error && <p role="alert" className="text-destructive">{value.error}</p>}
+              {value.qr && <Attachment className="w-full">
+                <AttachmentMedia variant="image" className="w-24 bg-white *:[img]:object-contain">
+                  <img src={value.qr} alt="QR-код для перевода эксперту" />
+                </AttachmentMedia>
+                <AttachmentContent><AttachmentTitle title={value.qrFilename}>{value.qrFilename || "QR-код из банка"}</AttachmentTitle></AttachmentContent>
+              </Attachment>}
+            </Field>
+          </TabsContent>
+        </Tabs>
       </Field>
-      {value.method === "link" ? <Field key="payment-link">
-        <FieldLabel htmlFor={`${id}-url`}>Платёжная ссылка</FieldLabel>
-        <Input id={`${id}-url`} type="url" inputMode="url" placeholder="https://" maxLength={MAX_BOOKING_PAYMENT_URL_LENGTH}
-          required disabled={disabled} value={value.url} aria-describedby={`${id}-url-help`}
-          onChange={event => change({ url: event.target.value })} />
-        <FieldDescription id={`${id}-url-help`}>Вставьте ссылку ВТБ QR, СБП или другого поддерживаемого банка. Участник увидит QR-код сразу после бронирования.</FieldDescription>
-        {isBookingPaymentUrl(value.url.trim()) && <PaymentQr url={value.url.trim()} />}
-      </Field> : <Field key="payment-qr">
-        <FieldLabel htmlFor={`${id}-qr`}>QR-код из банка</FieldLabel>
-        <Input id={`${id}-qr`} type="file" accept="image/png,image/jpeg" disabled={disabled}
-          aria-describedby={`${id}-help`} onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }} />
-        <FieldDescription id={`${id}-help`}>PNG или JPEG, до 256 КиБ. QR-код увидит участник после запроса на запись.</FieldDescription>
-        {value.error && <p role="alert" className="text-destructive">{value.error}</p>}
-        {value.reading && <p role="status">Загружаем QR-код…</p>}
-        {value.qr && <PaymentQr qr={value.qr} />}
-      </Field>}
       <p className="text-muted-foreground">После поступления перевода подтвердите встречу в календаре.</p>
     </>}
   </div>;

@@ -191,7 +191,7 @@ struct NativePurchaseSchedule: Decodable {
     }
 
     static let locale = Locale(identifier: "ru_RU")
-    static let deliveryCountries = ["RU", "BY", "KZ", "AM", "GE", "DE", "FR", "GB", "US"]
+    static let deliveryCountry = "RU"
 
     static func needID(_ id: String) -> Bool {
         id.hasPrefix("need-") && UUID(uuidString: String(id.dropFirst(5))) != nil

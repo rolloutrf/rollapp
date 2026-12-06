@@ -4,10 +4,13 @@ import { ControlBar } from "@/components/control-bar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-export function SignedCardVerifier({ profile, onUpdate }) {
-  const input = useRef(null), request = useRef(null), epoch = useRef(0);
+export function SignedCardVerifier({ profile, onUpdate, inputRef }) {
+  const results = useRef(null), request = useRef(null), epoch = useRef(0);
   const [state, setState] = useState({ busy: false, error: "", verified: null, bundle: null, registration: null });
   useEffect(() => () => { epoch.current++; request.current?.abort(); }, []);
+  useEffect(() => {
+    if (state.busy) results.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [state.busy]);
   async function verifyFile(event) {
     const file = event.target.files?.[0]; event.target.value = "";
     if (!file) return;
@@ -29,9 +32,9 @@ export function SignedCardVerifier({ profile, onUpdate }) {
       if (version === epoch.current) setState((value) => ({ ...value, busy: false, registration }));
     } catch (error) { if (version === epoch.current) setState((value) => ({ ...value, busy: false, registration: null, error: error.message })); }
   }
-  return <section className="flex min-w-0 flex-col gap-2" aria-label="Проверка подписанной визитки">
-    <Input ref={input} hidden type="file" accept=".json,application/json" aria-label="Файл подписанной визитки" onChange={verifyFile} />
-    <ControlBar className="flex flex-col gap-2"><Button type="button" variant="outline" disabled={state.busy} onClick={() => input.current?.click()}>Проверить файл</Button></ControlBar>
+  return <>
+    <Input ref={inputRef} hidden type="file" accept=".json,application/json" aria-label="Файл подписанной визитки" onChange={verifyFile} />
+    {(state.busy || state.error || state.verified) && <section ref={results} className="flex min-w-0 flex-col gap-2" aria-label="Проверка подписанной визитки">
     {state.busy && <p role="status">Проверяем подпись…</p>}
     {state.error && <p role="alert">{state.error}</p>}
     {state.verified && <div className="flex min-w-0 flex-col gap-2 break-words">
@@ -43,5 +46,6 @@ export function SignedCardVerifier({ profile, onUpdate }) {
       {state.registration && <p role="status">{state.registration.active && state.registration.matches ? "Файл совпадает с текущей записью в TON Testnet." : "Файл не подтверждён текущей записью в TON Testnet."}</p>}
       {onUpdate && state.verified.card.username === profile.username && <ControlBar className="flex flex-col gap-2"><Button type="button" variant="outline" disabled={state.busy} onClick={() => onUpdate(state.bundle)}>Подписать обновление</Button></ControlBar>}
     </div>}
-  </section>;
+    </section>}
+  </>;
 }

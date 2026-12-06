@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { verifyAccountBackupSchema, writeAccountBackup } from "./account-backup.js";
 import { readPlanningCanvas, savePlanningCanvas, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
+import { readCommercePreferences, saveCommercePreferences } from "./modules/profile/profile-commerce.js";
 import { SUBSCRIPTION_REMINDER_KIND } from "../shared/modules/calendar/subscription-calendar.js";
 
 test("Yandex Disk snapshots scope wishes, appointments, announcements, invites and reminders by account", {
@@ -32,6 +33,8 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
           [id, `${id}@backup-test.invalid`, `backup-${id.slice(0, 18)}`],
         );
       }
+      const ownerSettings = await saveCommercePreferences((write) => write(client), owner, { finance: true, marketplace: true });
+      assert.equal(readCommercePreferences(ownerSettings.enabled_spheres).finance, true);
       const canvasSchemaPresent = await verifyPlanningCanvasSchema(client);
       const canvasDocument = { version: 1, nodes: [{ id: "root", kind: "idea", x: 10.5, y: -20, text: "Личная мысль ✨", color: "violet" }], edges: [] };
       if (canvasSchemaPresent) {
@@ -143,6 +146,10 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const ownerSnapshot = await snapshot(owner);
       const memberSnapshot = await snapshot(participant);
       const outsiderSnapshot = await snapshot(outsider);
+      assert.deepEqual(ownerSnapshot.users.map(({ id }) => id), [owner]);
+      assert.equal(readCommercePreferences(ownerSnapshot.users[0].enabled_spheres).marketplace, true);
+      assert.deepEqual(memberSnapshot.users.map(({ id }) => id), [participant]);
+      assert.equal(readCommercePreferences(memberSnapshot.users[0].enabled_spheres).marketplace, false);
       if (fundraiserAccounts) {
         const [reserve] = ownerSnapshot.wish_group_fundraiser_reserves;
         assert.deepEqual(Object.keys(reserve).sort(), ["amount", "created_at", "fundraiser_id", "id", "kind"]);

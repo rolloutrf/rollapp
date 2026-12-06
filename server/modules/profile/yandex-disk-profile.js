@@ -125,7 +125,7 @@ export function createDiskProfileStorage({ query, transaction, updateProfile, au
       const before = head ? await readCurrent(connection, previous) : editableProfile(previous);
       const next = patchEditableProfile(before, patch);
       const keepHead = head && JSON.stringify(next) === JSON.stringify(before);
-      if (keepHead && patch.enabledPlanningSections === undefined) return { ...previous, ...before };
+      if (keepHead && !patch.enabledSpheres && !patch.enabledPlanningSections && !patch.commercePreferences) return { ...previous, ...before };
       const nextHead = keepHead ? head : await writeDiskProfile(connection, ownerId, next);
       return updateProfile(ownerId, patch, async (client) => {
         const { rows: [current] } = await selectProfile(client, ownerId, true);

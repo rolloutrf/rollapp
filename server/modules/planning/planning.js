@@ -244,6 +244,15 @@ export async function listOpenPurchasePlans(q, userId) {
   });
 }
 
+export async function lockOpenPurchaseNeed(q, userId, needId) {
+  const { rows: [task] } = await q(`SELECT id,related_items AS "relatedItems"
+    FROM planning_tasks
+    WHERE user_id=$1 AND id=$2 AND space_id='main' AND due_on IS NOT NULL
+      AND NOT archived AND NOT COALESCE(completed, status='done')
+    FOR SHARE`, [userId, purchaseTaskId(needId)]);
+  return Boolean(task && openPurchaseItem(task)?.need);
+}
+
 async function readDatedTask(q, userId, id) {
   const result = await q(`SELECT ${taskColumns}, ${revisionColumn}
     FROM planning_tasks WHERE id=$1 AND user_id=$2 AND space_id='main'`, [id, userId]);

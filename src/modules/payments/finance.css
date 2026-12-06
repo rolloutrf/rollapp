@@ -1,8 +1,3 @@
-[data-finance-navigation] [role="tab"][aria-selected="true"] {
-  background-color: var(--foreground);
-  color: var(--background);
-}
-
 .finance-balance {
   container-type: inline-size;
 }

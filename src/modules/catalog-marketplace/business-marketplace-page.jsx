@@ -18,6 +18,7 @@ import { WishlistSnippet } from "@/modules/card/wishlist-snippet.jsx";
 import { PersonalOfferComposer } from "@/components/personal-offers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { publicProfilePath } from "../../../shared/modules/profile/profile-links.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { MARKETPLACE_REVIEW_DAYS } from "../../../shared/modules/checkout/marketplace-settlements.js";
 import { formatRolls } from "../../../shared/modules/payments/rolls.js";
 import { Spinner } from "@/components/ui/spinner";
@@ -67,8 +68,14 @@ function restoredPurchase(storageKey) {
 const businessRejections = new Set(["INVALID_PURCHASE", "PRODUCT_NOT_FOUND", "PRICE_CHANGED", "PRICE_CONFIRMATION_REQUIRED",
   "SELF_PURCHASE", "GIFT_CARD_NOT_FOUND", "GIFT_CARD_BUSINESS_MISMATCH", "INSUFFICIENT_ROLLS", "INSUFFICIENT_GIFT_ROLLS"]);
 
-export function BusinessMarketplacePage({ sphere, kind = "store", businessUsername, user, hideEmpty = false }) {
+export function BusinessMarketplacePage(props) {
+  if (!isCommerceFeatureEnabled(props.user, "marketplace")) return null;
+  return <BusinessMarketplace {...props} />;
+}
+
+function BusinessMarketplace({ sphere, kind = "store", businessUsername, user, hideEmpty = false }) {
   const navigate = useNavigate();
+  const certificatesEnabled = isCommerceFeatureEnabled(user, "certificates");
   const storageKey = `rollapp:business-purchase:${user?.id || "guest"}:${businessUsername || sphere.id}:${kind}`;
   const [giftCards, setGiftCards] = useState([]);
   const [giftCardId, setGiftCardId] = useState(() => restoredPurchase(storageKey)?.payload?.giftCardId || "wallet");
@@ -124,7 +131,7 @@ export function BusinessMarketplacePage({ sphere, kind = "store", businessUserna
   }, [endpoint, revision]);
 
   useEffect(() => {
-    if (!selected || pending) return;
+    if (!certificatesEnabled || !selected || pending) return;
     let active = true;
     setGiftCards([]); setGiftError(""); setGiftLoading(true);
     api.get("/rolls/gift-cards").then((result) => {
@@ -132,12 +139,12 @@ export function BusinessMarketplacePage({ sphere, kind = "store", businessUserna
     }).catch((error) => { if (active) setGiftError(error.status === 401 ? "Войдите в аккаунт, чтобы оплатить покупку." : error.message); })
       .finally(() => { if (active) setGiftLoading(false); });
     return () => { active = false; };
-  }, [selected?.id, Boolean(pending)]);
+  }, [certificatesEnabled, selected?.id, Boolean(pending)]);
 
   const buy = () => recovery.send(!pending && selected && {
     item: selected, path: `/business-marketplace/${selected.sphere}/purchases`,
     payload: { itemId: selected.id, expectedPrice: selected.priceRolls, idempotencyKey: crypto.randomUUID(),
-      ...(giftCardId !== "wallet" && { giftCardId }) },
+      ...(certificatesEnabled && giftCardId !== "wallet" && { giftCardId }) },
   });
 
   if (hideEmpty && !state.loading && !state.error && !state.items.length && !pending && !selected) return null;
@@ -168,9 +175,9 @@ export function BusinessMarketplacePage({ sphere, kind = "store", businessUserna
           </AlertDialogHeader>
           <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain px-px">
             <PurchaseRecoveryNotice error={error} result={result} />
-            {!pending && giftLoading && <p role="status">Загружаем способы оплаты…</p>}
-            {!pending && giftError && <p role="alert">{giftError}</p>}
-            {!pending && <Select value={giftCardId} onValueChange={setGiftCardId} disabled={busy}>
+            {certificatesEnabled && !pending && giftLoading && <p role="status">Загружаем способы оплаты…</p>}
+            {certificatesEnabled && !pending && giftError && <p role="alert">{giftError}</p>}
+            {certificatesEnabled && !pending && <Select value={giftCardId} onValueChange={setGiftCardId} disabled={busy}>
               <SelectTrigger className="w-full" aria-label="Оплатить покупку"><SelectValue>{() => {
                 const card = giftCards.find((entry) => entry.id === giftCardId);
                 return giftCardId === "wallet" ? "Мой баланс роллов" : card

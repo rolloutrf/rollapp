@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { MarketplaceLogo } from "@/modules/card/marketplace-logo.jsx";
 import { marketplaceOfferMatchesWish, marketplaceOffersForWish, mergeMarketplaceOffers } from "@/modules/assistant/marketplace-offers.js";
 import { refreshMarketplaceOffers } from "@/modules/assistant/marketplace-offer-stream.js";
+import { useSession } from "@/modules/auth/session.jsx";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 
 const MARKETPLACE_MARK_CLASSES = {
   ozon: "bg-sky-500/15 text-sky-400",
@@ -43,7 +45,13 @@ function retryAfterLabel(seconds) {
   return `${Math.max(1, seconds)} сек`;
 }
 
-export function MarketplaceOffers({ wish, owner = false, formatPrice, renderAction, compactAction = false }) {
+export function MarketplaceOffers(props) {
+  const user = useSession()?.user;
+  if (!isCommerceFeatureEnabled(user, "marketplace")) return null;
+  return <MarketplaceOfferSearch {...props} />;
+}
+
+function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout, compactAction = false }) {
   const savedOffers = useMemo(() => marketplaceOffersForWish(wish), [wish]);
   const [aiConfigured, setAiConfigured] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -198,7 +206,7 @@ export function MarketplaceOffers({ wish, owner = false, formatPrice, renderActi
     {actionText}
   </Button>;
 
-  return (
+  const results = (
     <section ref={resultsRef} className="mx-auto grid min-w-0 w-full max-w-(--layout-compact-width) grid-cols-1 gap-3" aria-label="Предложения">
 
       {visibleError && <p className={`text-sm ${errorCode === "marketplace_offers_not_found" ? "text-muted-foreground" : "text-destructive"}`} role={errorCode === "marketplace_offers_not_found" ? "status" : "alert"}>{visibleError}</p>}
@@ -226,7 +234,7 @@ export function MarketplaceOffers({ wish, owner = false, formatPrice, renderActi
                 <strong className="truncate text-sm font-semibold">{offer.marketplace}</strong>
                 {aiOffers.length > 0 && index === bestLiveOfferIndex && <Badge variant="secondary" className="shrink-0">Лучшее</Badge>}
               </span>
-              {aiOffers.length > 0 && <small className="block break-words text-sm text-muted-foreground">{offer.title}</small>}
+              {aiOffers.length > 0 && <small className="block truncate text-sm text-muted-foreground" title={offer.title}>{offer.title}</small>}
               {aiOffers.length > 0 && (offer.delivery || offer.seller) && <small className="block truncate text-muted-foreground">{[offer.seller, offer.delivery].filter(Boolean).join(" · ")}</small>}
             </span>
             <span className="shrink-0 text-right">
@@ -240,8 +248,9 @@ export function MarketplaceOffers({ wish, owner = false, formatPrice, renderActi
         ))}
       </div> : <p className="rounded-xl border border-dashed px-3 py-4 text-sm text-muted-foreground">Конкретные предложения пока не найдены.</p>}
 
-      {owner && (renderAction ? renderAction(refreshAction) : <div className="flex">{refreshAction}</div>)}
+      {owner && !renderLayout && <div className="flex">{refreshAction}</div>}
 
     </section>
   );
+  return renderLayout ? renderLayout(results, refreshAction) : results;
 }

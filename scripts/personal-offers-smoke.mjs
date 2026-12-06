@@ -151,6 +151,60 @@ async function checkWishlistOffers(page, width, height) {
   await page.screenshot({path:`${output}/wishlist-paid-${width}-${height}.png`});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Wishlist offer root overflow");
 }
+async function checkListingPublication(page, theme) {
+  await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager&theme=${theme}`);
+  const activeListing = page.getByRole("button", { name: "Открыть «Wishlist товар»" });
+  await activeListing.press("Enter");
+  await page.getByText("Опубликовано до", { exact: false }).waitFor();
+  await page.getByLabel("Покупатель", { exact: true }).click();
+  await page.getByRole("option", { name: "Получатель · @buyer" }).click();
+  const need = page.getByLabel("Потребность покупателя", { exact: true });
+  await need.press("ArrowDown");
+  await page.getByRole("option", { name: "Нужна настольная лампа" }).click();
+  await page.getByText("Тёплый свет", { exact: true }).waitFor();
+  await page.getByLabel("Цена в роллах", { exact: true }).fill("75");
+  await page.getByLabel("Срок доставки", { exact: true }).fill("За 3 дня");
+  await page.getByLabel("Срок действия цены", { exact: true }).click();
+  await page.getByRole("option", { name: "3 дня", exact: true }).click();
+  const send = page.getByRole("button", { name: "Предложить", exact: true });
+  assert.equal((await send.boundingBox()).height, 48);
+  assert.equal((await need.boundingBox()).height, 48);
+  await send.click();
+  await page.getByText("Повторите рекомендацию").waitFor();
+  await send.click();
+  await send.waitFor({ state: "hidden" });
+  const recommendations = await page.evaluate(() => window.offerCalls);
+  assert.equal(recommendations.length, 2);
+  assert.deepEqual(recommendations[0], recommendations[1]);
+  assert.equal(recommendations[0].body.needId, "open-need");
+  assert.equal(recommendations[0].body.priceRolls, 75);
+  assert.equal(recommendations[0].body.durationHours, 72);
+  assert.equal(recommendations[0].body.fulfillmentTerms, "За 3 дня");
+
+  const expiredListing = page.getByRole("button", { name: "Открыть «Объявление с истёкшим сроком»" });
+  await page.getByText("Срок истёк", { exact: true }).waitFor();
+  await expiredListing.press("Enter");
+  await page.getByText("Срок объявления истёк", { exact: false }).waitFor();
+  assert.equal(await send.count(), 0);
+  await page.getByRole("button", { name: "Редактировать товар" }).press("Enter");
+  const toggle = page.getByRole("switch", { name: "Опубликовать объявление" });
+  await toggle.waitFor();
+  await page.getByText(/Публикация действует 24 дня/).waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.press("Space");
+  const publish = page.getByRole("button", { name: "Опубликовать снова" });
+  assert.equal((await publish.boundingBox()).height, 48);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await publish.press("Enter");
+  await page.getByText(/Не удалось подтвердить сохранение/).waitFor();
+  assert.equal(await toggle.isChecked(), true);
+  await publish.click();
+  await publish.waitFor({ state: "hidden" });
+  await page.getByText("Срок истёк", { exact: true }).waitFor({ state: "hidden" });
+  const [, , firstPublication, retryPublication] = await page.evaluate(() => window.offerCalls);
+  assert.equal(firstPublication.body.republish, true);
+  assert.deepEqual(firstPublication, retryPublication);
+}
 try {
   await checkRecordedOperations();
   for (const [width, height] of (process.argv.includes("--recovery-only") ? [] : viewports)) {
@@ -329,24 +383,7 @@ try {
     assert(await name.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "Selected recipient wraps inside the form");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long recipient root overflow");
     await page.screenshot({ path: `${output}/long-recipient-${width}-${height}.png`, fullPage: true });
-    await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager`);
-    await page.getByRole("button", {name:'Открыть «Wishlist товар»'}).click();
-    await page.getByLabel("Покупатель", {exact:true}).click();
-    await page.getByRole("option", {name:"Получатель · @buyer"}).click();
-    await page.getByRole("list", { name: "Активные потребности покупателя" }).getByText("Тёплый свет").waitFor();
-    await page.getByLabel("Цена в роллах", {exact:true}).fill("75");
-    await page.getByLabel("Срок доставки", {exact:true}).fill("За 3 дня");
-    await page.getByLabel("Срок действия цены", {exact:true}).click();
-    await page.getByRole("option", {name:"3 дня",exact:true}).click();
-    await page.getByRole("button", {name:"Предложить",exact:true}).click();
-    await page.getByText("Повторите рекомендацию").waitFor();
-    await page.getByRole("button", {name:"Предложить",exact:true}).click();
-    await page.getByLabel("Цена в роллах", {exact:true}).waitFor({state:"hidden"});
-    await page.waitForURL(url=>!url.searchParams.has("formScreen"));
-    const recommendations=await page.evaluate(()=>window.offerCalls);
-    assert.equal(recommendations.length,2);assert.deepEqual(recommendations[0],recommendations[1]);
-    assert.equal(recommendations[0].body.priceRolls,75);assert.equal(recommendations[0].body.durationHours,72);
-    assert.equal(recommendations[0].body.fulfillmentTerms, "За 3 дня");
+    for (const theme of ["dark", "light"]) await checkListingPublication(page, theme);
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}x${height}: terms, retry key, cancellation, insufficient balance, paid/expired, overflow`);
     await page.close();

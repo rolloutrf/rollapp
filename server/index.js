@@ -35,6 +35,7 @@ import { imageIsInUse } from "./modules/media-import/image-usage.js";
 import { lockProfileUsernames, preserveProfileUsername, findProfileByUsername } from "./modules/profile/profile-aliases.js";
 import { profileWishlistLinksPatchSchema } from "./modules/profile/profile-wishlists.js";
 import { privateSphereFromRequest, profileSpheresPatchSchema } from "./modules/profile/profile-spheres.js";
+import { mergeProfileSectionPreferences, profileCommercePatchSchema, readCommercePreferences, saveCommercePreferences } from "./modules/profile/profile-commerce.js";
 import { profilePlanningSectionsPatchSchema, saveProfilePlanningSections } from "./modules/profile/profile-planning.js";
 import { externalWishlistLinks } from "../shared/modules/profile/external-wishlists.js";
 import { hasEnabledOptionalSpheres, isSphereEnabled, normalizeEnabledSpheres } from "../shared/modules/profile/profile-spheres.js";
@@ -71,6 +72,7 @@ import { checkRewardProofRuntime, startRewardProofWorker } from "./modules/loyal
 
 import { formatEventDate, mapWish } from "./modules/wishlist/wish-projection.js";
 import { wishSaleIdForWish, wishSaleStateByWishId } from "./modules/wishlist/wish-sales.js";
+import { activeWishlistListing } from "./modules/wishlist/listing-publication.js";
 import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js";
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
@@ -508,6 +510,7 @@ async function cleanAuthenticatedUser(row) {
   const profileSlug = await profileAddress(query, row.id);
   const featureCapabilities = {
     enabledPlanningSections: normalizeEnabledPlanningSections(row.enabled_planning_sections),
+    commercePreferences: readCommercePreferences(row.enabled_spheres),
     ...((notificationsConfigured || previewSubscriptionNotifications) && { notificationsEnabled: true }),
     ...(previewSubscriptionNotifications && { previewSubscriptionNotifications: true }),
     ...(friendMapAvailable && { friendMapLocationEnabled: true }),
@@ -2312,9 +2315,11 @@ async function saveProfile(userId, patch, prepare) {
     await preserveProfileUsername(client, userId, previous.username);
     await preserveProfileUsername(client, userId, next.username);
     if (next.name !== previous.name) await saveProfileAddress(client, { ...previous, name: next.name }, previous);
-    const enabledSpheres = patch.enabledSpheres === undefined
+    const enabledSpheres = patch.enabledSpheres === undefined && patch.commercePreferences === undefined
       ? null
-      : normalizeEnabledSpheres(patch.enabledSpheres, previous.account_type);
+      : mergeProfileSectionPreferences(previous.enabled_spheres,
+        patch.enabledSpheres && normalizeEnabledSpheres(patch.enabledSpheres, previous.account_type),
+        patch.commercePreferences);
     const enabledPlanningSections = patch.enabledPlanningSections === undefined
       ? null
       : normalizeEnabledPlanningSections(patch.enabledPlanningSections);
@@ -2375,6 +2380,7 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     wishlistLinks: profileWishlistLinksPatchSchema.optional(),
     enabledSpheres: profileSpheresPatchSchema.optional(),
     enabledPlanningSections: profilePlanningSectionsPatchSchema.optional(),
+    commercePreferences: profileCommercePatchSchema.optional(),
   }).strict().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте формат полей" });
   if (parsed.data.enabledSpheres && req.user.account_type !== "personal") {
@@ -2389,11 +2395,13 @@ app.patch("/api/me", requireAuth, asyncRoute(async (req, res) => {
     if (!uploadedAvatar.rowCount) return res.status(400).json({ error: "Загруженное изображение не найдено" });
   }
   try {
-    const { enabledPlanningSections } = parsed.data;
-    const onlyPlanning = enabledPlanningSections !== undefined && Object.keys(parsed.data).length === 1;
-    const row = onlyPlanning
-      ? await saveProfilePlanningSections(query, req.user.id, enabledPlanningSections)
-      : await diskProfiles.save(req.user, parsed.data);
+    const { enabledPlanningSections, commercePreferences } = parsed.data;
+    const onlyPreference = Object.keys(parsed.data).length === 1;
+    const row = onlyPreference && commercePreferences
+      ? await saveCommercePreferences(transaction, req.user.id, commercePreferences)
+      : onlyPreference && enabledPlanningSections
+        ? await saveProfilePlanningSections(query, req.user.id, enabledPlanningSections)
+        : await diskProfiles.save(req.user, parsed.data);
     if (!row) return res.status(401).json({ error: "Сначала войдите в аккаунт" });
     res.json({ user: await cleanAuthenticatedUser(row) });
   } catch (error) {
@@ -2466,11 +2474,12 @@ async function getWishes(userId, viewerId = null, includePrivate = false, grante
       )
       : Promise.resolve({ rows: [] }),
     saleWishIds.length ? query(
-      `SELECT i.id,i.space,i.active,p.published AS page_published
+      `SELECT i.id,i.space,${activeWishlistListing("i", "u")} AS active,p.published AS page_published
        FROM wishlist_business_items i
        JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space
+       JOIN users u ON u.id=i.business_user_id
        WHERE i.business_user_id=$1 AND i.id=ANY($2::text[])
-         ${viewerId === userId ? "" : "AND i.active AND p.published"}`,
+         ${viewerId === userId ? "" : `AND ${activeWishlistListing("i", "u")} AND p.published`}`,
       [userId, saleWishIds.map(wishSaleIdForWish)],
     ) : Promise.resolve({ rows: [] }),
   ]);

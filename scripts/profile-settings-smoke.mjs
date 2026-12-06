@@ -12,7 +12,9 @@ const server = await createServer({
   plugins: [{ name: "profile-settings-fixture", transform(source, id) {
     if (id.endsWith("/src/App.jsx?profile-settings-fixture")) return `${source}\nexport { ProfileSettingsModal } from \"./modules/profile/profile-settings.jsx\";\nexport { SessionContext } from \"./modules/auth/session.jsx\";\nexport { ToastContext } from \"./modules/shell/toast.jsx\";`;
   }, configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
-    if (!req.url.startsWith("/__profile-settings") && !req.url.startsWith("/login?state=backup-result")) return next();
+    const url = new URL(req.url, "http://localhost");
+    const commerceRoute = ["/app/rolls", "/app/store", "/app/orders"].includes(url.pathname) && url.searchParams.get("state") === "commerce-route";
+    if (!req.url.startsWith("/__profile-settings") && !req.url.startsWith("/login?state=backup-result") && !commerceRoute) return next();
     res.setHeader("Content-Type", "text/html");
     res.end(await vite.transformIndexHtml(req.url, '<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/scripts/fixtures/profile-settings.jsx"></script></body></html>'));
   }); } }],
@@ -43,7 +45,108 @@ async function measureProfileIdentity(scope, name) {
   });
   return { photo, text, crop };
 }
-try {
+const viewports = [[320,568],[390,844],[768,900],[820,900],[1024,768],[1440,900],[1920,1080],[390,400],[1440,400]];
+
+async function checkCommerceSettings() {
+  for (const [width, height] of viewports) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+    await page.goto(`${origin}/__profile-settings?state=commerce${width === 768 ? "&business" : ""}`);
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const menu = page.getByRole("navigation", { name: "Разделы профиля" });
+    const back = button("Назад");
+    await menu.waitFor();
+    for (const label of ["Финансы", "Подарочные карты", "Заказы"]) assert.equal(await button(label).count(), 0);
+    const commerceForm = page.getByRole("region", { name: "Финансы и маркетплейс" });
+    const commerceSettings = ["Финансы", "Переводы", "Сборы", "Сертификаты", "Маркетплейс"];
+    const toggle = (label) => commerceForm.getByRole("switch", { name: label, exact: true });
+    const openCommerce = async () => {
+      await button("Разделы").click();
+      await commerceForm.waitFor();
+    };
+    await openCommerce();
+    if (width === 768) assert.equal(await page.getByRole("switch", { name: "Вишлист", exact: true }).count(), 0);
+    else {
+      const enabled = page.getByRole("switch", { checked: true });
+      assert.equal(await enabled.count(), 1);
+      assert(await enabled.getAttribute("id") === "settings-sphere-wishlist");
+    }
+    assert(await button("Сохранить").isDisabled());
+    for (const dark of [true, false]) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark);
+      for (const label of commerceSettings) {
+        const control = toggle(label);
+        assert(!(await control.isChecked()), `${label} defaults to disabled`);
+        await control.scrollIntoViewIfNeeded();
+        await control.focus();
+        await page.keyboard.press("Space");
+        assert(await control.isChecked(), `${label} responds to the keyboard`);
+        const layout = await control.evaluate(node => {
+          const label = node.closest('[data-slot="field"]').querySelector('[data-slot="field-label"]');
+          const bounds = node.getBoundingClientRect();
+          return {
+            focused: document.activeElement === node,
+            described: Boolean(document.getElementById(node.getAttribute("aria-describedby"))),
+            overlap: label.getBoundingClientRect().right - bounds.left,
+            controlOverflow: Math.max(0, -bounds.left, bounds.right - innerWidth),
+          };
+        });
+        assert(layout.focused && layout.described && layout.overlap <= 0 && layout.controlOverflow <= 1,
+          `${label} focus and geometry at ${width}×${height} in ${dark ? "dark" : "light"} mode: ${JSON.stringify(layout)}`);
+        await page.keyboard.press("Space");
+      }
+    }
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await toggle("Финансы").click();
+    await page.evaluate(() => { window.rejectCommerceSave = true; });
+    await button("Сохранить").click();
+    await page.waitForFunction(() => window.profileCommerceSaves?.length === 1);
+    assert(await toggle("Финансы").isChecked());
+    assert(await button("Сохранить").isEnabled());
+    await page.evaluate(() => { window.rejectCommerceSave = false; });
+    await button("Сохранить").click();
+    await page.waitForFunction(() => window.profileCommerceSaves?.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.profileCommerceSaves[1]), { finance: true });
+    await back.click();
+    await menu.waitFor();
+    await button("Финансы").click();
+    await page.getByText("Начисление роллов", { exact: true }).waitFor();
+    assert.equal(await button("Отправить роллы").count(), 0);
+    assert.equal(await page.getByRole("region", { name: "Счета сборов", exact: true }).count(), 0);
+    assert.equal(await page.getByText("Подарочные карты", { exact: true }).count(), 0);
+    await back.click();
+    await menu.waitFor();
+    await openCommerce();
+    assert(await toggle("Финансы").isChecked());
+    for (const label of commerceSettings.slice(1)) {
+      assert(!(await toggle(label).isChecked()), `${label} stays off when settings are reopened`);
+      await toggle(label).click();
+    }
+    await button("Сохранить").click();
+    await page.waitForFunction(() => window.profileCommerceSaves?.length === 3);
+    await back.click();
+    await menu.waitFor();
+    for (const label of ["Финансы", "Подарочные карты", "Заказы"]) assert(await button(label).isVisible());
+
+    await page.close();
+    console.log(`PASS ${width}×${height}: commerce switches, keyboard, themes, save/retry and restoration`);
+  }
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+  for (const route of ["rolls", "store", "orders"]) {
+    await page.goto(`${origin}/app/${route}?state=commerce-route&tab=products`);
+    await page.waitForURL(url => url.pathname === "/app/wishes");
+    if (route !== "rolls") assert.equal(new URL(page.url()).searchParams.get("tab"), "products");
+    await page.getByRole("navigation", { name: "Разделы Вишлиста" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Открыть магазин" }).count(), 0);
+  }
+  await page.close();
+  assert.deepEqual(errors, []);
+}
+
+async function checkProfileSettings() {
   for (const [width, safeTop] of [[320, 0], [393, 59], [700, 0], [1440, 0]]) {
     const page = await browser.newPage({ viewport: { width, height: 852 }, reducedMotion: "reduce" });
     page.setDefaultNavigationTimeout(90000);
@@ -85,7 +188,7 @@ try {
     }
     await page.close();
   }
-  for (const [width, height] of [[320,568],[390,844],[768,900],[820,900],[1024,768],[1440,900],[1920,1080],[390,400],[1440,400]]) {
+  for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
     page.setDefaultTimeout(10000);
     // Cold App imports share the calendar runner navigation budget.
@@ -106,7 +209,7 @@ try {
     const mobile = width < 768;
     await menu.waitFor();
     assert.deepEqual((await menu.getByRole("button").allTextContents()).map(text => text.trim()), [
-      "Аккаунты", "Приложение iPhone", "Персональная информация", "Сферы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
+      "Аккаунты", "Приложение iPhone", "Персональная информация", "Разделы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
     ]);
     assert.equal(await menu.locator("[aria-expanded]").count(), 0);
     const photoBox = await photo.boundingBox();
@@ -165,11 +268,15 @@ try {
       await page.keyboard.press("Tab");
       assert(await personal.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).boxShadow !== "none"));
     }
-    await button("Сферы").click();
-    const sphereForm = page.getByRole("form", { name: "Сферы" });
+    await button("Разделы").click();
+    const sphereForm = page.getByRole("form", { name: "Разделы" });
     const wishlistSphere = sphereForm.getByRole("switch", { name: "Вишлист", exact: true });
     const healthSphere = sphereForm.getByRole("switch", { name: "Здоровье", exact: true });
     await sphereForm.waitFor();
+    await page.getByRole("heading", { name: "Разделы", exact: true }).waitFor();
+    await sphereForm.getByRole("region", { name: "Сферы", exact: true }).waitFor();
+    await sphereForm.getByRole("region", { name: "Планирование", exact: true }).waitFor();
+    assert.equal(await sphereForm.getByText(/^Включите нужные инструменты/).count(), 0);
     assert(await wishlistSphere.isChecked());
     assert(await wishlistSphere.isDisabled());
     for (const sphere of ["Идентичность", "Здоровье", "Образование", "Карьера"]) {
@@ -571,43 +678,9 @@ try {
     assert.equal(await page.getByRole("region", { name: "Подарочные карты" }).count(), 0);
     assert.equal(await page.evaluate(() => window.giftCardReads || 0), 0);
     const wallet = page.locator(".rolls-page--embedded:visible");
-    const tabs = page.getByRole("tablist", { name: "Разделы финансов" });
-    const walletTab = tabs.getByRole("tab", { name: "Кошелёк", exact: true });
-    const purchasesTab = tabs.getByRole("tab", { name: "Покупки", exact: true });
-    assert.equal(await walletTab.getAttribute("aria-selected"), "true");
+    assert.equal(await page.getByRole("tablist", { name: "Разделы финансов" }).count(), 0);
     assert.equal(await wallet.getByRole("region", { name: "Покупки", exact: true }).count(), 0);
-    const tabMetrics = await tabs.getByRole("tab").evaluateAll(nodes => nodes.map(node => {
-      const css = getComputedStyle(node), box = node.getBoundingClientRect();
-      return { height: box.height, left: box.left, right: box.right, scroll: node.scrollWidth, width: node.clientWidth,
-        color: css.color, background: css.backgroundColor, size: css.fontSize, leading: css.lineHeight };
-    }));
-    assert.equal(tabMetrics.length, 2);
-    assert(tabMetrics.every(({ height, left, right, scroll, width: client, size, leading }) => height === 48
-      && left >= 0 && right <= width && scroll <= client + 1 && size === "18px" && leading === "28px"));
-    assert.notEqual(tabMetrics[0].color, tabMetrics[0].background);
-    await walletTab.press("ArrowRight");
-    await purchasesTab.and(page.locator(":focus")).waitFor();
-    await page.keyboard.press("Enter");
-    await tabs.getByRole("tab", { name: "Покупки", selected: true }).waitFor();
-    await balance.waitFor({ state: "hidden" });
-    const purchases = wallet.getByRole("region", { name: "Покупки", exact: true });
-    const limitOpener = purchases.getByRole("button", { name: "Настроить лимит", exact: true });
-    await limitOpener.waitFor();
-    await page.screenshot({ path: `/tmp/rollapp-profile-purchases-top-${width}x${height}.png` });
-    await limitOpener.click();
-    const limits = page.getByRole("heading", { name: "Лимит месяца", exact: true });
-    await limits.waitFor();
-    if (mobile) await page.goBack();
-    else await page.keyboard.press("Escape");
-    await limits.waitFor({ state: "hidden" });
-    await financeTitle.waitFor();
-    await limitOpener.waitFor();
-    assert.equal(await purchasesTab.getAttribute("aria-selected"), "true");
-    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Настроить лимит");
-    await page.screenshot({ path: `/tmp/rollapp-profile-purchases-${width}x${height}.png` });
-    await walletTab.click();
-    await balance.getByText(/23\s999\s870/).waitFor();
-    await purchases.waitFor({ state: "hidden" });
+    assert.equal(await wallet.getByRole("button", { name: "Импорт покупок", exact: true }).count(), 0);
     await wallet.getByRole("heading", { name: "Операции с роллами", exact: true }).waitFor();
 
     const backBox = await back.boundingBox();
@@ -1130,4 +1203,9 @@ try {
     console.log(`PASS profile sections ${width}x${height}: photo, Back, drafts, finance, MCP keys, Telegram waitlist, backup result (${result}) and Disk sync`);
     await page.close();
   }
+}
+
+try {
+  await checkCommerceSettings();
+  if (!process.argv.includes("--commerce-only")) await checkProfileSettings();
 } finally { await browser.close(); await server.close(); }

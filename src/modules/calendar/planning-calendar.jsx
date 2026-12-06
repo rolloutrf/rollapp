@@ -93,7 +93,7 @@ function EventButton({ task, compact = false, style, onResize, onMove, subscript
 function Agenda({ date, tasks, columns, heading = true, subscriptions = false, birthdays = false }) {
   return <section className="planning-agenda schedule-agenda" aria-label={`${subscriptions ? "Списания" : birthdays ? "Дни рождения" : "Задачи"} на ${label(date)}`}>
     {heading && <header className="schedule-agenda__header"><h3 className="text-lg font-semibold">{label(date, { weekday: "long", day: "numeric", month: "long" })}</h3></header>}
-    {subscriptions && tasks.length > 0 && <SubscriptionDayTotals tasks={tasks} className="schedule-subscription-totals" />}
+    {subscriptions && tasks.length > 1 && <SubscriptionDayTotals tasks={tasks} className="schedule-subscription-totals" />}
     {tasks.length ? tasks.map((task) => <div className="schedule-agenda__row" key={task.id}><CalendarTaskButton task={task} className="schedule-agenda__task" data-completed={task.completed || undefined} aria-description={subscriptions ? `Списание ${label(task.dueOn)}${task.location ? `. ${serviceLabel(task.location)}` : ""}` : birthdays ? `День рождения ${label(task.dueOn)}` : undefined}>
       <span>{task.title}</span>
       {task.bookingId && <BookingGuest task={task} />}
@@ -257,22 +257,19 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
     if (mode) { event.preventDefault(); navigate(selected, mode.id); }
   };
   const navigation = <div className="schedule-navigation"><Button data-control-icon variant="outline" size="icon" className="rounded-full" aria-label="Предыдущий период" onClick={() => navigate(shiftCalendarDate(selected, view, -1))}><ChevronLeft /></Button><Button variant="outline" className="schedule-current-date rounded-full" aria-description="Перейти к сегодняшней дате" title="Перейти к сегодняшней дате" onClick={() => navigate(today)}><span className="sr-only">Сегодня. Выбрано: </span><span className="hidden xl:inline">{label(selected, { day: "numeric", month: "long", year: "numeric" })}, {label(selected, { weekday: "long" })}</span><span className="xl:hidden">{label(selected, { day: "2-digit", month: "2-digit" })}<span className="schedule-current-date__weekday">, {label(selected, { weekday: "short" })}</span></span></Button><Button data-control-icon variant="outline" size="icon" className="rounded-full" aria-label="Следующий период" onClick={() => navigate(shiftCalendarDate(selected, view, 1))}><ChevronRight /></Button></div>;
+  const toolbar = (currencySelect) => <ControlBar className="schedule-toolbar">
+    {navigation}
+    <TabsList className="rounded-full" aria-label="Вид календаря">{availableViews.filter((item) => item.id !== "list").map((item, index) => <TabsTrigger className="rounded-full" key={item.id} value={item.id} title={`⌘ / Ctrl + ${index + 1}`}>{item.label}</TabsTrigger>)}</TabsList>
+    <div className="schedule-window-actions">{currencySelect}{toolbarActions}{!booking && !subscriptions && !birthdays && <CalendarSyncButton spaceId={spaceId} transport={subscriptionTransport} onUpdate={deviceCalendar.refresh} />}</div>
+  </ControlBar>;
   return <CalendarActions.Provider value={{ onEdit: editTask, onCreate, columns, busy, saveSchedule, dropTask, allowDrop, startDrag, endDrag, cancelInteractionRef, sourceTasks }}><div className="schedule" aria-busy={busy} data-view={view} data-calendar-mode={booking ? "booking" : subscriptions ? "subscriptions" : birthdays ? "birthdays" : "planning"} onKeyDown={keyboard}>
     <AddFab disabled={busy} actions={[
       { label: booking ? "Разметить слот" : subscriptions ? "Новая подписка" : birthdays ? "Добавить день рождения" : "Новая задача в календаре", onSelect: () => booking ? navigate(selected, "day") : onCreate({ dueOn: selected }) },
       createSpace,
     ]} />
     <Tabs value={view} onValueChange={(value) => navigate(selected, value)} className="schedule-window">
-      <ControlBar className="schedule-toolbar">
-        {navigation}
-        <TabsList className="rounded-full" aria-label="Вид календаря">{availableViews.filter((item) => item.id !== "list").map((item, index) => <TabsTrigger className="rounded-full" key={item.id} value={item.id} title={`⌘ / Ctrl + ${index + 1}`}>{item.label}</TabsTrigger>)}</TabsList>
-        <div className="schedule-window-actions">{toolbarActions}{!booking && !subscriptions && !birthdays && <CalendarSyncButton spaceId={spaceId} transport={subscriptionTransport} onUpdate={deviceCalendar.refresh} />}</div>
-      </ControlBar>
-      {subscriptions && <div className="schedule-subscription-summary">
-        <SubscriptionMonthSummary label={`За месяц · ${label(selected, { month: "long", year: "numeric" })}`}
-          totals={subscriptionMonthTotals(tasks, selected)} />
-        {view === "day" && <SubscriptionDayTotals tasks={dayTasks} className="schedule-subscription-totals" />}
-      </div>}
+      {subscriptions ? <SubscriptionMonthSummary label={`За месяц · ${label(selected, { month: "long", year: "numeric" })}`}
+        totals={subscriptionMonthTotals(tasks, selected)} toolbar={toolbar} /> : toolbar()}
       {deviceCalendar.error && <p role="status" className="schedule-caption px-4">Не удалось обновить события устройства: {deviceCalendar.error} <Button variant="outline" onClick={deviceCalendar.refresh}>Повторить</Button></p>}
       <div className="schedule-layout">
         <div className="schedule-main">
@@ -294,7 +291,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
             </div>;
           })}</div></div>{mobile && <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={false} />}</TabsContent>
           <TabsContent value="day" className={dateOnly ? "schedule-list-panel" : "schedule-timeline-panel"}>{view === "day" && (dateOnly
-            ? <Agenda date={selected} tasks={dayTasks} {...agendaProps} />
+            ? <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={!subscriptions} />
             : <Timeline dates={[selected]} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />)}</TabsContent>
           {!dateOnly && <TabsContent value="week" className="schedule-timeline-panel">{view === "week" && <Timeline dates={calendarWeek(selected)} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />}</TabsContent>}
           <TabsContent value="year" className="schedule-year-panel"><div className="schedule-year">{Array.from({ length: 12 }, (_, index) => <MiniMonth key={index} month={`${selected.slice(0, 4)}-${String(index + 1).padStart(2, "0")}-01`} selected={selected} today={today} tasks={visible} onSelect={(date) => navigate(date, "day")} onOpenMonth={(date) => navigate(date, "month")} />)}</div></TabsContent>

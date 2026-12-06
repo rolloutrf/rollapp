@@ -91,7 +91,7 @@ private struct RollappScreen: View {
                     Text(message)
                 } actions: {
                     Button("Повторить") { Task { await store.refresh() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(RollappPageActionStyle(filled: true))
                         .disabled(store.isRefreshing)
                 }
             }
@@ -258,7 +258,7 @@ struct RollappSignInScreen: View {
                         Text(session.problem ?? "Попробуйте начать вход снова.")
                     } actions: {
                         Button("Повторить", action: session.load)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(RollappPageActionStyle(filled: true))
                     }
                 }
             }
@@ -328,7 +328,7 @@ struct RollappSignInScreen: View {
             } description: {
                 Text(verificationError)
             } actions: {
-                Button("Повторить") { Task { await verifySignIn() } }.buttonStyle(.borderedProminent)
+                Button("Повторить") { Task { await verifySignIn() } }.buttonStyle(RollappPageActionStyle(filled: true))
                 Button("Получить новый код") {
                     self.verificationError = nil
                     session.load()

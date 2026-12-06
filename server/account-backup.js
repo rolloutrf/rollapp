@@ -15,6 +15,7 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 // follow references into another account. Credentials and operational caches
 // are intentionally absent. Each relationship checks its owning endpoint(s).
 const sources = [
+  // enabled_spheres also contains the owner's commerce visibility preferences.
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",
     "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "enabled_planning_sections", "member_number", "created_at")],
   ...[
@@ -69,6 +70,7 @@ const sources = [
   // place_listings is a platform-owned public catalog, so its descriptions are
   // deliberately excluded; the account-owned place_waitlist rows are exported above.
   ["wishlist_business_pages", "t.business_user_id=$1"],
+  // Includes the business publication clock (updated_at) only for the listing owner.
   ["wishlist_business_items", "t.business_user_id=$1"],
   ["wishlist_business_offers", "t.buyer_user_id=$1"],
   ["business_personal_offers", "(t.business_user_id=$1 OR t.recipient_id=$1)",

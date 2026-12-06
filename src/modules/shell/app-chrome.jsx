@@ -2,12 +2,11 @@ import { businessCategoryFor } from "../../../shared/modules/catalog-marketplace
 import { isBrandCatalogSearch } from "../../../shared/modules/catalog-marketplace/catalog-links.js";
 import { useContext } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
-import { Share2 } from "lucide-react";
+import { Building2, Share2 } from "lucide-react";
 import { TELEGRAM_WAITLIST_ENABLED } from "../../../shared/modules/identification/telegram-waitlist.js";
 import { ControlBar } from "@/components/control-bar";
 import { PlanningSpaceSwitcher } from "@/modules/planning/planning-space-switcher.jsx";
 import { Button as ShadcnButton } from "@/components/ui/button";
-import { BusinessCatalogSelect } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { canAccessSphere } from "./service-navigation.js";
@@ -62,6 +61,7 @@ export function GlobalAppChrome() {
     }
     const search = new URLSearchParams(location.search);
     search.set("tab", tabId);
+    if (brandCatalog) search.delete("brand");
     if (location.pathname === APP_HOME) search.delete("publication");
     navigate({ pathname: location.pathname, search: `?${search.toString()}`, hash: location.hash }, { replace: true });
   };
@@ -80,13 +80,13 @@ export function GlobalAppChrome() {
   if ((isMobile && location.pathname.startsWith("/app/messenger")) || (isMobile && location.pathname === PLANNING_SERVICE.path) || location.pathname.startsWith(`${APP_WISH_CATALOG_PATH}/item/`) || (isMobile && isPublicWishDetailPath(location.pathname))) return null;
   const sectionSelector = sessionLoading || businessProfile ? null : location.pathname === PLANNING_SERVICE.path && user
     ? <div className="planning-fab-space global-service-select"><PlanningSpaceSwitcher /></div>
-    : brandCatalog && user ? <BusinessCatalogSelect side={isMobile ? "top" : "bottom"} fullWidth={isMobile} /> : current && (
+    : current && (
         <Select value={current.id} onValueChange={selectTab}>
-          <SelectTrigger className="space-select global-service-select" aria-label={`Раздел сервиса ${service.label}`} title={`Разделы: ${service.label}`}>
+          <SelectTrigger className="space-select global-service-select" aria-label={brandCatalog ? "Разделы каталога бизнес-аккаунтов" : `Раздел сервиса ${service.label}`} title={`Разделы: ${service.label}`}>
             <SelectValue>{(selected) => {
               const option = options.find((item) => item.id === selected) || current;
-              const Icon = option.icon;
-              return <>{Icon && <Icon aria-hidden="true" />}<span className="space-select__label">{option.label}</span></>;
+              const Icon = brandCatalog ? Building2 : option.icon;
+              return <>{Icon && <Icon aria-hidden="true" />}<span className="space-select__label">{brandCatalog ? "Бизнес-аккаунты" : option.label}</span></>;
             }}</SelectValue>
           </SelectTrigger>
           <SelectContent className="space-select__content global-service-select__content app-navigation-popup" side={isMobile ? "top" : "bottom"} align={isMobile && !user ? "end" : "center"} alignItemWithTrigger={false}>

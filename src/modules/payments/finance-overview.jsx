@@ -1,30 +1,13 @@
 import { ControlBar } from "@/components/control-bar";
 import { Spinner } from "@/components/ui/spinner";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatRolls } from "../../../shared/modules/payments/rolls.js";
 
 const balanceNumber = new Intl.NumberFormat("ru-RU");
 
-export const FINANCE_SECTIONS = [
-  ["wallet", "Кошелёк"],
-  ["purchases", "Покупки"],
-];
-
-export function FinanceNavigation() {
-  return <ControlBar className="w-full min-w-0" data-finance-navigation="">
-    <TabsList aria-label="Разделы финансов" className="grid w-full grid-cols-2 rounded-full bg-muted p-0">
-      {FINANCE_SECTIONS.map(([value, label]) => <TabsTrigger key={value} value={value}
-        className="min-w-0 rounded-full px-1 text-rollapp-body leading-7 after:hidden">
-        {label}
-      </TabsTrigger>)}
-    </TabsList>
-  </ControlBar>;
-}
-
-export function FinanceBalance({ wallet, loading, actions }) {
+export function FinanceBalance({ wallet, loading, certificatesEnabled = true, actions }) {
   const balances = wallet?.balances;
   const breakdown = balances ? [
-    ["Подарочные карты", balances.giftCards],
+    ["Подарочные карты", certificatesEnabled && balances.giftCards],
     ["В резерве для наград", balances.reservedRewards],
     ["В резерве за покупки", balances.reservedOrders],
     ["Ожидается от продаж", balances.pendingSales],
@@ -39,7 +22,7 @@ export function FinanceBalance({ wallet, loading, actions }) {
       {loading && <Spinner />}
       <span>{loading ? "Загружаем баланс…" : "Баланс недоступен"}</span>
     </div>}
-    <ControlBar className="flex min-w-0 flex-col items-center gap-2" aria-label="Действия с роллами">{actions}</ControlBar>
+    {actions && <ControlBar className="flex min-w-0 flex-col items-center gap-2" aria-label="Действия с роллами">{actions}</ControlBar>}
     {breakdown.length > 0 && <dl className="finance-balance__details grid min-w-0 gap-x-4 gap-y-3" aria-label="Роллы вне доступного баланса">
       {breakdown.map(([label, value]) => <div key={label} className="grid min-w-0 gap-1">
         <dt className="text-caption text-muted-foreground">{label}</dt>

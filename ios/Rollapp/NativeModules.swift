@@ -1208,6 +1208,8 @@ struct NativeProfileSettingsPresentation: View {
     let account: RollappAccount
     var reportError: ((String) -> Void)?
     @State private var confirmSignOut = false
+    @State private var confirmClose = false
+    @State private var preferencesChanged = false
     @State private var signOutError: String?
     @State private var avatarError: String?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -1226,7 +1228,13 @@ struct NativeProfileSettingsPresentation: View {
             let wide = geometry.size.width >= 768
             let width = wide ? RollappStyle.formWidth : geometry.size.width
             ZStack(alignment: .trailing) {
-                if wide { Color.black.opacity(0.4).ignoresSafeArea().accessibilityHidden(true) }
+                if wide {
+                    Color.black.opacity(0.4)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: requestClose)
+                        .accessibilityHidden(true)
+                }
                 profile(width: width, wide: wide)
                     .environment(\.rollappTemporalFieldLayout,
                                  .init(compact: !wide, viewport: geometry.frame(in: .global)))
@@ -1240,6 +1248,10 @@ struct NativeProfileSettingsPresentation: View {
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
             Task { await upload(item) }
+        }
+        .confirmationDialog("Закрыть без сохранения?", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Закрыть без сохранения", role: .destructive) { dismiss() }
+            Button("Отмена", role: .cancel) {}
         }
         .rollappError($avatarError)
     }
@@ -1272,11 +1284,13 @@ struct NativeProfileSettingsPresentation: View {
                         } label: { settingsRow("Персональная информация") }
                         if account.accountType != "business" {
                             NavigationLink {
-                                NativeProfileSettingsScreen(account: account, page: .spheres)
+                                NativeProfileSettingsScreen(account: currentAccount ?? account, page: .spheres,
+                                                            preferencesChanged: $preferencesChanged)
                             } label: { settingsRow("Сферы") }
                         } else {
                             NavigationLink {
-                                NativeProfileSettingsScreen(account: account, page: .planning)
+                                NativeProfileSettingsScreen(account: currentAccount ?? account, page: .planning,
+                                                            preferencesChanged: $preferencesChanged)
                             } label: { settingsRow("Планирование") }
                         }
                         if account.accountType != "business" {
@@ -1378,12 +1392,18 @@ struct NativeProfileSettingsPresentation: View {
     }
 
     private var closeProfile: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
+        Button(action: requestClose) { RollappControl(symbol: "xmark", glass: true) }
             .buttonStyle(.plain)
             .disabled(busy)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Закрыть")
             .accessibilityIdentifier("native-profile-menu-close")
+    }
+
+    private func requestClose() {
+        guard !busy else { return }
+        if personalDraft?.changed == true || preferencesChanged { confirmClose = true }
+        else { dismiss() }
     }
 
     private func upload(_ item: PhotosPickerItem) async {
@@ -1469,6 +1489,7 @@ struct NativeProfileSettingsScreen: View {
     let didFinishMemberNumber: (() -> Void)?
 
     @Binding private var personalDraft: NativePersonalProfileDraft?
+    @Binding private var preferencesChanged: Bool
     @State private var enabledSpheres: Set<String>
     @State private var enabledPlanningSections: Set<String>
     @State private var error: String?
@@ -1492,6 +1513,7 @@ struct NativeProfileSettingsScreen: View {
     ]
 
     init(account: RollappAccount, page: Page, personalDraft: Binding<NativePersonalProfileDraft?> = .constant(nil),
+         preferencesChanged: Binding<Bool> = .constant(false),
          didSavePersonal: (() -> Void)? = nil,
          signOut: (() -> Void)? = nil, didFinishMemberNumber: (() -> Void)? = nil) {
         self.account = account
@@ -1500,6 +1522,7 @@ struct NativeProfileSettingsScreen: View {
         self.signOut = signOut
         self.didFinishMemberNumber = didFinishMemberNumber
         _personalDraft = personalDraft
+        _preferencesChanged = preferencesChanged
         _enabledSpheres = State(initialValue: Set(["wishlist"] + optionalSpheres.map(\.0).filter(account.canOpenSphere)))
         _enabledPlanningSections = State(initialValue: Set(planningSections.map(\.0).filter(account.canOpenPlanningSection)))
     }
@@ -1514,23 +1537,12 @@ struct NativeProfileSettingsScreen: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Выберите сферы, которые хотите видеть в переключателе приложений.")
                                 .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
-                            HStack(spacing: 12) {
-                                Image(systemName: "gift").frame(width: 28)
-                                Text("Вишлист").font(RollappStyle.font(18, weight: 500))
-                                Spacer()
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(RollappStyle.foreground)
-                            }
-                            .frame(minHeight: 48)
+                            preferenceToggle("Вишлист", symbol: "gift", identifier: "wishlist", value: .constant(true))
+                                .disabled(true)
+                                .accessibilityHint("Вишлист включён всегда")
                             ForEach(optionalSpheres, id: \.0) { id, title, symbol in
-                                Toggle(isOn: Binding(
-                                    get: { enabledSpheres.contains(id) },
-                                    set: { enabled in
-                                        if enabled { enabledSpheres.insert(id) } else { enabledSpheres.remove(id) }
-                                    }
-                                )) {
-                                    Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
-                                }
-                                .frame(minHeight: 48)
+                                preferenceToggle(title, symbol: symbol, identifier: id,
+                                    value: preferenceBinding(id, selection: $enabledSpheres))
                             }
                         }
 
@@ -1538,36 +1550,14 @@ struct NativeProfileSettingsScreen: View {
                             Text("Планирование").font(RollappStyle.font(20, weight: 600))
                             Text("Включите нужные инструменты. По умолчанию они выключены; если не выбрать ни одного, вход в планирование будет скрыт.")
                                 .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
-                            ForEach(planningSections, id: \.0) { id, title, symbol in
-                                Toggle(isOn: Binding(
-                                    get: { enabledPlanningSections.contains(id) },
-                                    set: { enabled in
-                                        if enabled { enabledPlanningSections.insert(id) }
-                                        else { enabledPlanningSections.remove(id) }
-                                    }
-                                )) {
-                                    Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
-                                }
-                                .frame(minHeight: 48)
-                            }
+                            planningToggles
                         }
                     }
                 } else if page == .planning {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Если выключить все разделы, вход в планирование будет скрыт.")
                             .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
-                        ForEach(planningSections, id: \.0) { id, title, symbol in
-                            Toggle(isOn: Binding(
-                                get: { enabledPlanningSections.contains(id) },
-                                set: { enabled in
-                                    if enabled { enabledPlanningSections.insert(id) }
-                                    else { enabledPlanningSections.remove(id) }
-                                }
-                            )) {
-                                Label(title, systemImage: symbol).font(RollappStyle.font(18, weight: 500))
-                            }
-                            .frame(minHeight: 48)
-                        }
+                        planningToggles
                     }
                 }
 
@@ -1601,6 +1591,10 @@ struct NativeProfileSettingsScreen: View {
             if page == .personal { personalFooter }
         }
         .background(RollappStyle.background.ignoresSafeArea())
+        .onChange(of: preferencesAreDirty, initial: true) { _, dirty in
+            if page != .personal { preferencesChanged = dirty }
+        }
+        .onDisappear { if page != .personal { preferencesChanged = false } }
         .fullScreenCover(isPresented: $memberNumberPresented, onDismiss: finishMemberNumber) {
             NativeMemberNumberScreen(accountID: account.id) {
                 returningFromMemberNumber = true
@@ -1608,6 +1602,41 @@ struct NativeProfileSettingsScreen: View {
             }
         }
         .rollappError($error)
+    }
+
+    private var planningToggles: some View {
+        ForEach(planningSections, id: \.0) { id, title, symbol in
+            preferenceToggle(title, symbol: symbol, identifier: id,
+                value: preferenceBinding(id, selection: $enabledPlanningSections))
+        }
+    }
+
+    private var preferencesAreDirty: Bool {
+        guard page != .personal else { return false }
+        let active = currentAccount ?? account
+        let planningDiffers = enabledPlanningSections != Set(planningSections.map(\.0).filter(active.canOpenPlanningSection))
+        let spheresDiffer = enabledSpheres != Set(["wishlist"] + optionalSpheres.map(\.0).filter(active.canOpenSphere))
+        return planningDiffers || (page == .spheres && spheresDiffer)
+    }
+
+    private func preferenceToggle(_ title: String, symbol: String, identifier: String,
+                                  value: Binding<Bool>) -> some View {
+        Toggle(isOn: value) {
+            HStack(spacing: RollappStyle.gap) {
+                RollappGlyph(symbol: symbol).frame(width: 28)
+                Text(title).font(RollappStyle.font(18, weight: 500))
+            }
+        }
+        .toggleStyle(ProfilePreferenceSwitchStyle())
+        .disabled(busy)
+        .accessibilityIdentifier("native-profile-switch-" + identifier)
+    }
+
+    private func preferenceBinding(_ id: String, selection: Binding<Set<String>>) -> Binding<Bool> {
+        Binding(get: { selection.wrappedValue.contains(id) }, set: { enabled in
+            if enabled { selection.wrappedValue.insert(id) }
+            else { selection.wrappedValue.remove(id) }
+        })
     }
 
     private var currentAccount: RollappAccount? {
@@ -1819,6 +1848,41 @@ struct NativeProfileSettingsScreen: View {
             return
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+
+private struct ProfilePreferenceSwitchStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: RollappStyle.gap) {
+                configuration.label
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(configuration.isOn
+                          ? (isEnabled ? RollappStyle.primary : RollappStyle.muted)
+                          : RollappStyle.secondary)
+                    .overlay(Capsule().strokeBorder(RollappStyle.border))
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle()
+                            .fill(configuration.isOn ? RollappStyle.card : RollappStyle.foreground)
+                            .frame(width: 18, height: 18)
+                            .padding(3)
+                    }
+                    .frame(width: 42, height: 24)
+            }
+            .frame(minHeight: RollappStyle.control)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
         }
     }
 }

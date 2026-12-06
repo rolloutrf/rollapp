@@ -89,12 +89,31 @@ try {
 
     await page.getByRole("button", { name: `Добавить слот ${dateLabel}, 14:00`, exact: true }).click();
     const editor = page.locator("[data-booking-slot-editor]");
+    const newSlotTitle = editor.getByRole("heading", { name: "Новый слот", exact: true });
+    await newSlotTitle.waitFor();
+    const editorBack = editor.getByRole("button", { name: "Назад", exact: true });
+    if (width >= 768) {
+      assert((await editorBack.boundingBox()).x < (await newSlotTitle.boundingBox()).x);
+      assert.equal(await editorBack.locator('xpath=ancestor::*[@data-slot="drawer-header"]').count(), 1);
+    } else assert.equal(await editorBack.locator('xpath=ancestor::*[@data-native-form-actions]').count(), 1);
     await editor.getByLabel("Название сессии").fill("Консультация");
     await editor.getByRole("switch", { name: "Платная консультация" }).click();
     await editor.getByLabel("Стоимость, ₽").fill("900");
     const paymentUrl = "https://pay.vtb.ru/?order-id=fixture%2Fconsultation";
     await editor.getByLabel("Платёжная ссылка").fill(paymentUrl);
     await editor.getByRole("img", { name: "QR-код для перевода эксперту" }).waitFor();
+    const paymentTabs = editor.getByRole("tablist", { name: "Реквизиты для перевода" });
+    const linkTab = paymentTabs.getByRole("tab", { name: "Ссылка из банка" });
+    const qrTab = paymentTabs.getByRole("tab", { name: "Готовый QR-код" });
+    await linkTab.press("ArrowRight");
+    await qrTab.and(page.locator(":focus")).press("Enter");
+    assert.equal(await editor.getByLabel("Платёжная ссылка").count(), 0);
+    const chooseFile = page.waitForEvent("filechooser");
+    await editor.getByRole("button", { name: "Прикрепить QR-код" }).press("Enter");
+    await (await chooseFile).setFiles({ name: "bank.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2i8AAAAASUVORK5CYII=", "base64") });
+    await editor.locator('[data-slot="attachment"]').getByText("bank.png", { exact: true }).waitFor();
+    await linkTab.click();
+    assert.equal(await editor.getByLabel("Платёжная ссылка").inputValue(), paymentUrl);
     await editor.getByRole("button", { name: "Опубликовать слот" }).click();
     await editor.waitFor({ state: "hidden" });
     await page.getByText("Слот доступен для бронирования", { exact: true }).waitFor();
@@ -116,7 +135,8 @@ try {
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     });
     await page.goto(`${origin}/app/planning?tab=calendar&space=booking&date=${past}&view=day`);
-    await page.getByText("Этот день уже прошёл. Слоты можно добавлять только на будущее.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^Добавить слот/ }).first().waitFor();
+    assert.equal(await page.getByText(/Этот день уже прошёл/).count(), 0);
     assert.equal(await page.getByRole("button", { name: /^Добавить слот/ }).count(), 48);
     assert.equal(await page.getByRole("button", { name: /^Добавить слот/, disabled: true }).count(), 48);
     assert.equal(await page.locator("[data-calendar-preview]").count(), 0);

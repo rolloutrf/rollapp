@@ -71,7 +71,7 @@ export function WishlistSnippet({
         className,
       )}
     >
-      {openButton && <Button {...openButton} type="button" variant="ghost" className={cn("wish-card__open absolute inset-0 z-[2] h-full w-full min-w-0 rounded-[inherit] border-0 bg-transparent p-0 hover:bg-transparent dark:hover:bg-transparent active:translate-y-0", openButton.className)} />}
+      {openButton && <Button {...openButton} data-content-control type="button" variant="ghost" className={cn("wish-card__open absolute inset-0 z-[2] h-full w-full min-w-0 rounded-[inherit] border-0 bg-transparent p-0 hover:bg-transparent dark:hover:bg-transparent active:translate-y-0", openButton.className)} />}
       {beforeMedia}
       {contact ? <div
         className="wish-card__contact"

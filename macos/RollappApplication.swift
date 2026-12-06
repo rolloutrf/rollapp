@@ -23,6 +23,10 @@ struct NativeAccount: Decodable, Identifiable {
     let name: String
     let username: String
     let memberNumber: String?
+    let avatarUrl: String?
+    let profileSlug: String?
+    let enabledSpheres: [String]?
+    let enabledPlanningSections: [String]?
 }
 
 private struct AccountResponse: Decodable { let user: NativeAccount? }
@@ -64,7 +68,8 @@ struct NativeEntry: Identifiable {
     let title: String
     let caption: String?
     let detail: String?
-    var wish: MacWish? = nil
+    var cover: String? = nil
+    var price: String? = nil
 }
 
 private enum NativeFailure: LocalizedError {
@@ -240,11 +245,18 @@ private final class NativeAPI {
 
     func saveWishList(_ draft: MacWishListDraft, id: String?, cookie: HTTPCookie,
                       account: NativeAccount) async throws -> MacWishList {
-        if let id, UUID(uuidString: id) == nil { throw NativeFailure.invalidResponse }
-        let endpoint = id.map { "/api/lists/\($0)" } ?? "/api/lists"
+        let endpoint = try id.map { try listEndpoint($0) } ?? "/api/lists"
         let data = try await request(endpoint, cookie: cookie, account: account,
                                      method: id == nil ? "POST" : "PATCH", body: JSONEncoder().encode(draft))
         return try JSONDecoder().decode(MacWishListResponse.self, from: data).list
+    }
+
+    func deleteWish(_ id: String, cookie: HTTPCookie, account: NativeAccount) async throws {
+        _ = try await request(wishEndpoint(id), cookie: cookie, account: account, method: "DELETE", body: nil)
+    }
+
+    func deleteWishList(_ id: String, cookie: HTTPCookie, account: NativeAccount) async throws {
+        _ = try await request(listEndpoint(id), cookie: cookie, account: account, method: "DELETE", body: nil)
     }
 
     func setWishFulfilled(_ wish: MacWish, cookie: HTTPCookie, account: NativeAccount) async throws {
@@ -256,6 +268,11 @@ private final class NativeAPI {
     private func wishEndpoint(_ id: String) throws -> String {
         guard UUID(uuidString: id) != nil else { throw NativeFailure.invalidResponse }
         return "/api/wishes/\(id)"
+    }
+
+    private func listEndpoint(_ id: String) throws -> String {
+        guard UUID(uuidString: id) != nil else { throw NativeFailure.invalidResponse }
+        return "/api/lists/\(id)"
     }
 
     func savePlanningTask(_ draft: MacPlanningTaskDraft, id: String?, cookie: HTTPCookie,
@@ -467,6 +484,18 @@ final class NativeStore: ObservableObject {
         return list
     }
 
+    func deleteWish(_ id: String) async throws {
+        let (account, cookie) = try authorization()
+        try await api.deleteWish(id, cookie: cookie, account: account)
+        if selected.isWishlist { await open(selected, account: account, cookie: cookie) }
+    }
+
+    func deleteWishList(_ id: String) async throws {
+        let (account, cookie) = try authorization()
+        try await api.deleteWishList(id, cookie: cookie, account: account)
+        if selected.isWishlist { await open(selected, account: account, cookie: cookie) }
+    }
+
     func setWishFulfilled(_ wish: MacWish) {
         guard !changingWish, ["active", "fulfilled"].contains(wish.status) else { return }
         changingWish = true
@@ -522,10 +551,15 @@ final class NativeStore: ObservableObject {
         let rows = collections.compactMap { object[$0] as? [[String: Any]] }.first ?? []
         return rows.enumerated().map { index, row in
             let id = string(row, ["id", "username", "code"]) ?? "\(page.id)/\(index)"
+            let price = (row["price"] as? NSNumber).map {
+                $0.decimalValue.formatted(.currency(code: string(row, ["currency"]) ?? "RUB")
+                    .precision(.fractionLength(0...2)).locale(Locale(identifier: "ru_RU")))
+            } ?? string(row, ["price"])
             return NativeEntry(id: id,
                 title: string(row, ["title", "name", "itemTitle", "brand", "username"]) ?? "Запись \(index + 1)",
                 caption: string(row, ["dueOn", "workoutOn", "provider", "status", "username", "createdAt"]),
-                detail: string(row, ["description", "notes", "bio", "content", "fulfillmentTerms"]))
+                detail: string(row, ["description", "notes", "bio", "content", "fulfillmentTerms"]),
+                cover: string(row, ["imageUrl", "previewImageUrl", "coverUrl", "avatarUrl"]), price: price)
         }
     }
 
@@ -560,8 +594,17 @@ private struct RollappNativeView: View {
     @StateObject private var store = NativeStore()
     @State private var wishForm: WishForm?
     @State private var listForm: ListForm?
+    @State private var detail: NativeEntry?
     @State private var wishSpace = MacWishSpace.products
-    @State private var wishListID: String?
+    @State private var selectedLists: [MacWishSpace: String] = [:]
+    @State private var showingProfile = false
+    @State private var copiedProfile = false
+
+    private var wishListID: Binding<String?> {
+        Binding(get: { selectedLists[wishSpace] }, set: { selectedLists[wishSpace] = $0 })
+    }
+
+    private var activeDrawer: Bool { wishForm != nil || listForm != nil || detail != nil }
 
     private struct WishForm: Identifiable {
         let id = UUID()
@@ -575,6 +618,7 @@ private struct RollappNativeView: View {
         let id = UUID()
         let list: MacWishList?
         let space: MacWishSpace
+        var canDelete = false
     }
 
     var body: some View {
@@ -591,6 +635,10 @@ private struct RollappNativeView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 520)
+        .background(MacRollappStyle.background.ignoresSafeArea())
+        .foregroundStyle(MacRollappStyle.foreground)
+        .font(MacRollappStyle.font(18))
+        .preferredColorScheme(.dark)
         .task { await store.refresh() }
         .alert("Rollapp", isPresented: Binding(get: { store.operationError != nil }, set: { if !$0 { store.operationError = nil } })) {
             Button("Закрыть") { store.operationError = nil }
@@ -607,155 +655,307 @@ private struct RollappNativeView: View {
                 Text(code).font(.system(size: 28, weight: .semibold, design: .monospaced))
                     .textSelection(.enabled).accessibilityLabel("Код подключения: \(code)")
                 ProgressView("Ждём подтверждения…")
-                Button("Отмена", action: store.cancelSignIn)
+                Button("Отмена", action: store.cancelSignIn).buttonStyle(MacRollappAction())
             } else if store.authorizing {
                 ProgressView("Создаём одноразовый код…")
-                Button("Отмена", action: store.cancelSignIn)
+                Button("Отмена", action: store.cancelSignIn).buttonStyle(MacRollappAction())
             } else {
                 Text("Подключите Mac к своему аккаунту Rollapp по одноразовому коду.")
                     .foregroundStyle(.secondary)
                 Button("Подключить Mac", action: store.signIn)
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(MacRollappAction(primary: true))
             }
         }
         .padding(40)
     }
 
     private func application(_ account: NativeAccount) -> some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name).font(.headline)
-                    Text("@\(account.username)").foregroundStyle(.secondary)
-                }.padding(.horizontal, 10).padding(.bottom, 8)
-                ForEach(NativePage.pages) { page in
-                    Button { store.select(page) } label: {
-                        Label(page.title, systemImage: page.symbol).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10).frame(height: 38)
-                            .background(store.selected == page ? Color.accentColor.opacity(0.16) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 9))
-                    }.buttonStyle(.plain)
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .top) {
+                if store.selected.endpoint.hasPrefix("/api/planning/tasks") {
+                    MacPlanningView(store: store).padding(.top, 80)
+                } else {
+                    collectionContent(account, width: width).id(store.selected)
                 }
+                header(account, width: width)
+                if store.selected.isWishlist {
+                    VStack {
+                        Spacer()
+                        addMenu
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(24)
+                    .allowsHitTesting(!activeDrawer)
+                }
+            }
+            .accessibilityHidden(activeDrawer)
+            .disabled(activeDrawer)
+            .overlay(alignment: .trailing) {
+                if let form = wishForm {
+                    drawer {
+                        MacWishEditor(wish: form.wish, space: form.space, listID: form.listID,
+                                      availableLists: form.availableLists, close: { wishForm = nil },
+                                      delete: store.deleteWish) { draft in
+                            try await store.saveWish(draft, id: form.wish?.id)
+                        }
+                        .id(form.id)
+                    }
+                } else if let form = listForm {
+                    drawer {
+                        MacWishListEditor(list: form.list, space: form.space, canDelete: form.canDelete,
+                                          close: { listForm = nil }, delete: { id in
+                            try await store.deleteWishList(id)
+                            if selectedLists[form.space] == id { selectedLists[form.space] = nil }
+                        }) { draft in
+                            let saved = try await store.saveWishList(draft, id: form.list?.id)
+                            if form.list == nil { selectedLists[form.space] = saved.id }
+                        }
+                        .id(form.id)
+                    }
+                } else if let detail {
+                    drawer { entryDetail(detail) }
+                }
+            }
+        }
+    }
+
+    private func header(_ account: NativeAccount, width: CGFloat) -> some View {
+        ZStack {
+            if isWishlistSection {
+                Menu {
+                    ForEach(MacWishSpace.allCases) { space in
+                        Button(space.title) { wishSpace = space; store.select(NativePage.pages[0]) }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: wishSpace.symbol).font(.system(size: 20))
+                        Text(wishSpace.title).font(MacRollappStyle.font(18, weight: 500))
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 16).frame(height: MacRollappStyle.control)
+                    .background(MacRollappStyle.card, in: Capsule())
+                    .overlay(Capsule().strokeBorder(MacRollappStyle.border))
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Пространство: \(wishSpace.title)")
+            }
+            HStack(spacing: MacRollappStyle.gap) {
+                Button { store.select(NativePage.pages[0]) } label: {
+                    MacRollappMark().frame(width: 42, height: 42)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Вишлист Rollapp")
+                Menu {
+                    ForEach(pages(for: account)) { page in
+                        Button(page.title) { store.select(page) }
+                    }
+                } label: {
+                    MacRollappControl(symbol: "square.grid.2x2")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Открыть переключатель сфер")
                 Spacer()
-                Button("Выйти", action: store.signOut).buttonStyle(.plain).foregroundStyle(.secondary).padding(10)
+                if isWishlistSection {
+                    Button {
+                        let address = account.profileSlug ?? account.username
+                        guard let url = URL(string: "https://xn--80avakiab.xn--p1ai")?
+                            .appendingPathComponent(address).appendingPathComponent(wishSpace.publicPath) else { return }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                        copiedProfile = true
+                    } label: {
+                        MacRollappControl(symbol: copiedProfile ? "checkmark" : "square.and.arrow.up")
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(copiedProfile ? "Ссылка скопирована" : "Скопировать ссылку")
+                    .task(id: copiedProfile) {
+                        guard copiedProfile else { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        if !Task.isCancelled { copiedProfile = false }
+                    }
+                }
             }
-            .padding(12).frame(width: 230).background(.thinMaterial)
-            Divider()
-            content
+        }
+        .frame(maxWidth: MacRollappStyle.page)
+        .padding(.horizontal, MacRollappStyle.inset(width))
+        .padding(.top, 16)
+    }
+
+    private var isWishlistSection: Bool { NativePage.pages.prefix(3).contains(store.selected) }
+
+    private func pages(for account: NativeAccount) -> [NativePage] {
+        NativePage.pages.filter { page in
+            if page.endpoint.hasPrefix("/api/planning/") { return account.enabledPlanningSections?.isEmpty != true }
+            for sphere in ["identity", "health", "education", "career"] where page.endpoint.hasPrefix("/api/\(sphere)/") {
+                return account.enabledSpheres?.contains(sphere) ?? true
+            }
+            return true
         }
     }
 
-    private var content: some View {
-        Group {
-            if store.selected.endpoint.hasPrefix("/api/planning/tasks") {
-                MacPlanningView(store: store)
-            } else {
-                collectionContent
-            }
-        }
-    }
-
-    private var collectionContent: some View {
+    private func collectionContent(_ account: NativeAccount, width: CGFloat) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                Text(store.selected.title).font(.system(size: 30, weight: .bold))
-                Text(store.selected.intro).font(.title3).foregroundStyle(.secondary).padding(.bottom, 8)
+            VStack(spacing: 24) {
+                profileHero(account, width: width)
+                if isWishlistSection { wishlistNavigation }
+                else {
+                    Text(store.selected.title).font(MacRollappStyle.font(36, weight: 600))
+                        .accessibilityAddTraits(.isHeader)
+                }
                 switch store.content {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity).padding(48)
                 case let .failed(message):
                     failure(message)
                 case let .ready(entries):
-                    collectionEntries(entries)
+                    collectionEntries(entries, width: width).frame(maxWidth: MacRollappStyle.collection)
+                        .padding(.horizontal, MacRollappStyle.inset(width))
                 case let .wishlist(dashboard):
-                    wishlistEntries(dashboard)
+                    MacWishlistBoard(dashboard: dashboard, space: wishSpace, width: width, listID: wishListID,
+                                    editList: { list in
+                                        listForm = ListForm(list: list, space: wishSpace, canDelete: dashboard.lists.count > 1)
+                                    }, editWish: { wish in
+                                        wishForm = WishForm(wish: wish, space: wishSpace, listID: nil,
+                                                            availableLists: dashboard.lists(in: wishSpace))
+                                    }, toggleFulfilled: store.setWishFulfilled, busy: store.changingWish)
                 }
             }
-            .frame(maxWidth: 760, alignment: .leading).padding(28).frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 96).padding(.bottom, 96)
         }
-        .sheet(item: $wishForm) { form in
-            MacWishEditor(wish: form.wish, space: form.space, listID: form.listID,
-                          availableLists: form.availableLists) { draft in
-                try await store.saveWish(draft, id: form.wish?.id)
+    }
+
+    private func profileHero(_ account: NativeAccount, width: CGFloat) -> some View {
+        let size: CGFloat = width >= 1180 ? 160 : 128
+        let initials = account.name.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first)
+        return VStack(spacing: 12) {
+            Button { showingProfile.toggle() } label: {
+                MacRollappImage(address: account.avatarUrl) {
+                    Text(String(initials)).font(MacRollappStyle.font(24, weight: 600))
+                        .foregroundStyle(MacRollappStyle.muted)
+                }
+                .frame(width: size, height: size)
+                .background(MacRollappStyle.secondary, in: Circle())
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(MacRollappStyle.border, lineWidth: 2))
+                .contentShape(Circle())
             }
-        }
-        .sheet(item: $listForm) { form in
-            MacWishListEditor(list: form.list, space: form.space) { draft in
-                let saved = try await store.saveWishList(draft, id: form.list?.id)
-                if form.list == nil, wishSpace == form.space { wishListID = saved.id }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Профиль \(account.name)")
+            .popover(isPresented: $showingProfile, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(account.name).font(MacRollappStyle.font(18, weight: 600))
+                    Text("@\(account.username)").foregroundStyle(MacRollappStyle.muted)
+                    Button("Выйти") { showingProfile = false; store.signOut() }.buttonStyle(MacRollappAction())
+                }
+                .padding(20)
+            }
+            Text(account.name)
+                .font(MacRollappStyle.font(width >= 1100 ? 56 : 44, weight: 760))
+                .tracking(-1.6).multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            if let number = account.memberNumber, !number.isEmpty {
+                Text("ID " + number).foregroundStyle(MacRollappStyle.muted)
             }
         }
     }
 
-    private func wishlistEntries(_ dashboard: MacWishlist) -> some View {
-        let lists = dashboard.lists(in: wishSpace)
-        let selected = wishListID.flatMap { id in lists.first { $0.id == id }?.id }
-        let entries = dashboard.wishes(in: wishSpace, listID: selected).map { wish in
-            let status = switch wish.status {
-            case "fulfilled": "Исполнено"
-            case "sold": "Продано"
-            default: ""
+    private var wishlistNavigation: some View {
+        HStack(spacing: MacRollappStyle.gap) {
+            ForEach(NativePage.pages.prefix(3)) { page in
+                Button { store.select(page) } label: {
+                    MacRollappControl(symbol: page.symbol, selected: page == store.selected)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(page.title)
+                .accessibilityAddTraits(page == store.selected ? .isSelected : [])
+                .help(page.title)
             }
-            return NativeEntry(id: wish.id, title: wish.title, caption: status,
-                               detail: wish.description, wish: wish)
         }
-        return Group {
-            HStack(spacing: 8) {
-                Picker("Пространство", selection: $wishSpace) {
-                    ForEach(MacWishSpace.allCases) { space in Text(space.title).tag(space) }
+    }
+
+    private var addMenu: some View {
+        Menu {
+            if case let .wishlist(board) = store.content {
+                Button("Добавить желание") {
+                    wishForm = WishForm(wish: nil, space: wishSpace,
+                                        listID: board.selectedList(in: wishSpace, requested: wishListID.wrappedValue))
                 }
-                .onChange(of: wishSpace) { _ in wishListID = nil }
-                Picker("Список", selection: Binding(get: { selected }, set: { wishListID = $0 })) {
-                    Text("Не отсортированные").tag(nil as String?)
-                    ForEach(lists) { list in Text(list.title).tag(Optional(list.id)) }
-                }
-                if let list = lists.first(where: { $0.id == selected }) {
-                    Button {
-                        listForm = ListForm(list: list, space: wishSpace)
-                    } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Настройки списка «\(list.title)»")
-                }
-            }
-            HStack(spacing: 8) {
-                Button("Добавить") { wishForm = WishForm(wish: nil, space: wishSpace, listID: selected) }
-                    .buttonStyle(.borderedProminent)
                 Button("Новый список") { listForm = ListForm(list: nil, space: wishSpace) }
             }
-            .controlSize(.large)
-            .disabled(store.changingWish)
-            collectionEntries(entries, availableLists: lists)
+        } label: {
+            MacRollappControl(symbol: "plus", selected: true)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Добавить")
+    }
+
+    private func drawer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ZStack(alignment: .trailing) {
+            Color.black.opacity(0.4).ignoresSafeArea().accessibilityHidden(true)
+            content()
+                .frame(width: MacRollappStyle.drawer)
+                .frame(maxHeight: .infinity)
+                .background(MacRollappStyle.card.ignoresSafeArea())
+                .overlay(alignment: .leading) { Rectangle().fill(MacRollappStyle.border).frame(width: 1) }
         }
     }
 
     @ViewBuilder
-    private func collectionEntries(_ entries: [NativeEntry], availableLists: [MacWishList] = []) -> some View {
+    private func collectionEntries(_ entries: [NativeEntry], width: CGFloat) -> some View {
         if entries.isEmpty {
             NativePlaceholder(title: "Здесь пока ничего нет", symbol: store.selected.symbol)
                 .frame(maxWidth: .infinity).padding(48)
+        } else if store.selected == NativePage.pages[1] {
+            let contentWidth = min(MacRollappStyle.collection, width - 2 * MacRollappStyle.inset(width))
+            LazyVGrid(columns: MacRollappStyle.columns(contentWidth), alignment: .leading, spacing: 48) {
+                ForEach(entries) { entry in
+                    Button { detail = entry } label: {
+                        MacSnippetContent(title: entry.title, subtitle: entry.price, ratio: 236.0 / 286) {
+                            MacRollappImage(address: entry.cover, alignment: .top) {
+                                Image(systemName: "bag").font(.system(size: 28))
+                                    .foregroundStyle(MacRollappStyle.muted)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Открыть «\(entry.title)»")
+                    .help(entry.title)
+                }
+            }
         } else {
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(entry.title).font(.title3.weight(.semibold))
-                    if let caption = entry.caption, !caption.isEmpty { Text(caption).foregroundStyle(.secondary) }
+                    Text(entry.title).font(MacRollappStyle.font(24, weight: 600))
+                    if let caption = entry.caption, !caption.isEmpty { Text(caption).foregroundStyle(MacRollappStyle.muted) }
                     if let detail = entry.detail, !detail.isEmpty { Text(detail).textSelection(.enabled) }
-                    if let wish = entry.wish {
-                        HStack {
-                            Button("Редактировать") {
-                                wishForm = WishForm(wish: wish, space: wishSpace, listID: nil,
-                                                    availableLists: availableLists)
-                            }
-                                .accessibilityLabel("Редактировать желание «\(wish.title)»")
-                            if ["active", "fulfilled"].contains(wish.status) {
-                                Button(wish.status == "active" ? "Отметить исполненным" : "Вернуть в активные") {
-                                    store.setWishFulfilled(wish)
-                                }
-                            }
-                        }
-                        .disabled(store.changingWish)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16)
+            }
+        }
+    }
+
+    private func entryDetail(_ entry: NativeEntry) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button { detail = nil } label: { MacRollappControl(symbol: "xmark") }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Закрыть")
+            }
+            .padding(16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let cover = entry.cover {
+                        MacRollappStyle.background.aspectRatio(4.0 / 3, contentMode: .fit)
+                            .overlay { MacRollappImage(address: cover) { Image(systemName: "bag") } }
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    Text(entry.title).font(MacRollappStyle.font(24, weight: 600))
+                        .accessibilityAddTraits(.isHeader)
+                    if let price = entry.price { Text(price).font(MacRollappStyle.font(30, weight: 600)) }
+                    if let caption = entry.caption { Text(caption).foregroundStyle(MacRollappStyle.muted) }
+                    if let description = entry.detail { Text(description).lineSpacing(6).textSelection(.enabled) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(24)
             }
         }
     }
@@ -763,6 +963,7 @@ private struct RollappNativeView: View {
     private func failure(_ message: String) -> some View {
         NativePlaceholder(title: "Не удалось открыть данные", symbol: "wifi.exclamationmark", detail: message) {
             Button("Повторить") { Task { await store.refresh() } }
+                .buttonStyle(MacRollappAction())
         }
     }
 }
@@ -816,6 +1017,9 @@ final class RollappApplication: NSObject, NSApplicationDelegate {
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Rollapp"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(white: 10.0 / 255, alpha: 1)
         window.contentMinSize = NSSize(width: 720, height: 520)
         window.center()
         window.setFrameAutosaveName("Rollapp Native Window")

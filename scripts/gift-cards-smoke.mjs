@@ -570,6 +570,14 @@ try {
   assert.equal((await guestGift.boundingBox()).width, 48);
   const signIn = page.getByRole("region", { name: "Сертификаты" }).getByRole("link", { name: "Войти и подарить" });
   assert.equal(await signIn.getAttribute("href"), "/login?next=%2Fstudio");
+  await page.goto(`${smokeOrigin(server)}/__gift-cards?public&seller&owner`);
+  const sellerGift = page.getByRole("group", { name: "Действия с бизнес-профилем" })
+    .getByRole("button", { name: /^Выпустить подарочную карту/ });
+  await sellerGift.waitFor();
+  assert.equal(await page.getByRole("region", { name: "Сертификаты", exact: true }).count(), 0);
+  await sellerGift.press("Enter");
+  await page.getByRole("heading", { name: "Подарочная карта", exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => giftHarness.calls), []);
   await page.goto(`${smokeOrigin(server)}/__gift-cards?guest`);
   assert((await page.getByRole("link", { name: "Войти и выпустить подарочную карту" }).getAttribute("href")).startsWith("/login?next="));
   await page.goto(`${smokeOrigin(server)}/__gift-cards?error`);

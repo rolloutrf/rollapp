@@ -3,6 +3,7 @@ import { Send, ShoppingBag, Store } from "lucide-react";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
 import { sphereBusinessCatalogPath } from "../../../shared/modules/catalog-marketplace/business-accounts.js";
 import { businessMarketplacePath } from "../../../shared/modules/catalog-marketplace/business-marketplace.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { canAccessSphere } from "./service-navigation.js";
 import { SPHERE_SERVICES } from "./service-menu.jsx";
@@ -24,7 +25,7 @@ export function PrivateSphereNavigation({ user }) {
   const home = sphereSectionPath({ sphere, section });
   const catalog = user.accountType === "personal" && sphereBusinessCatalogPath(sphere, section);
   const [catalogPath] = catalog ? catalog.split("?") : [null];
-  const store = businessMarketplacePath(sphere);
+  const store = isCommerceFeatureEnabled(user, "marketplace") ? businessMarketplacePath(sphere) : null;
   const onCatalog = path === catalogPath;
   const onStore = path === store;
   const onOffers = onCatalog && params.get("view") === "offers";

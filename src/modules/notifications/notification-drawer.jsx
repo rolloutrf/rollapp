@@ -205,7 +205,6 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
         <ControlBar className="shrink-0 px-(--layout-item-gap)">
           <TabsList variant="line" className="w-full" aria-label="Разделы оповещений">
             <TabsTrigger value="inbox">Входящие</TabsTrigger>
-            <TabsTrigger value="reminders">Активные</TabsTrigger>
             <TabsTrigger value="settings">Настройки</TabsTrigger>
           </TabsList>
         </ControlBar>
@@ -221,25 +220,26 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
                     onBookingResponse={respondToBooking} onSelect={() => onOpenChange(false)} />)}
                 </ItemGroup>}
             </TabsContent>
-            <TabsContent value="reminders" className="grid min-w-0 flex-none gap-4">
-              {!reminders.length ? <EmptyState compact icon={AlarmClock} title="Нет активных напоминаний"
-                text="Добавьте разовое напоминание или расписание на каждый день." /> :
-                <ItemGroup>
-                  {reminders.map(reminder => <div key={reminder.id} role="listitem" className="min-w-0">
-                    <Item size="sm" variant="outline" className="h-auto min-h-12 flex-nowrap justify-start text-start whitespace-normal"
-                      render={<Button type="button" variant="ghost" data-content-control="" />} onClick={() => editReminder(reminder)}
-                      aria-label={`Редактировать напоминание ${reminder.title}`}>
-                      <ItemMedia variant="icon" className="text-muted-foreground"><AlarmClock aria-hidden="true" /></ItemMedia>
-                      <ItemContent className="min-w-0">
-                        <ItemTitle className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{reminder.title}</ItemTitle>
-                        <ItemDescription className="line-clamp-none">{formatReminderSchedule(reminder)}</ItemDescription>
-                      </ItemContent>
-                    </Item>
-                  </div>)}
-                </ItemGroup>}
-            </TabsContent>
             <TabsContent value="settings" className="grid min-w-0 flex-none gap-6">
-              <section className="grid gap-4" aria-labelledby="notification-schedules-heading">
+              <section className="grid min-w-0 gap-4" aria-labelledby="notification-reminders-heading">
+                <h3 id="notification-reminders-heading" className="text-lg font-semibold">Напоминания</h3>
+                {!reminders.length ? <EmptyState compact icon={AlarmClock} title="Нет активных напоминаний"
+                  text="Добавьте разовое напоминание или расписание на каждый день." /> :
+                  <ItemGroup>
+                    {reminders.map(reminder => <div key={reminder.id} role="listitem" className="min-w-0">
+                      <Item size="sm" variant="outline" className="h-auto min-h-12 flex-nowrap justify-start text-start whitespace-normal"
+                        render={<Button type="button" variant="ghost" data-content-control="" />} onClick={() => editReminder(reminder)}
+                        aria-label={`Редактировать напоминание ${reminder.title}`}>
+                        <ItemMedia variant="icon" className="text-muted-foreground"><AlarmClock aria-hidden="true" /></ItemMedia>
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{reminder.title}</ItemTitle>
+                          <ItemDescription className="line-clamp-none">{formatReminderSchedule(reminder)}</ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    </div>)}
+                  </ItemGroup>}
+              </section>
+              <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-schedules-heading">
                 <h3 id="notification-schedules-heading" className="text-lg font-semibold">Автоматические напоминания</h3>
                 <FieldGroup>
                   {canAccessHealth && <NotificationSwitch label="Приём препаратов"
@@ -271,7 +271,7 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
       </Tabs>
       {error && !inbox ? <DrawerFooter>
         <Button type="button" variant="outline" onClick={() => setReload(value => value + 1)}>Повторить</Button>
-      </DrawerFooter> : inbox && section === 'reminders' ? <DrawerFooter>
+      </DrawerFooter> : inbox && section === 'settings' ? <DrawerFooter>
         <Button type="button" onClick={() => editReminder(null)}>Добавить напоминание</Button>
       </DrawerFooter> : inbox && section === 'inbox' && Boolean(unread.length) ? <DrawerFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>

@@ -27,6 +27,7 @@ import { api } from "../runtime/api.js";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAsync } from "../shell/use-async.jsx";
 import { useSession } from "../auth/session.jsx";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { useToast } from "../shell/toast.jsx";
 import { LoadingScreen, EmptyState } from "../shell/page-feedback.jsx";
 import { wishlistSpace } from "@/modules/wishlist/wishlist-business.jsx";
@@ -143,6 +144,9 @@ function CatalogWishCard({ item, wishlistDisabled = false, wishlistPending = fal
 
 export function CatalogWishDetailsContent({ item, wishlistDisabled = false, wishlistPending = false, onToggleWishlist, screen = false }) {
   const isMobile = useIsMobile();
+  const user = useSession()?.user;
+  const marketplaceSpace = ["products", "food", "transport"].includes(item.space);
+  const showOffers = marketplaceSpace && isCommerceFeatureEnabled(user, "marketplace");
   const Title = screen ? "h1" : DrawerTitle;
   const Description = screen ? "p" : DrawerDescription;
   const space = SPACES.find((entry) => entry.id === item.space) || SPACES[0];
@@ -150,6 +154,7 @@ export function CatalogWishDetailsContent({ item, wishlistDisabled = false, wish
   const eventDate = item.eventDate ? formatEventDate(String(item.eventDate).slice(0, 10)) : "";
   const description = String(item.description || "").trim();
   const marketplaceItem = catalogMarketplaceItem(item);
+  const sourceUrl = marketplaceSpace ? marketplaceItem.url : item.url;
   const wishlistLabel = item.addedByMe
     ? `Убрать из вишлиста «${item.title}»`
     : `Добавить в вишлист «${item.title}»`;
@@ -207,15 +212,15 @@ export function CatalogWishDetailsContent({ item, wishlistDisabled = false, wish
             {item.brand && <CatalogBrandAttribution brand={item.brand} compact />}
           </div>
 
-          {["products", "food", "transport"].includes(item.space) && (
+          {showOffers && (
             <MarketplaceOffers wish={marketplaceItem} owner={false} formatPrice={formatMoney} />
           )}
-          {item.url && !["products", "food", "transport"].includes(item.space) && (
-            <a href={item.url} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>
+          {sourceUrl && !showOffers && (
+            <a href={sourceUrl} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>
               {isYandexMapsUrl(item.url) ? "Открыть в Яндекс Картах" : "Где купить"}
             </a>
           )}
-          {item.fundraisingUrl && (
+          {item.fundraisingUrl && isCommerceFeatureEnabled(user, "fundraisers") && (
             <a href={item.fundraisingUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>
               Перейти к сбору
             </a>
@@ -547,7 +552,7 @@ function CatalogItemFeed({ source, selectedSpace, selectedBrand }) {
 
   const showManualLoad = !canAutoLoad || Boolean(catalog.error);
   const brand = catalog.filter === catalogFilter ? catalog.brand : null;
-  const certificates = brand ? catalog.certificates : [];
+  const certificates = brand && isCommerceFeatureEnabled(user, "certificates") ? catalog.certificates : [];
   const renderCards = (items) => (
     <div className="wish-grid snippet-grid catalog-wish-grid">
       {items.map((item) => (

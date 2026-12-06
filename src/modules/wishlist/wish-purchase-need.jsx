@@ -10,13 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
-import { MAX_PURCHASE_VARIANTS, MAX_REPLENISHMENT_DAYS, PURCHASE_DELIVERY_COUNTRIES, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
+import { MAX_PURCHASE_VARIANTS, MAX_REPLENISHMENT_DAYS, PURCHASE_DELIVERY_COUNTRY, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
 import { WISH_DEMAND_CATEGORIES, WISH_DEMAND_CITY, WISH_DEMAND_MAX_QUANTITY } from "../../../shared/modules/wishlist/wish-demand.js";
 import { WishDemandBuyer } from "./wish-demand-buyer.jsx";
 import { WISH_CURRENCIES } from "./wish-form-data.jsx";
 import { PurchaseLimitPreview } from "./wish-purchase-limits.jsx";
-
-const countryNames = new Intl.DisplayNames("ru", { type: "region" });
 
 function NeedSelect({ id, disabled, value, onValueChange, items, placeholder }) {
   return <Select items={items} value={value} onValueChange={onValueChange} disabled={disabled}>
@@ -34,7 +32,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     title: plan?.title || "", criteria: plan?.need.criteria || "", dueOn: plan?.dueOn || "", neededBy: plan?.need.neededBy || "",
     currency: plan?.purchaseBudget.currency || "RUB", budget: plan ? String(plan.purchaseBudget.minor / 100).replace(".", ",") : "",
     saved: plan?.need.savedMinor ? String(plan.need.savedMinor / 100).replace(".", ",") : "",
-    country: plan?.need.country || "RU", variantIds: plan?.need.variantIds || [],
+    variantIds: plan?.need.variantIds || [],
     quantity: String(plan?.need.demand?.quantity || 1),
     interval: String((plan?.need.demand ? plan.need.demand.intervalDays : plan?.replenishment?.intervalDays) ?? ""),
     category: plan?.need.demand?.category ?? null, share: Boolean(plan?.need.demand?.consent),
@@ -66,7 +64,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     const { budget: _budget, saved: _saved, category, share, quantity: _quantity, interval: _interval, ...fields } = form;
     try {
       await api.post(`/dashboard/purchase-needs/${id}`, {
-        ...fields, budgetMinor, savedMinor, revision: plan?.revision ?? null,
+        ...fields, country: PURCHASE_DELIVERY_COUNTRY, budgetMinor, savedMinor, revision: plan?.revision ?? null,
         demand: { category, quantity, intervalDays, share: share && shareAvailable },
       });
       onSaved();
@@ -129,11 +127,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
             </Field>
             {budgetMinor && form.dueOn && <PurchaseLimitPreview dueOn={form.dueOn} currency={form.currency} budgetMinor={budgetMinor}
               previousPlan={plan && { currency: plan.purchaseBudget.currency, budgetMinor: plan.purchaseBudget.minor, dueOn: plan.dueOn }} />}
-            <Field>
-              <FieldLabel htmlFor={`${formId}-country`}>Страна доставки</FieldLabel>
-              <NeedSelect id={`${formId}-country`} value={form.country} disabled={busy} onValueChange={(country) => { if (country) set("country", country); }}
-                items={PURCHASE_DELIVERY_COUNTRIES.map((value) => ({ value, label: countryNames.of(value) }))} />
-            </Field>
+            <p className="text-sm text-muted-foreground">Доставка по России</p>
             <Field>
               <FieldLabel htmlFor={`${formId}-variants`}>Варианты из «Моих желаний»</FieldLabel>
               <NeedSelect id={`${formId}-variants`} value={null} placeholder="Добавить вариант" items={options}

@@ -24,7 +24,6 @@ struct NativeWishPurchasePlanScreen: View {
     @State private var budget = ""
     @State private var dueOn = ""
     @State private var watchesPrice = false
-    @State private var country = "RU"
     @State private var busy = false
     @State private var conflict = false
     @State private var error: String?
@@ -79,14 +78,8 @@ struct NativeWishPurchasePlanScreen: View {
                  : "Для проверки добавьте ссылку на товар в желание.")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             if watchesPrice {
-                NativePurchaseField("Страна доставки") {
-                    Picker("Страна доставки", selection: $country) {
-                        ForEach(NativePurchaseSchedule.deliveryCountries, id: \.self) { code in
-                            Text(NativePurchaseSchedule.locale.localizedString(forRegionCode: code) ?? code).tag(code)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
-                }
+                Text("Доставка по России")
+                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             }
             Text("Появится в основном списке To Do.").foregroundStyle(RollappStyle.muted)
         }
@@ -111,7 +104,6 @@ struct NativeWishPurchasePlanScreen: View {
                 dueOn = result.plan.dueOn
                 budget = result.plan.budgetMinor.map(NativePurchaseMoney.input) ?? ""
                 watchesPrice = result.plan.priceWatch != nil
-                country = result.plan.priceWatch?.country ?? "RU"
             }
             conflict = false
             error = nil
@@ -128,7 +120,7 @@ struct NativeWishPurchasePlanScreen: View {
         defer { busy = false }
         do {
             let payload: [String: Any] = ["dueOn": dueOn, "budgetMinor": amount, "currency": currency,
-                "revision": loaded.revision as Any? ?? NSNull(), "priceWatchCountry": watchesPrice ? country as Any : NSNull()]
+                "revision": loaded.revision as Any? ?? NSNull(), "priceWatchCountry": watchesPrice ? NativePurchaseSchedule.deliveryCountry as Any : NSNull()]
             let bytes = try await store.nativeJSON(path: path, method: "POST", object: payload, expectedAccountID: accountID)
             struct Result: Decodable { let plan: Loaded.Plan }
             let plan = try JSONDecoder().decode(Result.self, from: bytes).plan

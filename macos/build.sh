@@ -18,6 +18,8 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/image/Rollapp.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/AppIcon.iconset"
 cp "$root/macos/Info.plist" "$app/Contents/Info.plist"
+cp "$root/ios/Rollapp/Resources/Geist.ttf" "$root/ios/Rollapp/Resources/Geist-OFL.txt" "$app/Contents/Resources/"
+cp "$root/android/app/src/main/res/drawable-nodpi/rollapp_mark.png" "$app/Contents/Resources/RollappMark.png"
 if [[ "$identity" == - ]]; then
   plutil -insert RollappLocalSigning -bool YES "$app/Contents/Info.plist"
 fi
@@ -25,11 +27,16 @@ fi
 sdk="$(xcrun --show-sdk-path --sdk macosx)"
 for architecture in arm64 x86_64; do
   xcrun --sdk macosx swiftc -parse-as-library -sdk "$sdk" -target "$architecture-apple-macosx12.0" -O \
+    -whole-module-optimization -num-threads 1 \
     -module-cache-path "$stage/ModuleCache" \
     "$root/macos/RollappApplication.swift" \
     "$root/macos/Planning.swift" \
+    "$root/macos/RollappStyle.swift" \
+    "$root/macos/WishlistModels.swift" \
     "$root/macos/Wishlist.swift" \
+    "$root/macos/WishlistBoard.swift" \
     -o "$stage/Rollapp-$architecture"
+  rm -rf "$stage/ModuleCache"
 done
 xcrun lipo -create "$stage/Rollapp-arm64" "$stage/Rollapp-x86_64" -output "$app/Contents/MacOS/Rollapp"
 

@@ -16,7 +16,6 @@ struct NativePurchaseNeedScreen: View {
         var currency = "RUB"
         var dueOn = ""
         var neededBy = ""
-        var country = "RU"
         var variants: [String] = []
 
         init(_ plan: NativeScheduledPurchase?) {
@@ -28,7 +27,6 @@ struct NativePurchaseNeedScreen: View {
             currency = plan.purchaseBudget.currency
             dueOn = plan.dueOn
             neededBy = plan.need?.neededBy ?? ""
-            country = plan.need?.country ?? "RU"
             variants = plan.need?.variantIds ?? []
         }
 
@@ -68,7 +66,7 @@ struct NativePurchaseNeedScreen: View {
               draft.variants.allSatisfy({ id in eligible.contains { $0.id == id } }),
               initialPlan == nil || plan?.revision != nil else { return nil }
         return ["title": draft.title.trimmed, "criteria": draft.criteria.trimmed, "budgetMinor": budget,
-                "currency": draft.currency, "dueOn": draft.dueOn, "neededBy": draft.neededBy, "country": draft.country,
+                "currency": draft.currency, "dueOn": draft.dueOn, "neededBy": draft.neededBy, "country": NativePurchaseSchedule.deliveryCountry,
                 "variantIds": draft.variants, "savedMinor": postponed, "revision": plan?.revision as Any? ?? NSNull()]
     }
 
@@ -133,14 +131,8 @@ struct NativePurchaseNeedScreen: View {
                     .init(dueOn: $0.dueOn, currency: $0.purchaseBudget.currency, minor: $0.purchaseBudget.minor)
                 })
             }
-            NativePurchaseField("Страна доставки") {
-                Picker("Страна доставки", selection: $draft.country) {
-                    ForEach(NativePurchaseSchedule.deliveryCountries, id: \.self) { code in
-                        Text(NativePurchaseSchedule.locale.localizedString(forRegionCode: code) ?? code).tag(code)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
-            }
+            Text("Доставка по России")
+                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             variants
         }
     }

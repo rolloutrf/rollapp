@@ -1,21 +1,17 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Building2, Ellipsis } from "lucide-react";
 import { api } from "../runtime/api.js";
 import { publicProfilePath, publicSpacePath } from "../../../shared/modules/profile/profile-links.js";
 import { APP_WISH_CATALOG_PATH } from "../shell/app-routing.js";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ControlBar } from "@/components/control-bar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar as ProfileAvatar } from "../profile/profile-avatar.jsx";
-import { profileCardAccent } from "../profile/profile-card-accent.js";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { PageActionButton } from "@/components/page-action-button";
-import { cn } from "@/lib/utils";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { SPHERE_SECTION_LABELS } from "../../../shared/modules/access/sphere-sharing.js";
 
@@ -47,38 +43,6 @@ export function BusinessCatalogProvider({ space, sphere, children }) {
       : current
   ));
   return <BusinessCatalogContext.Provider value={{ ...state, space, sphere, endpoint, updateConsent, retry: () => setRevision(value => value + 1) }}>{children}</BusinessCatalogContext.Provider>;
-}
-
-function BusinessAvatar({ account, className }) {
-  return <Avatar className={className}>
-    <AvatarImage src={account.avatarUrl} alt="" />
-    <AvatarFallback><Building2 aria-hidden="true" className="size-1/2" /></AvatarFallback>
-  </Avatar>;
-}
-
-export function BusinessCatalogSelect({ side = "bottom", fullWidth = false }) {
-  const { search } = useLocation();
-  const navigate = useNavigate();
-  const { accounts, space, loading, error } = useContext(BusinessCatalogContext);
-  const legacyBrand = new URLSearchParams(search).get("brand");
-  return <Select value={legacyBrand ? null : "directory"} onValueChange={(value) => {
-    if (value === "directory") navigate(brandCatalogPath(space));
-    else if (value) {
-      const username = value.slice("account:".length);
-      navigate(publicSpacePath(accounts.find(account => account.username === username) || username, space));
-    }
-  }}>
-    <SelectTrigger className="space-select global-service-select" aria-label="Бизнес-аккаунты" disabled={loading || (!legacyBrand && !accounts.length)}>
-      <SelectValue>{() => <>{loading ? <Spinner /> : <Building2 aria-hidden="true" />}<span className="space-select__label">{error ? "Бизнес-аккаунты недоступны" : "Бизнес-аккаунты"}</span></>}</SelectValue>
-    </SelectTrigger>
-    <SelectContent className={cn("space-select__content global-service-select__content w-max min-w-(--anchor-width) max-w-(--available-width)", fullWidth && "app-navigation-popup")} side={side} alignItemWithTrigger={false}>
-      <SelectItem value="directory"><Building2 aria-hidden="true" />Все бизнес-аккаунты</SelectItem>
-      {accounts.map((account) => <SelectItem key={account.username} value={`account:${account.username}`} className="[&>div:first-child]:min-w-0 [&>div:first-child]:shrink">
-        <BusinessAvatar account={account} className="size-6 shrink-0" />
-        <span className="min-w-0 truncate">{account.storefrontTitle || account.name}</span>
-      </SelectItem>)}
-    </SelectContent>
-  </Select>;
 }
 
 export function BusinessCatalogList() {
@@ -147,7 +111,7 @@ function BusinessCatalogAccount({ account, path, onChange, access, consentHintId
     event.preventDefault();
     consentButton.current.focus();
   };
-  return <li className="business-catalog-card" style={{ "--contact-accent": profileCardAccent(account.username || name) }}>
+  return <li className="business-catalog-card">
     <Link to={path} className="business-catalog-card__profile" aria-label={`Открыть профиль ${name} (@${account.username})`}
       onClick={focusConsent} onContextMenu={focusConsent}>
       <span className="contact-card__avatar-wrap">

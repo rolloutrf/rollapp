@@ -14,6 +14,7 @@ import { reconcileRollAccounting } from "./modules/payments/roll-reconciliation.
 import { brandOfferScope, readBrandPurchaseNeeds } from "./modules/access/brand-offer-consent.js";
 import { savePurchaseNeed } from "./modules/planning/planning.js";
 import { ROLLS_MAX_BALANCE } from "../shared/modules/payments/rolls.js";
+import { WISHLIST_LISTING_LIMIT, WISHLIST_LISTING_LIFETIME_DAYS } from "../shared/modules/wishlist/wishlist-business.js";
 
 test("personal offers on existing production schema: every test write is rolled back", { skip: process.env.ROLLAPP_TEST_PERSONAL_OFFERS !== "1" }, async t => {
   const { productionRollsDatabase } = await import("../scripts/rolls-database.mjs");
@@ -78,14 +79,21 @@ test("personal offers on existing production schema: every test write is rolled 
       await reject(() => createPersonalOffer(client, seller, { ...data, priceRolls: 1 }), "IDEMPOTENCY_CONFLICT");
       await reject(() => payPersonalOffer(client, other, offer.id), "OFFER_NOT_FOUND");
     });
-    await t.test("HTTP invoice lists expose only the authenticated buyer or seller", async () => {
+    await t.test("HTTP invoice lists expose only the authenticated buyer or seller", async (http) => {
       const { default: express } = await import("express");
       const app = express();
       app.use(express.json());
       let mutationRequests = 0;
       let readOnlyRequests = 0;
       const dependencies = {
-        requireAuth(req, _res, next) { req.user = { id: req.headers["x-test-user"], account_type: req.headers["x-test-user"] === seller ? "business" : "personal", business_category: req.headers["x-test-user"] === seller ? "seller" : null, seller_space: "products" }; next(); },
+        async requireAuth(req, res, next) {
+          try {
+            const { rows: [user] } = await client.query("SELECT id,name,account_type,business_category,seller_space FROM users WHERE id=$1", [req.headers["x-test-user"]]);
+            if (!user) return res.sendStatus(401);
+            req.user = user;
+            next();
+          } catch (error) { next(error); }
+        },
         query: client.query.bind(client), transaction: async callback => {
           mutationRequests += 1;
           await client.query("SAVEPOINT http_offer_request");
@@ -373,7 +381,13 @@ test("personal offers on existing production schema: every test write is rolled 
           await client.query("UPDATE wishlist_business_pages SET published=TRUE WHERE business_user_id=$1 AND space='products'", [seller]);
           await allowBrand();
           assert.equal((await account("products")).offerConsent, true);
-          const recommendation=await request(path,terms,seller);
+          const needId = randomUUID();
+          await savePurchaseNeed(client.query.bind(client), buyer, needId, {
+            title: "Test buyer need", criteria: "USB-C power", country: "RU", dueOn: "2026-12-29",
+            budgetMinor: 10000, savedMinor: 0, currency: "RUB", variantIds: [],
+          });
+          assert.equal((await request(path, { ...terms, needId: randomUUID() }, seller)).body.code, "OFFER_NEED_UNAVAILABLE");
+          const recommendation=await request(path,{...terms,needId},seller);
           assert.equal(recommendation.status,200,JSON.stringify(recommendation.body));
           const paymentId=recommendation.body.personalOfferId;
           assert(paymentId); assert.equal((await request(path,terms,seller)).body.personalOfferId,paymentId);
@@ -420,6 +434,67 @@ test("personal offers on existing production schema: every test write is rolled 
           const subscribed = await request(path, {...terms, idempotencyKey: randomUUID()},seller);
           assert.equal(subscribed.status,200);
         } finally { await client.query("ROLLBACK TO SAVEPOINT wishlist_checkout"); }
+        await http.test("business listings share a publication limit across spaces and expire without a write", async () => {
+          await client.query("SAVEPOINT listing_publication");
+          try {
+            await client.query("UPDATE users SET business_category='seller',seller_space=NULL WHERE id=$1", [seller]);
+            const call = async (space, path, { method = "GET", data, actor = seller } = {}) => {
+              const response = await fetch(`http://127.0.0.1:${server.address().port}/api/wishlist-business/${space}/${path}`, {
+                method, headers: { "x-test-user": actor, "Content-Type": "application/json" },
+                ...(data && { body: JSON.stringify(data) }),
+              });
+              return { status: response.status, ...(await response.json()) };
+            };
+            const add = (space, fields = {}) => call(space, space === "products" ? "items" : "sales", {
+              method: "POST", data: { title: "Test listing", active: true, requestId: randomUUID(), ...fields },
+            });
+            const first = await add("products");
+            assert.equal(first.status, 201);
+            assert.equal(first.item.active, true);
+            const elapsed = await client.query("SELECT EXTRACT(EPOCH FROM ($2::timestamptz - updated_at)) AS seconds FROM wishlist_business_items WHERE id=$1", [first.id, first.item.publicationExpiresAt]);
+            assert(Math.abs(Number(elapsed.rows[0].seconds) - WISHLIST_LISTING_LIFETIME_DAYS * 86400) < 0.001);
+            for (let index = 1; index < WISHLIST_LISTING_LIMIT; index++) {
+              assert.equal((await add("products")).status, 201);
+            }
+            assert.equal((await add("products")).code, "WISHLIST_LISTING_LIMIT");
+            assert.equal((await add("transport")).code, "WISHLIST_LISTING_LIMIT");
+            const draft = await add("products", { active: false });
+            assert.equal(draft.status, 201);
+            const edit = (id, fields = {}) => call("products", `items/${id}`, {
+              method: "PATCH", data: { title: "Updated test listing", active: true, ...fields },
+            });
+            assert.equal((await edit(draft.id)).code, "WISHLIST_LISTING_LIMIT");
+            assert.equal((await edit(first.id)).item.publicationExpiresAt, first.item.publicationExpiresAt);
+            const recommendation = await call("products", `items/${first.id}/recommend`, {
+              method: "POST", data: { buyerId: buyer, priceRolls: 10, durationHours: 24, idempotencyKey: randomUUID() },
+            });
+            assert.equal(recommendation.status, 200);
+            await client.query("UPDATE wishlist_business_items SET updated_at=statement_timestamp()-INTERVAL '576 hours' WHERE id=$1", [first.id]);
+            const beforePayment = await balances();
+            await reject(() => payPersonalOffer(client, buyer, recommendation.personalOfferId), "OFFER_ACCESS_REVOKED");
+            assert.deepEqual(await balances(), beforePayment);
+            const publicPage = await call("products", `profiles/offer-${seller}`, { actor: buyer });
+            assert.equal(publicPage.items.some(item => item.id === first.id), false);
+            const ownerPage = await call("products", "page");
+            assert.equal(ownerPage.items.find(item => item.id === first.id).active, false);
+            assert.equal((await edit(first.id)).item.active, false);
+            assert.equal((await add("transport")).item.active, true);
+            assert.equal((await edit(draft.id)).code, "WISHLIST_LISTING_LIMIT");
+            const transport = (await call("transport", "sales")).items[0];
+            assert.equal((await call("transport", `sales/${transport.id}`, {
+              method: "PATCH", data: { title: "Hidden test listing", active: false },
+            })).item.active, false);
+            assert.equal((await edit(draft.id)).item.active, true);
+            assert.equal((await edit(first.id, { republish: true })).code, "WISHLIST_LISTING_LIMIT");
+            assert.equal((await edit(draft.id, { active: false })).item.active, false);
+            const renewed = await edit(first.id, { republish: true });
+            assert.equal(renewed.item.active, true);
+            assert.equal((await edit(first.id, { republish: true })).item.publicationExpiresAt, renewed.item.publicationExpiresAt);
+          } finally {
+            await client.query("ROLLBACK TO SAVEPOINT listing_publication");
+            await client.query("RELEASE SAVEPOINT listing_publication");
+          }
+        });
       } finally { await new Promise(resolve => server.close(resolve)); }
     });
     await t.test("frozen terms, exact transfer, order, replay and guarded refund", async () => {

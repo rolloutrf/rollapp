@@ -1,4 +1,5 @@
 import { sharePageUrl } from "../../applications/location.js";
+import { fundraiserShareUrl } from "./fundraiser-links.js";
 import { AddFab } from "@/components/add-fab";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -1219,6 +1220,7 @@ export function WishesPage({ onAdd, version }) {
 {openedGroup && <WishGroupDialog
   group={openedGroup}
   viewerId={user.id}
+  shareUrl={fundraiserShareUrl(user, data.lists.find(list => list.id === openedGroup.listId), openedGroup)}
   count={openedGroupWishes.length}
   moveTargets={groupMoveTargets}
   onRename={(title) => renameGroup(openedGroup.id, openedGroup.listId, title)}

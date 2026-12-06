@@ -1,7 +1,7 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { FileText, Package, Trash2 } from "lucide-react";
 import { AddFab } from "@/components/add-fab";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/modules/runtime/api.js";
 import { sphereLink } from "@/applications/location.js";
@@ -25,7 +25,8 @@ export const durations = [["1", "1 час"], ["24", "24 часа"], ["72", "3 д
 const itemSpheres = BUSINESS_CATEGORIES.filter(({ sphere }) => sphere !== "wishlist").map(({ sphere, sphereLabel }) => [sphere, sphereLabel]);
 const offerExpiryFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
 
-export function RecipientPurchaseNeeds({ recipientId, client = api }) {
+export function RecipientPurchaseNeeds({ recipientId, client = api, selection, onSelect, disabled }) {
+  const fieldId = useId();
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -43,6 +44,21 @@ export function RecipientPurchaseNeeds({ recipientId, client = api }) {
     <Button type="button" variant="outline" onClick={() => setRevision(value => value + 1)}>Повторить</Button>
   </Alert>;
   if (!result.needs.length) return <p className="text-muted-foreground">Активных потребностей пока нет</p>;
+  const selected = result.needs.find((need) => need.id === selection);
+  if (onSelect) return <Field>
+    <FieldLabel htmlFor={fieldId}>Потребность покупателя</FieldLabel>
+    <Select value={selected?.id ?? ""} onValueChange={onSelect} disabled={disabled}>
+      <SelectTrigger id={fieldId} className="w-full">
+        <SelectValue>{() => selected?.title || "Общее предложение"}</SelectValue>
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        <SelectItem value="">Общее предложение</SelectItem>
+        {result.needs.map((need) => <SelectItem key={need.id} value={need.id}>{need.title}</SelectItem>)}
+      </SelectContent>
+    </Select>
+    {selected?.criteria && <p className="whitespace-pre-wrap">{selected.criteria}</p>}
+    {selected?.neededBy && <p className="text-muted-foreground">Получить к <time dateTime={selected.neededBy}>{formatEventDate(selected.neededBy)}</time></p>}
+  </Field>;
   return <ul className="grid min-w-0 gap-2" aria-label="Активные потребности покупателя">
     {result.needs.map(need => <li key={need.id} className="grid gap-1 rounded-xl border p-3 wrap-anywhere">
       <strong>{need.title}</strong>

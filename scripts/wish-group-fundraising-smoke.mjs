@@ -162,7 +162,6 @@ try {
     await openDrawer();
     const footer = drawer.locator('[data-slot="drawer-footer"]');
     const issueCard = footer.getByRole("button", { name: "Выпустить виртуальную карту", exact: true });
-    const organize = footer.getByRole("button", { name: "Организовать сбор" });
     const publish = footer.getByRole("button", { name: "Открыть сбор", exact: true });
     const cancel = footer.getByRole("button", { name: "Отмена", exact: true });
     const measureAction = button => button.evaluate(node => {
@@ -172,15 +171,11 @@ try {
         padding: [css.paddingInlineStart, css.paddingInlineEnd], opacity: css.opacity,
         clipped: node.scrollWidth > node.clientWidth };
     });
-    await organize.waitFor();
+    await drawer.getByLabel("Цель сбора, роллы", { exact: true }).waitFor();
+    assert.equal(await footer.getByRole("button", { name: "Организовать сбор" }).count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.fundraisingCalls), []);
     await geometry();
-    const footerWidth = await footer.evaluate(node => {
-      const css = getComputedStyle(node);
-      return node.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd);
-    });
-    assert(Math.abs((await measureAction(organize)).width - footerWidth) < 1, `${width}: single action must fill the footer`);
     if ([320, 820, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraising-empty-footer-${width}.png` });
-    await organize.click();
     assert(await publish.isDisabled());
     const [mainAction, cancelAction] = await Promise.all([measureAction(publish), measureAction(cancel)]);
     for (const action of [mainAction, cancelAction]) {
@@ -196,7 +191,8 @@ try {
       assert(Math.abs(cancelAction.x - mainAction.x - mainAction.width - 8) < 1);
     }
     await cancel.click();
-    await organize.click();
+    await drawer.waitFor({ state: "detached" });
+    await openDrawer();
     await page.getByLabel("Цель сбора, роллы", { exact: true }).fill("1000");
     await geometry();
     if (width === 320) await page.getByLabel("Цель сбора, роллы", { exact: true }).press("Enter");
@@ -212,9 +208,10 @@ try {
       version: 1, id: "DEMO-old", ownerId: "fixture-user", fundraiserId: "old-fund", groupTitle: "Прежняя тестовая карта",
       initialBalance: 0, balance: 0, purchases: [],
     })));
-    await drawer.getByRole("link", { name: "Открыть «Финансы»" }).click();
-    await drawer.waitFor({ state: "detached" });
-    const cards = page.getByRole("region", { name: "Счета сборов" });
+    const financeOpener = drawer.getByRole("button", { name: "Открыть «Финансы»" });
+    await financeOpener.click();
+    const finance = page.getByRole("dialog", { name: "Финансы", exact: true });
+    const cards = finance.getByRole("region", { name: "Счета сборов" });
     const row = cards.getByRole("listitem").filter({ hasText: "Часы для путешествий" });
     await row.getByText("Часы для путешествий", { exact: true }).waitFor();
     assert.deepEqual(await row.locator('[data-slot="item-title"]').evaluate(node => {
@@ -226,6 +223,9 @@ try {
     assert.equal(await page.getByText("Прежняя тестовая карта", { exact: true }).count(), 0);
     assert(await cards.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-${width}.png`, fullPage: true });
+    await finance.getByRole("button", { name: "Закрыть финансы" }).click();
+    await finance.waitFor({ state: "detached" });
+    await financeOpener.and(page.locator(":focus")).waitFor();
     await open("owner");
     assert.equal(await issueCard.count(), 0);
     assert.equal(await footer.getByRole("button", { name: "Приостановить", exact: true }).count(), 0);
@@ -260,7 +260,7 @@ try {
       assert.equal(await footer.getByRole("button", { name: "Изменить цель", exact: true }).count(), 0);
       await page.evaluate(() => document.documentElement.classList.replace("dark", "light"));
       await geometry();
-      await card.getByRole("link", { name: "Открыть «Финансы»" }).click();
+      await card.getByRole("button", { name: "Открыть «Финансы»" }).click();
       await cards.getByText("Сбор закрыт · 250 роллов на счёте из 250 роллов", { exact: true }).waitFor();
     }
     await open("member");
@@ -317,7 +317,7 @@ try {
     await geometry();
     await page.screenshot({ path: `/tmp/rollapp-virtual-card-${width}.png`, fullPage: true });
     const completedCardNumber = await card.getByText(/^Тестовая карта · /).textContent();
-    await card.getByRole("link", { name: "Открыть «Финансы»" }).click();
+    await card.getByRole("button", { name: "Открыть «Финансы»" }).click();
     await cards.getByRole("listitem").filter({ hasText: completedCardNumber }).getByText("Сбор закрыт · 1 000 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
     assert.equal(await cards.getByRole("listitem").count(), 2);
     if ([390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-funded-${width}.png`, fullPage: true });
@@ -361,7 +361,7 @@ try {
     await open("hidden");
     assert.equal(await summary.textContent(), "Собрано 0 роллов");
     await drawer.getByText("Для этой группы пока нет сбора.").waitFor();
-    assert.equal(await drawer.getByRole("button", { name: "Организовать сбор" }).count(), 0);
+    assert.equal(await drawer.getByRole("button", { name: "Открыть сбор", exact: true }).count(), 0);
     await close.click();
     await drawer.waitFor({ state: "detached" });
     await group.getByRole("button", { name: "Закрыть группу", exact: true }).click();

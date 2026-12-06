@@ -4,7 +4,7 @@ import { api } from "@/modules/runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { maxWishParticipants } from "../../../shared/modules/wishlist/wish-participants.js";
 
@@ -35,10 +35,13 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
   const matches = currentResult?.people?.filter((person) => !selectedIds.has(person.id)) ?? [];
   matches.sort((a, b) => Number(b.username === term) - Number(a.username === term));
   const atLimit = participants.length >= maxWishParticipants;
+  const searchOpen = open && !atLimit;
 
-  return <fieldset className="grid min-w-0 gap-2" disabled={disabled}>
-    <legend className="text-xs font-semibold uppercase tracking-[0.08em]">Совместное желание</legend>
-    <FieldDescription className="text-xs">После сохранения участники увидят эту карточку в пространстве «{spaceLabel}» на своей доске.</FieldDescription>
+  return <FieldSet className="min-w-0 gap-3" disabled={disabled} aria-describedby={`${id}-description`}>
+    <FieldLegend variant="label" className="mb-2">Совместное желание</FieldLegend>
+    <FieldDescription id={`${id}-description`} className="nth-last-2:mt-0">
+      После сохранения желание появится у участников в пространстве «{spaceLabel}».
+    </FieldDescription>
     {participants.length > 0 && <ul className="grid gap-2" aria-label="Участники желания">
       {participants.map((person) => <li key={person.id} className="flex min-w-0 items-center gap-2 rounded-xl bg-muted px-3">
         <div className="min-w-0 flex-1">
@@ -55,12 +58,12 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
         </ControlBar>
       </li>)}
     </ul>}
-    <PageActionButton ref={addButtonRef} type="button" variant="outline" className="w-fit max-w-full" aria-expanded={open} aria-controls={open ? id : undefined} disabled={atLimit || disabled} onClick={() => setOpen(!open)}>
-       Добавить участника
+    <PageActionButton ref={addButtonRef} type="button" variant="outline" className="max-w-full self-start" aria-expanded={searchOpen} aria-controls={searchOpen ? id : undefined} disabled={atLimit || disabled} onClick={() => setOpen(!open)}>
+      {searchOpen ? "Закрыть поиск" : "Добавить участника"}
     </PageActionButton>
-    {open && !atLimit && <Field id={id} className="gap-2">
+    {searchOpen && <Field id={id}>
       <FieldLabel htmlFor={`${id}-search`}>Имя или @username</FieldLabel>
-      <Input id={`${id}-search`} value={search} autoComplete="off" maxLength={80}
+      <Input id={`${id}-search`} value={search} autoComplete="off" autoFocus maxLength={80}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }}
         onChange={(event) => setSearch(event.target.value)} />
       {term.length >= 2 && <FieldDescription role="status">
@@ -80,5 +83,5 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
         </li>)}
       </ul>}
     </Field>}
-  </fieldset>;
+  </FieldSet>;
 }

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Coins, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/modules/runtime/api.js";
@@ -13,21 +12,19 @@ import { DrawerFooter } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { PageActionButton } from "@/components/page-action-button";
-import { PurchaseHistoryImport } from "@/modules/history/purchase-history-import.jsx";
 import { readTonIntent, readTrackedTonOrder } from "./ton-topup-intent.js";
 import { RollsTopup, restoreStarTopup } from "@/modules/payments/rolls-topup.jsx";
 import { clearRollTransfer, restoreRollTransfer, rollTransferMatches, rollTransferWasRejected } from "./roll-transfer-intent.js";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { formatRolls, ROLLS_MAX_TRANSFER } from "../../../shared/modules/payments/rolls.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { RollsHistory } from "../history/rolls-history.jsx";
 import { useRollReceiptScreen } from "../history/roll-receipt.jsx";
-import { WishPurchasesPanel } from "../wishlist/wish-purchases-panel.jsx";
-import { FINANCE_SECTIONS, FinanceBalance, FinanceNavigation } from "./finance-overview.jsx";
+import { FinanceBalance } from "./finance-overview.jsx";
 import "./finance.css";
 
 const TonOrderStatus = lazy(() => import("./ton-topup.jsx").then((module) => ({ default: module.TonTopup })));
@@ -40,14 +37,12 @@ function PersonAvatar({ person }) {
   </Avatar>;
 }
 
-export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
+export function RollsWallet({ user, embedded = false }) {
+  const transfersEnabled = isCommerceFeatureEnabled(user, "transfers");
+  const fundraisersEnabled = isCommerceFeatureEnabled(user, "fundraisers");
   const isMobile = useIsMobile();
   const { openReceipt, receiptOpen, receiptScreen } = useRollReceiptScreen({ inDrawer: embedded && !isMobile });
   const transferFormId = useId();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [drawerSection, setDrawerSection] = useState("wallet");
-  const requestedSection = searchParams.get("finance");
-  const section = embedded ? drawerSection : (FINANCE_SECTIONS.some(([id]) => id === requestedSection) ? requestedSection : "wallet");
   const storageKey = `rollapp:pending-roll-transfer:${user.id}`;
   const [pending, setPending] = useState(() => restoreRollTransfer(storageKey));
   const [wallet, setWallet] = useState(null);
@@ -60,11 +55,11 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
   const [recipient, setRecipient] = useState(pending?.recipient || null);
   const [amount, setAmount] = useState(pending ? String(pending.payload.amount) : "");
   const [note, setNote] = useState(pending?.payload.note || "");
-  const [confirmOpen, setConfirmOpen] = useState(Boolean(pending));
-  const [transferView, setTransferView] = useState(() => Boolean(pending));
+  const [reviewOpen, setConfirmOpen] = useState(Boolean(pending));
+  const [transferRequested, setTransferView] = useState(Boolean(pending));
+  const confirmOpen = transfersEnabled && reviewOpen;
+  const transferView = transfersEnabled && transferRequested;
   const [topupView, setTopupView] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const importOpener = useRef(null);
   const [requestMode, setRequestMode] = useState(null);
   const busy = requestMode !== null;
   const [transferError, setTransferError] = useState("");
@@ -82,6 +77,7 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
   const pendingTopupOpener = useRef(null);
   const restoreTopupFocus = useRef(false);
   const pendingTopup = restoreStarTopup(user.id);
+  const canTopup = wallet?.features?.starsPurchases && !pendingTopup;
   const hasTonStatus = useRef(false);
   if (!hasTonStatus.current) hasTonStatus.current = Boolean(readTonIntent(user.id) || readTrackedTonOrder(user.id));
 
@@ -92,10 +88,10 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
   }, [topupView]);
 
   useLayoutEffect(() => {
-    if (transferView || section !== "wallet" || !restoreTransferFocus.current) return;
+    if (transferView || !restoreTransferFocus.current) return;
     restoreTransferFocus.current = false;
     (pendingTransferOpener.current ?? transferOpener.current)?.focus({ preventScroll: true });
-  }, [transferView, section]);
+  }, [transferView]);
 
   const refresh = useCallback(async ({ quiet = false } = {}) => {
     if (busyRef.current) return;
@@ -134,7 +130,7 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
     let current = true;
     setPeople([]);
     setSearchError("");
-    if (recipient || query.trim().replace(/^@/, "").length < 2) {
+    if (!transferView || recipient || query.trim().replace(/^@/, "").length < 2) {
       setSearching(false);
       return;
     }
@@ -148,7 +144,7 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
       } finally { if (current) setSearching(false); }
     }, 250);
     return () => { current = false; clearTimeout(timer); };
-  }, [query, recipient]);
+  }, [query, recipient, transferView]);
 
   const numericAmount = /^\d+$/.test(amount) ? Number(amount) : NaN;
   const validAmount = Number.isSafeInteger(numericAmount) && numericAmount > 0 && numericAmount <= ROLLS_MAX_TRANSFER;
@@ -291,34 +287,14 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
     finally { if (mounted.current) setLoadingMore(false); }
   };
 
-  function chooseSection(value) {
-    if (section === value) return;
-    if (embedded) setDrawerSection(value);
-    else setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      if (value === "wallet") next.delete("finance");
-      else next.set("finance", value);
-      return next;
-    }, { preventScrollReset: true });
-
-    const viewport = walletScrollArea.current?.querySelector('[data-slot="scroll-area-viewport"]');
-    viewport?.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  const sectionNav = !transferView && !topupView && <div className={embedded ? "w-full shrink-0 px-4 pt-3 pb-2" : "w-full"}>
-    <FinanceNavigation />
-  </div>;
   const transferLabel = pending ? "Проверить перевод" : "Продолжить";
   const transferSubmit = <Button type="submit" form={transferFormId} className={embedded ? undefined : "w-full"} disabled={busy || (!pending && !canReview)} aria-label={transferLabel}>
     {embedded && pending ? <><span className="md:hidden">Проверить</span><span className="hidden md:inline">{transferLabel}</span></> : transferLabel}
   </Button>;
-  const content = <div className={cn("rolls-page rollapp-body", embedded ? "rolls-page--embedded min-w-0 px-4 pt-2 pb-6" : "app-page")}>
-    {!embedded && !transferView && !topupView && <>
-      <h1 className="font-heading text-4xl leading-10 font-semibold">Финансы</h1>
-      {sectionNav}
-    </>}
+  const content = <div className={cn("rolls-page rollapp-body", embedded ? "rolls-page--embedded min-w-0 px-4 pt-4 pb-6" : "app-page")}>
+    {!embedded && !transferView && !topupView && <h1 className="font-heading text-4xl leading-10 font-semibold">Финансы</h1>}
     <div className="rollapp-body flex flex-col gap-6">
-      {loadError && (transferView || topupView || section !== "purchases") && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+      {loadError && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>{loadError}</span><Button variant="outline" onClick={() => refresh()} disabled={loading}>Повторить</Button>
       </AlertDescription></Alert>}
 
@@ -366,9 +342,8 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
                 <PageActionButton variant="ghost" type="button" onClick={returnToWallet} disabled={busy}>К кошельку</PageActionButton>
               </div>}
           </form>
-        </section> : <>
-          <TabsContent value="wallet" className="grid min-w-0 gap-6 rollapp-body">
-            {pending && <Alert><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        </section> : <section aria-label="Кошелёк" className="grid min-w-0 gap-6">
+            {transfersEnabled && pending && <Alert><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
               <span>Ожидает проверки перевод · {formatRolls(pending.payload.amount)}</span>
               <PageActionButton ref={pendingTransferOpener} variant="outline" onClick={() => { setTransferView(true); openTransferReview(); }}>Проверить перевод</PageActionButton>
             </AlertDescription></Alert>}
@@ -377,17 +352,17 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
               <PageActionButton ref={pendingTopupOpener} variant="outline" onClick={() => setTopupView(true)}>Открыть счёт Stars</PageActionButton>
             </AlertDescription></Alert>}
 
-            <FinanceBalance wallet={wallet} loading={loading} actions={<>
-              <Button ref={transferOpener} type="button" size="icon" data-control-icon=""
-                variant={wallet?.features?.starsPurchases && !pendingTopup ? "outline" : "default"}
+            <FinanceBalance wallet={wallet} loading={loading} certificatesEnabled={isCommerceFeatureEnabled(user, "certificates")} actions={(transfersEnabled || canTopup) && <>
+              {transfersEnabled && <Button ref={transferOpener} type="button" size="icon" data-control-icon=""
+                variant={canTopup ? "outline" : "default"}
                 aria-label="Отправить роллы" onClick={() => {
                   walletScrollArea.current?.focus({ preventScroll: true });
                   setTransferError("");
                   setTransferView(true);
                 }} disabled={!wallet || busy || Boolean(pending)}>
                 <ArrowUpRight aria-hidden="true" />
-              </Button>
-              {wallet?.features?.starsPurchases && !pendingTopup && <PageActionButton ref={topupOpener} type="button"
+              </Button>}
+              {canTopup && <PageActionButton ref={topupOpener} type="button"
                 aria-label="Пополнить баланс" onClick={() => setTopupView(true)} disabled={busy}>
                 Пополнить
               </PageActionButton>}
@@ -399,39 +374,14 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
             {wallet && !wallet.features?.tonWallet && hasTonStatus.current && <Suspense fallback={null}>
               <TonOrderStatus key={user.id} userId={user.id} onPaid={refresh} />
             </Suspense>}
-            <FinanceFundraiserAccounts key={user.id} accounts={wallet?.fundraiserAccounts} onChanged={refresh} />
+            {fundraisersEnabled && <FinanceFundraiserAccounts key={user.id} accounts={wallet?.fundraiserAccounts} onChanged={refresh} />}
             <section className="grid min-w-0 gap-4" aria-label="Операции с роллами">
               <h2 className="font-heading text-2xl font-semibold">Операции с роллами</h2>
               <RollsHistory transactions={wallet?.transactions ?? null} hasMore={wallet?.nextOffset != null}
                 loading={loading} loadingMore={loadingMore} busy={busy} onLoadMore={loadMore} onOpenReceipt={openReceipt} />
             </section>
-          </TabsContent>
-
-          <TabsContent value="purchases" className="grid min-w-0 gap-6 rollapp-body">
-            <WishPurchasesPanel key={`purchases:${user.id}`} viewerId={user.id} historyAction={
-              <PageActionButton ref={importOpener} type="button" variant="outline" aria-label="Импорт покупок" onClick={() => setImportOpen(true)}>
-                <span className="@md/purchases:hidden">Импорт</span>
-                <span className="hidden @md/purchases:inline">Импорт покупок</span>
-              </PageActionButton>
-            } />
-          </TabsContent>
-
-        </>}
+          </section>}
     </div>
-
-    {importOpen && <PurchaseHistoryImport
-      returnFocusRef={importOpener}
-      onClose={() => setImportOpen(false)}
-      onSaved={({ created, skipped }) => {
-        setImportOpen(false);
-        if (created) {
-          onWishlistsImported?.();
-          toast.success(`Создано карточек: ${created}${skipped ? ` · Повторов: ${skipped}` : ""}`);
-        } else {
-          toast("Такие карточки уже есть в этом списке");
-        }
-      }}
-    />}
 
     <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!busyRef.current) setConfirmOpen(open); }}>
       <AlertDialogContent className="rollapp-body flex w-[calc(100%-2rem)] flex-col overflow-hidden" data-roll-transfer-review="">
@@ -472,10 +422,9 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
   </div>;
 
   return <>
-    <Tabs value={section} onValueChange={chooseSection} inert={receiptOpen || undefined} aria-hidden={receiptOpen || undefined}
+    <div inert={receiptOpen || undefined} aria-hidden={receiptOpen || undefined}
       className={embedded ? "flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0" : "min-w-0"}>
       {!embedded ? content : <>
-        {sectionNav}
         <ScrollArea ref={walletScrollArea} tabIndex={-1} className="min-h-0 min-w-0 w-full flex-1">{content}</ScrollArea>
         <DrawerFooter className="empty:hidden">
           {transferView && <>
@@ -484,7 +433,7 @@ export function RollsWallet({ user, embedded = false, onWishlistsImported }) {
           </>}
         </DrawerFooter>
       </>}
-    </Tabs>
+    </div>
     {receiptScreen}
   </>;
 }

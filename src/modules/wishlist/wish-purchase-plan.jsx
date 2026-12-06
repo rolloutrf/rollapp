@@ -10,7 +10,7 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, Dr
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
 import { useToast } from "@/modules/shell/toast";
-import { purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
+import { purchaseBudgetMinor, PURCHASE_DELIVERY_COUNTRY } from "../../../shared/modules/planning/purchase-plan.js";
 import { WISH_CURRENCY_SYMBOLS, formatEventDate } from "./wish-form-data.jsx";
 import { PriceWatchSettings } from "./wish-price-watch.jsx";
 import { PurchaseLimitPreview } from "./wish-purchase-limits.jsx";
@@ -41,7 +41,7 @@ export function WishPurchasePlan({ wish, onClose, onSaved, load = readPlan, save
     load(wish.id).then(({ plan, revision, isOpen }) => {
       if (!current) return;
       const budget = plan.budgetMinor === null ? "" : (plan.budgetMinor / 100).toFixed(plan.budgetMinor % 100 ? 2 : 0).replace(".", ",");
-      setForm({ ...plan, budget, revision, previousPlan: isOpen ? plan : null, priceWatchCountry: plan.priceWatch?.country ?? null });
+      setForm({ ...plan, budget, revision, previousPlan: isOpen ? plan : null, priceWatchCountry: plan.priceWatch ? PURCHASE_DELIVERY_COUNTRY : null });
     }).catch((cause) => {
       if (current) setError(cause.message || "Не удалось загрузить план покупки");
     });

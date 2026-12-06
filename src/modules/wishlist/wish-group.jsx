@@ -122,7 +122,7 @@ export function WishGroupTile({
   </>;
 }
 
-export function WishGroupDialog({ group, count, moveTargets, onRename, onMove, onDisband, viewerId, busy: itemBusy, children, ...props }) {
+export function WishGroupDialog({ group, count, moveTargets, onRename, onMove, onDisband, viewerId, shareUrl, busy: itemBusy, children, ...props }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(group.title);
   const [saving, setSaving] = useState(false);
@@ -149,6 +149,7 @@ export function WishGroupDialog({ group, count, moveTargets, onRename, onMove, o
     <WishGroupHeader
       group={group}
       viewerId={viewerId}
+      shareUrl={shareUrl}
       busy={busy || editing}
       title={editing ? <Input
         autoFocus value={title} disabled={busy} maxLength={60} aria-label="Название группы"

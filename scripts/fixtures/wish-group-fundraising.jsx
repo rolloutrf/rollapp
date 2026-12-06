@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "../../src/modules/runtime/api.js";
+import { SessionContext } from "../../src/modules/auth/session.jsx";
 import { GroupDialog } from "../../src/components/group-dialog";
 import { RollsWallet } from "../../src/modules/payments/rolls-wallet.jsx";
 import { WishGroupHeader } from "../../src/components/wish-group-fundraiser";
@@ -12,6 +13,7 @@ import "../../src/index.css";
 // Isolated component fixture; no database or HTTP API is used.
 const mode = new URLSearchParams(location.search).get("mode") || "owner";
 const viewerId = "fixture-user";
+const viewer = { id: viewerId, commercePreferences: { finance: true, fundraisers: true } };
 const group = { id: `fundraising-${mode}`, title: "Часы для путешествий", space: mode === "non-product" ? "places" : "products" };
 const paused = ["closed", "closed-owner"].includes(mode);
 let fund = ["empty", "hidden"].includes(mode) ? null : { id: `fund-${mode}`, raised: 250, target: 1000, contributors: 2, accepting: !paused, status: paused ? "closed" : "active" };
@@ -70,6 +72,7 @@ function Fixture() {
       group={group}
       viewerId={viewerId}
       shareToken="fixture token"
+      shareUrl={new URL(`?fundraiser=${group.id}`, location.href).href}
       request={request}
       description="6 желаний"
     />
@@ -88,7 +91,7 @@ api.get = async path => {
   throw new Error(`Unexpected fixture request: ${path}`);
 };
 
-createRoot(document.getElementById("root")).render(<MemoryRouter><Routes>
+createRoot(document.getElementById("root")).render(<SessionContext.Provider value={{ user: mode === "guest" ? null : viewer }}><MemoryRouter><Routes>
   <Route path="/" element={<Fixture />} />
-  <Route path="/app/rolls" element={<RollsWallet user={{ id: viewerId }} />} />
-</Routes></MemoryRouter>);
+  <Route path="/app/rolls" element={<RollsWallet user={viewer} />} />
+</Routes></MemoryRouter></SessionContext.Provider>);

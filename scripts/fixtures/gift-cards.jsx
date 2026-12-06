@@ -11,8 +11,9 @@ import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import "../../src/styles.css";
 import "../../src/index.css";
 
-const business = { id: "business", name: "Мастерская подарков и хорошего настроения", username: "studio", bio: "Делаем подарки для особых случаев." };
-const user = { id: "owner", name: "Владелец" };
+const commercePreferences = { finance: true, transfers: true, fundraisers: true, certificates: true, marketplace: true };
+const business = { id: "business", name: "Мастерская подарков и хорошего настроения", username: "studio", bio: "Делаем подарки для особых случаев.", commercePreferences };
+const user = { id: "owner", name: "Владелец", commercePreferences };
 const friend = { id: "friend", name: "Получатель подарочной карты", username: "friend" };
 const params = new URLSearchParams(location.search);
 const state = { balance: 100, cards: params.has("offers") ? [{id:"card-111111", balance:25, business}, {id:"card-222222", balance:25, business}, {id:"other-card", balance:100, business:{id:"other",name:"Другой бизнес",username:"other"}}] : params.has("cards") ? [{id:"first-card",balance:25,business},{id:"second-card",balance:50,business}] : [], calls: [], checkoutChecks: [], giftChecks: [], requests: new Map(), lost: false };

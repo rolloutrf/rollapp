@@ -37,10 +37,10 @@ function loadApi(apiKey) {
 function markerElement(marker) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = `rollapp-map-marker rollapp-map-marker--${marker.kind}`;
+  button.className = "rollapp-map-marker";
   button.title = marker.title;
   button.setAttribute("aria-label", marker.title);
-  if (marker.imageUrl && marker.kind === "friend") {
+  if (marker.imageUrl) {
     const image = document.createElement("img");
     image.src = marker.imageUrl;
     image.alt = "";
@@ -48,7 +48,7 @@ function markerElement(marker) {
     image.addEventListener("error", () => image.replaceWith(initial(marker.title)));
     button.append(image);
   } else {
-    button.append(initial(marker.kind === "place" ? "М" : marker.title));
+    button.append(initial(marker.title));
   }
   button.addEventListener("click", () => post("select", { markerId: marker.id }));
   return button;
@@ -63,7 +63,7 @@ function initial(title) {
 function fitMarkers(markers) {
   if (!map || !markers.length) return;
   if (markers.length === 1) {
-    map.setLocation({ center: markers[0].coordinates, zoom: markers[0].id === "self-estimate" ? 10 : 14, duration: 300 });
+    map.setLocation({ center: markers[0].coordinates, zoom: 14, duration: 300 });
     return;
   }
   const longitudes = markers.map(marker => marker.coordinates[0]);
@@ -77,7 +77,7 @@ function fitMarkers(markers) {
   });
 }
 
-async function render({ apiKey, markers = [], fit = false, focusSelf = false }) {
+async function render({ apiKey, markers = [], fit = false }) {
   try {
     const ymaps3 = await loadApi(apiKey);
     if (!map) {
@@ -95,30 +95,13 @@ async function render({ apiKey, markers = [], fit = false, focusSelf = false }) 
       map.addChild(entity);
       return entity;
     });
-    const self = focusSelf && markers.find(marker => marker.kind === "self");
-    if (self) { fitMarkers([self]); fitted = true; }
-    else if (markers.length && (!fitted || fit)) { fitMarkers(markers); fitted = true; }
-    showStatus(markers.length ? "" : "Добавьте любимые места или включите геопозицию друзей.");
+    if (markers.length && (!fitted || fit)) { fitMarkers(markers); fitted = true; }
+    showStatus(markers.length ? "" : "На карте пока нет друзей.");
     post("rendered", { markerCount: markers.length });
   } catch (error) {
     showStatus(error?.message || "Не удалось открыть карту");
     post("error", { message: error?.message || "Не удалось открыть карту" });
   }
-}
-
-async function estimateLocation(requestId) {
-  let coordinates = null;
-  try {
-    const ymaps3 = await apiPromise;
-    const position = await ymaps3.geolocation.getPosition({ timeout: 3000, maximumAge: 20_000 });
-    const [longitude, latitude] = position.coords;
-    if (Number.isFinite(longitude) && Math.abs(longitude) <= 180 && Number.isFinite(latitude) && Math.abs(latitude) <= 85.051129) {
-      coordinates = [longitude, latitude];
-    }
-  } catch {
-    // The manual picker is still available when Yandex cannot estimate a position.
-  }
-  post("network-position", { requestId, coordinates });
 }
 
 window.addEventListener("message", event => {
@@ -132,17 +115,13 @@ window.addEventListener("message", event => {
     post("picked-center", { requestId: event.data.requestId, coordinates: map?.center?.slice(0, 2), zoom: map?.zoom });
     return;
   }
-  if (event.data.type === "estimate-location") {
-    if (map && typeof event.data.requestId === "string") void estimateLocation(event.data.requestId);
-    return;
-  }
   if (event.data.type !== "friend-map") return;
   const apiKey = typeof event.data.apiKey === "string" ? event.data.apiKey : "";
   if (!apiKey) { showStatus("API Яндекс Карт не настроен"); return; }
   const markers = Array.isArray(event.data.markers)
     ? event.data.markers.filter(marker => Array.isArray(marker?.coordinates) && marker.coordinates.length === 2)
     : [];
-  void render({ apiKey, markers, fit: event.data.fit === true, focusSelf: event.data.focusSelf === true });
+  void render({ apiKey, markers, fit: event.data.fit === true });
 });
 
 window.addEventListener("beforeunload", () => map?.destroy());

@@ -12,6 +12,9 @@
 
 ## Central design-system ownership
 
+- In a desktop drawer header, place the Back arrow before the title through `DrawerSectionHeader`'s `startAction`. Reserve the trailing dismissal slot for the X close action. Native mobile forms keep Back in `MobileFormFooter`. Cover both placements in the owning browser smoke test.
+- Standalone web action buttons share the 24px corner radius in the product control layer in `src/index.css`. Keep calendar cells and content hit targets on their own geometry. The main enabled action in a drawer footer uses the default primary variant, including links, while secondary, destructive and disabled actions keep their semantic variants.
+
 - Strictly follow the installed shadcn/ui Base Nova design system for every Rollapp web UI change. Start with the existing shadcn primitive, documented composition, and shared Rollapp role from `docs/design-system.md`. Install missing primitives with the configured shadcn CLI. Check rendered layout, control geometry, and keyboard/focus behavior in both themes on desktop, mobile, and short viewports before calling a UI change complete.
 
 - List and day tiles share `ListTileContent` and `data-list-tile` CSS in `src/index.css`; never duplicate inline tile geometry or label/count font styles. Page actions retain 24px padding on both sides even with inline icons or loading spinners.
@@ -19,6 +22,7 @@
 - Follow `docs/design-system.md` for the shared shadcn Base Nova component/role map. Similar elements must share their role owner, geometry, state styling and keyboard/focus behavior. Change that owner and all consumers together; update the contract and its full checks. Keep product variants outside upstream primitives.
 - All in-flow page toolbar text actions use `PageActionButton`; never restore a local Button `shape` prop or per-page height/padding/radius. Collection settings use the independent `WishListNavigation` action on each tile. Preserve the current selection when opening or modifying a different tile, restore focus when the opener remains, and hide settings in read-only views. `test:ui` and `test:action-rails` guard this behavior.
 - Full consistency audits include `test:contact-notes` through `check:comprehensive`; partial case/viewport or report-review settings are diagnostic only.
+- In web profile settings, «Разделы» uses the shared `ProfileSectionSwitches` for spheres, planning, and the five finance and marketplace visibility preferences. Retain the owner's operations and in-flight recovery data when a feature is hidden. Verify saving, keyboard access, and restoration in `test:profile`.
 - Notifications use shadcn line Tabs in a 48px `ControlBar`, Item rows and Field/Switch settings. The inbox and reminder editor use the shared `DrawerBody` inset and scroll behavior, with `DrawerFooter` outside the scrollport. On native mobile reminder forms the document owns scrolling. Verify both panels together through the full `test:notifications` matrix.
 - Check feature-disabled and single-option states as part of UI work. Floating actions pack the rendered controls with 8px gaps and reserve scroll clearance for the actual stack. Render the sphere switcher only when at least two spheres are available, and reclaim its mobile grid column when absent. Verify optional controls, alignment and the retained section selector in `test:controls` and `test:notifications`.
 

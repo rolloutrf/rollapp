@@ -331,7 +331,7 @@ struct RollappListTileBackground: View {
 
 struct RollappListTileSettingsGlyph: View {
     var body: some View {
-        Image(systemName: "ellipsis").font(.system(size: 14))
+        RollappGlyph(symbol: "ellipsis")
             .frame(width: RollappStyle.control, height: RollappStyle.control)
             .contentShape(Rectangle())
     }
@@ -359,6 +359,7 @@ struct ListTile: View {
         .accessibilityLabel(tile.title)
         .accessibilityValue(tile.wishes.count.formatted())
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("wishlist-list-tile-" + tile.id)
         .modifier(RollappListTileReordering(move: move, id: tile.id))
         .overlay(alignment: .topTrailing) {
             if let list = tile.list, let settings {
@@ -751,20 +752,9 @@ struct WishCard: View {
     @State private var copiedChannel = false
     @State private var working = false
     @State private var confirmingDelete = false
-    @State private var ownerSheet: OwnerSheet?
+    @State private var newListSpace: WishSpace?
+    @State private var sale: NativeSaleRoute?
     @State private var notice: String?
-
-    private enum OwnerSheet: Identifiable {
-        case list(WishSpace)
-        case sale(NativeSaleRoute)
-
-        var id: String {
-            switch self {
-            case let .list(space): "list/" + space.rawValue
-            case let .sale(route): "sale/" + route.id
-            }
-        }
-    }
 
     private var accountID: String? {
         guard case let .signedIn(account) = store.session else { return nil }
@@ -834,16 +824,16 @@ struct WishCard: View {
                     dragSource: dragSource, open: openWish) { options() }
             }
         }
-        .sheet(item: $ownerSheet) { destination in
+        .fullScreenCover(item: $newListSpace) { space in
             if let owner = currentOwner {
-                switch destination {
-                case let .list(space):
-                    WishListForm(list: nil, space: space, expectedAccountID: owner.account.id) { created in
-                        attach(created, owner: owner)
-                    }
-                case let .sale(route):
-                    NativeSaleSheet(route: route) { _ in reloadAfterSale(owner) }
+                WishListForm(list: nil, space: space, expectedAccountID: owner.account.id) { created in
+                    attach(created, owner: owner)
                 }
+            }
+        }
+        .sheet(item: $sale) { route in
+            if let owner = currentOwner {
+                NativeSaleSheet(route: route) { _ in reloadAfterSale(owner) }
             }
         }
         .alert("Удалить желание?", isPresented: $confirmingDelete, presenting: currentOwner) { owner in
@@ -871,7 +861,8 @@ struct WishCard: View {
             if !Task.isCancelled { notice = nil }
         }
         .onChange(of: accountID) { _, _ in
-            ownerSheet = nil
+            newListSpace = nil
+            sale = nil
             confirmingDelete = false
             notice = nil
             error = nil
@@ -950,7 +941,7 @@ struct WishCard: View {
             let label = current.sale?.active == true ? "Изменить объявление" :
                 current.sale == nil ? "Выставить на продажу" : "Продолжить продажу"
             Button(label, systemImage: "tag") {
-                ownerSheet = .sale(.init(space: category, wishID: wish.id, expectedAccountID: owner.account.id))
+                sale = .init(space: category, wishID: wish.id, expectedAccountID: owner.account.id)
             }
             .disabled(busy)
         }
@@ -1026,7 +1017,7 @@ struct WishCard: View {
     private func listOptions(_ owner: NativeWishCardOwner, membership: NativeWishDetailMembership, space: WishSpace) -> some View {
         Menu {
             if owner.shareToken == nil {
-                Button("Новый список", systemImage: "list.bullet.badge.plus") { ownerSheet = .list(space) }.disabled(busy)
+                Button("Новый список", systemImage: "list.bullet.badge.plus") { newListSpace = space }.disabled(busy)
             }
             let allowed = owner.shareToken.map { _ in Set(owner.lists.map(\.id)) }
             let lists = membership.lists.filter { list in
@@ -1417,21 +1408,26 @@ struct NativeManagedWishGroupTile: View {
 }
 
 enum WishlistEditorRoute: Identifiable {
-    case list(WishListInfo?, WishSpace)
     case announcement(NativeAnnouncement?)
     case sale(NativeSaleRoute)
 
     var id: String {
         switch self {
-        case let .list(list, _): "list/" + (list?.id ?? "new")
         case let .announcement(item): "announcement/" + (item?.id ?? "new")
         case let .sale(route): "sale/" + route.id
         }
     }
 }
 
+struct NativeWishListFormRoute: Identifiable {
+    let list: WishListInfo?
+    let space: WishSpace
+    var id: String { list?.id ?? "new/" + space.rawValue }
+}
+
 struct WishListForm: View {
     @EnvironmentObject private var store: RollappStore
+    @Environment(\.dismiss) private var dismiss
     let list: WishListInfo?
     let space: WishSpace
     let expectedAccountID: String?
@@ -1440,6 +1436,9 @@ struct WishListForm: View {
     @State private var title: String
     @State private var description: String
     @State private var privacy: String
+    @State private var working = false
+    @State private var confirmingDelete = false
+    @State private var error: String?
 
     init(list: WishListInfo?, space: WishSpace, expectedAccountID: String? = nil,
          didDelete: ((String) -> Void)? = nil, didSave: @escaping (WishListInfo) -> Void) {
@@ -1453,23 +1452,28 @@ struct WishListForm: View {
         _privacy = State(initialValue: list?.privacy ?? "public")
     }
 
+    private var busy: Bool { working || store.isSaving || store.isRefreshing }
+    private var valid: Bool { !title.trimmed.isEmpty && title.trimmed.count <= 80 && description.trimmed.count <= 300 }
+    private var canDelete: Bool { (store.board?.lists.count ?? 0) > 1 }
+
     var body: some View {
-        RollappForm(title: list == nil ? "Создать список" : "Изменить список",
-                    saveLabel: list == nil ? "Создать список" : "Сохранить",
-                    valid: !title.trimmed.isEmpty && title.trimmed.count <= 80 && description.trimmed.count <= 300,
-                    delete: deleteAction, deleteEnabled: (store.board?.lists.count ?? 0) > 1,
-                    deleteLabel: "Удалить список", deleteTitle: list.map { "Удалить «\($0.title)»?" },
-                    deleteMessage: "Желания из этого списка останутся в вашем общем списке. Отменить удаление списка не получится.") {
-            Section {
+        NativeCollectionFormSurface(title: list == nil ? "Создать список" : "Изменить список",
+            subtitle: list == nil ? "Задайте название, описание и приватность нового списка."
+                : "Измените название, описание и приватность списка.",
+            busy: busy, closeLabel: "Закрыть настройки списка", close: { dismiss() },
+            identifierPrefix: "wishlist-list", compactSheet: true) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Название")
                     TextField("Название", text: $title, prompt: Text("Например, Новоселье"))
                         .accessibilityIdentifier("wishlist-list-name")
+                        .rollappWishInput()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Описание")
                     TextField("Описание", text: $description, prompt: Text("Расскажите друзьям о списке"), axis: .vertical)
                         .lineLimit(2...6)
+                        .rollappWishInput()
                 }
                 Toggle(isOn: Binding(get: { privacy == "private" }, set: { privacy = $0 ? "private" : "public" })) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -1478,12 +1482,34 @@ struct WishListForm: View {
                             .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                     }
                 }
-            } header: {
-                Text(list == nil ? "Задайте название, описание и приватность нового списка."
-                                 : "Измените название, описание и приватность списка.")
-                    .textCase(nil)
+                .frame(minHeight: RollappStyle.control)
             }
-        } save: {
+            .disabled(busy)
+        } actions: { _ in
+            Button(list == nil ? "Создать список" : "Сохранить", action: save)
+                .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                .accessibilityIdentifier("wishlist-list-save")
+                .disabled(busy || !valid)
+            if list != nil && didDelete != nil && expectedAccountID != nil {
+                Button { confirmingDelete = true } label: { RollappControl(symbol: "trash", destructive: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Удалить список")
+                    .accessibilityIdentifier("wishlist-list-delete")
+                    .disabled(busy || !canDelete)
+            }
+        }
+        .alert("Удалить «\(list?.title ?? "")»?", isPresented: $confirmingDelete) {
+            Button("Отмена", role: .cancel) {}
+            Button("Удалить", role: .destructive, action: delete)
+        } message: {
+            Text("Желания из этого списка останутся в вашем общем списке. Отменить удаление списка не получится.")
+        }
+        .rollappError($error)
+    }
+
+    private func save() {
+        guard valid else { return }
+        perform {
             let saved = try await store.saveList(.init(title: title.trimmed, description: description.trimmed,
                                                        privacy: privacy, space: list == nil ? space.rawValue : nil),
                                                  id: list?.id, expectedAccountID: expectedAccountID)
@@ -1491,11 +1517,21 @@ struct WishListForm: View {
         }
     }
 
-    private var deleteAction: (() async throws -> Void)? {
-        guard let list, let expectedAccountID, let didDelete else { return nil }
-        return {
+    private func delete() {
+        guard canDelete, let list, let expectedAccountID, let didDelete else { return }
+        perform {
             try await store.deleteList(list, expectedAccountID: expectedAccountID)
             didDelete(list.id)
+        }
+    }
+
+    private func perform(_ operation: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do { try await operation(); dismiss() }
+            catch { self.error = error.localizedDescription }
         }
     }
 }

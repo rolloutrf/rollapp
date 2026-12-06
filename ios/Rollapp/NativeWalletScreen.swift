@@ -486,7 +486,7 @@ private struct NativeRollTransferScreen: View {
                 intent = .init(recipient: recipient, amount: amount, note: note.trimmed,
                                idempotencyKey: UUID().uuidString.lowercased())
             }
-            .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+            .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             .disabled(recipient == nil || numericAmount == nil || note.count > 280)
         }
     }
@@ -498,15 +498,15 @@ private struct NativeRollTransferScreen: View {
             summary("Сумма", "\(intent.amount) роллов")
             if !intent.note.isEmpty { summary("Комментарий", intent.note) }
             if pendingExists {
-                Button("Проверить перевод", systemImage: "arrow.clockwise") { Task { await check(intent) } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Проверить перевод") { Task { await check(intent) } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 Button("Повторить отправку", systemImage: "paperplane") { Task { await send(intent) } }
                     .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
                 Button("Отменить восстановление", role: .destructive) { clear(); self.intent = nil }
                     .frame(maxWidth: .infinity, minHeight: 48)
             } else {
-                Button("Перевести", systemImage: "paperplane") { Task { await send(intent) } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Перевести") { Task { await send(intent) } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 Button("Назад") { self.intent = nil }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
             }
         }

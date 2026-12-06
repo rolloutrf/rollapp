@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CreditCard } from "lucide-react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +11,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { api } from "@/modules/runtime/api.js";
 import { issueVirtualCard, purchaseWithVirtualCard } from "@/lib/virtual-card-emulator";
 
-export function FundraiserVirtualCard({ fundraiser, ownerId, groupTitle, busy, children }) {
+export function FundraiserVirtualCard({ fundraiser, ownerId, groupTitle, busy, financeAction, children }) {
   const [card, setCard] = useState(null);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
@@ -62,7 +61,7 @@ export function FundraiserVirtualCard({ fundraiser, ownerId, groupTitle, busy, c
     </CardHeader>
     <CardContent className="rollapp-body flex min-w-0 flex-col gap-4">
       <p>Пробные покупки используют отдельный тестовый баланс.</p>
-      <Link className="w-fit underline underline-offset-4" to="/app/rolls">Открыть «Финансы»</Link>
+      {financeAction}
       {card && <>
         <div className="flex min-w-0 flex-col gap-2"><span className="text-caption text-muted-foreground">Тестовая карта · {card.id.slice(-8)}</span><strong>{formatRolls(card.balance)} · тестовый баланс</strong></div>
         <form id={purchaseForm} className="flex min-w-0 flex-col gap-3" onSubmit={event => { event.preventDefault(); if (valid && ready && !busy && !intent) { setSuccess(""); setIntent({ merchant: merchant.trim(), amount: value, idempotencyKey: crypto.randomUUID() }); } }}>

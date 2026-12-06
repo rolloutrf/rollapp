@@ -22,6 +22,6 @@ echo 'PASS native macOS source audit and Swift parse'
 stage="$(mktemp -d "${TMPDIR:-/tmp}/rollapp-macos-check.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 xcrun --sdk macosx swiftc -parse-as-library -module-cache-path "$stage/ModuleCache" \
-  "$root/macos/Wishlist.swift" "$root/macos/tests/WishListDraftChecks.swift" \
+  "$root/macos/WishlistModels.swift" "$root/macos/tests/WishListDraftChecks.swift" \
   -o "$stage/wish-list-draft-checks"
 "$stage/wish-list-draft-checks"
