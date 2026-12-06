@@ -11,6 +11,7 @@ import { brandCatalogPath } from "@/modules/catalog-marketplace/catalog-brands.j
 import { APP_ORDERS_PATH, APP_STORE_PATH, APP_WISH_CATALOG_PATH, APP_WISH_OFFERS_PATH, APP_WISH_SALES_PATH } from "../shell/app-routing.js";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { profilePublicationSection, publicSpacePath } from "../../../shared/modules/profile/profile-links.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { PageActionButton } from "@/components/page-action-button";
 import { useSession } from "../auth/session.jsx";
 
@@ -33,7 +34,7 @@ export function WishlistSectionNavigation({ user }) {
     { to: wishlistPublicationPath(space), active: path === APP_HOME && !publication, label: "Вишлист", title: "Вишлист", icon: Gift },
     { to: `${APP_WISH_CATALOG_PATH}?${tab}`, active: path === APP_WISH_CATALOG_PATH && !brands, label: "Открыть ленту", title: "Лента", icon: Newspaper },
     { to: brandCatalogPath(space), active: path === APP_WISH_CATALOG_PATH && brands, label: "Открыть каталог брендов", title: "Каталог брендов", icon: ShoppingBag },
-    ...(marketplaceSpace ? [{ to: `${APP_STORE_PATH}?${tab}`, active: path === APP_STORE_PATH || path === APP_ORDERS_PATH, label: "Открыть магазин", title: "Магазин", icon: Store }] : []),
+    ...(marketplaceSpace && isCommerceFeatureEnabled(user, "marketplace") ? [{ to: `${APP_STORE_PATH}?${tab}`, active: path === APP_STORE_PATH || path === APP_ORDERS_PATH, label: "Открыть магазин", title: "Магазин", icon: Store }] : []),
     { to: `${APP_WISH_OFFERS_PATH}?${tab}`, active: path === APP_WISH_OFFERS_PATH, label: "Открыть предложения", title: "Предложения", icon: Send },
   ];
   if (isWishSaleSpace(space) && canManageWishSales(user, space)) {

@@ -224,7 +224,7 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             <FieldGroup>
-              <Field><FieldLabel htmlFor={`${id}-title`}>{subscriptions ? "Сервис" : birthdays ? "Имя" : "Название"}</FieldLabel><Input id={`${id}-title`} required maxLength={200} placeholder={subscriptions ? "Например, Яндекс Плюс" : birthdays ? "Например, Анна" : "Что нужно сделать?"} value={form.title} onChange={(e) => change("title", e.target.value)} /></Field>
+              <Field><FieldLabel htmlFor={`${id}-title`}>{subscriptions ? "Сервис" : birthdays ? "Имя" : "Название"}</FieldLabel><Input id={`${id}-title`} required maxLength={200} placeholder={subscriptions ? "Например, Яндекс Плюс" : birthdays ? undefined : "Что нужно сделать?"} value={form.title} onChange={(e) => change("title", e.target.value)} /></Field>
               {subscriptions ? <>
                 <div className="grid grid-cols-2 gap-4">
                   <Field>

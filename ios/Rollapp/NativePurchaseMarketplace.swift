@@ -216,7 +216,7 @@ struct NativePurchaseMarketplace<Layout: View>: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(offer.marketplace + (best ? " · Лучшее" : ""))
                         .font(RollappStyle.font(16, weight: 650))
-                    aside(offer.title)
+                    aside(offer.title).lineLimit(1).truncationMode(.tail)
                     let delivery = [offer.seller?.nonempty, offer.delivery?.nonempty].compactMap { $0 }.joined(separator: " · ")
                     if !delivery.isEmpty { aside(delivery) }
                 }

@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { registerWishGroupFundraisingRoutes } from "./wish-group-fundraising.js";
 import { ROLLS_MAX_BALANCE } from "../shared/modules/payments/rolls.js";
+import { readRollWallet } from "./modules/history/wallet-history.js";
+import { readRollTransferStatus, transferRolls } from "./modules/payments/rolls.js";
 
 test("group fundraising uses existing production schema; all test data and transfers roll back", { skip: process.env.ROLLAPP_TEST_GROUP_FUNDRAISING !== "1" }, async t => {
   const { productionRollsDatabase } = await import("../scripts/rolls-database.mjs");
@@ -17,6 +19,7 @@ test("group fundraising uses existing production schema; all test data and trans
     // Do not initialize/migrate production, even inside a rolled-back test.
     await client.query("SELECT id,group_id,target FROM wish_group_fundraisers LIMIT 0");
     await client.query("SELECT transaction_id FROM wish_group_contributions LIMIT 0");
+    await client.query("SELECT id,fundraiser_id,contribution_id,kind,amount FROM wish_group_fundraiser_reserves LIMIT 0");
     const [owner, donor, stranger, listId, groupId, wishId] = Array.from({ length: 6 }, () => randomUUID());
     for (const id of [owner, donor, stranger]) {
       await client.query("INSERT INTO users (id,email,username,name,password_hash) VALUES ($1,$2,$3,$4,'unusable')", [id, `${id}@fundraising.invalid`, `fund-${id}`, "Fundraising verification"]);
@@ -32,7 +35,7 @@ test("group fundraising uses existing production schema; all test data and trans
     app.use((req, res, next) => { if (req.headers["x-test-user"]) req.user = { id: req.headers["x-test-user"] }; next(); });
     let savepoint = 0;
     registerWishGroupFundraisingRoutes(app, {
-      query: (...args) => client.query(...args),
+      readTransaction: callback => callback(client),
       requireAuth: (req, res, next) => req.user ? next() : res.status(401).json({ error: "Authentication required" }),
       transaction: async callback => {
         const name = `fundraising_${++savepoint}`;
@@ -67,9 +70,13 @@ test("group fundraising uses existing production schema; all test data and trans
       const first = await call("POST", `${endpoint}/contributions`, input, donor);
       assert.equal(first.status, 201); assert.equal(first.fundraiser.raised, 100); assert.equal(first.fundraiser.contributors, 1);
       const after = await balances();
-      assert.equal(Number(after.find(row => row.user_id === owner).balance), 600);
+      assert.equal(Number(after.find(row => row.user_id === owner).balance), 500);
       assert.equal(Number(after.find(row => row.user_id === donor).balance), 400);
-      assert.equal(after.reduce((sum, row) => sum + Number(row.balance), 0), before.reduce((sum, row) => sum + Number(row.balance), 0));
+      const { account } = await call("GET");
+      assert.equal(account.balance, 100);
+      assert.equal(account.card, null);
+      assert.equal((await call("GET", endpoint, undefined, donor)).account, undefined);
+      assert.equal(after.reduce((sum, row) => sum + Number(row.balance), account.balance), before.reduce((sum, row) => sum + Number(row.balance), 0));
       const replay = await call("POST", `${endpoint}/contributions`, input, donor);
       assert.equal(replay.status, 200); assert.equal(replay.id, first.id); assert.equal(replay.replayed, true);
       assert.deepEqual(await balances(), after);
@@ -77,6 +84,9 @@ test("group fundraising uses existing production schema; all test data and trans
       assert.equal(conflict.code, "IDEMPOTENCY_CONFLICT"); assert.deepEqual(await balances(), after);
       const ledger = await client.query("SELECT kind,amount::int,note FROM roll_transactions WHERE id=$1", [first.id]);
       assert.deepEqual(ledger.rows[0], { kind: "transfer", amount: 100, note: "Сбор «Часы»" });
+      assert.equal(await readRollTransferStatus(client, donor, input.idempotencyKey), null);
+      await assert.rejects(transferRolls(client, donor, { ...input, recipientId: owner, note: ledger.rows[0].note }),
+        { code: "IDEMPOTENCY_CONFLICT" });
     });
     await t.test("self, insufficient balance, target overflow and closed fund cannot debit wallets", async () => {
       const before = await balances();
@@ -86,11 +96,14 @@ test("group fundraising uses existing production schema; all test data and trans
       }
       assert.equal((await call("PATCH", endpoint, { target: 99, accepting: true })).code, "TARGET_BELOW_RAISED");
       await client.query("SAVEPOINT recipient_limit");
-      await client.query("UPDATE roll_wallets SET balance=$1 WHERE user_id=$2", [ROLLS_MAX_BALANCE, owner]);
-      const limited = await balances();
-      assert.equal((await call("POST", `${endpoint}/contributions`, { amount: 1, idempotencyKey: randomUUID() }, donor)).code, "RECIPIENT_BALANCE_LIMIT");
-      assert.deepEqual(await balances(), limited);
-      await client.query("ROLLBACK TO SAVEPOINT recipient_limit");
+      try {
+        await client.query("UPDATE roll_wallets SET balance=$1 WHERE user_id=$2", [ROLLS_MAX_BALANCE, owner]);
+        assert.equal((await call("POST", `${endpoint}/contributions`, { amount: 1, idempotencyKey: randomUUID() }, donor)).status, 201);
+        assert.equal(Number((await balances()).find(row => row.user_id === owner).balance), ROLLS_MAX_BALANCE);
+        assert.equal((await call("GET")).account.balance, 101);
+      } finally {
+        await client.query("ROLLBACK TO SAVEPOINT recipient_limit");
+      }
       assert.equal((await call("PATCH", endpoint, { target: 1000, accepting: false })).fundraiser.status, "closed");
       assert.equal((await call("POST", `${endpoint}/contributions`, { amount: 1, idempotencyKey: randomUUID() }, donor)).code, "FUNDRAISER_CLOSED");
       assert.equal((await call("POST", `${endpoint}/contributions`, input, donor)).status, 200);
@@ -115,14 +128,77 @@ test("group fundraising uses existing production schema; all test data and trans
       await client.query("UPDATE wishlists SET privacy='public' WHERE id=$1", [listId]);
       assert.deepEqual(await balances(), before);
     });
+    await t.test("legacy contributions require owner confirmation and sufficient available rolls before issuing a card", async () => {
+      const { fundraiser } = await call("GET");
+      const reserve = `${endpoint}/reserve-legacy`;
+      await client.query("SAVEPOINT legacy_fundraiser");
+      try {
+        const idempotencyKey = randomUUID();
+        const transfer = await transferRolls(client, donor, { recipientId: owner, amount: 100, idempotencyKey });
+        await client.query("INSERT INTO wish_group_contributions (transaction_id,fundraiser_id,sender_id,idempotency_key) VALUES ($1,$2,$3,$4)",
+          [transfer.id, fundraiser.id, donor, idempotencyKey]);
+        await call("PATCH", endpoint, { target: 200, accepting: true });
+        const awaiting = (await call("GET")).account;
+        assert.equal(awaiting.status, "awaiting_funds");
+        assert.equal(awaiting.legacyAmount, 100);
+        assert.equal(awaiting.card, null);
+        assert.equal((await call("POST", reserve, { amount: 100 }, donor)).status, 404);
+        assert.equal((await call("POST", reserve, { amount: 99 })).code, "FUNDRAISER_AMOUNT_CHANGED");
+        await client.query("SAVEPOINT legacy_spent");
+        await client.query("UPDATE roll_wallets SET balance=99 WHERE user_id=$1", [owner]);
+        assert.equal((await call("POST", reserve, { amount: 100 })).code, "INSUFFICIENT_ROLLS");
+        assert.deepEqual((await call("GET")).account, awaiting);
+        await client.query("ROLLBACK TO SAVEPOINT legacy_spent");
+        const funded = await call("POST", reserve, { amount: 100 });
+        assert.equal(funded.account.balance, 200);
+        assert.equal(funded.fundraiser.accepting, false);
+        assert.equal(funded.account.card.id, `TEST-${fundraiser.id}`);
+        assert.deepEqual((await call("POST", reserve, { amount: 100 })).account, funded.account);
+        assert.equal(Number((await balances()).find(row => row.user_id === owner).balance), 500);
+      } finally {
+        await client.query("ROLLBACK TO SAVEPOINT legacy_fundraiser");
+      }
+    });
+    await t.test("only the owner can release a partial archived reserve and a repeat does not credit again", async () => {
+      const { account } = await call("GET");
+      const release = `/api/rolls/fundraiser-accounts/${account.id}/release`;
+      await client.query("SAVEPOINT archived_fundraiser");
+      try {
+        assert.equal((await call("POST", release)).code, "FUNDRAISER_NOT_ARCHIVED");
+        await client.query("DELETE FROM wish_groups WHERE id=$1", [groupId]);
+        assert.equal((await call("POST", release, undefined, donor)).status, 404);
+        const archived = (await readRollWallet(client, owner)).fundraiserAccounts[0];
+        assert.equal(archived.status, "archived");
+        assert.equal(archived.balance, 100);
+        const released = await call("POST", release);
+        assert.equal(released.account.balance, 0);
+        assert.deepEqual((await call("POST", release)).account, released.account);
+        const wallet = await readRollWallet(client, owner);
+        assert.equal(wallet.balance, 600);
+        assert.equal(wallet.transactions.filter(item => item.kind === "fundraiser_release").length, 1);
+      } finally {
+        await client.query("ROLLBACK TO SAVEPOINT archived_fundraiser");
+      }
+    });
     await t.test("completion stops further payments; group deletion preserves contributions and wallet history", async () => {
       await call("PATCH", endpoint, { target: 200, accepting: true });
       const final = await call("POST", `${endpoint}/contributions`, { amount: 100, idempotencyKey: randomUUID() }, donor);
       assert.equal(final.fundraiser.status, "completed"); assert.equal(final.fundraiser.contributors, 1);
+      assert.equal(final.fundraiser.accepting, false);
+      const { account } = await call("GET");
+      assert.equal(account.balance, 200);
+      assert.deepEqual(account.card, { id: `TEST-${final.fundraiser.id}`, provider: "emulator" });
+      assert.equal((await call("PATCH", endpoint, { target: 300, accepting: true })).code, "FUNDRAISER_FUNDED");
+      const wallet = await readRollWallet(client, owner);
+      assert.deepEqual(wallet.fundraiserAccounts, [account]);
+      assert.equal(wallet.transactions.filter(item => item.kind === "fundraiser_reserve").length, 2);
+      assert.deepEqual((await readRollWallet(client, donor)).fundraiserAccounts, []);
       assert.equal((await call("POST", `${endpoint}/contributions`, { amount: 1, idempotencyKey: randomUUID() }, stranger)).code, "FUNDRAISER_CLOSED");
       await client.query("DELETE FROM wish_groups WHERE id=$1", [groupId]);
       const archived = await client.query("SELECT group_id FROM wish_group_fundraisers WHERE id=$1", [final.fundraiser.id]);
       assert.equal(archived.rows[0].group_id, null);
+      assert.deepEqual((await readRollWallet(client, owner)).fundraiserAccounts, [account]);
+      assert.equal((await call("POST", `/api/rolls/fundraiser-accounts/${account.id}/release`)).code, "FUNDRAISER_NOT_ARCHIVED");
       assert.equal((await client.query("SELECT transaction_id FROM wish_group_contributions WHERE fundraiser_id=$1", [final.fundraiser.id])).rowCount, 2);
       assert.equal((await client.query("SELECT id FROM roll_transactions WHERE id=$1", [final.id])).rowCount, 1);
     });

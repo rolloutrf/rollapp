@@ -9,7 +9,8 @@ export async function readRollAccountingSources(client) {
            to_regclass('reward_needs') IS NOT NULL AS needs,
            to_regclass('reward_need_offers') IS NOT NULL AS need_offers,
            to_regclass('reward_need_entries') IS NOT NULL AS need_entries,
-           to_regclass('business_personal_offers') IS NOT NULL AS personal_offers
+           to_regclass('business_personal_offers') IS NOT NULL AS personal_offers,
+           to_regclass('wish_group_fundraiser_reserves') IS NOT NULL AS fundraiser_accounts
   `);
   if (sources.cards !== sources.card_events ||
       sources.needs !== sources.need_offers || sources.needs !== sources.need_entries) {
@@ -17,7 +18,7 @@ export async function readRollAccountingSources(client) {
   }
   return {
     gifts: sources.cards, rewards: sources.need_entries, personalOffers: sources.personal_offers,
-    marketplace: await hasMarketplaceSettlementSchema(client),
+    marketplace: await hasMarketplaceSettlementSchema(client), fundraiserAccounts: sources.fundraiser_accounts,
   };
 }
 
@@ -25,7 +26,7 @@ export async function readRollAccountingSources(client) {
 // post to the card's journal. Only ordinary orders debit the wallet separately.
 const ordinaryOrder = "delivery->>'personalOfferId' IS NULL AND delivery->>'giftCardId' IS NULL";
 
-export function rollWalletEntries({ gifts, rewards, marketplace }) {
+export function rollWalletEntries({ gifts, rewards, marketplace, fundraiserAccounts }) {
   return `
     SELECT id,kind,recipient_id AS account_id,sender_id AS person_id,amount,note,
            NULL::text AS subject,created_at,'incoming' AS direction
@@ -69,6 +70,10 @@ export function rollWalletEntries({ gifts, rewards, marketplace }) {
     UNION ALL
     SELECT 'market-sale:' || id,'market_sale',seller_id,NULL,amount,'',item_title,closed_at,'incoming'
       FROM roll_marketplace_orders WHERE status='released'` : ""}
+    ${fundraiserAccounts ? `UNION ALL
+    SELECT 'fundraiser:' || r.id,'fundraiser_' || r.kind,f.owner_id,NULL,r.amount,'',f.title,r.created_at,
+      CASE r.kind WHEN 'reserve' THEN 'outgoing' ELSE 'incoming' END
+      FROM wish_group_fundraiser_reserves r JOIN wish_group_fundraisers f ON f.id=r.fundraiser_id` : ""}
 
   `;
 }
@@ -108,12 +113,14 @@ export const openMarketplaceReserves = `
 
 // Each holding belongs to one participant. Pending sales are attributed to
 // the person who funded the reserve until the sale is released.
-export function rollHoldingPositions({ gifts, rewards, marketplace }) {
+export function rollHoldingPositions({ gifts, rewards, marketplace, fundraiserAccounts }) {
   return `
     SELECT user_id AS account_id,balance AS amount,'wallet' AS source FROM roll_wallets
     ${gifts ? "UNION ALL SELECT owner_id,balance,'card' FROM business_gift_cards" : ""}
     ${rewards ? `UNION ALL SELECT user_id,amount,'reward' FROM (${openRewardReserves}) reserves` : ""}
     ${marketplace ? `UNION ALL SELECT buyer_id,amount,'order' FROM (${openMarketplaceReserves}) reserves` : ""}
+    ${fundraiserAccounts ? `UNION ALL SELECT f.owner_id,SUM(CASE r.kind WHEN 'reserve' THEN r.amount ELSE -r.amount END),'fundraiser'
+      FROM wish_group_fundraiser_reserves r JOIN wish_group_fundraisers f ON f.id=r.fundraiser_id GROUP BY f.owner_id` : ""}
   `;
 }
 

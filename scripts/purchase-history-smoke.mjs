@@ -35,7 +35,7 @@ const browser = await chromium.launch(browserLaunchOptions());
 
 async function checkJournal(page, viewport, surface) {
   const tabs = page.getByRole("tablist", { name: "Разделы финансов" });
-  const wallet = page.getByRole("tabpanel", { name: "Кошелёк", exact: true });
+  const wallet = page.getByRole("region", { name: "Кошелёк", exact: true });
   const balance = wallet.getByRole("region", { name: "Баланс роллов" });
   await balance.waitFor();
   await balance.locator("[data-rolls-balance] strong").waitFor();
@@ -59,18 +59,10 @@ async function checkJournal(page, viewport, surface) {
       && Math.abs(center(amount) - axis) < 1 && Math.abs(center(control) - axis) < 1
       && control.top >= amount.bottom;
   }), `Centered wallet balance and transfer arrow at ${surface} ${viewport.width}px`);
-  assert.deepEqual(await tabs.getByRole("tab").allTextContents(), ["Кошелёк", "Покупки"]);
+  assert.equal(await tabs.count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Импорт покупок", exact: true }).count(), 0);
+  assert.equal(await page.evaluate(() => window.purchaseReads || 0), 0);
   assert.equal(await wallet.getByRole("link", { name: "Заказы и продажи" }).count(), 0);
-  if (surface === "wallet") {
-    await tabs.getByRole("tab", { name: "Покупки", exact: true }).click();
-    assert.equal(new URL(page.url()).searchParams.get("finance"), "purchases");
-    await balance.waitFor({ state: "hidden" });
-    await page.goBack();
-    await balance.waitFor();
-    await page.goForward();
-    await tabs.getByRole("tab", { name: "Покупки", selected: true }).waitFor();
-    await tabs.getByRole("tab", { name: "Кошелёк", exact: true }).click();
-  }
   const journal = wallet.getByRole("region", { name: "История операций" });
   await journal.waitFor();
   assert.equal(await wallet.getByRole("button", { name: /^(Журнал|Обзор|Сводка по роллам)$/ }).count(), 0);
@@ -280,10 +272,6 @@ try {
     await page.route("**/api/**", (route) => { errors.push("Unexpected API request from fixture"); return route.abort(); });
     await page.goto(smokeOrigin(server) + fixture, { waitUntil: "commit" });
     const shortMobile = width === 390 && height === 400;
-    if (shortMobile) await page.evaluate(() => {
-      window.rejectDestinationLoad = true;
-      window.rejectPurchaseSave = true;
-    });
     await page.getByRole("navigation", { name: "Разделы Вишлиста" }).waitFor({ timeout: 90_000 });
     assert.equal(await page.getByRole("button", { name: "Импорт покупок" }).count(), 0);
     await page.getByRole("button", { name: "Профиль", exact: true }).click();
@@ -291,8 +279,11 @@ try {
     await checkJournal(page, { width, height }, "drawer");
     await checkTransfers(page, { width, height, surface: "drawer" });
     await page.evaluate(() => sessionStorage.removeItem("purchase-history-transfer-fixture"));
-    const purchaseTab = page.getByRole("tab", { name: "Покупки", exact: true });
-    await purchaseTab.click();
+    await page.goto(smokeOrigin(server) + fixture + "?import");
+    if (shortMobile) await page.evaluate(() => {
+      window.rejectDestinationLoad = true;
+      window.rejectPurchaseSave = true;
+    });
     const open = page.getByRole("button", { name: "Импорт покупок" });
     const trigger = await open.evaluate((node) => {
       const css = getComputedStyle(node);
@@ -303,7 +294,7 @@ try {
     assert(await open.evaluate((node) => {
       const box = node.getBoundingClientRect();
       return box.left < innerWidth - 25 && box.right > 25;
-    }), "Import action should be visible within the finance surface");
+    }), "Import action should be visible");
     await open.click();
     const heading = page.getByRole("heading", { name: "Импорт покупок" });
     await heading.waitFor();
@@ -409,27 +400,11 @@ try {
     }
     await heading.waitFor({ state: "hidden" });
     await open.waitFor();
-    assert.equal(await purchaseTab.getAttribute("aria-selected"), "true");
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Импорт покупок");
     assert.deepEqual(errors, []);
     const expectRetry = width === 390 || width === 1440;
-    await page.goto(smokeOrigin(server) + fixture + `?wallet&finance=activity${expectRetry ? "&transferMiss" : ""}`, { waitUntil: "commit" });
+    await page.goto(smokeOrigin(server) + fixture + `?wallet&finance=${width < 768 ? "purchases" : "activity"}${expectRetry ? "&transferMiss" : ""}`, { waitUntil: "commit" });
     await checkJournal(page, { width, height }, "wallet");
-    if (width === 320 || width === 1440) {
-      const purchaseTab = page.getByRole("tab", { name: "Покупки", exact: true });
-      await purchaseTab.click();
-      const directImport = page.getByRole("button", { name: "Импорт покупок", exact: true });
-      await directImport.click();
-      const formTitle = page.getByRole("heading", { name: "Импорт покупок", exact: true });
-      await formTitle.waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("finance"), "purchases");
-      if (width < 768) await page.goBack();
-      else await page.getByRole("dialog", { name: "Импорт покупок" }).getByRole("button", { name: "Назад" }).click();
-      await formTitle.waitFor({ state: "hidden" });
-      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Импорт покупок");
-      assert.equal(await purchaseTab.getAttribute("aria-selected"), "true");
-      await page.getByRole("tab", { name: "Кошелёк", exact: true }).click();
-    }
     await checkTransfers(page, { width, height, surface: "wallet", expectRetry });
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}×${height}: confirmed transfers, private status, roll journal and receipts, native import`);

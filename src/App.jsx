@@ -36,6 +36,7 @@ import { SPHERE_SERVICES, messagesHostPath } from "./modules/shell/service-menu.
 import { PersonalOffers } from "@/components/personal-offers";
 import { BusinessCatalogList, BusinessCatalogProvider } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { sphereBusinessCatalogPath } from "../shared/modules/catalog-marketplace/business-accounts.js";
+import { isCommerceFeatureEnabled } from "../shared/modules/profile/profile-commerce.js";
 import { useSphereSharing } from "./modules/access/sphere-sharing.jsx";
 import { BusinessAccessPage } from "./modules/access/sphere-access.jsx";
 import { SPHERE_APPLICATIONS } from "../shared/modules/shell/applications.js";
@@ -135,6 +136,9 @@ function WishlistStoreRoute({ ordersOpen = false }) {
   // Orders open as a drawer over the same store page: keep the Wishlist space
   // from the URL so opening «Заказы» from a profile section does not switch it.
   const space = wishlistSpace(search);
+  if (!isCommerceFeatureEnabled(user, "marketplace")) {
+    return <Navigate to={`${APP_HOME}?${new URLSearchParams({ tab: space })}`} replace />;
+  }
   return <StorePage key={`${user.id}:${space}`} user={user} selectedSpace={space} ordersOpen={ordersOpen} />;
 }
 
@@ -150,7 +154,7 @@ function BusinessMarketplaceRoute() {
   if (sphereId === "contacts") return <LegacyContactsRedirect />;
   const sphere = SPHERE_SERVICES.find((item) => item.id === sphereId);
   if (!sphere) return <Navigate to={APP_HOME} replace />;
-  if (!businessMarketplacePath(sphereId)) {
+  if (!businessMarketplacePath(sphereId) || !isCommerceFeatureEnabled(user, "marketplace")) {
     const requestedSection = new URLSearchParams(search).get("tab");
     const sections = SPHERE_SECTIONS[sphereId] || [];
     const section = sections.includes(requestedSection) ? requestedSection : sections[0];
@@ -216,7 +220,9 @@ function ProtectedApp({ application }) {
           <Route path="messenger/:conversationId?" element={<MessengerRoute user={user} />} />
           <Route path="planning" element={<PlanningSpace key={user.id} />} />
           <Route path="private-notes" element={<PrivateNotes key={user.id} ownerId={user.id} />} />
-          <Route path="rolls" element={<RollsWallet key={user.id} user={user} />} />
+          <Route path="rolls" element={isCommerceFeatureEnabled(user, "finance")
+            ? <RollsWallet key={user.id} user={user} />
+            : <Navigate to={home} replace />} />
           <Route path="member-number" element={user.accountType === "business"
             ? <Navigate to={home} replace />
             : <MemberNumberPage key={user.id} user={user} onDrawn={refresh} />} />

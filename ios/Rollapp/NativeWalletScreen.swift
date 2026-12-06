@@ -19,11 +19,12 @@ private struct NativeWalletTransaction: Identifiable, Decodable {
     let note: String?
     let productTitle: String?
     let wishTitle: String?
+    let fundraiserTitle: String?
     let createdAt: String
     let person: Person?
 
     enum CodingKeys: String, CodingKey {
-        case recordID = "id", kind, direction, amount, note, productTitle, wishTitle, createdAt, person
+        case recordID = "id", kind, direction, amount, note, productTitle, wishTitle, fundraiserTitle, createdAt, person
     }
 
     var id: ID { ID(kind: kind, recordID: recordID, direction: direction) }
@@ -44,6 +45,8 @@ private struct NativeWalletTransaction: Identifiable, Decodable {
             return direction == .incoming ? "От " + name : name
         case .needReward:
             return "За закрытую потребность"
+        case .fundraiserReserve, .fundraiserRelease:
+            return [type?.label, fundraiserTitle?.nonempty].compactMap { $0 }.joined(separator: " · ")
         default:
             return type?.label ?? "Операция"
         }
@@ -83,6 +86,7 @@ private struct NativeWalletSnapshot: Decodable {
 
     let balance: NativeRollAmount
     let balances: Balances?
+    let fundraiserAccounts: [NativeFundraiserAccount]?
     var transactions: [NativeWalletTransaction]
     var nextOffset: Int?
 }
@@ -119,7 +123,6 @@ struct NativeWalletScreen: View {
     @State private var issue: String?
     @State private var pageIssue: String?
     @State private var section: NativeFinanceSection
-    @State private var fundraiserCards: (accountID: String, listing: NativeFundraiserCardSandbox.Listing)?
 
     init(initialSection: NativeFinanceSection = .wallet) {
         _section = State(initialValue: initialSection)
@@ -192,9 +195,18 @@ struct NativeWalletScreen: View {
                 VStack(alignment: .leading, spacing: 24) {
                     if let issue { issueView(issue) { Task { await load() } } }
                     if let snapshot { balance(snapshot) }
-                    if let fundraiserCards, fundraiserCards.accountID == accountID,
-                       !fundraiserCards.listing.cards.isEmpty || fundraiserCards.listing.hasUnreadableCards {
-                        NativeFinanceFundraiserCards(listing: fundraiserCards.listing)
+                    if let accounts = snapshot?.fundraiserAccounts, !accounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Счета сборов").font(RollappStyle.font(24, weight: 600)).accessibilityAddTraits(.isHeader)
+                            ForEach(accounts) { account in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(account.title).font(RollappStyle.font(18, weight: 600))
+                                    Text("\(account.statusLabel) · \(NativeRollAmount(account.balance).text) на счёте")
+                                    if let card = account.card { Text("Тестовая карта · \(card.id.suffix(8))") }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                     history(wide: min(720, size.size.width - 32) >= 384)
                 }
@@ -205,15 +217,7 @@ struct NativeWalletScreen: View {
             .rollappTransparentScrollEdge()
             .refreshable { await load() }
         }
-        .task(id: accountID) {
-            reloadFundraiserCards()
-            await load()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NativeFundraiserCardSandbox.changes)) { _ in reloadFundraiserCards() }
-    }
-
-    private func reloadFundraiserCards() {
-        fundraiserCards = accountID.map { ($0, NativeFundraiserCardSandbox.list(accountID: $0)) }
+        .task(id: accountID) { await load() }
     }
 
     private func balance(_ wallet: NativeWalletSnapshot) -> some View {
@@ -482,7 +486,7 @@ private struct NativeRollTransferScreen: View {
                 intent = .init(recipient: recipient, amount: amount, note: note.trimmed,
                                idempotencyKey: UUID().uuidString.lowercased())
             }
-            .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+            .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             .disabled(recipient == nil || numericAmount == nil || note.count > 280)
         }
     }
@@ -494,15 +498,15 @@ private struct NativeRollTransferScreen: View {
             summary("Сумма", "\(intent.amount) роллов")
             if !intent.note.isEmpty { summary("Комментарий", intent.note) }
             if pendingExists {
-                Button("Проверить перевод", systemImage: "arrow.clockwise") { Task { await check(intent) } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Проверить перевод") { Task { await check(intent) } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 Button("Повторить отправку", systemImage: "paperplane") { Task { await send(intent) } }
                     .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
                 Button("Отменить восстановление", role: .destructive) { clear(); self.intent = nil }
                     .frame(maxWidth: .infinity, minHeight: 48)
             } else {
-                Button("Перевести", systemImage: "paperplane") { Task { await send(intent) } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Перевести") { Task { await send(intent) } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 Button("Назад") { self.intent = nil }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
             }
         }

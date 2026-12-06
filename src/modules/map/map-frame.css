@@ -42,7 +42,7 @@ body,
   translate: -50% -100%;
   border: 3px solid #fff;
   border-radius: 999px 999px 999px 0.35rem;
-  background: #f05f4f;
+  background: #5967f2;
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 35%);
   color: #fff;
   cursor: pointer;
@@ -64,10 +64,6 @@ body,
 }
 
 .rollapp-map-marker > img { object-fit: cover; }
-
-.rollapp-map-marker--friend { background: #5967f2; }
-.rollapp-map-marker--self { width: 1.5rem; height: 1.5rem; border-width: 0.25rem; border-radius: 999px; translate: -50% -50%; rotate: 0deg; background: #43bd83; }
-.rollapp-map-marker--self > span { rotate: 0deg; font-size: 0; }
 
 .rollapp-map-marker:focus-visible {
   outline: 3px solid #f3c64e;

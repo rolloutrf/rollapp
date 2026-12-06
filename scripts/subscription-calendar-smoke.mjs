@@ -79,7 +79,13 @@ try {
     assert.match(await subscription.innerText(), /499\s*₽/);
     const summary = page.locator(".schedule-subscription-summary");
     const monthTotal = summary.locator("[data-subscription-month-total]");
-    const primaryCurrency = summary.getByLabel("Основная валюта", { exact: true });
+    const toolbar = page.locator(".schedule-toolbar");
+    const primaryCurrency = toolbar.getByLabel("Основная валюта", { exact: true });
+    assert.equal(await toolbar.locator(".schedule-caption").count(), 0);
+    const previous = await toolbar.getByRole("button", { name: "Предыдущий период" }).boundingBox();
+    assert.equal((await primaryCurrency.boundingBox()).y, previous.y);
+    if (width >= 768) assert.equal((await toolbar.getByRole("tab", { name: "День", exact: true }).boundingBox()).y, previous.y);
+    assert.equal(await subscription.getByRole("heading").count(), 0, "The day panel must not duplicate the selected date");
     const choosePrimary = async (code) => {
       await primaryCurrency.click();
       await page.getByRole("option", { name: code, exact: true }).click();
@@ -171,8 +177,8 @@ try {
     const dayView = page.locator('.schedule[data-view="day"]');
     await dayView.getByRole("button", { name: "Следующий период", exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get("date") === "2027-01-04");
-    await summary.getByText("Нет списаний", { exact: true }).waitFor();
-    assert.match(await summary.innerText(), /1\s*498,75\s*₽.*За день.*Нет списаний/s);
+    await dayView.getByText("На этот день списаний нет.", { exact: true }).waitFor();
+    assert.match(await summary.innerText(), /1\s*498,75\s*₽/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     await choosePrimary("EUR");
     ratesAvailable = false;

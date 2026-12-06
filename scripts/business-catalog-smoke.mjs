@@ -97,7 +97,7 @@ try {
       }
       assert.match(await placeCards.first().locator('[data-slot="avatar"] img').getAttribute("src"), /\/art\/coffee\.svg$/);
       assert.equal(await placeCards.nth(1).locator('[data-slot="avatar-fallback"]').textContent(), "AB");
-      assert.equal(await placeCards.first().getByRole("link", { name: "Яндекс Карты: ХОНГ" }).getAttribute("href"), "https://yandex.ru/maps/org/hong/1/");
+      assert.equal(await placeCards.first().getByRole("link", { name: "Яндекс Карты: ХОНГ" }).count(), 0);
       assert.equal(await placeCards.nth(1).getByRole("link", { name: /Яндекс Карты/ }).count(), 0);
       if ((width === 390 && height === 844) || [1024, 1440].includes(width)) {
         await page.locator('ul[aria-label="Места рядом"]').screenshot({ path: join(output, `${width}x${height}-place-cards.png`), animations: "disabled" });

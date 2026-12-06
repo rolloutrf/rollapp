@@ -30,6 +30,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { canAutofocusForm, useIsMobile } from "@/hooks/use-mobile";
+import { useSession } from "../auth/session.jsx";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { SPACE_IDS, SPACES, listSpace } from "../categories/wish-spaces.jsx";
 import { useToast } from "../shell/toast.jsx";
 import { ProductTitleInput } from "@/modules/catalog-marketplace/product-title-input.jsx";
@@ -176,6 +178,7 @@ export function ListModal({ list = null, listsCount = 0, space = "products", onC
 
 export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = null, space = "products", initialListId = "", initialDraft = null }) {
   const isMobile = useIsMobile();
+  const fundraisersEnabled = isCommerceFeatureEnabled(useSession()?.user, "fundraisers");
   const editing = Boolean(wish?.id);
   const toast = useToast();
   const { data, loading: listsLoading, error: listsError, reload: reloadDashboard } = useAsync(() => api.get("/dashboard"), []);
@@ -454,6 +457,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
     setLoading(true);
     try {
       const payload = { ...form, price: form.price === "" ? null : Number(form.price), eventDate: form.eventDate || null };
+      if (!fundraisersEnabled) delete payload.fundraisingUrl;
       if (editing) {
         const { add, remove } = wishParticipantChanges(initialParticipants, participants);
         if (add.length || remove.length) payload.participantChanges = { add, remove };
@@ -549,7 +553,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
                 uploadImage(event.dataTransfer.files?.[0]);
               }}
             >
-              <ShadcnButton type="button" variant="ghost" className="absolute inset-0 z-10 h-full w-full rounded-[inherit] p-0 hover:bg-transparent dark:hover:bg-transparent"
+              <ShadcnButton data-content-control type="button" variant="ghost" className="absolute inset-0 z-10 h-full w-full rounded-[inherit] p-0 hover:bg-transparent dark:hover:bg-transparent"
                 disabled={imageUploading} aria-label={formPreviewImageUrl ? "Сменить фотографию желания" : imageUploading ? "Загружаем изображение…" : "Добавить изображение"}
                 aria-describedby={formPreviewImageUrl ? undefined : fieldId("image-help")}
                 onClick={() => imageFileRef.current?.click()} />
@@ -661,7 +665,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
 
               {metadataNotice}
 
-              {effectiveSpace === "products" && <Field className="wish-editor__field">
+              {effectiveSpace === "products" && fundraisersEnabled && <Field className="wish-editor__field">
                 <FieldLabel htmlFor={fieldId("fundraisingUrl")}>Ссылка на сбор</FieldLabel>
                 <Input id={fieldId("fundraisingUrl")} type="url" inputMode="url" pattern="https?://.*" value={form.fundraisingUrl} placeholder="https://…" onChange={(event) => setForm((current) => ({ ...current, fundraisingUrl: event.target.value }))} />
               </Field>}

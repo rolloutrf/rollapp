@@ -1,11 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { QrCode, X } from "lucide-react";
+import { MoreHorizontal, QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
 import { ControlBar } from "@/components/control-bar";
 import { DrawerFooter } from "@/components/form-surface";
+import { PageActionButton } from "@/components/page-action-button";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { SignedCardVerifier } from "@/components/signed-card-verifier";
 const TonCardSigner = lazy(() => import("@/components/ton-card-signer"));
@@ -69,6 +71,9 @@ export function ContactCardContent({ profile, canSign = false }) {
   const [sharing, setSharing] = useState(false);
   const [signingOpen, setSigningOpen] = useState(false);
   const [previous, setPrevious] = useState(null);
+  const signingSection = useRef(null);
+  const signedFile = useRef(null);
+  const canShare = typeof navigator.share === "function";
   const currentQr = qr?.url === card.url ? qr : null;
   useEffect(() => {
     let current = true;
@@ -78,16 +83,23 @@ export function ContactCardContent({ profile, canSign = false }) {
       .catch(() => { if (current) setQr({ url: card.url, error: true }); });
     return () => { current = false; };
   }, [card.url, attempt]);
+  useEffect(() => {
+    if (signingOpen) signingSection.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [signingOpen, previous]);
   const run = async (action) => {
     setError(""); setMessage("");
     try { await action(); }
     catch (failure) { if (failure?.name !== "AbortError") setError("Не удалось выполнить действие. Попробуйте ещё раз."); }
   };
+  const copyLink = () => run(async () => {
+    await navigator.clipboard.writeText(card.url);
+    setMessage("Ссылка на профиль скопирована");
+  });
   const share = () => run(async () => {
+    if (typeof navigator.share !== "function") return copyLink();
     setSharing(true);
     try {
-      if (typeof navigator.share === "function") await navigator.share({ title: `Визитка ${card.name}`, url: card.url });
-      else { await navigator.clipboard.writeText(card.url); setMessage("Ссылка на профиль скопирована"); }
+      await navigator.share({ title: `Визитка ${card.name}`, url: card.url });
     } finally { setSharing(false); }
   });
   return <>
@@ -104,23 +116,30 @@ export function ContactCardContent({ profile, canSign = false }) {
             </div>
           )}
           <a className="max-w-full wrap-anywhere underline underline-offset-4" href={card.url}>{contactCardDisplayUrl(card.url)}</a>
+          <PageActionButton type="button" variant="outline" disabled={sharing} onClick={canShare ? share : copyLink}>
+            {canShare ? "Поделиться ссылкой" : "Скопировать ссылку"}
+          </PageActionButton>
+          {message && <p role="status">{message}</p>}
+          {error && <p role="alert">{error}</p>}
         </div>
-        <p className="text-muted-foreground">В vCard и обычном JSON — только имя, username и ссылка на профиль. Заметки и данные входа остаются в Rollapp.</p>
-        <div className="flex flex-col gap-2">
-          <ControlBar className="flex flex-col gap-2" aria-label="Обмен визиткой">
-            <Button type="button" variant="outline" onClick={() => run(async () => { await navigator.clipboard.writeText(card.url); setMessage("Ссылка на профиль скопирована"); })}>Скопировать ссылку</Button>
-            <Button type="button" variant="outline" disabled={sharing} onClick={share}>Поделиться</Button>
-            <Button type="button" variant="outline" onClick={() => run(() => downloadCard(card, "json"))}>Скачать JSON</Button>
-            {canSign && !signingOpen && <Button type="button" variant="outline" onClick={() => { setPrevious(null); setSigningOpen(true); }}>Подпись TON Testnet</Button>}
-          </ControlBar>
-          {canSign && signingOpen && <Suspense fallback={<p role="status">Загружаем подключение TON…</p>}><TonCardSigner key={`${card.username}:${card.name}`} profile={card} previous={previous} /></Suspense>}
-          <SignedCardVerifier key={`${card.username}:${card.name}`} profile={card} onUpdate={canSign ? (bundle) => { setPrevious(bundle); setSigningOpen(true); } : undefined} />
-        </div>
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
+        {canSign && signingOpen && <div ref={signingSection}>
+          <Suspense fallback={<p role="status">Загружаем подключение TON…</p>}><TonCardSigner key={`${card.username}:${card.name}`} profile={card} previous={previous} /></Suspense>
+        </div>}
+        <SignedCardVerifier key={`${card.username}:${card.name}`} profile={card} inputRef={signedFile} onUpdate={canSign ? (bundle) => { setPrevious(bundle); setSigningOpen(true); } : undefined} />
       </div>
       <DrawerFooter aria-label="Действия с визиткой">
-        <Button type="button" onClick={() => run(() => downloadCard(card, "vcard"))}>Скачать vCard</Button>
+        <Button type="button" onClick={() => run(() => downloadCard(card, "vcard"))}>Сохранить контакт</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" data-control-icon size="icon" variant="outline" />} aria-label="Ещё действия с визиткой">
+            <MoreHorizontal aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-64 max-w-(--available-width)">
+            {canShare && <DropdownMenuItem onClick={copyLink}>Скопировать ссылку</DropdownMenuItem>}
+            <DropdownMenuItem onClick={() => run(() => downloadCard(card, "json"))}>Скачать данные профиля (JSON)</DropdownMenuItem>
+            {canSign && !signingOpen && <DropdownMenuItem onClick={() => { setPrevious(null); setSigningOpen(true); }}>Подписать в TON Testnet</DropdownMenuItem>}
+            <DropdownMenuItem onClick={() => signedFile.current?.click()}>Проверить подпись файла</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </DrawerFooter>
   </>;
 }

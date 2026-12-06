@@ -8,6 +8,7 @@ struct NativeWishDetailsSurface<Content: View, Actions: View>: View {
     let busy: Bool
     let backID: String
     let scrollID: String
+    var closeLabel = "Закрыть желание"
     let close: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
@@ -65,7 +66,7 @@ struct NativeWishDetailsSurface<Content: View, Actions: View>: View {
         Button(action: close) { RollappControl(symbol: wide ? "xmark" : "arrow.left", glass: true) }
             .buttonStyle(.plain)
             .accessibilityIdentifier(backID)
-            .accessibilityLabel(wide ? "Закрыть желание" : "Назад")
+            .accessibilityLabel(wide ? closeLabel : "Назад")
             .keyboardShortcut(.cancelAction)
             .disabled(busy)
     }
@@ -308,11 +309,7 @@ struct NativeOwnWishDetails: View {
                         }
                     }
                     if scope.hasWishOffers {
-                        VStack(alignment: .leading, spacing: 8) {
-                            offers
-                            if wide { search?.button(disabled: busy) }
-                        }
-                        .id("offers")
+                        offers.id("offers")
                     }
                     if wish.sharedBy != nil || ![.products, .food].contains(scope),
                        let url = RollappURL.link(wish.url, allowHTTP: true) {
@@ -332,7 +329,7 @@ struct NativeOwnWishDetails: View {
                 }
             } actions: {
                 if canEdit {
-                    if !wide, let search {
+                    if let search {
                         search.button(disabled: busy) { scroll.scrollTo("offers", anchor: .top) }
                     } else {
                         Button(wish.isSold ? "Продано" : wish.isFulfilled ? "В активные" : "Исполнить", action: toggleFulfilled)
@@ -365,8 +362,7 @@ struct NativeOwnWishDetails: View {
 
     private var deleteButton: some View {
         Button { deleting = true } label: {
-            RollappControl(symbol: "trash")
-                .foregroundStyle(.red)
+            RollappControl(symbol: "trash", destructive: true)
         }
         .accessibilityLabel("Удалить желание")
         .disabled(busy)
@@ -433,10 +429,8 @@ struct NativeOwnWishDetails: View {
         .popover(isPresented: $choosingLists, attachmentAnchor: .rect(.bounds)) {
             listChoices
                 .presentationCompactAdaptation(.popover)
-                .sheet(isPresented: $makingList) {
-                    NavigationStack {
-                        WishListForm(list: nil, space: scope, expectedAccountID: route.account.id) { _ in }
-                    }
+                .fullScreenCover(isPresented: $makingList) {
+                    WishListForm(list: nil, space: scope, expectedAccountID: route.account.id) { _ in }
                 }
         }
     }

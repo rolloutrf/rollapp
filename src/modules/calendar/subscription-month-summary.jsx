@@ -50,7 +50,7 @@ function storedCurrency(key) {
   } catch { return defaultCurrency; }
 }
 
-function MonthTotal({ label, totals, accountId }) {
+function MonthTotal({ label, totals, accountId, toolbar }) {
   const currencyId = useId();
   const key = accountId ? `rollapp:subscription-currency:${accountId}` : "";
   const [currency, setCurrency] = useState(() => storedCurrency(key));
@@ -62,10 +62,14 @@ function MonthTotal({ label, totals, accountId }) {
     setCurrency(value);
     try { if (key) window.localStorage.setItem(key, value); } catch { /* Browser storage may be unavailable. */ }
   };
-  return <div className="schedule-subscription-month">
-    <div className="schedule-subscription-month__amount" role="status">
-      <span className="schedule-caption">{label}</span>
+  return <>
+    {toolbar(<>
+      <FieldLabel className="sr-only" htmlFor={currencyId}>Основная валюта</FieldLabel>
+      <SubscriptionCurrencySelect id={currencyId} value={currency} onChange={changeCurrency} className="rounded-full" />
+    </>)}
+    {amounts.length > 0 && <div className="schedule-subscription-summary" role="status">
       <div className="schedule-subscription-totals">
+        <span>{label}</span>
         {amounts.length > 0 && price && <strong className="tabular-nums" data-subscription-month-total>
           {dates.length > 0 && "≈ "}{formatSubscriptionPrice(price)}
         </strong>}
@@ -81,12 +85,8 @@ function MonthTotal({ label, totals, accountId }) {
       {!price && <span className="schedule-caption">
         {!rates ? "Загружаем курсы…" : rates.unavailable ? "Курсы валют временно недоступны" : `Нет курса: ${missing.join(", ")}`}
       </span>}
-    </div>
-    <div className="schedule-subscription-currency">
-      <FieldLabel htmlFor={currencyId}>Основная валюта</FieldLabel>
-      <SubscriptionCurrencySelect id={currencyId} value={currency} onChange={changeCurrency} />
-    </div>
-  </div>;
+    </div>}
+  </>;
 }
 
 export function SubscriptionMonthSummary(props) {

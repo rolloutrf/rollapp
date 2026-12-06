@@ -164,7 +164,7 @@ struct NativeOpenRouterSettings: View {
             } else { Spacer(minLength: 0) }
             if status?.configured == true {
                 Button { mutate("DELETE", fields: nil, success: "Личный ключ OpenRouter отключён") } label: {
-                    RollappControl(symbol: "trash")
+                    RollappControl(symbol: "trash", destructive: true)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Отключить личный ключ").disabled(busy)
             }

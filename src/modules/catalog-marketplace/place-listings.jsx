@@ -1,17 +1,18 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Clock3, MapPin, Phone, Star, X } from "lucide-react";
+import { Clock3, Globe, MapPin, Phone, Star, X } from "lucide-react";
 import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
+import { ControlBar } from "@/components/control-bar";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { PageActionButton } from "@/components/page-action-button";
 import { BusinessCatalogContext } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { Avatar as ProfileAvatar } from "@/modules/profile/profile-avatar.jsx";
-import { profileCardAccent } from "@/modules/profile/profile-card-accent.js";
 import { LoadingScreen, EmptyState } from "../shell/page-feedback.jsx";
 import { api } from "../runtime/api.js";
 
 const PLACE_LINK_LABELS = { telegram: "Telegram", site: "Сайт", instagram: "Instagram", "yandex-maps": "Яндекс Карты", "the-scouts": "The Scouts" };
+const PLACE_LINK_ICONS = { site: Globe, "yandex-maps": MapPin };
 const placeLinkLabel = (link) => PLACE_LINK_LABELS[link?.type] || "Ссылка";
 
 export function usePlaceListings(space) {
@@ -85,8 +86,7 @@ function PlaceListingCard({ place, space, onOpenPlace }) {
   const addresses = (place.addresses || []).filter(Boolean).join("; ");
   const meta = [place.subcategory || place.categoryLabel, addresses].filter(Boolean).join(" · ");
   const avatar = { name, avatarUrl: place.avatarUrl || place.imageUrl || "" };
-  const yandexUrl = place.yandex?.url || (place.links || []).find(link => link?.type === "yandex-maps")?.url || "";
-  return <li className="business-catalog-card" style={{ "--contact-accent": profileCardAccent(place.slug || name) }}>
+  return <li className="business-catalog-card">
     <ShadcnButton type="button" variant="ghost" className="contact-card__open" aria-label={`Открыть карточку места ${name}`} aria-haspopup="dialog" onClick={open} />
     <div className="business-catalog-card__profile">
       <span className="contact-card__avatar-wrap">
@@ -95,20 +95,12 @@ function PlaceListingCard({ place, space, onOpenPlace }) {
       <span className="business-catalog-card__identity">
         <strong>{name}</strong>
         {meta && <span className="text-xs text-muted-foreground wrap-anywhere">{meta}</span>}
-        {yandexUrl && <a className="business-catalog-card__map-link" href={yandexUrl} target="_blank" rel="noreferrer"
-          aria-label={`Яндекс Карты: ${name}`}>Яндекс Карты</a>}
       </span>
     </div>
     {typeof place.isWaiting === "boolean" && <footer className="business-catalog-card__footer">
       <PlaceWaitButton place={place} space={space} />
     </footer>}
   </li>;
-}
-
-function placeCategoryLabel(place) {
-  const category = String(place?.categoryLabel || "").trim();
-  const subcategory = String(place?.subcategory || "").trim();
-  return [category, subcategory && subcategory.toLocaleLowerCase("ru-RU") !== category.toLocaleLowerCase("ru-RU") ? subcategory : ""].filter(Boolean).join(" · ");
 }
 
 export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, returnFocusRef }) {
@@ -119,6 +111,7 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
   const links = (place?.links || []).filter(link => link?.url)
     .filter((link, index, all) => link.type !== "the-scouts" || index === all.findIndex(candidate => candidate.type === "the-scouts"));
   const yandex = place?.yandex || null;
+  if (yandex?.url && !links.some(link => link.type === "yandex-maps")) links.push({ type: "yandex-maps", url: yandex.url });
   const scout = place?.scout || null;
   const yandexPhotos = Array.isArray(yandex?.photos) ? yandex.photos.filter(Boolean) : [];
   const scoutPhotos = Array.isArray(scout?.photos) ? scout.photos.filter(Boolean) : [];
@@ -130,7 +123,6 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
   const workingTimeText = yandex?.workingTimeText || scout?.workingTimeText || "";
   const phones = Array.isArray(yandex?.phones) ? yandex.phones : [];
   const title = place?.name || "Место рядом";
-  const category = placeCategoryLabel(place);
   return <Drawer open mobileDrawer onOpenChange={(open) => { if (!open) onClose?.(); }}>
     <DrawerContent className="place-listing-details app-drawer--compact rollapp-body" finalFocus={returnFocusRef}>
       <DrawerClose render={<ShadcnButton type="button" variant="ghost" size="icon-sm" className="absolute top-2 right-2 z-10" />}>
@@ -138,7 +130,7 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
       </DrawerClose>
       <DrawerHeader className="pr-16 text-left!">
         <DrawerTitle className="text-2xl font-semibold"><span className="sr-only">Место: </span>{title}</DrawerTitle>
-        <DrawerDescription className="text-xs">{category || (loaded ? "Карточка места" : "Загружаем карточку места")}</DrawerDescription>
+        <DrawerDescription className="sr-only">{loaded ? "Карточка места" : "Загружаем карточку места"}</DrawerDescription>
       </DrawerHeader>
       <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
         {!loaded ? <LoadingScreen /> : result.error ? <EmptyState icon={MapPin} title="Не удалось загрузить место" text={result.error.message} /> : !place ? (
@@ -162,10 +154,7 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
                 className="right-2 z-2 size-12 bg-background/90" />
             </>}
           </Carousel>}
-          {place.description && <section aria-label="Описание" className="grid gap-2">
-            <h3 className="text-lg font-semibold">Описание</h3>
-            <p className="text-pretty">{place.description}</p>
-          </section>}
+          {place.description && <p className="text-pretty">{place.description}</p>}
           {(place.addresses || []).filter(Boolean).length > 0 && <section aria-label="Адреса" className="grid gap-2">
             {(place.addresses || []).filter(Boolean).map(address => <p key={address} className="flex min-w-0 items-start gap-2 wrap-anywhere">
               <MapPin aria-hidden="true" className="mt-1 size-5 shrink-0 text-muted-foreground" />{address}
@@ -185,12 +174,18 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
               <Phone aria-hidden="true" className="mt-1 size-5 shrink-0 text-muted-foreground" />{phone}
             </a>)}
           </section>}
-          {links.length > 0 && <section aria-label="Ссылки" className="flex flex-wrap gap-2">
-            {links.map(link => <a key={link.url} href={link.url} target="_blank" rel="noreferrer" data-slot="button"
-              className={buttonVariants({ variant: "outline" })} aria-label={`${placeLinkLabel(link)}: ${place.name}`}>
-              {placeLinkLabel(link)}
-            </a>)}
-          </section>}
+          {links.length > 0 && <ControlBar as="section" aria-label="Ссылки" className="flex flex-wrap gap-2">
+            {links.map(link => {
+              const label = placeLinkLabel(link);
+              const Icon = PLACE_LINK_ICONS[link.type];
+              return <a key={link.url} href={link.url} target="_blank" rel="noreferrer" data-slot="button"
+                data-control-icon={Icon ? "" : undefined} title={Icon ? label : undefined}
+                className={buttonVariants({ variant: "outline", size: Icon ? "icon" : "default" })}
+                aria-label={`${label}: ${place.name}`}>
+                {Icon ? <Icon aria-hidden="true" /> : label}
+              </a>;
+            })}
+          </ControlBar>}
         </>}
       </div>
       {loaded && result.error && <DrawerFooter>

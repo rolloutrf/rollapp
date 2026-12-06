@@ -63,7 +63,7 @@ function NewBookingSlot({ draft, onClose, onAfterClose, onPublish }) {
       aria-labelledby={headingId} initialFocus={heading} finalFocus={draft.opener}>
       <DrawerSectionHeader title="Новый слот" titleId={headingId} titleRef={heading}
         description={`${startLabel.format(new Date(draft.slot.startsAt))} · ${draft.slot.duration} мин`}
-        endAction={<DrawerBack disabled={busy} />} />
+        startAction={<DrawerBack disabled={busy} />} />
       <form className="form-surface flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit} aria-busy={busy || undefined}>
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-(--layout-page-inset) py-5 md:px-6">
           <Field>
@@ -100,13 +100,10 @@ export function BookingPlanningCalendar() {
   const endpoint = `/profile/${encodeURIComponent(address)}/calendar`;
   const sharePath = publicBookingPath(user);
   const selectedDate = searchParams.get("date");
-  const today = localDateKey(new Date());
   const lastDate = localDateKey(new Date(Date.now() + BOOKING_WINDOW_MS));
-  const selectedDateNotice = selectedDate && selectedDate < today
-    ? "Этот день уже прошёл. Слоты можно добавлять только на будущее."
-    : selectedDate && selectedDate > lastDate
-      ? "Этот день находится дальше чем через 365 дней. Выберите более близкую дату."
-      : "";
+  const selectedDateNotice = selectedDate && selectedDate > lastDate
+    ? "Этот день находится дальше чем через 365 дней. Выберите более близкую дату."
+    : "";
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     const sequence = ++fetchSequence.current;

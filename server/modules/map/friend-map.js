@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
 import { profileDirectory } from "../profile/profile-addresses.js";
 import { FRIEND_LOCATION_TTL_MINUTES } from "./friend-map-schema.js";
+import { FRIEND_LOCATION_PRECISE_METERS, MAX_FRIEND_LOCATION_ACCURACY_METERS } from "../../../shared/modules/map/friend-location.js";
 
 export const PROXIMITY_ENTER_METERS = 1000;
 export const PROXIMITY_EXIT_METERS = 1200;
@@ -17,7 +18,7 @@ export const friendMapPreferencesInput = z.object({
 export const friendMapLocationInput = z.object({
   longitude: z.number().finite().min(-180).max(180),
   latitude: z.number().finite().min(-90).max(90),
-  accuracyMeters: z.number().finite().min(0).max(5000),
+  accuracyMeters: z.number().finite().min(0).max(MAX_FRIEND_LOCATION_ACCURACY_METERS),
 }).strict();
 
 export const contactProximitiesInput = z.object({
@@ -366,18 +367,20 @@ export function registerFriendMapRoutes(app, {
     const contactIds = [...new Set(parsed.data.contactIds)];
     const [preferencesResult, ownLocationResult] = await Promise.all([
       query("SELECT share_location,nearby_notifications FROM friend_map_preferences WHERE user_id=$1", [req.user.id]),
-      query(`SELECT longitude,latitude,observed_at,expires_at FROM friend_map_locations
+      query(`SELECT longitude,latitude,accuracy_meters,observed_at,expires_at FROM friend_map_locations
         WHERE user_id=$1 AND expires_at>statement_timestamp()`, [req.user.id]),
     ]);
     const preferences = mapPreferences(preferencesResult.rows[0]);
     const ownLocation = preferences.shareLocation ? ownLocationResult.rows[0] : null;
+    const approximate = Boolean(ownLocation && Number(ownLocation.accuracy_meters) >= FRIEND_LOCATION_PRECISE_METERS);
     const empty = {
       preferences,
-      selfLocationAvailable: Boolean(ownLocation),
+      selfLocationAvailable: Boolean(ownLocation) && !approximate,
+      ...(approximate && { selfLocationApproximate: true }),
       contactProximities: {},
       locationTtlMinutes: FRIEND_LOCATION_TTL_MINUTES,
     };
-    if (!preferences.shareLocation || !ownLocation || contactIds.length === 0) return res.json(empty);
+    if (!empty.selfLocationAvailable || contactIds.length === 0) return res.json(empty);
 
     const [contactsResult, friendsResult, directory] = await Promise.all([
       query(`SELECT contact_id,links_json FROM contact_overrides
@@ -390,6 +393,7 @@ export function registerFriendMapRoutes(app, {
         JOIN follows incoming ON incoming.follower_id=l.user_id AND incoming.following_id=$1
         JOIN users u ON u.id=l.user_id
         WHERE l.user_id<>$1 AND l.expires_at>statement_timestamp()
+          AND l.accuracy_meters<${FRIEND_LOCATION_PRECISE_METERS}
         ORDER BY u.id`, [req.user.id]),
       loadProfileDirectory(query),
     ]);
@@ -438,7 +442,7 @@ export function registerFriendMapRoutes(app, {
     if (!parsed.success) return res.status(400).json({ error: "Не удалось проверить координаты" });
     const outcome = await transaction(async client => {
       const { rows: [preferences] } = await client.query(
-        `SELECT share_location,nearby_notifications FROM friend_map_preferences WHERE user_id=$1 FOR KEY SHARE`,
+        `SELECT share_location,nearby_notifications FROM friend_map_preferences WHERE user_id=$1 FOR NO KEY UPDATE`,
         [req.user.id],
       );
       if (!preferences?.share_location) return { status: 403, error: "Сначала разрешите показывать геопозицию друзьям" };
@@ -461,6 +465,7 @@ export function registerFriendMapRoutes(app, {
          RETURNING longitude,latitude,accuracy_meters,observed_at,expires_at`,
         [req.user.id, longitude, latitude, accuracyMeters],
       );
+      if (accuracyMeters >= FRIEND_LOCATION_PRECISE_METERS) return { location: mapLocation(location), nearby: [] };
       const { rows: friends } = await client.query(
         `SELECT u.id,u.name,p.nearby_notifications,l.longitude,l.latitude
          FROM friend_map_locations l
@@ -469,6 +474,7 @@ export function registerFriendMapRoutes(app, {
          JOIN follows incoming ON incoming.follower_id=l.user_id AND incoming.following_id=$1
          JOIN users u ON u.id=l.user_id
          WHERE l.user_id<>$1 AND l.expires_at>statement_timestamp()
+           AND l.accuracy_meters<${FRIEND_LOCATION_PRECISE_METERS}
          ORDER BY u.id`, [req.user.id],
       );
       const nearby = [];
@@ -483,7 +489,7 @@ export function registerFriendMapRoutes(app, {
            JOIN friend_map_locations l ON l.user_id=p.user_id AND l.expires_at>statement_timestamp()
            JOIN follows outgoing ON outgoing.follower_id=$1 AND outgoing.following_id=p.user_id
            JOIN follows incoming ON incoming.follower_id=p.user_id AND incoming.following_id=$1
-           WHERE p.user_id=$2 AND p.share_location
+           WHERE p.user_id=$2 AND p.share_location AND l.accuracy_meters<${FRIEND_LOCATION_PRECISE_METERS}
            FOR KEY SHARE OF p,outgoing,incoming`,
           [req.user.id, friend.id],
         );

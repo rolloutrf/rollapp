@@ -2,9 +2,8 @@ import { useId } from "react";
 import { Bell, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { formatPurchaseBudget, PURCHASE_DELIVERY_COUNTRIES } from "../../../shared/modules/planning/purchase-plan.js";
+import { formatPurchaseBudget, PURCHASE_DELIVERY_COUNTRY } from "../../../shared/modules/planning/purchase-plan.js";
 
 const countries = new Intl.DisplayNames("ru", { type: "region" });
 const checkedDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short" });
@@ -19,20 +18,14 @@ export function PriceWatchSettings({ country, disabled, hasSource, onChange }) {
   const id = useId();
   return <Field>
     <div className="flex min-h-12 items-center justify-between gap-4">
-      <FieldLabel htmlFor={`${id}-enabled`}>Сообщить, когда цена с доставкой уложится в бюджет</FieldLabel>
+      <FieldLabel htmlFor={`${id}-enabled`}>Отслеживать цену с доставкой</FieldLabel>
       <Switch id={`${id}-enabled`} type="button" aria-describedby={`${id}-description`} checked={Boolean(country)}
-        disabled={disabled || (!country && !hasSource)} onCheckedChange={(checked) => onChange(checked ? "RU" : null)} />
+        disabled={disabled || (!country && !hasSource)} onCheckedChange={(checked) => onChange(checked ? PURCHASE_DELIVERY_COUNTRY : null)} />
     </div>
     <FieldDescription id={`${id}-description`}>
-      {hasSource ? "Уведомление появится в «Финансах», в разделе «Покупки». Сравниваем только подтверждённые тарифы магазина." : "Для проверки добавьте ссылку на товар в желание."}
+      {hasSource ? "Результат проверки виден при пересмотре покупки в To Do. Учитываем только подтверждённые тарифы магазина." : "Для проверки добавьте ссылку на товар в желание."}
     </FieldDescription>
-    {country && <Field>
-      <FieldLabel htmlFor={`${id}-country`}>Страна доставки</FieldLabel>
-      <Select value={country} disabled={disabled} onValueChange={(value) => { if (value) onChange(value); }}>
-        <SelectTrigger id={`${id}-country`} className="w-full"><SelectValue>{countries.of(country)}</SelectValue></SelectTrigger>
-        <SelectContent>{PURCHASE_DELIVERY_COUNTRIES.map((code) => <SelectItem key={code} value={code}>{countries.of(code)}</SelectItem>)}</SelectContent>
-      </Select>
-    </Field>}
+    {country && <p className="text-sm text-muted-foreground">Доставка по России</p>}
   </Field>;
 }
 

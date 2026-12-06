@@ -110,7 +110,7 @@ function Announcements({ announcements, owner, busy, onEdit, onRemove }) {
 export function ProfilePublications({ section, endpoint, username, user, data, loading, error, reload, returnTo, showIntro = true, bookingView = false }) {
   const calendar = section === "calendar";
   const collectionWidth = calendar || Boolean(returnTo);
-  const intro = showIntro && (calendar || !returnTo);
+  const intro = showIntro && !returnTo;
   const { title, icon: Icon } = sections[section];
   const profile = data?.profile;
   const owner = Boolean(user && data?.isOwner);
@@ -124,7 +124,6 @@ export function ProfilePublications({ section, endpoint, username, user, data, l
   const profilePath = publicProfilePath(profile || username);
   const sharePath = publicBookingPath(profile || username);
   const loginPath = (slot, zone) => `/login?next=${encodeURIComponent(`${sharePath}?${new URLSearchParams({ slot, zone })}`)}`;
-  const Heading = returnTo ? "h2" : "h1";
 
   const refresh = () => reload({ background: true }).catch(() => {});
   const mutate = async (write, message, onSaved) => {
@@ -189,13 +188,13 @@ export function ProfilePublications({ section, endpoint, username, user, data, l
       className={`page-stack mx-auto w-full typeset typeset-rollapp typeset-document ${collectionWidth ? "max-w-(--layout-collection-width)" : "max-w-(--layout-text-width)"}`}>
       {intro && <>
         <div className="not-typeset flex flex-wrap gap-2">
-          <PageActionButton nativeButton={false} role="link" variant="outline" render={<Link to={returnTo || profilePath} />}>
-            {returnTo ? "К Вишлисту" : "К профилю"}
+          <PageActionButton nativeButton={false} role="link" variant="outline" render={<Link to={profilePath} />}>
+            К профилю
           </PageActionButton>
         </div>
         <header className="min-w-0 wrap-anywhere" data-typeset-group>
-          {profile && !calendar && !returnTo && <div data-typography="label" className="text-muted-foreground">{profile.name}</div>}
-          <Heading className="flex items-baseline gap-3"><Icon className="size-6 shrink-0 self-center text-primary" aria-hidden="true" />{title}</Heading>
+          {profile && !calendar && <div data-typography="label" className="text-muted-foreground">{profile.name}</div>}
+          <h1 className="flex items-baseline gap-3"><Icon className="size-6 shrink-0 self-center text-primary" aria-hidden="true" />{title}</h1>
         </header>
       </>}
       {loading && <p role="status">Загрузка…</p>}

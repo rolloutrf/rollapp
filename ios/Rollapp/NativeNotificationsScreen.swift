@@ -91,7 +91,6 @@ struct NativeNotificationsScreen: View {
 
     private enum SectionID: String, CaseIterable {
         case inbox = "Входящие"
-        case reminders = "Активные"
         case preferences = "Настройки"
     }
 
@@ -133,8 +132,9 @@ struct NativeNotificationsScreen: View {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             switch section {
                             case .inbox: inbox(model)
-                            case .reminders: reminders(model)
-                            case .preferences: preferences(model)
+                            case .preferences:
+                                reminders(model)
+                                preferences(model)
                             }
                         }
                         .frame(maxWidth: 720, alignment: .leading)
@@ -224,7 +224,7 @@ struct NativeNotificationsScreen: View {
         if let model {
             if section == .inbox && model.hasUnread {
                 footerButton("Прочитать всё", prominent: false) { Task { await markRead() } }
-            } else if section == .reminders {
+            } else if section == .preferences {
                 footerButton("Добавить напоминание", prominent: true) { edit(nil, model: model) }
             }
         }

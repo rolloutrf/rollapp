@@ -56,9 +56,9 @@ const transport = window.publicationTransport = { calls: [], conflictNextBooking
 const endpoint = `/profile/host/${section}`;
 const openBooking = `${endpoint}/open/bookings/open-booking`;
 if (routing) {
-  const account = { ...profile, id: "owner", accountType: "personal" };
+  const account = { ...profile, id: "owner", accountType: "personal", commercePreferences: { marketplace: true } };
   const viewerAccount = browsingAsVisitor
-    ? { id: "visitor", username: "visitor", name: "Посетитель", accountType: "personal" }
+    ? { id: "visitor", username: "visitor", name: "Посетитель", accountType: "personal", commercePreferences: { marketplace: true } }
     : account;
   const collection = {
     profile: account,

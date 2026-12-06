@@ -99,8 +99,10 @@ try{
   });
   for(const route of ['/app/spheres/career?tab=about','/app/wishes?tab=products','/app/spheres/identity?tab=ideal-state','/app/spheres/health?tab=medications','/app/wishes?guest=1']){
    await page.goto(origin+route);
-   const sphere=page.getByRole('button',{name:'Открыть переключатель сфер',exact:true}),select=page.locator('.global-service-select');await sphere.waitFor();
-   assert.equal(await sphere.count(),1);assert.equal(await select.count(),1);
+   const guest = route.includes('guest=1');
+   const sphere=page.getByRole('button',{name:'Открыть переключатель сфер',exact:true}),select=page.locator('.global-service-select');
+   await select.waitFor();
+   assert.equal(await sphere.count(),guest?0:1);assert.equal(await select.count(),1);
    for(const dark of [true,false]){
     await page.evaluate(value=>document.documentElement.classList.toggle('dark',value),dark);
     const surface=await page.locator('.global-app-chrome').evaluate(element=>{
@@ -110,25 +112,33 @@ try{
     assert.deepEqual(surface,{background:'rgba(0, 0, 0, 0)',image:'none',shadow:'none',blur:'none',borders:['0px','0px','0px','0px']},`${route}: header must have no shared surface (${width}px, dark=${dark})`);
    }
    await page.evaluate(()=>document.documentElement.classList.add('dark'));
-   const s=await sphere.boundingBox(),c=await select.boundingBox();
+   const s=guest?null:await sphere.boundingBox(),c=await select.boundingBox();
    if(width<768){
-    assert(s.y>600&&c.y>600,`${route}: navigation stayed at top`);
-    assert.equal(s.height,48);assert.equal(c.height,48);assert(Math.abs(s.y-c.y)<1);
-    assert(s.x+s.width<=c.x&&c.x+c.width<=width-16,`${route}: controls overlap`);
+    const inset=width<=640?16:24;
+    assert(c.y>600,`${route}: navigation stayed at top`);
+    assert.equal(c.height,48);
+    if(s){
+     assert.equal(s.height,48);assert(Math.abs(s.y-c.y)<1);
+     assert(s.x+s.width<=c.x&&c.x+c.width<=width-16,`${route}: controls overlap`);
+    }else{
+     assert.equal(c.x,inset,`${route}: single-sphere selector must start at the page inset`);
+     assert.equal(c.width,width-2*inset);
+    }
     assert.equal(await page.locator('.global-app-chrome .sphere-switcher__trigger,.global-app-chrome .global-service-select').count(),0);
     const planner=page.getByRole('button',{name:'Открыть планирование',exact:true});
     if(!route.includes('guest')){const p=await planner.boundingBox();assert(Math.abs(p.y-c.y)<1&&c.x+c.width<=p.x-7,'Planner overlaps navigation');}
     await select.click();const popup=page.locator('[data-slot="select-content"]');await popup.waitFor();
     await settle(popup);
     const p=await popup.boundingBox();assert(p.y>=0&&p.y+p.height<=c.y+1,`${route}: select does not open above dock`);
-    const inset=width<=640?16:24;
     assert(Math.abs(p.x-inset)<1&&Math.abs(p.width-(width-2*inset))<1,`${route}: section popup not full width ${JSON.stringify(p)}`);
     await page.keyboard.press('Escape');
-    await sphere.click();const menu=page.locator('.sphere-switcher__panel');await menu.waitFor();
-    await settle(menu);
-    const m=await menu.boundingBox();assert(m.y>=0&&m.y+m.height<=s.y+1,`${route}: sphere popup clipped`);
-    assert(Math.abs(m.x-inset)<1&&Math.abs(m.width-(width-2*inset))<1,`${route}: sphere popup not full width ${JSON.stringify(m)}`);
-    await page.keyboard.press('Escape');
+    if(s){
+     await sphere.click();const menu=page.locator('.sphere-switcher__panel');await menu.waitFor();
+     await settle(menu);
+     const m=await menu.boundingBox();assert(m.y>=0&&m.y+m.height<=s.y+1,`${route}: sphere popup clipped`);
+     assert(Math.abs(m.x-inset)<1&&Math.abs(m.width-(width-2*inset))<1,`${route}: sphere popup not full width ${JSON.stringify(m)}`);
+     await page.keyboard.press('Escape');
+    }
     if(!route.includes('guest')){
      await planner.click();const planningMenu=page.locator('.planning-fab__panel');await planningMenu.waitFor();await settle(planningMenu);
      const p=await planningMenu.boundingBox();
@@ -137,7 +147,7 @@ try{
      await page.keyboard.press('Escape');
     }
     await page.evaluate(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:"instant"}));
-    const last=await page.locator('[data-last-action]').boundingBox();assert(last.y+last.height<=s.y,`${route}: last action hidden behind dock`);
+    const last=await page.locator('[data-last-action]').boundingBox();assert(last.y+last.height<=c.y,`${route}: last action hidden behind dock`);
     if(width===390&&route.includes('career'))await page.screenshot({path:'/tmp/rollapp-mobile-navigation.png'});
     if(route.includes('career')){
      await page.getByRole('button',{name:'Открыть форму',exact:true}).click();await page.locator('[data-mobile-form-page]:visible').waitFor();
@@ -145,7 +155,7 @@ try{
      await page.getByRole('button',{name:'Назад',exact:true}).click();await page.locator('.mobile-app-navigation').waitFor();
     }
    }else {
-    assert(s.y<100&&c.y<100,`${route}: desktop navigation moved`);
+    assert(c.y<100&&(!s||s.y<100),`${route}: desktop navigation moved`);
     if (route === '/app/wishes?tab=products') {
      await page.keyboard.press('Tab');
      while (!(await select.evaluate(node => node === document.activeElement))) {

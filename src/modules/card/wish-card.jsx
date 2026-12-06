@@ -40,6 +40,7 @@ import { wishSalesPath } from "@/modules/wishlist/wishlist-business.jsx";
 import { canManageWishSales, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { Link } from "react-router-dom";
 import { useSession } from "../auth/session.jsx";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { merchantProductUrl } from "../../../shared/modules/catalog-marketplace/product-links.js";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ export function WishStatusBadge({ wish, space, className }) {
 }
 
 export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPlanPurchase, onCreateList, groupOptions = [], onCreateGroup, onAddToGroup, onRemoveFromGroup, groupBusy = false, profile, lists = [], shareToken = "", draggable = false, nativeDraggable = draggable, dragGroupId = "", onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onPointerDown, isDropTarget = false, isDragging = false }) {
+  const fundraisingUrl = isCommerceFeatureEnabled(useSession()?.user, "fundraisers") ? wish.fundraisingUrl : null;
   const [menu, setMenu] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [grouping, setGrouping] = useState(false);
@@ -335,7 +337,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
               </>}
               {!wish.sharedBy && (!owner || !completed) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
               {!owner && externalCardUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalCardUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {channelUrl ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
-              {!owner && wish.fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={wish.fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
+              {!owner && fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
               {wish.sharedBy && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={leave}><LogOut /> Убрать с доски</DropdownMenuItem>}
               {owner && <>
                 <DropdownMenuSeparator />

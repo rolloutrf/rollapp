@@ -70,12 +70,19 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     await page.addInitScript(() => {
-      Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
-        watchPosition(success) {
-          setTimeout(() => success({ coords: { longitude: 30.31, latitude: 59.94, accuracy: 12 } }), 0);
-          return 7;
+      window.locationPermissionChecks = 0;
+      Object.defineProperty(navigator, "permissions", { configurable: true, value: {
+        async query({ name }) {
+          if (name !== "geolocation") return { state: "denied" };
+          window.locationPermissionChecks++;
+          return { state: sessionStorage.getItem("fixture-location-granted") ? "granted" : "prompt" };
         },
-        clearWatch() {},
+      } });
+      Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+        getCurrentPosition(success) {
+          sessionStorage.setItem("fixture-location-granted", "1");
+          setTimeout(() => success({ coords: { longitude: 30.31, latitude: 59.94, accuracy: 12 } }), 0);
+        },
       } });
     });
     await page.route("https://api-maps.yandex.ru/v3/**", route => {
@@ -102,23 +109,24 @@ try {
       return route.fulfill({ json: { preferences } });
     });
     await page.goto(`${origin}/friend-map-smoke`);
-    await page.getByRole("region", { name: "Карта друзей и мест" }).waitFor();
-    const frame = page.frameLocator('iframe[title="Избранные места и друзья на Яндекс Картах"]');
+    await page.getByRole("region", { name: "Карта друзей" }).waitFor();
+    await page.waitForFunction(() => window.locationPermissionChecks > 0);
+    assert.deepEqual(locations, [], "Opening a service with browser permission set to prompt must not request coordinates");
+    await page.getByRole("button", { name: "Определить геопозицию", exact: true }).click();
+    const frame = page.frameLocator('iframe[title="Друзья на Яндекс Картах"]');
     await frame.locator(".rollapp-map-marker").first().waitFor();
     await locationReceived;
-    assert.equal(await frame.locator(".rollapp-map-marker").count(), 3);
+    assert.equal(await frame.locator(".rollapp-map-marker").count(), 1);
     assert.equal(await frame.locator("body").evaluate(() => window.__friendMapMock.locations
-      .some(location => Array.isArray(location.bounds))), true);
+      .some(location => Array.isArray(location.center))), true);
     assert.deepEqual(locations, [{ longitude: 30.31, latitude: 59.94, accuracyMeters: 12 }]);
     assert.match(yandexRequest, /[?&]apikey=referer-restricted-browser-key(?:&|$)/);
     assert.match(yandexRequest, /[?&]lang=ru_RU(?:&|$)/);
-    assert.equal(await page.getByRole("list", { name: "Объекты на карте" }).getByRole("listitem").count(), 2);
-    await page.getByText("Для 1 избранных мест пока нет подтверждённых координат Яндекс Карт.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("list", { name: "Друзья на карте" }).getByRole("listitem").count(), 1);
+    assert.equal(await page.getByText(/избранных мест/).count(), 0);
     await frame.getByRole("button", { name: "Анна", exact: true }).click();
     await page.locator('.friend-map-item[data-selected="true"]').getByText("Анна", { exact: true }).waitFor();
-    const placeLink = page.getByRole("link", { name: "Открыть в Яндекс Картах", exact: true });
-    assert.equal(await placeLink.getAttribute("href"), mapPayload.favoritePlaces[0].url);
-    assert.equal(await placeLink.getAttribute("target"), "_blank");
+    assert.equal(await page.getByRole("link", { name: "Открыть в Яндекс Картах", exact: true }).count(), 0);
     const alertSwitch = page.getByRole("switch", { name: /Оповещать, когда друг ближе километра/ });
     await alertSwitch.click();
     await patchReceived;
@@ -128,7 +136,7 @@ try {
     assert.equal(await alertSwitch.isChecked(), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(errors, []);
-    console.log(`PASS ${viewport.width}x${viewport.height}: Yandex iframe, favorite place, friend marker, selection and proximity settings`);
+    console.log(`PASS ${viewport.width}x${viewport.height}: Yandex iframe, only friend markers, selection and proximity settings`);
     await page.close();
   }
 } finally {

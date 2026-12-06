@@ -28,15 +28,26 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Создание/настройки коллекций | `WishListNavigation`, `AddFab`, общие action rails | `test:action-rails`, `test:wish-groups`, `test:identity-reports`, `test:lab-results`, `test:ui` |
 | Фото и имя в шапке профиля и настройках | `ProfilePortrait`, `.profile-display-name`, `.wishes-page__identity` | Общие кадрирование, типографика и отступ. Положение при открытии на телефоне проверяет `test:profile`. |
 | Пустой раздел | `EmptyState` из модуля оболочки | [Эталон магазина](modules/29-shell.md); `test:profile-publications`, `test:catalog-page` |
+| Оповещения и напоминания | shadcn `Tabs` line в `ControlBar`, `Item`, `Field`, `Switch`, `RadioGroup` | `DrawerBody` задаёт отступ и область прокрутки, `DrawerFooter` остаётся вне неё. На мобильной странице формы прокручивается документ. [Оповещения](notifications.md), `test:notifications` |
+| Видимость разделов профиля | `ProfileSectionSwitches`, shadcn `FieldGroup`, `Field`, `Switch` | Общие строки для сфер, планирования и финансовых функций. Сохранение через `DrawerFooter`, `test:profile` |
+| Счета сборов и тестовая карта | shadcn `Item`, `Progress`, `Card`, `Badge`, `Field` | `Progress` получает сумму и цель сбора. `Card` содержит пробные покупки. `Item` в «Финансах» показывает состояние и остаток счёта. [Сборы групп](wish-group-fundraising.md), `test:wish-groups` |
 | Формы и их действия | `form-surface`, `MobileFormPages`, `MobileFormFooter` | `docs/mobile-overlays.md`; `test:form-pages`, `test:form-actions`, `test:drawers` |
 | Название товара с внешними подсказками | `ProductTitleInput`, shadcn `Combobox` | `docs/product-suggestions.md`; `test:product-suggestions`, `test:business-accounts`, формы |
 | Действия страниц деталей | `ContentPageActions` | `test:details` |
 | Safe area, клавиатура, порталы | `src/overlays.css`, `use-visual-viewport.js` | `docs/mobile-overlays.md`; формы и короткие экраны |
 | Выбор даты во всех формах, включая день рождения и события | `PlanningDatePicker` | `test:dates`: min/max, disabled, очистка, вложенный черновик; затронутые календарь/To Do/формы |
 | Галерея фотографий места | shadcn `Carousel` в `PlaceListingDetailsDrawer` | swipe/snap и стрелки 48px без нативного scrollbar; `test:business-accounts`, `test:ui` |
+| Сайт и карта в карточке места | `ControlBar`, `buttonVariants` с `data-control-icon` | Круглые ссылки 48×48px, иконки 20px и доступные названия |
 | Дневная лента | `PlanningDayRibbon` | `test:todo`, `test:health` |
 | Текстовое редактирование/чтение | `InlineDocument`, `EditableTextBlock`, `InlineTextField`, общий rich reader | `docs/inline-editing.md`; полный `test:text-edit` |
 | Удаление в редакторах | `EditorDeleteAction`, shadcn `AlertDialog` | destructive, ожидание/ошибка/отмена; `test:form-actions` |
+
+В iOS `RollappControl` задаёт размер и вид круглых действий. Деструктивный
+контрол использует красный символ и непрозрачный приглушённый красный фон,
+включая недоступное состояние. Шторки списков используют
+`NativeCollectionFormSurface`, а детали объявлений и желаний —
+`NativeWishDetailsSurface`. На узком экране возврат, основное действие
+и дополнительные действия находятся в одной прозрачной нижней строке.
 | Drag-and-drop | общие drag hooks/handles и продуктовые адаптеры | `docs/drag-and-drop.md`; полный `test:drag-drop` |
 | Сниппет Telegram-канала в Медиа | вариант `channel` общего `WishlistSnippet`, `src/components/wishlist-snippet.css` | круглый аватар, название, description и нижняя 48px ссылка; `test:ui`, `test:snippets` |
 
@@ -47,6 +58,10 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 общий компонент, цвета и состояния задаёт семантический variant.
 Icon-only навигация и футеры используют `ControlBar` с `data-control-icon`.
 Текстовые действия штор используют `DrawerFooter` из `form-surface`.
+Основное доступное действие футера использует вариант `default`, включая
+ссылки. В тёмной теме у него светлая подложка. В `DrawerSectionHeader` стрелка
+«Назад» занимает `startAction` слева от заголовка. Крестик закрытия находится
+справа. На нативной мобильной странице возврат принадлежит `MobileFormFooter`.
 Кнопки сохраняют высоту 48 px и горизонтальные отступы по 24 px.
 Действия заполняют строку поровну, когда подписи помещаются, и переносятся
 на следующую строку по ширине подписи. Кнопки с иконками остаются 48×48 px.
@@ -83,11 +98,10 @@ portal для документного потока мобильных стра�
 Типографические `cn-font-heading` заменены настроенным `font-heading`, служебные
 registry menu/RTL placeholders разрешены конфигурацией neutral/LTR.
 
-Не считать все различия дефектами: календарные ячейки, drag separators,
-табличный resize, аватары и текстовая проза имеют разные семантические роли.
-Настольные квадратные wish-detail actions — зафиксированное продуктовое
-исключение, мобильная ветка сохраняет общий круг/капсулу. Новое исключение
-требует описания роли, общего владельца и проверки, а не локального CSS-патча.
+Обычные веб-кнопки получают скругление 24 px в `src/index.css`. Ячейки
+календаря и интерактивные поверхности содержимого сохраняют геометрию
+своей роли. Контакты и каталог бизнес-аккаунтов используют общую нейтральную
+поверхность карточки. Ссылка на карту места доступна в шторе деталей.
 
 ## Порядок изменения и проверки
 

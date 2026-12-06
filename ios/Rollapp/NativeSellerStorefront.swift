@@ -29,10 +29,10 @@ struct NativeBusinessItemDraft: Equatable {
             (actionUrl.trimmed.isEmpty || RollappURL.link(actionUrl, allowHTTP: true) != nil)
     }
 
-    func payload(image: String? = nil, publish: Bool? = nil) -> [String: Any] {
+    func payload(image: String? = nil) -> [String: Any] {
         ["title": title.trimmed, "description": description.trimmed, "brand": brand.trimmed,
          "imageUrl": image ?? imageUrl, "actionUrl": actionUrl.trimmed, "price": price.trimmed,
-         "active": publish ?? active]
+         "active": active]
     }
 }
 
@@ -109,15 +109,19 @@ struct NativeSellerStorefront: View {
             if let item = editAfterClose, scope.canManage(store.session) { editor = .init(item: item) }
             editAfterClose = nil
         }) { item in
-            NativeStorefrontDetails(scope: scope, item: item, edit: {
-                editAfterClose = item
-                details = nil
-            }, seller: {
-                details = nil
-            }, sent: { message in
-                notice = message
-                details = nil
-            })
+            if item.sold == true {
+                NativeBusinessItemDetails(item: item, space: scope.space)
+            } else {
+                NativeStorefrontDetails(scope: scope, item: item, edit: {
+                    editAfterClose = item
+                    details = nil
+                }, seller: {
+                    details = nil
+                }, sent: { message in
+                    notice = message
+                    details = nil
+                })
+            }
         }
         .fullScreenCover(item: $editor) { target in
             NativeStorefrontEditor(scope: scope, item: target.item) { saved, message in
@@ -257,13 +261,24 @@ private struct NativeStorefrontEditor: View {
         self.scope = scope
         self.item = item
         self.saved = saved
-        _draft = State(initialValue: .init(item))
+        var initial = NativeBusinessItemDraft(item)
+        if item == nil { initial.active = true }
+        _draft = State(initialValue: initial)
     }
 
-    private var dirty: Bool { photo != nil || draft != .init(item) }
+    private var dirty: Bool {
+        var initial = NativeBusinessItemDraft(item)
+        if item == nil { initial.active = true }
+        return photo != nil || draft != initial
+    }
     private var busy: Bool { phase != nil || reading }
     private var title: String { item?.id == nil ? scope.addTitle : scope.editTitle }
-    private var primaryLabel: String { item?.id == nil || item?.active != true ? "Опубликовать" : "Сохранить" }
+    private var primaryLabel: String {
+        if draft.active, item?.active != true {
+            return item?.publicationExpiresAt == nil ? "Опубликовать" : "Опубликовать снова"
+        }
+        return item == nil ? "Сохранить скрытым" : "Сохранить"
+    }
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -279,6 +294,11 @@ private struct NativeStorefrontEditor: View {
             prefix: "native-storefront-editor", busy: busy, close: requestClose) { wide, width in
             photoSection
             infoSection(wide: wide)
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Опубликовать объявление", isOn: $draft.active)
+                caption("Публикация действует 24 дня. Одновременно можно опубликовать до 24 объявлений.")
+            }
+            .disabled(busy)
             previewSection(width: width)
             if let issue = errors["save"] {
                 VStack(alignment: .leading, spacing: 6) {
@@ -347,7 +367,7 @@ private struct NativeStorefrontEditor: View {
                     .buttonStyle(RollappPageActionStyle(stretches: true))
                     if photo != nil || !draft.imageUrl.isEmpty {
                         Button { removePhoto() } label: {
-                            RollappControl(symbol: "trash").foregroundStyle(.red)
+                            RollappControl(symbol: "trash", destructive: true)
                         }
                         .buttonStyle(.plain).accessibilityLabel("Убрать фото")
                     }
@@ -530,11 +550,16 @@ private struct NativeStorefrontEditor: View {
             }
             phase = "Сохраняем…"
             let endpoint = scope.endpoint + "/items"
-            let expected = draft.payload(image: savedImage?.address, publish: true)
+            let expected = draft.payload(image: savedImage?.address)
             let data: Data
             if let id = item?.id {
                 guard NativeSharedWishlistRoute.isSegment(id) else { throw RollappAPIError.invalidResponse }
-                data = try await store.nativeJSON(path: endpoint + "/" + id, method: "PATCH", object: expected, expectedAccountID: scope.accountID)
+                var fields = expected
+                if item?.publicationExpiresAt != nil, item?.active == false {
+                    if draft.active { fields["republish"] = true }
+                    else { fields["active"] = true }
+                }
+                data = try await store.nativeJSON(path: endpoint + "/" + id, method: "PATCH", object: fields, expectedAccountID: scope.accountID)
             } else {
                 var fields = expected
                 fields["requestId"] = requestID
@@ -579,6 +604,7 @@ private struct NativeStorefrontDetails: View {
 
     @State private var buyers: Result<[Buyer], Error>?
     @State private var buyer = ""
+    @State private var needID = ""
     @State private var buyerRetry = 0
     @State private var needs: Result<[NativeOfferRecipientNeed], Error>?
     @State private var needsRetry = 0
@@ -624,16 +650,24 @@ private struct NativeStorefrontDetails: View {
                 }
                 .buttonStyle(RollappPageActionStyle(stretches: true))
             }
-            fields
+            if let expiresAt = item.publicationExpiresAt,
+               let expiration = try? Date(expiresAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
+                let label = item.active == true ? "Опубликовано до " : "Срок объявления истёк "
+                Text(label + expiration.formatted(date: .abbreviated, time: .shortened))
+                    .foregroundStyle(RollappStyle.muted)
+            }
+            if item.active == true { fields }
             if let error {
                 Text(error).font(RollappStyle.font(13)).foregroundStyle(.red)
                     .accessibilityIdentifier("native-storefront-offer-error")
             }
         } actions: { _ in
-            Button(working ? "Предлагаем…" : "Предложить") { Task { await send() } }
-                .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                .disabled(!canSend)
-                .accessibilityIdentifier("native-storefront-recommend")
+            if item.active == true {
+                Button(working ? "Предлагаем…" : "Предложить") { Task { await send() } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                    .disabled(!canSend)
+                    .accessibilityIdentifier("native-storefront-recommend")
+            }
             Button(action: edit) { RollappControl(symbol: "pencil") }
                 .buttonStyle(.plain)
                 .accessibilityLabel(scope.editTitle)
@@ -642,6 +676,7 @@ private struct NativeStorefrontDetails: View {
         }
         .task(id: buyerRetry) { await loadBuyers() }
         .task(id: NeedsRequest(buyer: buyer, revision: needsRetry)) { [buyer] in await loadNeeds(buyer) }
+        .onChange(of: buyer) { _, _ in needID = "" }
     }
 
     private var fields: some View {
@@ -698,7 +733,14 @@ private struct NativeStorefrontDetails: View {
                 if entries.isEmpty {
                     Text("Активных потребностей пока нет").font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
                 }
-                ForEach(entries) { need in
+                if !entries.isEmpty {
+                    Picker("Потребность покупателя", selection: $needID) {
+                        Text("Общее предложение").tag("")
+                        ForEach(entries) { need in Text(need.title).tag(need.id) }
+                    }
+                    .pickerStyle(.menu).rollappWishInput()
+                }
+                if let need = entries.first(where: { $0.id == needID }) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(need.title).font(RollappStyle.font(18, weight: 600))
                         if let criteria = need.criteria?.nonempty { Text(criteria).font(RollappStyle.font(18)) }
@@ -726,7 +768,7 @@ private struct NativeStorefrontDetails: View {
 
     private func loadBuyers() async {
         buyers = nil
-        guard scope.canManage(store.session) else { return }
+        guard item.active == true, scope.canManage(store.session) else { return }
         do {
             let data = try await store.nativeData(path: scope.endpoint + "/buyers", expectedAccountID: scope.accountID)
             try Task.checkCancellation()
@@ -761,8 +803,10 @@ private struct NativeStorefrontDetails: View {
         error = nil
         defer { working = false }
         do {
-            let body = try request.prepare(["buyerId": buyer, "priceRolls": price,
-                                            "durationHours": duration, "fulfillmentTerms": delivery.trimmed])
+            var terms: [String: Any] = ["buyerId": buyer, "priceRolls": price,
+                                        "durationHours": duration, "fulfillmentTerms": delivery.trimmed]
+            if !needID.isEmpty { terms["needId"] = needID }
+            let body = try request.prepare(terms)
             let data = try await store.nativeJSON(path: scope.endpoint + "/items/" + id + "/recommend", method: "POST",
                                                   object: body, expectedAccountID: scope.accountID)
             let result = try JSONDecoder().decode(Recommendation.self, from: data)

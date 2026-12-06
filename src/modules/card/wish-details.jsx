@@ -47,6 +47,8 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isGeneralList, listDisplayTitle } from "../categories/list-navigation.js";
 import { publicWishPath } from "../../../shared/modules/profile/profile-links.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
+import { useSession } from "../auth/session.jsx";
 import { wishCardImageSources } from "../wishlist/wish-preview.jsx";
 import { WishlistSnippetImage } from "./wishlist-snippet.jsx";
 import { formatMoney } from "./price.jsx";
@@ -64,6 +66,9 @@ const EMPTY_LISTS = Object.freeze([]);
 
 export function WishDetailsModal({ wish, screen = false, owner = false, profile, shareToken = "", lists = EMPTY_LISTS, giftSuggestion = null, onChanged, onEdit, onCreateList, onClose }) {
   const isMobile = useIsMobile();
+  const user = useSession()?.user;
+  const marketplaceEnabled = isCommerceFeatureEnabled(user, "marketplace");
+  const fundraisingUrl = isCommerceFeatureEnabled(user, "fundraisers") ? wish.fundraisingUrl : null;
   const sharedBy = wish.sharedBy;
   const resolvedSpace = wishSpaceId(wish, lists);
   const telegramChannel = resolvedSpace === "media" && isTelegramChannelUrl(wish.url);
@@ -171,7 +176,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const Title = screen ? "h1" : DrawerTitle;
   const Description = screen ? "p" : DrawerDescription;
   const mobilePage = screen && isMobile;
-  const marketplacePrimary = mobilePage && owner && ["products", "food", "transport"].includes(resolvedSpace);
+  const showOffers = marketplaceEnabled && ["products", "food", "transport"].includes(resolvedSpace);
   const sold = wish.status === "sold";
   const completed = sold || wish.status === "fulfilled";
   const reservationLabel = sold ? "Продано" : wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Забронировано вами" : reservationUnavailable ? "Уже забронировано" : "Забронировать";
@@ -254,7 +259,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                   </>}
                   {(!owner || !completed) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
                   {!owner && externalWishUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalWishUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
-                  {!owner && wish.fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={wish.fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
+                  {!owner && fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
                   {screen && owner && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={() => setDeleteOpen(true)}><Trash2 /> Удалить</DropdownMenuItem>}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
@@ -262,7 +267,8 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             </>}
           </ActionBar>
   );
-  const detailsContent = (
+  const renderDetails = (offers, primaryAction) => {
+    const detailsContent = (
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
           <Card data-slot="wish-media" className="mx-auto w-full max-w-(--layout-compact-width) relative overflow-hidden p-0">
             <WishlistSnippetImage
@@ -321,24 +327,29 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             <GiftSuggestionPeople suggestion={giftSuggestion} />
           </Card>}
 
-          {["products", "food", "transport"].includes(resolvedSpace) && <MarketplaceOffers wish={offerWish} owner={owner} formatPrice={formatMoney} compactAction={marketplacePrimary} renderAction={marketplacePrimary ? renderActions : undefined} />}
+          {offers}
 
-          {externalWishUrl && (sharedBy || !["products", "food"].includes(resolvedSpace)) && <a href={externalWishUrl} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>{telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Где купить"}</a>}
-          {wish.fundraisingUrl && <a href={wish.fundraisingUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>Перейти к сбору </a>}
+          {externalWishUrl && (sharedBy || !marketplaceEnabled || !["products", "food"].includes(resolvedSpace)) && <a href={externalWishUrl} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>{telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Где купить"}</a>}
+          {fundraisingUrl && <a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>Перейти к сбору </a>}
 
-          {screen && !marketplacePrimary && renderActions()}
+          {screen && renderActions(primaryAction)}
 
           {!owner && !sharedBy && wish.status === "active" && <Alert className="mx-auto w-full max-w-(--layout-compact-width)"><Hand /><AlertDescription>Если вы решили исполнить это желание, обязательно забронируйте его, чтобы никто другой не подарил то же самое.</AlertDescription></Alert>}
           </div>
-  );
-  return <>
-    {screen ? <ContentPage title="Желание" onBack={onClose} className="wish-item-page">{detailsContent}</ContentPage> : <Drawer open modal={!planOpen} disablePointerDismissal={planOpen} showSwipeHandle swipeDirection="right" onOpenChange={(open) => { if (!open && !planOpen) onClose(); }}>
+    );
+    return screen ? <ContentPage title="Желание" onBack={onClose} className="wish-item-page">{detailsContent}</ContentPage> : <Drawer open modal={!planOpen} disablePointerDismissal={planOpen} showSwipeHandle swipeDirection="right" onOpenChange={(open) => { if (!open && !planOpen) onClose(); }}>
       <DrawerContent className="wish-details-dialog app-drawer--compact">
         <DrawerClose render={<ShadcnButton variant="ghost" className="absolute top-2 right-2 z-10" size="icon-sm" />}><X /><span className="sr-only">Закрыть</span></DrawerClose>
         {detailsContent}
-        {renderActions()}
+        {renderActions(primaryAction)}
       </DrawerContent>
-    </Drawer>}
+    </Drawer>;
+  };
+  return <>
+    {showOffers && owner && !sharedBy ? <MarketplaceOffers wish={offerWish} owner formatPrice={formatMoney}
+      compactAction={mobilePage} renderLayout={renderDetails} /> : renderDetails(
+      showOffers && <MarketplaceOffers wish={offerWish} formatPrice={formatMoney} />,
+    )}
       {deleteOpen && <WishDeleteAlert open wish={wish} busy={busy} onOpenChange={setDeleteOpen} onConfirm={async () => { if (await remove()) setDeleteOpen(false); }} />}
       {planOpen && <WishPurchasePlan key={wish.id} wish={wish} onClose={() => setPlannedWishId(null)}
         onSaved={() => { Promise.resolve(onChanged?.()).catch(() => {}); }} />}

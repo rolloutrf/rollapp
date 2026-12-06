@@ -4,6 +4,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileFormFooter, MobileFormScreen } from "@/components/mobile-form-pages";
 import { ControlBar } from "@/components/control-bar";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import * as Sheet from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,11 @@ export function DrawerSectionHeader({ title, titleId, titleRef, description, sta
 }
 export function DrawerDescription({ className, ...props }) {
   return useContext(FormMode) ? <p className={cn("text-muted-foreground", className)} {...props} /> : <Sheet.DrawerDescription className={className} {...props} />;
+}
+export function DrawerBody({ children, className }) {
+  const nativePage = useContext(FormMode);
+  const content = <div className={cn("min-w-0 p-(--layout-item-gap)", className)}>{children}</div>;
+  return nativePage ? content : <ScrollArea className="app-drawer-body min-h-0 min-w-0 flex-1">{content}</ScrollArea>;
 }
 export function DrawerFooter({ className, onBack, ...props }) {
   return useContext(FormMode) ? <MobileFormFooter className={className} onBack={onBack} {...props} /> : <ControlBar as={Sheet.DrawerFooter} className={cn("app-form-actions", className)} {...props} />;

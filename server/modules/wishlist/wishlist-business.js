@@ -2,9 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createPersonalOffer, personalOfferFulfillmentSchema, personalOfferStatus } from "../../personal-offers.js";
 import { RollsError } from "../payments/rolls.js";
-import { WISHLIST_SPACE_IDS, WISH_SALE_SPACES, canManageWishSales, canManageWishlistSpace, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
+import { WISHLIST_LISTING_LIMIT, WISHLIST_SPACE_IDS, WISH_SALE_SPACES, canManageWishSales, canManageWishlistSpace, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { brandOfferScope } from "../access/brand-offer-consent.js";
 import { isWishLinkedSaleId, wishLinkedSalePattern, wishSaleIdForWish, wishSalePrefix, wishSaleSourceByItemId } from "./wish-sales.js";
+import { activeWishlistListing, hasFreeListingSlot, listingExpiresAt } from "./listing-publication.js";
 
 const spacesSql = WISHLIST_SPACE_IDS.map(id => `'${id}'`).join(",");
 // Explicit additive migration only; never invoked by runtime startup.
@@ -62,6 +63,7 @@ const itemSchema = z.object({
  actionUrl: webUrl.default(""), price: z.string().trim().max(80).default(""), active: z.boolean().default(true),
 }).strict();
 const createItemSchema = itemSchema.extend({ requestId: z.uuid().optional() });
+const updateItemSchema = itemSchema.extend({ republish: z.boolean().optional() });
 const wishIdSchema = z.string().min(1).max(200);
 const saleFields = itemSchema.extend({ active: z.boolean() });
 const createSaleSchema = z.union([
@@ -78,8 +80,14 @@ const consent = `(EXISTS (SELECT 1 FROM follows f WHERE f.follower_id=o.buyer_us
   OR EXISTS (SELECT 1 FROM sphere_section_shares s WHERE s.owner_user_id=o.buyer_user_id AND s.viewer_user_id=i.business_user_id AND ${brandOfferScope})
   OR EXISTS (SELECT 1 FROM sphere_section_shares s WHERE s.owner_user_id=o.buyer_user_id AND s.viewer_user_id=i.business_user_id AND s.sphere='wishlist' AND s.section IN (i.space,'wishlist')))`;
 const eligible = `u.account_type='business' AND u.business_category='seller' AND (u.seller_space IS NULL OR u.seller_space=i.space)`;
-const itemSelect = `SELECT i.*,u.name AS business_name,u.username AS business_username,p.title AS page_title,p.published AS page_published,${personalSale} AS personal_sale FROM wishlist_business_items i JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space JOIN users u ON u.id=i.business_user_id`;
-const clean = row => ({ id: row.id, space: row.space, title: row.title, description: row.description, brand: row.brand, imageUrl: row.image_url, actionUrl: row.action_url, price: row.price, active: row.active && row.page_published, offerId: row.offer_id, personalSale: row.personal_sale, business: { id: row.business_user_id, name: row.business_name, username: row.business_username, pageTitle: row.page_title } });
+const activeListing = activeWishlistListing("i", "u");
+const itemSelect = `SELECT i.*,u.name AS business_name,u.username AS business_username,p.title AS page_title,p.published AS page_published,
+  ${personalSale} AS personal_sale, ${activeListing} AS publication_live,
+  CASE WHEN u.account_type='business' AND p.published AND i.active THEN ${listingExpiresAt("i")} END AS publication_expires_at
+  FROM wishlist_business_items i JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space JOIN users u ON u.id=i.business_user_id`;
+const clean = row => ({ id: row.id, space: row.space, title: row.title, description: row.description, brand: row.brand, imageUrl: row.image_url, actionUrl: row.action_url, price: row.price, active: Boolean((row.publication_live ?? row.active) && row.page_published), offerId: row.offer_id, personalSale: row.personal_sale,
+  ...(row.publication_expires_at && { publicationExpiresAt: row.publication_expires_at }),
+  business: { id: row.business_user_id, name: row.business_name, username: row.business_username, pageTitle: row.page_title } });
 const cleanSale = (row, sources) => {
   const source = sources.get(row.id);
   return { ...clean(row), ...(source ? { sourceWishId: source.wishId, sold: source.sold } : {}) };
@@ -133,7 +141,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    const spaces = WISHLIST_SPACE_IDS.filter(space => canManageWishSales(req.user, space));
    if (!spaces.length) return fail(res, 403, "Доска объявлений недоступна для вашей категории");
    const { rows } = await query(
-     `${itemSelect} WHERE i.business_user_id=$1 AND i.space=ANY($2::text[]) AND i.active AND ${visibleSaleSpace} AND ((${eligible}) OR ${personalSale})
+     `${itemSelect} WHERE i.business_user_id=$1 AND i.space=ANY($2::text[]) AND ${activeListing} AND ${visibleSaleSpace} AND ((${eligible}) OR ${personalSale})
       ORDER BY i.created_at DESC,i.id`,
      [req.user.id, spaces],
    );
@@ -155,13 +163,13 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
  }));
  app.get(`${base}/profiles/:username`,scope,route(async(req,res) => {
    const username = req.params.username;
-   const result = await query(`${itemSelect} WHERE i.space=$1 AND i.active AND p.published AND ${visibleSaleSpace} AND ${eligible} AND u.username=$2 ORDER BY i.created_at DESC,i.id LIMIT 200`,[req.params.space,username]);
+   const result = await query(`${itemSelect} WHERE i.space=$1 AND ${activeListing} AND p.published AND ${visibleSaleSpace} AND ${eligible} AND u.username=$2 ORDER BY i.created_at DESC,i.id LIMIT 200`,[req.params.space,username]);
    const pages = await query(`SELECT p.title,p.description,u.username,u.name FROM wishlist_business_pages p JOIN users u ON u.id=p.business_user_id WHERE p.space=$1 AND p.published AND u.account_type='business' AND u.business_category='seller' AND (u.seller_space IS NULL OR u.seller_space=p.space) AND u.username=$2`,[req.params.space,username]);
    res.json({items:result.rows.map(clean),pages:pages.rows});
  }));
  app.get(`${base}/store`,requireAuth,scope,route(async(req,res) => {
    const username = String(req.query.business || "").trim().slice(0,100);
-   const result = await query(`${itemSelect} WHERE i.space=$1 AND i.active AND p.published AND ${visibleSaleSpace} AND ((${eligible} AND ($2='' OR u.username=$2)) OR ($2='' AND ${personalSale})) ORDER BY i.created_at DESC,i.id LIMIT 200`,[req.params.space,username]);
+   const result = await query(`${itemSelect} WHERE i.space=$1 AND ${activeListing} AND p.published AND ${visibleSaleSpace} AND ((${eligible} AND ($2='' OR u.username=$2)) OR ($2='' AND ${personalSale})) ORDER BY i.created_at DESC,i.id LIMIT 200`,[req.params.space,username]);
    const pages = await query(`SELECT p.title,p.description,u.username,u.name FROM wishlist_business_pages p JOIN users u ON u.id=p.business_user_id WHERE p.space=$1 AND p.published AND u.account_type='business' AND u.business_category='seller' AND (u.seller_space IS NULL OR u.seller_space=p.space) AND ($2='' OR u.username=$2) ORDER BY p.title LIMIT 200`,[req.params.space,username]);
    res.json({items:result.rows.map(clean),pages:pages.rows});
  }));
@@ -199,7 +207,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
  }));
  const saveItem = (sale = false) => route(async (req, res) => {
    const editing = Boolean(req.params.itemId);
-   const parsed = (editing ? itemSchema : sale ? createSaleSchema : createItemSchema).safeParse(req.body);
+   const parsed = (editing ? updateItemSchema : sale ? createSaleSchema : createItemSchema).safeParse(req.body);
    if (!parsed.success) return fail(res, 400, "Проверьте поля карточки");
    const input = parsed.data;
    const { wishId, requestId } = input;
@@ -210,13 +218,21 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    if ((wishId || (editing && input.active && isWishLinkedSaleId(id))) && !isWishSaleSpace(req.params.space)) {
      return fail(res, 403, wishSaleSpaceError);
    }
-   const personal = sale && req.user.account_type === "personal";
+   const personal = sale && !canManageWishlistSpace(req.user, req.params.space);
    const itemKey = [id, req.user.id, req.params.space];
    const result = await transaction(async (client) => {
+     // Keep the quota check and publication atomic across every space of this account.
+     if (!personal) {
+       const { rows: [account] } = await client.query(
+         "SELECT account_type,business_category,seller_space FROM users WHERE id=$1 FOR NO KEY UPDATE", [req.user.id],
+       );
+       if (!canManageWishlistSpace(account, req.params.space)) return { status: 403, error: "Раздел недоступен для вашей категории бизнеса" };
+     }
      const readItem = async () => (await client.query(
        `${itemSelect} WHERE i.id=$1 AND i.business_user_id=$2 AND i.space=$3`, itemKey,
      )).rows[0];
-     if (editing && !await readItem()) return null;
+     const current = editing ? await readItem() : null;
+     if (editing && !current) return null;
      if (requestId || wishId) {
        const existing = await readItem();
        if (existing) return { item: clean(existing), replayed: true };
@@ -239,10 +255,17 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
      const { rowCount: hiddenPage } = await client.query(
        "SELECT 1 FROM wishlist_business_pages WHERE business_user_id=$1 AND space=$2 AND NOT published FOR NO KEY UPDATE", pageKey,
      );
+     const startsPublication = !personal && input.active
+       && (!current || !current.active || !current.page_published || (input.republish && !current.publication_live));
+     if (startsPublication && !await hasFreeListingSlot(client, req.user.id)) {
+       throw new RollsError(`Одновременно можно публиковать до ${WISHLIST_LISTING_LIMIT} объявлений. Скройте одно из них или дождитесь истечения срока.`, "WISHLIST_LISTING_LIMIT", 409);
+     }
      const params = [...itemKey, input.title, input.description, input.brand, input.imageUrl, input.actionUrl, input.price, input.active];
      const saved = editing
-       ? await client.query(`UPDATE wishlist_business_items SET title=$4,description=$5,brand=$6,image_url=$7,action_url=$8,price=$9,active=$10,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND business_user_id=$2 AND space=$3 RETURNING id`, params)
-       : await client.query(`INSERT INTO wishlist_business_items(id,business_user_id,space,title,description,brand,image_url,action_url,price,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING RETURNING id`, params);
+       ? await client.query(`UPDATE wishlist_business_items SET title=$4,description=$5,brand=$6,image_url=$7,action_url=$8,price=$9,active=$10,
+           updated_at=CASE WHEN $11 THEN clock_timestamp() ELSE updated_at END
+           WHERE id=$1 AND business_user_id=$2 AND space=$3 RETURNING id`, [...params, personal || startsPublication])
+       : await client.query(`INSERT INTO wishlist_business_items(id,business_user_id,space,title,description,brand,image_url,action_url,price,active,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()) ON CONFLICT(id) DO NOTHING RETURNING id`, params);
      if (saved.rowCount && input.active && hiddenPage) {
        // Carry forward the effective visibility of other items on a legacy hidden storefront.
        await client.query(`UPDATE wishlist_business_items SET active=FALSE
@@ -315,20 +338,18 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    res.set("Cache-Control", "private, no-store").json({buyers:result.rows});
  }));
  app.post(`${base}/items/:itemId/recommend`,requireAuth,scope,seller,route(async(req,res) => {
-   const parsed=z.object({buyerId:z.string().min(1).max(100),priceRolls:z.number().int().min(1).max(1000000),durationHours:z.number().int().min(1).max(720),fulfillmentTerms:personalOfferFulfillmentSchema,idempotencyKey:z.string().uuid()}).strict().safeParse(req.body);
+   const parsed=z.object({buyerId:z.string().min(1).max(100),needId:z.string().trim().min(1).max(200).optional(),priceRolls:z.number().int().min(1).max(1000000),durationHours:z.number().int().min(1).max(720),fulfillmentTerms:personalOfferFulfillmentSchema,idempotencyKey:z.string().uuid()}).strict().safeParse(req.body);
    if(!parsed.success) return fail(res,400,"Укажите покупателя, цену в роллах и срок действия");
    const result=await transaction(async client => {
-     const item=await client.query(`SELECT i.id FROM wishlist_business_items i JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space WHERE i.id=$1 AND i.business_user_id=$2 AND i.space=$3 AND i.active AND p.published FOR SHARE OF i,p`,[req.params.itemId,req.user.id,req.params.space]);
-     if(!item.rowCount) return {status:404,error:"Сначала опубликуйте карточку"};
-     const { buyerId, ...terms } = parsed.data;
-     const payment=await createPersonalOffer(client,req.user.id,{...terms,itemId:req.params.itemId,itemSource:"wishlist",recipientId:buyerId});
+     const { buyerId, needId, ...terms } = parsed.data;
+     const payment=await createPersonalOffer(client,req.user.id,{...terms,itemId:req.params.itemId,itemSource:"wishlist",recipientId:buyerId}, { space: req.params.space, needId });
      await client.query(`INSERT INTO wishlist_business_offers(id,item_id,buyer_user_id) VALUES($1,$2,$3) ON CONFLICT(item_id,buyer_user_id) DO NOTHING RETURNING id`,[randomUUID(),req.params.itemId,buyerId]);
      return {sent:true,alreadySent:payment.replayed,personalOfferId:payment.id};
    });
-   if(result.error) return fail(res,result.status,result.error); res.json(result);
+   res.json(result);
  }));
  app.get(`${base}/offers`,requireAuth,scope,route(async(req,res) => {
-   const result=await query(`${itemSelect.replace("SELECT i.*", "SELECT i.*,o.id AS offer_id")} JOIN wishlist_business_offers o ON o.item_id=i.id WHERE o.buyer_user_id=$1 AND i.space=$2 AND NOT o.dismissed AND i.active AND p.published AND ${eligible} AND ${consent} ORDER BY o.created_at DESC,o.id LIMIT 200`,[req.user.id,req.params.space]);
+   const result=await query(`${itemSelect.replace("SELECT i.*", "SELECT i.*,o.id AS offer_id")} JOIN wishlist_business_offers o ON o.item_id=i.id WHERE o.buyer_user_id=$1 AND i.space=$2 AND NOT o.dismissed AND ${activeListing} AND p.published AND ${eligible} AND ${consent} ORDER BY o.created_at DESC,o.id LIMIT 200`,[req.user.id,req.params.space]);
    const ids=result.rows.map(row=>row.id);
    const invoices=ids.length?await query(`SELECT DISTINCT ON (o.wishlist_item_id) o.id,o.wishlist_item_id,o.item_title,o.price_rolls,o.expires_at,
      o.purchase_id,o.expires_at<=clock_timestamp() AS expired,p.refunded_at

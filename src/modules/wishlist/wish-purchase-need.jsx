@@ -9,11 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
-import { MAX_PURCHASE_VARIANTS, PURCHASE_DELIVERY_COUNTRIES, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
+import { MAX_PURCHASE_VARIANTS, PURCHASE_DELIVERY_COUNTRY, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
 import { WISH_CURRENCIES } from "./wish-form-data.jsx";
 import { PurchaseLimitPreview } from "./wish-purchase-limits.jsx";
-
-const countryNames = new Intl.DisplayNames("ru", { type: "region" });
 
 function NeedSelect({ id, disabled, value, onValueChange, items, placeholder }) {
   return <Select items={items} value={value} onValueChange={onValueChange} disabled={disabled}>
@@ -31,7 +29,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     title: plan?.title || "", criteria: plan?.need.criteria || "", dueOn: plan?.dueOn || "", neededBy: plan?.need.neededBy || "",
     currency: plan?.purchaseBudget.currency || "RUB", budget: plan ? String(plan.purchaseBudget.minor / 100).replace(".", ",") : "",
     saved: plan?.need.savedMinor ? String(plan.need.savedMinor / 100).replace(".", ",") : "",
-    country: plan?.need.country || "RU", variantIds: plan?.need.variantIds || [],
+    variantIds: plan?.need.variantIds || [],
   }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +49,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     setError("");
     const { budget: _budget, saved: _saved, ...fields } = form;
     try {
-      await api.post(`/dashboard/purchase-needs/${id}`, { ...fields, budgetMinor, savedMinor, revision: plan?.revision ?? null });
+      await api.post(`/dashboard/purchase-needs/${id}`, { ...fields, country: PURCHASE_DELIVERY_COUNTRY, budgetMinor, savedMinor, revision: plan?.revision ?? null });
       onSaved();
       onClose();
     } catch (cause) {
@@ -112,11 +110,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
             </Field>
             {budgetMinor && form.dueOn && <PurchaseLimitPreview dueOn={form.dueOn} currency={form.currency} budgetMinor={budgetMinor}
               previousPlan={plan && { currency: plan.purchaseBudget.currency, budgetMinor: plan.purchaseBudget.minor, dueOn: plan.dueOn }} />}
-            <Field>
-              <FieldLabel htmlFor={`${formId}-country`}>Страна доставки</FieldLabel>
-              <NeedSelect id={`${formId}-country`} value={form.country} disabled={busy} onValueChange={(country) => { if (country) set("country", country); }}
-                items={PURCHASE_DELIVERY_COUNTRIES.map((value) => ({ value, label: countryNames.of(value) }))} />
-            </Field>
+            <p className="text-sm text-muted-foreground">Доставка по России</p>
             <Field>
               <FieldLabel htmlFor={`${formId}-variants`}>Варианты из «Моих желаний»</FieldLabel>
               <NeedSelect id={`${formId}-variants`} value={null} placeholder="Добавить вариант" items={options}

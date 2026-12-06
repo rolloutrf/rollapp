@@ -8,6 +8,8 @@ import { canManageWishlistSpace } from "../shared/modules/wishlist/wishlist-busi
 import { BUSINESS_OFFER_SPHERES, canBusinessAccessSection } from "../shared/modules/catalog-marketplace/business-accounts.js";
 import { SPHERE_SECTIONS } from "../shared/modules/access/sphere-sharing.js";
 import { brandOfferScope, lockBrandOfferConsent } from "./modules/access/brand-offer-consent.js";
+import { lockOpenPurchaseNeed } from "./modules/planning/planning.js";
+import { activeBusinessListing } from "./modules/wishlist/listing-publication.js";
 
 export const personalOffersSchema = `
   CREATE TABLE IF NOT EXISTS business_personal_offers (
@@ -87,7 +89,7 @@ async function lockPersonalOfferItem(client, businessId, itemId, wishlist) {
   const sql = wishlist ? `
     SELECT i.id,i.title,i.space FROM wishlist_business_items i
     JOIN wishlist_business_pages p ON p.business_user_id=i.business_user_id AND p.space=i.space
-    WHERE i.id=$1 AND i.business_user_id=$2 AND i.active AND p.published FOR SHARE OF i,p`
+    WHERE i.id=$1 AND i.business_user_id=$2 AND ${activeBusinessListing("i")} AND p.published FOR SHARE OF i,p`
     : "SELECT id,title,sphere FROM business_marketplace_items WHERE id=$1 AND business_user_id=$2 AND active=TRUE FOR SHARE";
   const { rows: [item] } = await client.query(sql, [itemId, businessId]);
   return item;
@@ -146,7 +148,7 @@ export function personalOfferFromRow(row) {
     recipient: { id: row.recipient_id, name: row.recipient_name } };
 }
 
-export async function createPersonalOffer(client, businessId, input) {
+export async function createPersonalOffer(client, businessId, input, { space, needId } = {}) {
   const parsed = createPersonalOfferSchema.safeParse(input);
   if (!parsed.success) throw new RollsError("Укажите получателя, цену и срок от 1 часа до 30 дней", "INVALID_OFFER");
   const data = parsed.data;
@@ -160,11 +162,17 @@ export async function createPersonalOffer(client, businessId, input) {
     if ((data.itemSource === "wishlist" ? row.wishlist_item_id : row.item_id) !== data.itemId || row.recipient_id !== data.recipientId || Number(row.price_rolls) !== data.priceRolls || Number(row.duration_hours) !== data.durationHours || (row.fulfillment_terms || "") !== data.fulfillmentTerms) {
       throw new RollsError("Ключ уже использован для другого оффера", "IDEMPOTENCY_CONFLICT", 409);
     }
+    if (space) {
+      const source = await client.query("SELECT 1 FROM wishlist_business_items WHERE id=$1 AND business_user_id=$2 AND space=$3", [row.wishlist_item_id, businessId, space]);
+      if (!source.rowCount) throw new RollsError("Объявление не найдено в этом разделе", "PRODUCT_NOT_FOUND", 404);
+    }
     return { id: row.id, replayed: true };
   }
   const wishlist = data.itemSource === "wishlist";
   const item = await lockPersonalOfferItem(client, businessId, data.itemId, wishlist);
-  if (!item) throw new RollsError("Выберите свой доступный товар", "PRODUCT_NOT_FOUND", 404);
+  if (!item || (space && item.space !== space)) {
+    throw new RollsError(wishlist ? "Сначала опубликуйте объявление" : "Выберите свой доступный товар", "PRODUCT_NOT_FOUND", 404);
+  }
   if (!personalOfferItemAllowed(owner.rows[0], item, wishlist)) {
     throw new RollsError(wishlist ? "Нет доступа к пространству продавца" : "Сфера недоступна для вашей категории бизнеса", "BUSINESS_SCOPE_REQUIRED", 403);
   }
@@ -172,6 +180,12 @@ export async function createPersonalOffer(client, businessId, input) {
   if (!recipient.rowCount) throw new RollsError("Пользователь не найден", "RECIPIENT_NOT_FOUND", 404);
   if (!await lockBrandOfferConsent(client, data.recipientId, businessId)) {
     throw new RollsError("Покупатель не разрешил предложения вашему бренду", "OFFER_CONSENT_REQUIRED", 403);
+  }
+  if (needId && !await lockOpenPurchaseNeed(client.query.bind(client), data.recipientId, needId)) {
+    throw new RollsError("Потребность покупателя больше недоступна", "OFFER_NEED_UNAVAILABLE", 409);
+  }
+  if (wishlist && !await lockPersonalOfferItem(client, businessId, data.itemId, true)) {
+    throw new RollsError("Срок объявления истёк. Опубликуйте его снова", "PRODUCT_NOT_FOUND", 404);
   }
   const id = randomUUID();
   const values = [id, businessId, data.recipientId, wishlist ? null : data.itemId, item.title, data.priceRolls,
@@ -215,6 +229,9 @@ export async function payPersonalOffer(client, recipientId, offerId, { expectedP
     recipientId: offer.business_user_id, priceRolls: Number(offer.price_rolls), title: offer.item_title, offerId: offer.id,
   });
   await checkExpiry();
+  if (offer.wishlist_item_id && !await lockPersonalOfferItem(client, offer.business_user_id, offer.wishlist_item_id, true)) {
+    throw new RollsError("Срок объявления истёк", "OFFER_ACCESS_REVOKED", 403);
+  }
   const id = randomUUID();
   const delivery = {
     provider: "business", personalOfferId: offer.id, paymentTransactionId: payment.id,
@@ -266,7 +283,7 @@ export function registerPersonalOfferRoutes(app, { requireAuth, query, transacti
       COALESCE(i.id,w.id) AS current_item_id,i.sphere AS current_sphere,w.space AS current_space,
       COALESCE(i.item_type, CASE WHEN w.space='products' THEN 'product' END) AS current_item_type,
       COALESCE(i.image_url,w.image_url) AS current_item_image_url,COALESCE(i.description,w.description) AS current_item_description,
-      CASE WHEN o.wishlist_item_id IS NULL THEN i.active ELSE w.active AND storefront.published END AS current_item_live,
+      CASE WHEN o.wishlist_item_id IS NULL THEN i.active ELSE ${activeBusinessListing("w")} AND storefront.published END AS current_item_live,
       EXISTS(SELECT 1 FROM sphere_section_shares grants WHERE grants.owner_user_id=o.recipient_id AND grants.viewer_user_id=o.business_user_id
         AND ${brandOfferScope}) AS offer_consent,
       EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=o.recipient_id AND f.following_id=o.business_user_id) AS subscribed,

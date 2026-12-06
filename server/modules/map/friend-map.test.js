@@ -240,7 +240,7 @@ test("nearby alerts cannot be enabled when the Rollapp notification channel is u
 test("a fresh location creates one directed nearby transition and notification for each consenting friend", async () => {
   const fixture = routeFixture({
     onQuery(sql) {
-      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR KEY SHARE")) {
+      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR NO KEY UPDATE")) {
         return { rows: [{ share_location: true, nearby_notifications: true }] };
       }
       if (sql.includes("AS too_recent")) return { rows: [] };
@@ -280,7 +280,7 @@ test("a fresh location creates one directed nearby transition and notification f
 test("a location that expired before returning nearby opens a new transition for both recipients", async () => {
   const fixture = routeFixture({
     onQuery(sql) {
-      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR KEY SHARE")) {
+      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR NO KEY UPDATE")) {
         return { rows: [{ share_location: true, nearby_notifications: true }] };
       }
       if (sql.includes("AS too_recent")) return { rows: [{ too_recent: false, expired: true }] };
@@ -310,7 +310,7 @@ test("a location that expired before returning nearby opens a new transition for
 test("a friend who revokes sharing during an update is rechecked before proximity state or alerts", async () => {
   const fixture = routeFixture({
     onQuery(sql) {
-      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR KEY SHARE")) {
+      if (sql.includes("FROM friend_map_preferences WHERE user_id=$1 FOR NO KEY UPDATE")) {
         return { rows: [{ share_location: true, nearby_notifications: true }] };
       }
       if (sql.includes("AS too_recent")) return { rows: [] };

@@ -141,7 +141,7 @@ private struct NativeWishEditor: View {
             RollappMessagePanel(allowsBackgroundDismissal: !busy && !creatingList && !confirmDelete,
                 wideWidth: 576, wideBackground: RollappStyle.card, onClose: requestClose) { _ in
                 VStack(spacing: 0) {
-                    heading
+                    heading(wide: wide)
                         .padding([.top, .horizontal], 16)
                         .padding(.bottom, 8)
                         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
@@ -202,7 +202,7 @@ private struct NativeWishEditor: View {
         }
         .preferredColorScheme(.dark)
         .accessibilityAction(.escape, requestClose)
-        .sheet(isPresented: $creatingList, onDismiss: { newListFocused = true }) {
+        .fullScreenCover(isPresented: $creatingList, onDismiss: { newListFocused = true }) {
             WishListForm(list: nil, space: space, expectedAccountID: accountID) { saved in
                 selectedLists.insert(saved.id)
             }
@@ -229,7 +229,7 @@ private struct NativeWishEditor: View {
         }
     }
 
-    private var heading: some View {
+    private func heading(wide: Bool) -> some View {
         HStack(alignment: .top, spacing: RollappStyle.gap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(route.wish.map { "Редактирование желания «\($0.title)»" } ?? "Добавить желание")
@@ -240,38 +240,59 @@ private struct NativeWishEditor: View {
                     .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: requestClose) { RollappControl(symbol: "xmark", glass: true) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Закрыть форму желания")
-                .accessibilityIdentifier("native-wish-form-close")
-                .keyboardShortcut(.cancelAction)
-                .disabled(busy)
+            if wide {
+                Button(action: requestClose) { RollappControl(symbol: "xmark", glass: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Закрыть форму желания")
+                    .accessibilityIdentifier("native-wish-form-close")
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(busy)
+            }
         }
     }
 
     private var imageField: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let cover = RollappURL.link(imageAddress?.nonempty ?? route.wish?.previewImageUrl)
+        let hasImage = photo != nil || cover != nil
+        let emptyLabel = loadingPhoto ? "Загружаем изображение…" : "Добавить изображение"
+        return VStack(alignment: .leading, spacing: 8) {
             PhotosPicker(selection: $photoPick, matching: .images) {
-                Rectangle().fill(RollappStyle.card).aspectRatio(4.0 / 3, contentMode: .fit)
-                    .overlay {
-                        GeometryReader { frame in
-                            if let photo {
-                                Image(uiImage: photo.preview).resizable().scaledToFill()
-                                    .frame(width: frame.size.width, height: frame.size.height)
-                            } else if let cover = RollappURL.link(imageAddress?.nonempty ?? route.wish?.previewImageUrl) {
-                                WishCover(url: cover, symbol: space.symbol, ratio: 4.0 / 3, corner: 12)
-                            } else {
-                                RollappEmptyState(symbol: "photo", title: loadingPhoto ? "Загружаем изображение…" : "Добавить изображение",
-                                                  message: "JPG, PNG или WEBP · до 8 МБ", compact: true)
-                                    .frame(width: frame.size.width, height: frame.size.height)
+                if hasImage {
+                    Rectangle().fill(RollappStyle.card).aspectRatio(4.0 / 3, contentMode: .fit)
+                        .overlay {
+                            GeometryReader { frame in
+                                if let photo {
+                                    Image(uiImage: photo.preview).resizable().scaledToFill()
+                                        .frame(width: frame.size.width, height: frame.size.height)
+                                } else if let cover {
+                                    WishCover(url: cover, symbol: space.symbol, ratio: 4.0 / 3, corner: 12)
+                                }
                             }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .contentShape(Rectangle())
+                } else {
+                    VStack(spacing: 4) {
+                        RollappGlyph(symbol: "photo")
+                            .frame(width: 32, height: 32)
+                            .background(RollappStyle.secondary, in: RoundedRectangle(cornerRadius: 10))
+                        Text(emptyLabel)
+                            .font(RollappStyle.font(14, weight: 600))
+                        Text("JPG, PNG или WEBP · до 8 МБ")
+                            .font(RollappStyle.font(13))
+                            .foregroundStyle(RollappStyle.muted)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .multilineTextAlignment(.center)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, minHeight: 128)
+                    .background(RollappStyle.card.opacity(0.3), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RollappStyle.border))
                     .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(photo != nil || imageAddress?.nonempty != nil ? "Сменить фотографию желания" : "Добавить изображение")
+            .accessibilityLabel(hasImage ? "Сменить фотографию желания" : emptyLabel)
+            .accessibilityHint(hasImage ? "" : "JPG, PNG или WEBP · до 8 МБ")
             .accessibilityIdentifier("native-wish-image")
             .disabled(busy)
             if let imageError { Text(imageError).font(RollappStyle.font(13)).foregroundStyle(.red) }
@@ -424,6 +445,7 @@ private struct NativeWishEditor: View {
                 Button(action: requestClose) { RollappControl(symbol: "arrow.left", glass: true) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад").accessibilityIdentifier("native-wish-back")
+                    .keyboardShortcut(.cancelAction)
                     .disabled(busy)
             }
             Button(saveLabel) { Task { await save() } }

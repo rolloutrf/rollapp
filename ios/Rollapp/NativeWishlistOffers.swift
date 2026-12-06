@@ -267,7 +267,7 @@ struct NativeWishlistOffers: View {
         if let offerID = item.offerId {
             Button {
                 Task { await dismissRecommendation(offerID) }
-            } label: { RollappControl(symbol: "trash") }
+            } label: { RollappControl(symbol: "trash", destructive: true) }
                 .buttonStyle(.plain).disabled(dismissing != nil || store.isSaving || store.isRefreshing)
                 .accessibilityLabel("Отклонить предложение: \(item.title)")
         }

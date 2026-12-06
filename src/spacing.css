@@ -20,7 +20,9 @@
     --layout-planning-navigation-side: max(1.5rem, env(safe-area-inset-right));
     --layout-floating-control-step: calc(var(--layout-control-size) + var(--layout-inline-gap));
     --layout-floating-add-offset: 0px;
-    --layout-add-fab-tail: calc(var(--layout-planning-navigation-bottom) - var(--app-visual-bottom, 0px) + var(--layout-control-size) + var(--layout-item-gap) + 3 * var(--layout-floating-control-step));
+    --layout-floating-planning-offset: 0px;
+    --layout-floating-extras-count: 0;
+    --layout-add-fab-tail: calc(var(--layout-planning-navigation-bottom) - var(--app-visual-bottom, 0px) + var(--layout-item-gap) - var(--layout-inline-gap) + var(--layout-floating-add-offset) + var(--layout-floating-planning-offset) + var(--layout-floating-extras-count) * var(--layout-floating-control-step));
     --layout-chrome-top: 1.5rem;
     --layout-chrome-tail: 1.5rem;
     --app-chrome-overlay-height: calc(var(--layout-chrome-top) + 3rem + var(--layout-chrome-tail) + var(--layout-safe-top));
@@ -29,6 +31,12 @@
   :root:has([data-add-fab]) {
     --layout-floating-add-offset: var(--layout-floating-control-step);
   }
+  :root:has(.planning-fab-controls > .planning-fab--launcher) {
+    --layout-floating-planning-offset: var(--layout-floating-control-step);
+  }
+  :root:has(.planning-fab-extras > [data-control-icon]) { --layout-floating-extras-count: 1; }
+  :root:has(.planning-fab-extras > :nth-child(2 of [data-control-icon])) { --layout-floating-extras-count: 2; }
+  :root:has(.planning-fab-extras > :nth-child(3 of [data-control-icon])) { --layout-floating-extras-count: 3; }
 
   @media (max-width: 1180px) {
     :root { --layout-page-inset: 1.5rem; }
@@ -222,7 +230,7 @@
       right: max(var(--layout-page-inset), env(safe-area-inset-right));
       bottom: var(--layout-navigation-bottom);
       display: grid;
-      grid-template-columns: var(--layout-control-size) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
       align-items: center;
       gap: var(--layout-inline-gap);
       pointer-events: none;
@@ -230,7 +238,11 @@
     .mobile-app-navigation[data-has-planning] {
       right: calc(max(var(--layout-page-inset), env(safe-area-inset-right)) + var(--layout-control-size) + var(--layout-inline-gap));
     }
-    :root:has([data-add-fab]) .mobile-app-navigation {
+    .mobile-app-navigation:has(> .sphere-switcher__trigger) {
+      grid-template-columns: var(--layout-control-size) minmax(0, 1fr);
+    }
+    .mobile-app-navigation:empty { display: none; }
+    :root:has([data-add-fab], .planning-fab-controls > .planning-fab-extras) .mobile-app-navigation {
       right: calc(max(var(--layout-page-inset), var(--layout-planning-navigation-side)) + var(--layout-control-size) + var(--layout-inline-gap));
     }
     .mobile-app-navigation > * { pointer-events: auto; }
@@ -673,18 +685,13 @@ html:has(.global-app-chrome):has(:is(.inline-editor__content[contenteditable="tr
     position: relative;
     inset-block-end: var(--layout-floating-add-offset);
   }
-  .planning-fab-controls :is(.notification-fab, .assistant-fab, .messenger-fab) {
+  .planning-fab-extras {
+    display: flex;
+    flex-direction: column;
+    gap: var(--layout-inline-gap);
     position: absolute;
-    right: 0;
-    pointer-events: auto;
+    inset-inline-end: 0;
+    inset-block-end: calc(var(--layout-floating-add-offset) + var(--layout-floating-planning-offset));
   }
-  .planning-fab-controls .messenger-fab {
-    bottom: calc(var(--layout-floating-add-offset) + var(--layout-floating-control-step));
-  }
-  .planning-fab-controls .assistant-fab {
-    bottom: calc(var(--layout-floating-add-offset) + 2 * var(--layout-floating-control-step));
-  }
-  .planning-fab-controls .notification-fab {
-    bottom: calc(var(--layout-floating-add-offset) + 3 * var(--layout-floating-control-step));
-  }
+  .planning-fab-extras > [data-control-icon] { pointer-events: auto; }
 }

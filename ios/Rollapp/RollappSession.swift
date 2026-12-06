@@ -130,8 +130,7 @@ struct NativeDeviceApprovalScreen: View {
                 Text("Код действует десять минут и подходит только для одной попытки входа.")
                     .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                 Button(submitting ? "Подтверждаем…" : "Подтвердить подключение") { Task { await approve() } }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: RollappStyle.control)
+                    .buttonStyle(RollappPageActionStyle(filled: true))
                     .disabled(code.count != 12 || enabled != true || submitting || store.isSaving || store.isRefreshing)
                 if approved { Text("Устройство подтверждено. Rollapp завершит вход автоматически.") }
             }

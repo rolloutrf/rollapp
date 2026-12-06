@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api } from "../../src/modules/runtime/api.js";
+import { SessionContext } from "../../src/modules/auth/session.jsx";
 import { GroupDialog } from "../../src/components/group-dialog";
 import { RollsWallet } from "../../src/modules/payments/rolls-wallet.jsx";
 import { WishGroupHeader } from "../../src/components/wish-group-fundraiser";
@@ -12,14 +13,21 @@ import "../../src/index.css";
 // Isolated component fixture; no database or HTTP API is used.
 const mode = new URLSearchParams(location.search).get("mode") || "owner";
 const viewerId = "fixture-user";
+const viewer = { id: viewerId, commercePreferences: { finance: true, fundraisers: true } };
 const group = { id: `fundraising-${mode}`, title: "Часы для путешествий", space: mode === "non-product" ? "places" : "products" };
 const paused = ["closed", "closed-owner"].includes(mode);
 let fund = ["empty", "hidden"].includes(mode) ? null : { id: `fund-${mode}`, raised: 250, target: 1000, contributors: 2, accepting: !paused, status: paused ? "closed" : "active" };
-if (["completed", "completed-owner", "card-storage"].includes(mode)) fund = { ...fund, raised: 1000, status: "completed" };
+if (["completed", "completed-owner", "card-storage"].includes(mode)) fund = { ...fund, raised: 1000, accepting: false, status: "completed" };
 const saved = sessionStorage.getItem(`fixture:${mode}`);
 if (saved) fund = JSON.parse(saved);
 window.fundraisingCalls = [];
 window.fundraisingReads = [];
+const ownsFund = ["owner", "empty", "closed-owner", "completed-owner", "card-storage"].includes(mode);
+const account = () => !fund ? null : {
+  id: fund.id, title: group.title, target: fund.target, balance: fund.raised, legacyAmount: 0,
+  status: fund.status === "completed" ? "funded" : fund.accepting ? "collecting" : "paused",
+  card: fund.status === "completed" ? { id: `TEST-${fund.id}`, provider: "emulator" } : null,
+};
 if (["storage", "card-storage"].includes(mode)) {
   const original = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
@@ -32,7 +40,7 @@ const request = {
     window.fundraisingReads.push(path);
     if (mode === "loading") await new Promise(resolve => { window.releaseFundraisingRead = resolve; });
     if (mode === "error" && window.fundraisingReads.length === 1) throw new Error("Не удалось загрузить сбор");
-    return { fundraiser: fund, isOwner: ["owner", "empty", "closed-owner", "completed-owner", "card-storage"].includes(mode), signedIn: mode !== "guest", balance: 500 };
+    return { fundraiser: fund, account: ownsFund ? account() : undefined, accountsAvailable: true, isOwner: ownsFund, signedIn: mode !== "guest", balance: 500 };
   },
   async post(path, input) {
     window.fundraisingCalls.push({ path, input });
@@ -40,7 +48,7 @@ const request = {
     const previous = sessionStorage.getItem(`fixture-key:${mode}`);
     if (!previous) {
       fund = { ...fund, raised: fund.raised + input.amount, contributors: fund.contributors + 1 };
-      if (fund.raised === fund.target) fund.status = "completed";
+      if (fund.raised === fund.target) fund = { ...fund, accepting: false, status: "completed" };
       sessionStorage.setItem(`fixture-key:${mode}`, input.idempotencyKey);
       sessionStorage.setItem(`fixture:${mode}`, JSON.stringify(fund));
       if (["lost", "lost-denied"].includes(mode)) throw new Error("Соединение прервано после отправки");
@@ -51,7 +59,8 @@ const request = {
   async patch(path, input) {
     window.fundraisingCalls.push({ path, input });
     if (window.holdFundraisingPatch) await new Promise(resolve => { window.releaseFundraisingPatch = resolve; });
-    fund = { ...fund, ...input, status: fund.raised >= input.target ? "completed" : input.accepting ? "active" : "closed" };
+    const complete = fund.raised === input.target;
+    fund = { ...fund, ...input, accepting: !complete && input.accepting, status: complete ? "completed" : input.accepting ? "active" : "closed" };
     return { fundraiser: fund };
   },
 };
@@ -63,6 +72,7 @@ function Fixture() {
       group={group}
       viewerId={viewerId}
       shareToken="fixture token"
+      shareUrl={new URL(`?fundraiser=${group.id}`, location.href).href}
       request={request}
       description="6 желаний"
     />
@@ -73,12 +83,15 @@ function Fixture() {
 api.get = async path => {
   if (path === "/dashboard/purchases") return { purchasePlans: [], wishes: [], subscriptions: [], purchaseCollaborations: [] };
   if (path.startsWith("/dashboard/purchase-month?")) return { totals: [], openTotals: [], limits: [] };
-  if (path === "/rolls") return { balance: 500, transactions: [], features: {} };
+  if (path === "/rolls") return { balance: 500, transactions: [], features: {}, fundraiserAccounts: [
+    ...(ownsFund && fund ? [account()] : []),
+    { id: "another-fund", title: "Второй сбор", balance: 25, target: 100, status: "collecting" },
+  ] };
   if (path === "/personal-offers") return { offers: [] };
   throw new Error(`Unexpected fixture request: ${path}`);
 };
 
-createRoot(document.getElementById("root")).render(<MemoryRouter><Routes>
+createRoot(document.getElementById("root")).render(<SessionContext.Provider value={{ user: mode === "guest" ? null : viewer }}><MemoryRouter><Routes>
   <Route path="/" element={<Fixture />} />
-  <Route path="/app/rolls" element={<RollsWallet user={{ id: viewerId }} />} />
-</Routes></MemoryRouter>);
+  <Route path="/app/rolls" element={<RollsWallet user={viewer} />} />
+</Routes></MemoryRouter></SessionContext.Provider>);

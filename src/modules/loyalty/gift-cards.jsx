@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { publicProfilePath } from "../../../shared/modules/profile/profile-links.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { formatRolls, ROLLS_MAX_TRANSFER } from "../../../shared/modules/payments/rolls.js";
 import { GiftCertificate, giftCertificateReference } from "./gift-certificate";
 
@@ -489,6 +490,7 @@ export function GiftCardManager({ business, user, initialCardId = "", returnFocu
 
 export function BusinessGiftAction({ business, user, labelled = false }) {
   const [open, setOpen] = useState(false);
+  if (!isCommerceFeatureEnabled(user, "certificates")) return null;
   const loginPath = `/login?next=${encodeURIComponent(publicProfilePath(business))}`;
   return <>
     {labelled ? (user
@@ -502,6 +504,7 @@ export function BusinessGiftAction({ business, user, labelled = false }) {
 }
 
 export function BusinessGiftCertificates({ business, user }) {
+  if (!isCommerceFeatureEnabled(user, "certificates")) return null;
   return <section className="typeset typeset-rollapp flex min-w-0 flex-col gap-4" aria-labelledby="business-certificates-title">
     <h2 id="business-certificates-title">Сертификаты</h2>
     <Card className="min-w-0 flex-row flex-wrap items-center justify-between gap-4 p-4 sm:p-5" data-not-typeset>

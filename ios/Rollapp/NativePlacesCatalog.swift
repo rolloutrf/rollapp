@@ -41,6 +41,13 @@ private struct NativePlaceListing: Identifiable, Decodable {
             default: "Ссылка"
             }
         }
+        var symbol: String? {
+            switch type {
+            case "site": "globe"
+            case "yandex-maps": "mappin"
+            default: nil
+            }
+        }
     }
 
     struct Source: Decodable {
@@ -368,8 +375,9 @@ private struct NativePlaceDetails<Wait: View>: View {
                 Text(place?.name ?? "Место рядом").font(RollappStyle.font(24, weight: 600))
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("native-place-detail-title")
-                Text(place?.category.nonempty ?? (loaded ? "Карточка места" : "Загружаем карточку места"))
-                    .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                if !loaded {
+                    Text("Загружаем карточку места").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                }
             }
             Spacer(minLength: 0)
             Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
@@ -397,10 +405,7 @@ private struct NativePlaceDetails<Wait: View>: View {
             .id(place.slug)
         }
         if let description = place.description?.nonempty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Описание").font(RollappStyle.font(18, weight: 600)).accessibilityAddTraits(.isHeader)
-                Text(description).font(RollappStyle.font(18)).lineSpacing(6).textSelection(.enabled)
-            }
+            Text(description).font(RollappStyle.font(18)).lineSpacing(6).textSelection(.enabled)
         }
         ForEach(Array(place.addressList.enumerated()), id: \.offset) { _, address in
             detailLine(address, symbol: "mappin")
@@ -417,10 +422,9 @@ private struct NativePlaceDetails<Wait: View>: View {
         }
         let links = place.displayLinks
         if !links.isEmpty {
-            let columns = [GridItem(.adaptive(minimum: min(150, width), maximum: width), spacing: 8)]
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+            RollappFlowLayout {
                 ForEach(links, id: \.address) { link, url in
-                    Button(link.label) {
+                    let activate = {
                         if link.type == "yandex-maps", let coordinate = place.coordinate {
                             map = .init(id: place.slug, name: place.name, coordinate: coordinate, source: url)
                         } else {
@@ -428,7 +432,14 @@ private struct NativePlaceDetails<Wait: View>: View {
                             notice = "Ссылка скопирована"
                         }
                     }
-                    .buttonStyle(RollappPageActionStyle(stretches: true))
+                    Group {
+                        if let symbol = link.symbol {
+                            Button(action: activate) { RollappControl(symbol: symbol, glass: true) }
+                                .buttonStyle(.plain)
+                        } else {
+                            Button(link.label, action: activate).buttonStyle(RollappPageActionStyle())
+                        }
+                    }
                     .accessibilityLabel(link.label + ": " + place.name)
                     .accessibilityHint(link.type == "yandex-maps" && place.coordinate != nil ? "Открывает карту Rollapp" : "Копирует ссылку")
                 }

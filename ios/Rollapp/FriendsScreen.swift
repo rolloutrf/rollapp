@@ -391,7 +391,7 @@ struct PublicWishlistScreen: View {
     @State private var guestDetail: NativeGuestWishRoute?
     @State private var wishEditor: NativeWishFormRoute?
     @State private var publication: WishlistSection?
-    @State private var listEditor: WishlistEditorRoute?
+    @State private var listEditor: NativeWishListFormRoute?
     @State private var listSettingsOpener: String?
     @AccessibilityFocusState private var listSettingsFocus: String?
     @State private var linkedTarget: NativePublicWishlistTarget?
@@ -535,9 +535,11 @@ struct PublicWishlistScreen: View {
         .fullScreenCover(item: $guestDetail) { item in
             NativeGuestWishDetails(route: item) { wish in updateWish(wish, profileID: item.profile.id) }
         }
-        .sheet(item: $listing) { item in NativeBusinessItemDetails(item: item, space: space) }
-        .sheet(item: $listEditor, onDismiss: restoreListSettingsFocus) { route in
-            if case let .list(list, formSpace) = route, case let .success(data) = profile, let owner = listOwner(data) {
+        .fullScreenCover(item: $listing) { item in NativeBusinessItemDetails(item: item, space: space) }
+        .fullScreenCover(item: $listEditor, onDismiss: restoreListSettingsFocus) { route in
+            if case let .success(data) = profile, let owner = listOwner(data) {
+                let list = route.list
+                let formSpace = route.space
                 WishListForm(list: list, space: formSpace, expectedAccountID: owner, didDelete: { removed in
                     listSettingsOpener = nil
                     if listID == removed { listID = "all" }
@@ -620,7 +622,7 @@ struct PublicWishlistScreen: View {
                 let selected = data.board.selection(space: space, requested: listID).tile?.list
                 wishEditor = .init(wish: nil, space: space, list: selected)
             }
-            Button("Новый список") { listEditor = .list(nil, space) }
+            Button("Новый список") { listEditor = .init(list: nil, space: space) }
         } label: {
             RollappControl(symbol: "plus", prominent: true, glass: true)
         }
@@ -703,7 +705,7 @@ struct PublicWishlistScreen: View {
                                             settingsFocus: $listSettingsFocus, select: { listID = $0 },
                                             settings: owner == nil ? nil : { list in
                         listSettingsOpener = list.id
-                        listEditor = .list(list, space)
+                        listEditor = .init(list: list, space: space)
                     })
                     .id(space)
                 }

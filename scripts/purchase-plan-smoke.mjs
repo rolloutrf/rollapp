@@ -305,10 +305,8 @@ try {
       root: document.documentElement.scrollWidth <= innerWidth + 1,
       card: element.scrollWidth <= element.clientWidth + 1,
       rows: [...element.querySelectorAll('li button')].every((button) => button.scrollWidth <= button.clientWidth + 1 && button.getBoundingClientRect().height >= 48),
-      inFinance: Boolean(element.closest(".rolls-page")),
-      active: element.closest('[role="tabpanel"]')?.getBoundingClientRect().height > 0,
     }));
-    assert.deepEqual(geometry, { root: true, card: true, rows: true, inFinance: true, active: true });
+    assert.deepEqual(geometry, { root: true, card: true, rows: true });
     assert(await totals.evaluate((list) => [...list.children].every((row) => row.scrollWidth <= row.clientWidth + 1)));
     await totals.evaluate((list) => list.scrollIntoView({ block: "start", behavior: "instant" }));
     await page.screenshot({ path: `/tmp/rollapp-monthly-budget-${width}-${height}.png` });
@@ -360,7 +358,7 @@ try {
       await page.getByRole("button", { name: "Опции желания «Шапочка»" }).click();
       await page.getByRole("menuitem", { name: "Запланировать покупку", exact: true }).click();
       await budget.fill("900");
-      const priceSwitch = page.getByRole("switch", { name: "Сообщить, когда цена с доставкой уложится в бюджет" });
+      const priceSwitch = page.getByRole("switch", { name: "Отслеживать цену с доставкой" });
       await priceSwitch.click();
       await page.getByRole("combobox", { name: "Страна доставки" }).waitFor();
       await choose("03.12.2026");

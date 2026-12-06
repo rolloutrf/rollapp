@@ -105,7 +105,7 @@ export function ProfileAccounts({ Avatar, addHref, home, blocked, changed, onBus
     )}
     {(canAdd || isMobile) && <DrawerFooter>
       {canAdd && <a data-slot="button" href={actionBlocked ? undefined : addAccountHref} aria-disabled={actionBlocked || undefined}
-        className={buttonVariants({ variant: "outline", className: "flex-1" })}>
+        className={buttonVariants({ className: "flex-1" })}>
         Добавить аккаунт
       </a>}
     </DrawerFooter>}

@@ -4,7 +4,8 @@ export const MAX_PURCHASE_BUDGET_MINOR = 99_999_999_999;
 export const MAX_REPLENISHMENT_DAYS = 365;
 export const MAX_PURCHASE_VARIANTS = 3;
 export const PURCHASE_REVIEW_LABELS = { bought: "Куплено", declined: "Отказ от покупки" };
-export const PURCHASE_DELIVERY_COUNTRIES = ["RU", "BY", "KZ", "AM", "GE", "DE", "FR", "GB", "US"];
+export const PURCHASE_DELIVERY_COUNTRY = "RU";
+export const PURCHASE_DELIVERY_COUNTRIES = [PURCHASE_DELIVERY_COUNTRY, "BY", "KZ", "AM", "GE", "DE", "FR", "GB", "US"];
 
 export function purchaseBudgetMinor(input, { allowZero = false } = {}) {
   const match = /^(\d{1,9})(?:[,.](\d{1,2}))?$/.exec(input.trim());

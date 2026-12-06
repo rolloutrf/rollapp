@@ -207,6 +207,7 @@ private struct NativeWishFundraiserPanel: View {
         let accountID: String
         let id: String
         let raised: UInt64
+        let cardID: String
         let title: String
     }
 
@@ -215,9 +216,10 @@ private struct NativeWishFundraiserPanel: View {
     private var pending: NativeFundraiserContribution? { fundraiser.context == context ? fundraiser.pending : nil }
     private var busy: Bool { fundraiser.busy || store.isSaving || store.isRefreshing }
     private var ready: Bool { !busy && !fundraiser.reading && fundraiser.readError == nil }
-    private var canEdit: Bool { data?.isOwner == true && !context.readOnly }
+    private var canEdit: Bool { data?.isOwner == true && !context.readOnly && data?.accountsAvailable != false }
     private var canContribute: Bool {
-        !context.readOnly && data?.isOwner != true && context.accountID != nil && (fund?.status == .active || pending != nil)
+        !context.readOnly && data?.isOwner != true && context.accountID != nil &&
+        ((data?.accountsAvailable != false && fund?.status == .active) || pending != nil)
     }
     private var canSignIn: Bool { !context.readOnly && data?.signedIn == false && fund?.status == .active }
     private var minimumTarget: UInt64 { max(1, fund?.raised ?? 0) }
@@ -227,8 +229,10 @@ private struct NativeWishFundraiserPanel: View {
     }
     private var error: String? { fundraiser.storageError ?? fundraiser.mutationError ?? fundraiser.readError }
     private var cardSource: CardSource? {
-        guard canEdit, let accountID = context.accountID, let fund else { return nil }
-        return .init(accountID: accountID, id: fund.id, raised: fund.raised, title: name)
+        guard canEdit, let accountID = context.accountID, let fund, let account = data?.account,
+              account.id == fund.id, account.balance == fund.target, let issued = account.card,
+              issued.provider == "emulator" else { return nil }
+        return .init(accountID: accountID, id: fund.id, raised: account.balance, cardID: issued.id, title: name)
     }
     private var demoPurchaseAmount: UInt64? {
         guard merchant.trimmed.nonempty != nil, merchant.trimmed.utf16.count <= 100 else { return nil }
@@ -244,7 +248,7 @@ private struct NativeWishFundraiserPanel: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if let fund {
                             overview(fund)
-                            if !editing && canEdit { cardBody }
+                            if !editing && cardSource != nil { cardBody }
                         } else if data != nil && !editing {
                             Text(canEdit ? "Откройте общий сбор для этой группы." : "Для этой группы пока нет сбора.")
                         } else if data == nil && fundraiser.readError == nil {
@@ -283,7 +287,7 @@ private struct NativeWishFundraiserPanel: View {
             if pending != nil {
                 Text("Сбор «\(name)». Проверим результат запроса без повторного списания.")
             } else {
-                Text("Сбор «\(name)». Роллы сразу поступят владельцу группы. Отменить перевод после подтверждения нельзя.")
+                Text("Сбор «\(name)». Роллы поступят на отдельный счёт сбора. Отменить перевод после подтверждения нельзя.")
             }
         }
     }
@@ -325,8 +329,11 @@ private struct NativeWishFundraiserPanel: View {
                 .accessibilityValue("Собрано \(NativeRollAmount(fund.raised).text) из \(NativeRollAmount(fund.target).text)")
             Text("Участников: \(fund.contributors.formatted()). " + (fund.remaining == 0 ? "Спасибо за поддержку!" : "Осталось \(NativeRollAmount(fund.remaining).text)."))
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-            Text("Взносы сразу поступают в кошелёк владельца группы. Это внутренняя валюта Rollapp.")
+            Text(data?.accountsAvailable == false ? "Счета сборов временно недоступны." : "Новые взносы зачисляются на отдельный счёт сбора в роллах.")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            if let account = data?.account {
+                Text("На счёте \(NativeRollAmount(account.balance).text)")
+            }
         }
     }
 
@@ -374,8 +381,8 @@ private struct NativeWishFundraiserPanel: View {
                 Text("Тестовый режим").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             }
             Text("Тестовая карта для пробных покупок на этом устройстве.")
-            if let card {
-                Text("Тестовая карта · \(card.code)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+            if let card, let source = cardSource {
+                Text("Тестовая карта · \(source.cardID.suffix(8))").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                 Text("\(NativeRollAmount(card.balance).text) · тестовый баланс").font(RollappStyle.font(18, weight: 600))
                     .accessibilityIdentifier("native-fundraiser-demo-balance")
                 if !busy && purchase == nil {
@@ -445,19 +452,17 @@ private struct NativeWishFundraiserPanel: View {
                     action("Подтвердить покупку", primary: true, run: buyWithDemoCard).disabled(!ready || !cardReady)
                     action("Отмена") { purchase = nil }.disabled(busy)
                 } else {
-                    if card == nil {
-                        action("Выпустить карту", primary: true, run: issueCard)
-                            .accessibilityLabel("Выпустить виртуальную карту").disabled(!ready || !cardReady)
-                    } else {
+                    if cardSource != nil {
                         action(wide ? "Эмулировать покупку" : "Покупка", primary: true, run: confirmDemoPurchase)
                             .accessibilityLabel("Эмулировать покупку").disabled(!ready || !cardReady || demoPurchaseAmount == nil)
-                    }
-                    action("Изменить цель", run: editTarget).disabled(!ready)
-                    if fund.status == .closed {
-                        action("Возобновить") {
-                            Task { _ = await fundraiser.save(target: fund.target, accepting: true, using: store) }
+                    } else {
+                        action("Изменить цель", run: editTarget).disabled(!ready)
+                        if fund.status == .closed {
+                            action("Возобновить") {
+                                Task { _ = await fundraiser.save(target: fund.target, accepting: true, using: store) }
+                            }
+                            .disabled(!ready)
                         }
-                        .disabled(!ready)
                     }
                 }
             } else {
@@ -499,20 +504,14 @@ private struct NativeWishFundraiserPanel: View {
     private func loadCard() {
         cardReady = false
         cardError = nil
-        guard let source = cardSource, let fund else { card = nil; return }
+        guard let source = cardSource, let fund, let account = data?.account else { card = nil; return }
         do {
-            card = try NativeFundraiserCardSandbox.sync(accountID: source.accountID, fund: fund, title: name)
+            card = try NativeFundraiserCardSandbox.issue(accountID: source.accountID, fund: fund, account: account, title: name)
             cardReady = true
         } catch {
             card = nil
             cardError = "Не удалось загрузить тестовую карту."
         }
-    }
-
-    private func issueCard() {
-        guard ready, cardReady, card == nil, let source = cardSource, let fund else { return }
-        do { card = try NativeFundraiserCardSandbox.issue(accountID: source.accountID, fund: fund, title: name) }
-        catch { cardError = "Не удалось сохранить тестовую карту." }
     }
 
     private func confirmDemoPurchase() {

@@ -16,6 +16,8 @@ export const ROLL_RECEIPT_KINDS = {
   market_reserve: "Резерв покупки",
   market_refund: "Возврат резерва покупки",
   market_sale: "Расчёт с продавцом",
+  fundraiser_reserve: "Зачисление на счёт сбора",
+  fundraiser_release: "Возврат со счёта сбора",
   order: "Заказ",
 };
 

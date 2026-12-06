@@ -3,6 +3,7 @@ import { z } from "zod";
 import { RollsError, transferRolls } from "./modules/payments/rolls.js";
 import { ROLLS_MAX_TRANSFER } from "../shared/modules/payments/rolls.js";
 import { createRateLimit } from "./modules/runtime/rate-limit.js";
+import { closeFundedFundraiser, hasFundraiserAccountsSchema, readFundraiserAccounts, releaseArchivedFundraiserRolls, requireFundraiserAccountsSchema, reserveFundraiserRolls } from "./modules/wishlist/fundraiser-accounts.js";
 
 export const fundraiserTargetSchema = z.object({ target: z.number().int().min(1).max(ROLLS_MAX_TRANSFER) }).strict();
 export const fundraiserUpdateSchema = fundraiserTargetSchema.extend({ accepting: z.boolean() }).strict();
@@ -51,17 +52,26 @@ export async function contributeToGroup(client, group, senderId, input) {
   const current = await readGroupFundraiser(client, group.id);
   if (current.status !== "active") throw new RollsError("Сбор завершён или приостановлен", "FUNDRAISER_CLOSED", 409);
   if (amount > current.target - current.raised) throw new RollsError("Сумма превышает остаток до цели. Обновите сбор", "TARGET_EXCEEDED", 409);
+  await requireFundraiserAccountsSchema(client);
   const transfer = await transferRolls(client, senderId, {
     recipientId: fund.owner_id, amount, note: `Сбор «${fund.title}»`, idempotencyKey,
-  });
+  }, { creditRecipientWallet: false });
   if (transfer.replayed) throw new RollsError("Запрос уже использован", "IDEMPOTENCY_CONFLICT", 409);
   await client.query(
     "INSERT INTO wish_group_contributions (transaction_id,fundraiser_id,sender_id,idempotency_key) VALUES ($1,$2,$3,$4)",
     [transfer.id, fund.id, senderId, idempotencyKey]);
+  await reserveFundraiserRolls(client, { fundraiserId: fund.id, ownerId: fund.owner_id, amount, contributionId: transfer.id });
+  const [account] = await readFundraiserAccounts(client, fund.owner_id, fund.id);
+  await closeFundedFundraiser(client, account);
   return { ...transfer, fundraiser: await readGroupFundraiser(client, group.id) };
 }
 
-export function registerWishGroupFundraisingRoutes(app, { requireAuth, query, transaction, canViewWish }) {
+export function registerWishGroupFundraisingRoutes(app, { requireAuth, transaction, canViewWish,
+  readTransaction = callback => transaction(async client => {
+    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    return callback(client);
+  }),
+}) {
   const limit = createRateLimit({ windowMs: 60_000, max: 20, key: req => req.user.id });
   const handle = handler => async (req, res, next) => {
     res.set("Cache-Control", "private, no-store"); res.vary("Cookie");
@@ -95,9 +105,22 @@ export function registerWishGroupFundraisingRoutes(app, { requireAuth, query, tr
     return missing();
   };
   app.get("/api/wish-groups/:groupId/fundraiser", handle(async (req, res) => {
-    const group = await access({ query }, req, { shareToken: typeof req.query.shareToken === "string" ? req.query.shareToken : "" });
-    const balance = req.user ? await query("SELECT balance FROM roll_wallets WHERE user_id=$1", [req.user.id]) : null;
-    res.json({ fundraiser: await readGroupFundraiser({ query }, group.id), isOwner: group.isOwner, signedIn: Boolean(req.user), balance: req.user ? Number(balance.rows[0]?.balance || 0) : null });
+    const data = await readTransaction(async client => {
+      const group = await access(client, req, { shareToken: typeof req.query.shareToken === "string" ? req.query.shareToken : "" });
+      const balance = req.user ? await client.query("SELECT balance FROM roll_wallets WHERE user_id=$1", [req.user.id]) : null;
+      const fundraiser = await readGroupFundraiser(client, group.id);
+      const accountsAvailable = await hasFundraiserAccountsSchema(client);
+      const [account] = group.isOwner && fundraiser && accountsAvailable ? await readFundraiserAccounts(client, req.user.id, fundraiser.id) : [];
+      return { fundraiser, account, accountsAvailable, isOwner: group.isOwner, signedIn: Boolean(req.user), balance: balance ? Number(balance.rows[0]?.balance || 0) : null };
+    });
+    res.json(data);
+  }));
+  app.post("/api/rolls/fundraiser-accounts/:id/release", requireAuth, limit, handle(async (req, res) => {
+    const account = await transaction(async client => {
+      await requireFundraiserAccountsSchema(client);
+      return releaseArchivedFundraiserRolls(client, req.user.id, req.params.id);
+    });
+    res.json({ account });
   }));
   app.post("/api/wish-groups/:groupId/fundraiser", requireAuth, limit, handle(async (req, res) => {
     const parsed = fundraiserTargetSchema.safeParse(req.body);
@@ -109,6 +132,7 @@ export function registerWishGroupFundraisingRoutes(app, { requireAuth, query, tr
         if (existing.target === parsed.data.target) return existing;
         throw new RollsError("Сбор уже создан", "FUNDRAISER_EXISTS", 409);
       }
+      await requireFundraiserAccountsSchema(client);
       await client.query("INSERT INTO wish_group_fundraisers (id,group_id,owner_id,title,target) VALUES ($1,$2,$3,$4,$5)", [randomUUID(), group.id, req.user.id, group.title, parsed.data.target]);
       return readGroupFundraiser(client, group.id);
     });
@@ -122,10 +146,39 @@ export function registerWishGroupFundraisingRoutes(app, { requireAuth, query, tr
       const current = await readGroupFundraiser(client, group.id);
       if (!current) throw new RollsError("Сбор не найден", "FUNDRAISER_NOT_FOUND", 404);
       if (parsed.data.target < current.raised) throw new RollsError("Цель не может быть меньше уже собранной суммы", "TARGET_BELOW_RAISED", 409);
-      await client.query("UPDATE wish_group_fundraisers SET target=$1,accepting=$2 WHERE group_id=$3", [parsed.data.target, parsed.data.accepting, group.id]);
+      await requireFundraiserAccountsSchema(client);
+      const [account] = await readFundraiserAccounts(client, req.user.id, current.id);
+      if (account.card) {
+        if (parsed.data.target === current.target && !parsed.data.accepting) return current;
+        throw new RollsError("Цель закрытого сбора с выпущенной картой зафиксирована", "FUNDRAISER_FUNDED", 409);
+      }
+      await client.query("UPDATE wish_group_fundraisers SET target=$1,accepting=$2 WHERE group_id=$3", [
+        parsed.data.target, parsed.data.accepting && current.raised < parsed.data.target, group.id,
+      ]);
       return readGroupFundraiser(client, group.id);
     });
     res.json({ fundraiser });
+  }));
+  app.post("/api/wish-groups/:groupId/fundraiser/reserve-legacy", requireAuth, limit, handle(async (req, res) => {
+    const parsed = fundraiserTargetSchema.safeParse({ target: req.body?.amount });
+    if (!parsed.success) throw new RollsError("Проверьте сумму зачисления", "INVALID_CONTRIBUTION");
+    const data = await transaction(async client => {
+      const group = await access(client, req, { ownerOnly: true, lock: true });
+      await requireFundraiserAccountsSchema(client);
+      const fund = await readGroupFundraiser(client, group.id);
+      if (!fund) throw new RollsError("Сбор не найден", "FUNDRAISER_NOT_FOUND", 404);
+      const [account] = await readFundraiserAccounts(client, req.user.id, fund.id);
+      if (account.legacyAmount > 0) {
+        if (account.legacyAmount !== parsed.data.target) {
+          throw new RollsError("Сумма зачисления изменилась. Обновите сбор", "FUNDRAISER_AMOUNT_CHANGED", 409);
+        }
+        await reserveFundraiserRolls(client, { fundraiserId: fund.id, ownerId: req.user.id, amount: account.legacyAmount });
+        await closeFundedFundraiser(client, { ...account, balance: account.raised });
+      }
+      const [updated] = await readFundraiserAccounts(client, req.user.id, fund.id);
+      return { fundraiser: await readGroupFundraiser(client, group.id), account: updated };
+    });
+    res.json(data);
   }));
   app.post("/api/wish-groups/:groupId/fundraiser/contributions", requireAuth, limit, handle(async (req, res) => {
     const parsed = contributionSchema.safeParse(req.body);

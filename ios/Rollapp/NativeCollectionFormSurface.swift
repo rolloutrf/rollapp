@@ -8,6 +8,7 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
     let close: () -> Void
     var identifierPrefix = "education"
     var backStep: (() -> Void)? = nil
+    var compactSheet = false
     @ViewBuilder let fields: () -> Fields
     @ViewBuilder let actions: (Bool) -> Actions
 
@@ -33,6 +34,13 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
                         })
                         bodyScroll(wide: true, viewport: geometry.frame(in: .global))
                         footer(wide: true)
+                    }
+                }
+            } else if compactSheet {
+                RollappMessagePanel(allowsBackgroundDismissal: !busy, onClose: close) { _ in
+                    VStack(spacing: 0) {
+                        bodyScroll(wide: false, viewport: geometry.frame(in: .global))
+                        footer(wide: false)
                     }
                 }
             } else {

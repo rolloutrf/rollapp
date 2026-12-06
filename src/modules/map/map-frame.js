@@ -37,10 +37,10 @@ function loadApi(apiKey) {
 function markerElement(marker) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = `rollapp-map-marker rollapp-map-marker--${marker.kind}`;
+  button.className = "rollapp-map-marker";
   button.title = marker.title;
   button.setAttribute("aria-label", marker.title);
-  if (marker.imageUrl && marker.kind === "friend") {
+  if (marker.imageUrl) {
     const image = document.createElement("img");
     image.src = marker.imageUrl;
     image.alt = "";
@@ -48,7 +48,7 @@ function markerElement(marker) {
     image.addEventListener("error", () => image.replaceWith(initial(marker.title)));
     button.append(image);
   } else {
-    button.append(initial(marker.kind === "place" ? "М" : marker.title));
+    button.append(initial(marker.title));
   }
   button.addEventListener("click", () => post("select", { markerId: marker.id }));
   return button;
@@ -96,7 +96,7 @@ async function render({ apiKey, markers = [], fit = false }) {
       return entity;
     });
     if (markers.length && (!fitted || fit)) { fitMarkers(markers); fitted = true; }
-    showStatus(markers.length ? "" : "Добавьте любимые места или включите геопозицию друзей.");
+    showStatus(markers.length ? "" : "На карте пока нет друзей.");
     post("rendered", { markerCount: markers.length });
   } catch (error) {
     showStatus(error?.message || "Не удалось открыть карту");
@@ -106,7 +106,16 @@ async function render({ apiKey, markers = [], fit = false }) {
 
 window.addEventListener("message", event => {
   if (event.origin !== parentOrigin || event.source !== window.parent) return;
-  if (event.data?.source !== "rollapp" || event.data?.type !== "friend-map") return;
+  if (event.data?.source !== "rollapp") return;
+  if (event.data.type === "zoom-map" && map && [1, -1].includes(event.data.step)) {
+    map.setLocation({ zoom: Math.min(20, Math.max(2, map.zoom + event.data.step)) });
+    return;
+  }
+  if (event.data.type === "pick-map-center") {
+    post("picked-center", { requestId: event.data.requestId, coordinates: map?.center?.slice(0, 2), zoom: map?.zoom });
+    return;
+  }
+  if (event.data.type !== "friend-map") return;
   const apiKey = typeof event.data.apiKey === "string" ? event.data.apiKey : "";
   if (!apiKey) { showStatus("API Яндекс Карт не настроен"); return; }
   const markers = Array.isArray(event.data.markers)

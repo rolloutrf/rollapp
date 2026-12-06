@@ -44,6 +44,7 @@ function browserExtensionDownload() {
 export default defineConfig({
   plugins: [react(), tailwindcss(), browserExtensionDownload()],
   optimizeDeps: { include: [
+    "@base-ui/react/progress",
     "@ui-sdk/core",
     "@ui-sdk/react/agent",
     "@ui-sdk/react/primitive",

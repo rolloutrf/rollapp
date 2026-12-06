@@ -22,7 +22,7 @@ const server = await createServer({ cacheDir: "node_modules/.vite-detail-actions
 await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser = await chromium.launch({ ...browserLaunchOptions(), executablePath });
-const variants = ["kind=product", "kind=media", "kind=owner", "kind=owner&fulfilled=1", "kind=guest", "kind=guest&fulfilled=1", "kind=guest&reserved=1", "kind=guest&reserved=1&mine=1", "kind=shared", "kind=catalog", "kind=catalog&added=1", "kind=catalog&pending=1"];
+const variants = ["kind=product", "kind=product&marketplaceOff", "kind=media", "kind=owner", "kind=owner&fulfilled=1", "kind=guest", "kind=guest&fulfilled=1", "kind=guest&reserved=1", "kind=guest&reserved=1&mine=1", "kind=shared", "kind=catalog", "kind=catalog&added=1", "kind=catalog&pending=1"];
 async function mobileGeometry(page, count) {
   const nav = page.getByRole("navigation", { name: "Навигация страницы" });
   const row = await nav.locator('button[class~="group/button"]').evaluateAll(elements => elements.map(element => {
@@ -48,11 +48,13 @@ try {
   for (const width of (process.env.DETAIL_WIDTHS || "320,390,768,820,1024,1440,1920").split(",").map(Number)) {
     for (const height of width === 390 ? [844, 400] : [844]) {
       const page = await browser.newPage({ viewport: { width, height } }), errors = [];
+      let unexpectedMarketplaceReads = 0;
       page.on("pageerror", error => errors.push(error.message));
       // Owner marketplace metadata is a read effect. Abort it, with no replacement
       // response/database; any mutation from this layout check is a test failure.
       await page.route("**/api/**", route => {
         if (route.request().method() !== "GET") errors.push("Unexpected API mutation");
+        if (page.url().includes("marketplaceOff") && route.request().url().includes("/marketplace-offers")) unexpectedMarketplaceReads++;
         if (route.request().method() === "GET" && route.request().url().endsWith("/api/wishes/fixture/media-note")) {
           return route.fulfill({ json: { note: { content: "Единый текст конспекта", updatedAt: "2026-11-26T16:00:00.000Z" } } });
         }
@@ -97,6 +99,12 @@ try {
             return colors;
           });
           assert.equal(colors[0], colors[1], "Marketplace search must use the secondary surface");
+        }
+        if (variant.includes("marketplaceOff")) {
+          assert.equal(await page.getByRole("button", { name: /Найти лучшие|Найти в магазинах/ }).count(), 0);
+          assert.equal(await page.getByRole("link", { name: "Где купить" }).getAttribute("href"), "https://ozon.ru/product/123/");
+          assert.equal(await page.getByRole("button", { name: "Отметить исполненным" }).count(), 1);
+          assert.equal(unexpectedMarketplaceReads, 0);
         }
         if (shared) {
           await page.getByText("Совместное желание · Автор желания").waitFor();

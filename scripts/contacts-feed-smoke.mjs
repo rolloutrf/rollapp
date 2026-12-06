@@ -5,14 +5,11 @@ import { chromium } from 'playwright-core';
 import { browserLaunchOptions } from './browser-runtime.mjs';
 import { listenSmokeServer, smokePort, smokeOrigin } from './smoke-server.mjs';
 
-async function assertVerificationActionSpacing(card, precedingAction) {
-  const preceding = card.getByRole('button', { name: precedingAction, exact: true });
-  const verifier = card.getByRole('region', { name: 'Проверка подписанной визитки' });
-  const verify = verifier.getByRole('button', { name: 'Проверить файл', exact: true });
-  const precedingBounds = await preceding.boundingBox();
-  const verifyBounds = await verify.boundingBox();
-  assert(Math.abs(verifyBounds.y - precedingBounds.y - precedingBounds.height - 8) < 0.5, 'Verification action must follow with an 8px gap');
-  assert.equal(await verifier.evaluate(element => getComputedStyle(element).borderTopWidth), '0px');
+async function openCardMenu(page, card) {
+  await card.getByRole('button', { name: 'Ещё действия с визиткой', exact: true }).press('Enter');
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  return menu;
 }
 
 const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke', server: { host: '127.0.0.1', port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
@@ -164,13 +161,19 @@ try {
     const qrImage = ownerCard.getByRole('img', { name: 'QR-код профиля Тестовый Пользователь' });
     await qrImage.waitFor();
     await ownerCard.evaluate(async (element) => { await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {}))); });
-    await assertVerificationActionSpacing(ownerCard, 'Подпись TON Testnet');
+    assert.equal(await ownerCard.getByRole('region', { name: 'Проверка подписанной визитки' }).count(), 0);
+    const cardMenu = await openCardMenu(page, ownerCard);
+    assert.deepEqual(await cardMenu.getByRole('menuitem').allTextContents(), [
+      'Скопировать ссылку', 'Скачать данные профиля (JSON)', 'Подписать в TON Testnet', 'Проверить подпись файла',
+    ]);
+    await page.keyboard.press('Escape');
+    await cardMenu.waitFor({ state: 'hidden' });
     assert((await qrImage.getAttribute('src')).startsWith('data:image/png;base64,'));
     await qrImage.evaluate(image => image.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const body = ownerCard.locator('[data-contact-card-body]');
     assert(await body.evaluate((element) => element.scrollWidth <= element.clientWidth), 'Card body horizontal overflow');
     const closeButton = ownerCard.getByRole('button', { name: 'Назад', exact: true });
-    const vcardButton = ownerCard.getByRole('button', { name: 'Скачать vCard', exact: true });
+    const vcardButton = ownerCard.getByRole('button', { name: 'Сохранить контакт', exact: true });
     const closeBounds = await closeButton.boundingBox();
     assert.equal(Math.round(closeBounds.width), 48);
     const vcardBounds = await vcardButton.boundingBox();
@@ -215,29 +218,29 @@ try {
     assert(cardText.includes(`URL:${origin}/synthetic-user\r\n`));
     assert.doesNotMatch(cardText, /PRIVATE|private@example/);
     const jsonWait = page.waitForEvent('download');
-    await ownerCard.getByRole('button', { name: 'Скачать JSON', exact: true }).click();
+    await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скачать данные профиля (JSON)', exact: true }).click();
     const json = await jsonWait;
     const jsonText = await readFile(await json.path(), 'utf8');
     assert.deepEqual(Object.keys(JSON.parse(jsonText)), ['format','version','name','username','url']);
     assert.doesNotMatch(jsonText, /PRIVATE|private@example/);
-    await ownerCard.getByRole('button', { name: 'Скопировать ссылку', exact: true }).click();
+    await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
     assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`);
     await page.evaluate(() => { window.cardTest.failCopy = true; });
-    await ownerCard.getByRole('button', { name: 'Скопировать ссылку', exact: true }).click();
+    await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
     await ownerCard.getByRole('alert').waitFor();
     await page.evaluate(() => { window.cardTest.failCopy = false; });
-    await ownerCard.getByRole('button', { name: 'Скопировать ссылку', exact: true }).click();
+    await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
     assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`);
-    await ownerCard.getByRole('button', { name: 'Поделиться', exact: true }).click();
+    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
     assert.equal(await page.evaluate(() => window.cardTest.shares[0].url), `${origin}/synthetic-user`);
     await page.evaluate(() => { window.cardTest.shareMode = 'cancel'; });
-    await ownerCard.getByRole('button', { name: 'Поделиться', exact: true }).click();
+    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
     assert.equal(await page.evaluate(() => window.cardTest.shares.length), 2, 'Native Share cancellation was not exercised');
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); window.cardTest.copied = ''; });
-    await ownerCard.getByRole('button', { name: 'Поделиться', exact: true }).click();
+    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
     assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`, 'Share fallback did not copy the profile');
     await page.screenshot({ path: `/tmp/rollapp-contact-card-${width}-${height}.png` });
     await closeButton.click();
@@ -335,7 +338,11 @@ try {
     }), { width: 48, height: 48, text: '', iconOnly: true, radii: [24, 24, 24, 24] });
     await visitorCard.click();
     await dialog.getByRole('img', { name: 'QR-код профиля Тестовый Пользователь' }).waitFor();
-    await assertVerificationActionSpacing(dialog, 'Скачать JSON');
+    const guestMenu = await openCardMenu(page, dialog);
+    assert.equal(await guestMenu.getByRole('menuitem', { name: 'Подписать в TON Testnet', exact: true }).count(), 0);
+    await guestMenu.getByRole('menuitem', { name: 'Проверить подпись файла', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await guestMenu.waitFor({ state: 'hidden' });
     await dialog.getByRole('button', { name: 'Закрыть визитку', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     assert(await visitorCard.evaluate((element) => document.activeElement === element));

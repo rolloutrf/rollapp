@@ -17,68 +17,29 @@ private struct NativeFriendMapCoordinate: Decodable {
 }
 
 private struct NativeMapPoint: Identifiable {
-    enum Kind: CaseIterable {
-        case place, friend, owner
-
-        var title: String {
-            switch self {
-            case .place: "Избранные места"
-            case .friend: "Друзья"
-            case .owner: "Вы"
-            }
-        }
-
-        var color: Color {
-            switch self {
-            case .place: Color(red: 0.94, green: 0.37, blue: 0.31)
-            case .friend: Color(red: 0.35, green: 0.40, blue: 0.95)
-            case .owner: Color(red: 0.26, green: 0.74, blue: 0.51)
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .place: "mappin"
-            case .friend: "person.fill"
-            case .owner: "location.fill"
-            }
-        }
-    }
-
     let id: String
-    let kind: Kind
     let title: String
     var subtitle = ""
     var imageURL: String?
     let coordinate: CLLocationCoordinate2D
-    var expiresAt: Date?
+    let expiresAt: Date
 
     var pin: NativeMapPin {
-        .init(id: id, title: title, coordinate: coordinate, color: kind.color, symbol: kind.symbol,
-              imageURL: imageURL, usesAvatar: kind == .friend)
+        .init(id: id, title: title, coordinate: coordinate,
+              color: Color(red: 0.35, green: 0.40, blue: 0.95), symbol: "person.fill",
+              imageURL: imageURL, usesAvatar: true)
     }
 }
 
 private struct NativeFriendMapSnapshot: Decodable {
     let notificationsConfigured: Bool
     let preferences: NativeFriendMapPreferences
-    let selfLocation: Location?
     let friends: [Friend]
-    let favoritePlaces: [Place]
-    let unmappedFavoriteCount: Int
     let locationTtlMinutes: Int
 
     var status: NativeFriendMapStatus {
         .init(preferences: preferences, notificationsConfigured: notificationsConfigured,
               locationTtlMinutes: locationTtlMinutes)
-    }
-
-    struct Place: Decodable {
-        let id: String
-        let title: String
-        let subtitle: String
-        let imageUrl: String?
-        let coordinates: NativeFriendMapCoordinate
     }
 
     struct Friend: Decodable {
@@ -90,29 +51,14 @@ private struct NativeFriendMapSnapshot: Decodable {
         let expiresAt: String
     }
 
-    struct Location: Decodable {
-        let coordinates: NativeFriendMapCoordinate
-        let expiresAt: String
-    }
-
     func points(includeLive: Bool, now: Date) -> [NativeMapPoint] {
-        let places = favoritePlaces.map {
-            NativeMapPoint(id: $0.id, kind: .place, title: $0.title, subtitle: $0.subtitle,
-                           imageURL: $0.imageUrl, coordinate: $0.coordinates.value)
-        }
-        guard includeLive, preferences.shareLocation else { return places }
-        let liveFriends = friends.compactMap { friend -> NativeMapPoint? in
+        guard includeLive, preferences.shareLocation else { return [] }
+        return friends.compactMap { friend in
             guard let expiration = Self.expiration(friend.expiresAt), expiration > now else { return nil }
-            return .init(id: "friend:" + friend.id, kind: .friend, title: friend.name,
+            return .init(id: "friend:" + friend.id, title: friend.name,
                          subtitle: "@\(friend.username) · обновлено недавно", imageURL: friend.avatarUrl,
                          coordinate: friend.coordinates.value, expiresAt: expiration)
         }
-        let ownPoint: [NativeMapPoint]
-        if let selfLocation, let expiration = Self.expiration(selfLocation.expiresAt), expiration > now {
-            ownPoint = [.init(id: "self", kind: .owner, title: "Ваша геопозиция",
-                              coordinate: selfLocation.coordinates.value, expiresAt: expiration)]
-        } else { ownPoint = [] }
-        return liveFriends + places + ownPoint
     }
 
     private static func expiration(_ value: String) -> Date? {
@@ -151,15 +97,10 @@ struct NativeFriendMap: View {
             case let .success(snapshot):
                 let status = location.status ?? snapshot.status
                 let points = snapshot.points(includeLive: scenePhase == .active && status.preferences.shareLocation, now: now)
-                let expiration = points.compactMap(\.expiresAt).min()
+                let expiration = points.map(\.expiresAt).min()
                 settings(status)
                 map(points)
-                legend
-                if snapshot.unmappedFavoriteCount > 0 {
-                    Text("Избранные места без подтверждённых координат: \(snapshot.unmappedFavoriteCount)")
-                        .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                }
-                pointList(points.filter { $0.kind != .owner })
+                pointList(points)
                     .task(id: expiration) {
                         guard let expiration else { return }
                         try? await Task.sleep(for: .seconds(max(0, expiration.timeIntervalSinceNow)))
@@ -228,7 +169,7 @@ struct NativeFriendMap: View {
     }
 
     private func map(_ points: [NativeMapPoint]) -> some View {
-        NativeMapCanvas(pins: points.map(\.pin), label: "Избранные места и друзья на карте",
+        NativeMapCanvas(pins: points.map(\.pin), label: "Друзья на карте",
                         selectedID: selectedID, focus: mapFocus) { id in
             selectedID = id
         }
@@ -242,23 +183,10 @@ struct NativeFriendMap: View {
         }
     }
 
-    private var legend: some View {
-        HStack(spacing: 12) {
-            ForEach(NativeMapPoint.Kind.allCases, id: \.self) { kind in
-                HStack(spacing: 6) {
-                    Circle().fill(kind.color).frame(width: 12, height: 12).accessibilityHidden(true)
-                    Text(kind.title).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Обозначения карты")
-    }
-
     @ViewBuilder private func pointList(_ points: [NativeMapPoint]) -> some View {
         if points.isEmpty {
             RollappEmptyState(symbol: "person.2", title: "На карте пока никого нет",
-                              message: "Добавьте место в избранное или попросите взаимного друга включить геопозицию.",
+                              message: "Попросите взаимного друга включить геопозицию.",
                               compact: true)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 254), spacing: 12)], spacing: 12) {
@@ -266,12 +194,7 @@ struct NativeFriendMap: View {
                     Button { showOnMap(point) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 12) {
-                                if point.kind == .friend {
-                                    AvatarImage(name: point.title, avatarURL: point.imageURL, size: 40)
-                                } else {
-                                    NativeMapPinView(pin: point.pin, selected: selectedID == point.id)
-                                        .frame(width: 40, height: 40)
-                                }
+                                AvatarImage(name: point.title, avatarURL: point.imageURL, size: 40)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(point.title).font(RollappStyle.font(18, weight: 600))
                                     if !point.subtitle.isEmpty {
@@ -279,9 +202,6 @@ struct NativeFriendMap: View {
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            if point.kind == .place {
-                                Text("Показать на карте").font(RollappStyle.font(13))
                             }
                         }
                         .padding(16)
@@ -295,7 +215,7 @@ struct NativeFriendMap: View {
                     .accessibilityIdentifier("native-map-item-\(point.id)")
                 }
             }
-            .accessibilityLabel("Объекты на карте")
+            .accessibilityLabel("Друзья на карте")
         }
     }
 

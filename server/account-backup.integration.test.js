@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { verifyAccountBackupSchema, writeAccountBackup } from "./account-backup.js";
 import { readPlanningCanvas, savePlanningCanvas, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
+import { readCommercePreferences, saveCommercePreferences } from "./modules/profile/profile-commerce.js";
 import { SUBSCRIPTION_REMINDER_KIND } from "../shared/modules/calendar/subscription-calendar.js";
 
 test("Yandex Disk snapshots scope wishes, appointments, announcements, invites and reminders by account", {
@@ -32,6 +33,8 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
           [id, `${id}@backup-test.invalid`, `backup-${id.slice(0, 18)}`],
         );
       }
+      const ownerSettings = await saveCommercePreferences((write) => write(client), owner, { finance: true, marketplace: true });
+      assert.equal(readCommercePreferences(ownerSettings.enabled_spheres).finance, true);
       const canvasSchemaPresent = await verifyPlanningCanvasSchema(client);
       const canvasDocument = { version: 1, nodes: [{ id: "root", kind: "idea", x: 10.5, y: -20, text: "Личная мысль ✨", color: "violet" }], edges: [] };
       if (canvasSchemaPresent) {
@@ -112,6 +115,16 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
           VALUES ($1,$2,true,900,statement_timestamp())`, [owner, participant]);
       }
 
+      const { rows: [{ fundraiserAccounts }] } = await client.query(
+        `SELECT to_regclass('wish_group_fundraiser_reserves') IS NOT NULL AS "fundraiserAccounts"`,
+      );
+      const fundraiserId = randomUUID();
+      const reserveId = randomUUID();
+      if (fundraiserAccounts) {
+        await client.query("INSERT INTO wish_group_fundraisers (id,owner_id,title,target,accepting) VALUES ($1,$2,'Archived',250,false)", [fundraiserId, owner]);
+        await client.query("INSERT INTO wish_group_fundraiser_reserves (id,fundraiser_id,amount) VALUES ($1,$2,100)", [reserveId, fundraiserId]);
+      }
+
       const snapshot = async (userId) => {
         const chunks = [];
         // The fixture rows and the exporter share the outer rollback-only
@@ -133,6 +146,22 @@ test("Yandex Disk snapshots scope wishes, appointments, announcements, invites a
       const ownerSnapshot = await snapshot(owner);
       const memberSnapshot = await snapshot(participant);
       const outsiderSnapshot = await snapshot(outsider);
+      assert.deepEqual(ownerSnapshot.users.map(({ id }) => id), [owner]);
+      assert.equal(readCommercePreferences(ownerSnapshot.users[0].enabled_spheres).marketplace, true);
+      assert.deepEqual(memberSnapshot.users.map(({ id }) => id), [participant]);
+      assert.equal(readCommercePreferences(memberSnapshot.users[0].enabled_spheres).marketplace, false);
+      if (fundraiserAccounts) {
+        const [reserve] = ownerSnapshot.wish_group_fundraiser_reserves;
+        assert.deepEqual(Object.keys(reserve).sort(), ["amount", "created_at", "fundraiser_id", "id", "kind"]);
+        assert.equal(reserve.id, reserveId);
+        assert.equal(reserve.fundraiser_id, fundraiserId);
+        assert.equal(reserve.kind, "reserve");
+        assert.equal(reserve.amount, 100);
+        assert.deepEqual(memberSnapshot.wish_group_fundraiser_reserves, []);
+        assert.deepEqual(outsiderSnapshot.wish_group_fundraiser_reserves, []);
+      } else {
+        assert(!Object.hasOwn(ownerSnapshot, "wish_group_fundraiser_reserves"));
+      }
       if (canvasSchemaPresent) {
         const [canvas] = ownerSnapshot.planning_canvas_documents;
         assert.deepEqual(Object.keys(canvas).sort(), ["created_at", "document", "id", "title", "updated_at", "user_id"]);

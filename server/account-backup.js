@@ -15,6 +15,7 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 // follow references into another account. Credentials and operational caches
 // are intentionally absent. Each relationship checks its owning endpoint(s).
 const sources = [
+  // enabled_spheres also contains the owner's commerce visibility preferences.
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",
     "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "enabled_planning_sections", "member_number", "created_at")],
   ...[
@@ -68,6 +69,7 @@ const sources = [
   // place_listings is a platform-owned public catalog, so its descriptions are
   // deliberately excluded; the account-owned place_waitlist rows are exported above.
   ["wishlist_business_pages", "t.business_user_id=$1"],
+  // Includes the business publication clock (updated_at) only for the listing owner.
   ["wishlist_business_items", "t.business_user_id=$1"],
   ["wishlist_business_offers", "t.buyer_user_id=$1"],
   ["business_personal_offers", "(t.business_user_id=$1 OR t.recipient_id=$1)",
@@ -99,6 +101,7 @@ async function accountBackupSources(client) {
     to_regclass('profile_announcements') IS NOT NULL AS announcements_ready,
     to_regclass('roll_marketplace_orders') IS NOT NULL AS marketplace_orders,
     to_regclass('roll_marketplace_order_events') IS NOT NULL AS marketplace_events,
+    to_regclass('wish_group_fundraiser_reserves') IS NOT NULL AS fundraiser_accounts,
     to_regclass('notification_preferences') IS NOT NULL AS notification_preferences,
     to_regclass('notification_reminders') IS NOT NULL AS notification_reminders,
     to_regclass('user_notifications') IS NOT NULL AS user_notifications,
@@ -135,6 +138,11 @@ async function accountBackupSources(client) {
     ["roll_marketplace_order_events", `EXISTS (SELECT 1 FROM roll_marketplace_orders o
       WHERE o.id=t.order_id AND (o.buyer_id=$1 OR o.seller_id=$1))`, strip("operator_label")],
   ] : [];
+  // Only the owner exports the account journal. Contribution links are internal.
+  const fundraiserAccounts = schema.fundraiser_accounts ? [
+    ["wish_group_fundraiser_reserves", `EXISTS (SELECT 1 FROM wish_group_fundraisers f
+      WHERE f.id=t.fundraiser_id AND f.owner_id=$1)`, pick("id", "fundraiser_id", "kind", "amount", "created_at")],
+  ] : [];
   const [userSource, ...remaining] = sources;
   const slotDetails = pick("id", "owner_id", "starts_at", "ends_at", "title");
   // The price belongs in both participants' booking history. Only the expert
@@ -153,6 +161,7 @@ async function accountBackupSources(client) {
     ...(schema.mood_ready ? [["user_mood_entries", owned, pick("user_id", "id", "level", "recorded_at")]] : []),
     ...bookings,
     ...settlements,
+    ...fundraiserAccounts,
     ...notifications,
     ...friendMap,
     // Revisions are internal concurrency state. Only the owner exports their canvases.

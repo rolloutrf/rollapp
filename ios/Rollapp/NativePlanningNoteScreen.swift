@@ -110,7 +110,7 @@ private struct NativePlanningNoteDocument: View {
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        RollappControl(symbol: "trash")
+                        RollappControl(symbol: "trash", destructive: true)
                     }
                     .accessibilityLabel("Удалить заметку")
                     .disabled(busy)

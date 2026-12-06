@@ -24,4 +24,12 @@ grep -Fq 'willPerformHTTPRedirection' "$root/ios/Rollapp/NativeMapCanvas.swift"
 grep -Fq 'completionHandler(nil)' "$root/ios/Rollapp/NativeMapCanvas.swift"
 grep -Fq 'override func showAttribution' "$root/ios/Rollapp/NativeMapCanvas.swift"
 plutil -lint "$root/ios/Rollapp/Info.plist" "$root/ios/Rollapp.xcodeproj/project.pbxproj"
+grep -Eq '^LD_RUNPATH_SEARCH_PATHS[[:space:]]*=.*@executable_path/Frameworks' "$root/ios/Rollapp.xcconfig"
+if [[ $# -gt 0 ]]; then
+  app="$1"
+  executable="$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+  test -f "$app/Frameworks/MapLibre.framework/MapLibre"
+  load_commands="$(xcrun otool -l "$app/$executable")"
+  grep -Fq 'path @executable_path/Frameworks (offset ' <<<"$load_commands"
+fi
 echo 'PASS iOS native-only navigation and authentication audit'

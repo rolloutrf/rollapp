@@ -793,7 +793,7 @@ const catalogMarketplaceItemSource = appComponentSource("src/modules/catalog-mar
 assert(/merchantProductUrl\(item\?\.url\)/.test(catalogMarketplaceItemSource), "Catalog marketplace links must use the shared merchant URL sanitizer");
 assert(/const marketplaceItem = catalogMarketplaceItem\(item\)/.test(catalogWishDetailsSource) && /<MarketplaceOffers wish=\{marketplaceItem\} owner=\{false\} formatPrice=\{formatMoney\} \/>/.test(catalogWishDetailsSource), "Product catalog details must reuse MarketplaceOffers without exposing the provider as a store");
 assert(/\["products", "food", "transport"\]\.includes\(item\.space\)/.test(catalogWishDetailsSource), "Catalog details must use MarketplaceOffers for the same spaces as WishDetails");
-assert(/item\.url && !\["products", "food", "transport"\]\.includes\(item\.space\)/.test(catalogWishDetailsSource), "Other catalog spaces must retain their direct detail-only source action");
+assert(/sourceUrl && !showOffers/.test(catalogWishDetailsSource), "Catalog details without marketplace offers must retain their direct source action");
 assert(/item\.fundraisingUrl/.test(catalogWishDetailsSource), "Catalog details must retain fundraising links inside the drawer");
 assert(/aria-label="Действия с позицией каталога"/.test(catalogWishDetailsSource), "Catalog detail actions must expose an accessible group name");
 assert(/item\.brand && <CatalogBrandAttribution brand=\{item\.brand\} compact \/>/.test(catalogWishDetailsSource), "Catalog details must identify the verified product brand");
@@ -812,7 +812,8 @@ assert(/className="place-listing-details app-drawer--compact rollapp-body"/.test
 assert(/className="app-drawer-body [^"]*overflow-y-auto/.test(placeDetailsDrawerSource), "Place details must keep one bounded scrolling drawer body");
 const placeListingsSource = surfaces["src/modules/catalog-marketplace/place-listings.jsx"];
 assert(/className="contacts-grid rollapp-body/.test(placeListingsSource), "Place cards must share the business-directory grid");
-assert(/className="business-catalog-card"[^>]*--contact-accent[^>]*profileCardAccent/.test(placeListingsSource), "Place cards must share the business-card accent owner");
+assert(/className="business-catalog-card"/.test(placeListingsSource) && !/profileCardAccent|business-catalog-card__map-link/.test(placeListingsSource), "Place cards must use the neutral business-directory surface and keep map links in details");
+assert(/\.contact-card,\s*\.business-access-card,\s*\.business-catalog-card\s*\{[^}]*background:\s*var\(--card\)/.test(legacyStyles), "Cards in contacts and the business directory must share a neutral surface");
 assert(/className="contact-card__avatar-wrap"/.test(placeListingsSource) && /<ProfileAvatar\b[^>]*className="contact-card__avatar"/.test(placeListingsSource), "Place cards must share the business-card avatar composition");
 assert(!/business-catalog-card__avatar|line-clamp-3/.test(placeListingsSource), "Place cards must not restore their former bespoke avatar or long description layout");
 const wishCatalogPageSource = appComponentSource("src/modules/catalog-marketplace/wish-catalog.jsx", "WishCatalogPage");

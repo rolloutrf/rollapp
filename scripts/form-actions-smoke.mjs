@@ -82,16 +82,30 @@ try {
         await page.route("**/api/**", route => { if (route.request().method() !== "GET") errors.push("Unexpected API mutation"); return route.abort(); });
         await page.goto(`${origin}/__form-actions?form=${name}`);
         if (name === "wish" || name === "wish-edit") {
-          const add = page.getByRole("button", { name: "Добавить участника", exact: true });
+          const participants = page.getByRole("group", { name: "Совместное желание", exact: true });
+          const add = participants.getByRole("button", { name: "Добавить участника", exact: true });
+          const close = participants.getByRole("button", { name: "Закрыть поиск", exact: true });
+          const search = participants.getByRole("textbox", { name: "Имя или @username" });
+          if (width === 820) await page.setViewportSize({ width, height: 450 });
+          for (const dark of [false, true]) {
+            await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark);
+            assert.deepEqual(await add.evaluate(button => {
+              const style = getComputedStyle(button);
+              return [button.getBoundingClientRect().height, style.paddingInlineStart, style.paddingInlineEnd];
+            }), [48, "24px", "24px"]);
+            assert(await participants.evaluate(block => {
+              const legend = block.querySelector("legend").getBoundingClientRect();
+              const description = block.querySelector('[data-slot="field-description"]').getBoundingClientRect();
+              return description.top - legend.bottom >= 7 && Math.abs(legend.left - description.left) < 1
+                && block.scrollWidth <= block.clientWidth + 1;
+            }), "The label and description must be separated and aligned");
+            await add.press("Enter");
+            await search.and(page.locator(":focus")).waitFor();
+            await search.press("Enter");
+            await close.press("Enter");
+            await search.waitFor({ state: "detached" });
+          }
           await add.click();
-          const search = page.getByRole("textbox", { name: "Имя или @username" });
-          await search.waitFor();
-          await search.press("Enter"); // A search must never submit the wish form.
-          const bounds = await add.evaluate(button => {
-            const style = getComputedStyle(button);
-            return [button.getBoundingClientRect().height, style.paddingInlineStart, style.paddingInlineEnd];
-          });
-          assert.deepEqual(bounds, [48, "24px", "24px"]);
           if (name === "wish-edit") {
             const remove = page.getByRole("button", { name: /^Убрать участника / });
             const box = await remove.boundingBox();
@@ -100,8 +114,9 @@ try {
             await remove.waitFor({ state: "detached" });
           }
           await page.screenshot({ path: `/tmp/rollapp-wish-participants-${name}-${width}-${height}.png` });
-          await add.click();
+          await close.click();
           await search.waitFor({ state: "detached" });
+          if (width === 820) await page.setViewportSize({ width, height });
         }
         if (name === "contact") {
           const heading = page.locator('.contact-detail__identity');

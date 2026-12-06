@@ -1,15 +1,20 @@
 import { useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from '@/components/form-surface';
+import { Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from '@/components/form-surface';
 import { EditorDeleteAction } from '@/components/editor-delete-action';
 import { Button } from '@/components/ui/button';
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, FieldTitle } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Item, ItemContent, ItemTitle } from '@/components/ui/item';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { PlanningDatePicker } from '@/modules/planning/planning-date-picker.jsx';
 import { api } from '@/modules/runtime/api.js';
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const frequencies = [
+  { value: 'once', label: 'Один раз', description: 'В выбранные дату и время.' },
+  { value: 'daily', label: 'Каждый день', description: 'Начиная с выбранной даты.' },
+];
 
 function zonedDateTime(date, timeZone) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -65,7 +70,7 @@ export function ReminderEditor({ reminder, timeZone, onAfterClose }) {
         <DrawerSectionHeader title={reminder ? 'Редактировать напоминание' : 'Новое напоминание'} titleId={`${id}-heading`} titleRef={heading}
           endAction={<DrawerClose render={<Button data-control-icon type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть редактор напоминания"><X aria-hidden="true" /></DrawerClose>} />
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
-          <div className="app-drawer-body">
+          <DrawerBody>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={`${id}-title`}>О чём напомнить</FieldLabel>
@@ -73,43 +78,47 @@ export function ReminderEditor({ reminder, timeZone, onAfterClose }) {
                   required maxLength={160} disabled={busy} placeholder="Например, полить цветы" />
               </Field>
               <FieldSet>
-                <FieldLegend>Как повторять</FieldLegend>
-                <RadioGroup value={draft.repeatsDaily ? 'daily' : 'once'} disabled={busy}
+                <FieldLegend id={`${id}-frequency`}>Как повторять</FieldLegend>
+                <RadioGroup aria-labelledby={`${id}-frequency`} value={draft.repeatsDaily ? 'daily' : 'once'} disabled={busy}
                   onValueChange={value => change('repeatsDaily', value === 'daily')}>
-                  <Field orientation="horizontal" className={`rounded-xl border p-3 ${draft.repeatsDaily ? '' : 'border-primary bg-muted/40'}`}>
-                    <RadioGroupItem id={`${id}-once`} value="once" />
-                    <FieldContent>
-                      <FieldLabel htmlFor={`${id}-once`}>Один раз</FieldLabel>
-                      <FieldDescription>В выбранные дату и время.</FieldDescription>
-                    </FieldContent>
-                  </Field>
-                  <Field orientation="horizontal" className={`rounded-xl border p-3 ${draft.repeatsDaily ? 'border-primary bg-muted/40' : ''}`}>
-                    <RadioGroupItem id={`${id}-daily`} value="daily" />
-                    <FieldContent>
-                      <FieldLabel htmlFor={`${id}-daily`}>Каждый день</FieldLabel>
-                      <FieldDescription>Ежедневно, начиная с выбранной даты.</FieldDescription>
-                    </FieldContent>
-                  </Field>
+                  {frequencies.map(({ value, label, description }) => {
+                    const option = `${id}-${value}`;
+                    return <FieldLabel key={value} htmlFor={option} className="has-not-data-disabled:cursor-pointer">
+                      <Field orientation="horizontal" data-disabled={busy || undefined}>
+                        <RadioGroupItem id={option} value={value}
+                          aria-labelledby={`${option}-label`} aria-describedby={`${option}-description`} />
+                        <FieldContent>
+                          <FieldTitle id={`${option}-label`}>{label}</FieldTitle>
+                          <FieldDescription id={`${option}-description`}>{description}</FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    </FieldLabel>;
+                  })}
                 </RadioGroup>
               </FieldSet>
-              <Field>
-                <FieldLabel htmlFor={`${id}-day`}>{draft.repeatsDaily ? 'Начать с даты' : 'Дата'}</FieldLabel>
-                <PlanningDatePicker id={`${id}-day`} value={draft.startOn} label="Дата напоминания" disabled={busy}
-                  min={reminder && reminder.startOn < today ? reminder.startOn : today} onChange={value => change('startOn', value)} className="w-full" />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${id}-time`}>Время</FieldLabel>
-                <Input id={`${id}-time`} type="time" value={draft.remindAt} onChange={event => change('remindAt', event.target.value)} required disabled={busy} />
-                <p className="text-xs text-muted-foreground">Часовой пояс: {timeZone}</p>
-              </Field>
-              <section className="grid gap-1 rounded-xl border bg-muted/40 p-3" aria-label="Расписание напоминания" aria-live="polite">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Когда напомнить</h3>
-                <p>{scheduleSummary(draft)}</p>
-              </section>
-              {pastOneTime && <p role="alert" className="text-destructive">Для разового напоминания выберите время в будущем.</p>}
-              {error && <p role="alert" className="text-destructive">{error}</p>}
+              <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
+                <Field className="min-w-0">
+                  <FieldLabel htmlFor={`${id}-day`}>{draft.repeatsDaily ? 'Начать с даты' : 'Дата'}</FieldLabel>
+                  <PlanningDatePicker id={`${id}-day`} value={draft.startOn} label="Дата напоминания" disabled={busy}
+                    min={reminder && reminder.startOn < today ? reminder.startOn : today} onChange={value => change('startOn', value)} className="w-full" />
+                </Field>
+                <Field className="min-w-0">
+                  <FieldLabel htmlFor={`${id}-time`}>Время</FieldLabel>
+                  <Input id={`${id}-time`} type="time" value={draft.remindAt} onChange={event => change('remindAt', event.target.value)}
+                    aria-describedby={`${id}-zone`} required disabled={busy} />
+                  <FieldDescription id={`${id}-zone`}>Часовой пояс: {timeZone}</FieldDescription>
+                </Field>
+              </div>
+              <Item variant="muted" render={<section />} aria-label="Расписание напоминания" aria-live="polite">
+                <ItemContent>
+                  <ItemTitle>Когда напомнить</ItemTitle>
+                  <p className="text-rollapp-body">{scheduleSummary(draft)}</p>
+                </ItemContent>
+              </Item>
+              {pastOneTime && <FieldError>Для разового напоминания выберите время в будущем.</FieldError>}
+              {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
-          </div>
+          </DrawerBody>
           <DrawerFooter>
             <Button type="submit" disabled={busy || !draft.title.trim() || !draft.remindAt || pastOneTime}>Сохранить</Button>
             {reminder && <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"

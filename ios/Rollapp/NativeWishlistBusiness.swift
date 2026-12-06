@@ -442,9 +442,14 @@ struct NativeBusinessItem: Decodable, Identifiable {
     let personalSale: Bool?
     let sourceWishId: String?
     let sold: Bool?
+    let publicationExpiresAt: String?
 
     var cover: URL? { RollappURL.link(imageUrl?.nonempty) }
     var attribution: String? { brand?.nonempty ?? business?.pageTitle?.nonempty ?? business?.name }
+    var visibilityLabel: String? {
+        guard active == false else { return nil }
+        return publicationExpiresAt == nil ? "Скрыт" : "Срок истёк"
+    }
 }
 
 struct NativeBusinessItemDetails: View {
@@ -458,58 +463,94 @@ struct NativeBusinessItemDetails: View {
     @State private var openingConversation = false
     @State private var contactError: String?
 
+    private var sourceLink: URL? { RollappURL.link(item.actionUrl, allowHTTP: true) }
+
     private var contact: (account: String, participant: String)? {
-        guard onConversation != nil, item.personalSale == true, let seller = item.business?.id?.nonempty,
+        guard item.sold != true, onConversation != nil, item.personalSale == true,
+              let seller = item.business?.id?.nonempty,
               case let .signedIn(account) = store.session, account.id != seller else { return nil }
         return (account.id, seller)
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if item.cover != nil {
-                        WishCover(url: item.cover, symbol: space.symbol, ratio: space == .media ? 16.0 / 9 : 1, corner: 20)
-                    }
-                    Text(item.title).font(RollappStyle.font(30, weight: 760))
-                        .accessibilityAddTraits(.isHeader)
-                    if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18, weight: 600)) }
-                    if let name = item.attribution { Text(name).foregroundStyle(RollappStyle.muted) }
-                    if let description = item.description?.nonempty { Text(description).lineSpacing(6).textSelection(.enabled) }
-                    if let seller = item.business, let onSeller {
-                        Button("Страница продавца · " + seller.name) { onSeller(seller.username) }
-                            .buttonStyle(RollappPageActionStyle())
-                            .disabled(openingConversation)
-                    }
-                    if let link = item.actionUrl?.nonempty, RollappURL.link(link, allowHTTP: true) != nil {
-                        Button(copied ? "Ссылка скопирована" : "Скопировать ссылку") {
-                            UIPasteboard.general.string = link
-                            copied = true
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                    }
-                    if let contact {
-                        Button(openingConversation ? "Открываем диалог…" : "Написать продавцу") {
-                            openConversation(account: contact.account, participant: contact.participant)
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                        .disabled(openingConversation)
-                    }
-                    if let contactError { Text(contactError).foregroundStyle(RollappStyle.muted) }
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 768
+            NativeWishDetailsSurface(wide: wide, busy: openingConversation, backID: "native-listing-back",
+                                     scrollID: "native-listing-scroll", closeLabel: "Закрыть объявление",
+                                     close: { dismiss() }) {
+                if item.cover != nil {
+                    WishCover(url: item.cover, symbol: space.symbol, ratio: space == .media ? 16.0 / 9 : 1, corner: 20)
                 }
-                .font(RollappStyle.font(18))
-                .frame(maxWidth: 648, alignment: .leading)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-            }
-            .background(RollappStyle.background.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть") { dismiss() }.disabled(openingConversation)
+                Text(item.title).font(RollappStyle.font(30, weight: 760))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("native-listing-title")
+                if item.sold == true {
+                    Label("Продано", systemImage: "checkmark")
+                        .font(RollappStyle.font(13, weight: 500))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(RollappStyle.secondary, in: Capsule())
                 }
+                if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18, weight: 600)) }
+                if let name = item.attribution { Text(name).foregroundStyle(RollappStyle.muted) }
+                if let description = item.description?.nonempty { Text(description).lineSpacing(6).textSelection(.enabled) }
+                if let contactError { Text(contactError).foregroundStyle(RollappStyle.muted) }
+            } actions: {
+                actions()
             }
         }
-        .interactiveDismissDisabled(openingConversation)
+        .font(RollappStyle.font(18))
+        .presentationBackground(.clear)
+    }
+
+    @ViewBuilder private func actions() -> some View {
+        let seller = onSeller == nil ? nil : item.business
+        if item.sold == true {
+            Spacer(minLength: 0)
+        } else if let contact {
+            Button(openingConversation ? "Открываем…" : "Написать") {
+                openConversation(account: contact.account, participant: contact.participant)
+            }
+            .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+            .accessibilityLabel(openingConversation ? "Открываем диалог" : "Написать продавцу")
+            .accessibilityIdentifier("native-listing-primary")
+            .disabled(openingConversation)
+            if sourceLink != nil || seller != nil { options(seller: seller, includeLink: true) }
+        } else if let sourceLink {
+            Button(copied ? "Скопировано" : "Скопировать") { copy(sourceLink) }
+                .buttonStyle(RollappPageActionStyle(stretches: true))
+                .accessibilityLabel(copied ? "Ссылка скопирована" : "Скопировать ссылку на объявление")
+                .accessibilityIdentifier("native-listing-primary")
+            if seller != nil { options(seller: seller, includeLink: false) }
+        } else if let seller {
+            Button("К продавцу") { onSeller?(seller.username) }
+                .buttonStyle(RollappPageActionStyle(stretches: true))
+                .accessibilityLabel("Страница продавца · " + seller.name)
+                .accessibilityIdentifier("native-listing-primary")
+        } else {
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func options(seller: NativeBusinessItem.Business?, includeLink: Bool) -> some View {
+        Menu {
+            if let seller {
+                Button("Страница продавца · " + seller.name, systemImage: "person") { onSeller?(seller.username) }
+            }
+            if includeLink, let sourceLink {
+                Button("Скопировать ссылку", systemImage: "link") { copy(sourceLink) }
+            }
+        } label: {
+            RollappControl(symbol: "ellipsis")
+        }
+        .accessibilityLabel("Действия объявления")
+        .accessibilityIdentifier("native-listing-options")
+        .disabled(openingConversation)
+    }
+
+    private func copy(_ url: URL) {
+        UIPasteboard.general.url = url
+        copied = true
+        UIAccessibility.post(notification: .announcement, argument: "Ссылка скопирована")
     }
 
     private func openConversation(account: String, participant: String) {
@@ -555,12 +596,14 @@ struct NativeBusinessItemGrid: View {
     var body: some View {
         LazyVGrid(columns: RollappStyle.wishColumns(width), alignment: .leading, spacing: width <= 640 ? 32 : 48) {
             ForEach(items, id: \.id) { item in
+                let status = item.sold == true ? "Продано" : owner ? item.visibilityLabel : nil
                 RollappSnippet(title: item.title, price: item.price?.nonempty, cover: item.cover, space: space,
                                width: width, video: NativeWishMediaLink.isVideo(item.actionUrl),
                                attribution: storefront ? item.brand?.nonempty : item.attribution,
-                               status: item.sold == true ? "Продано" : owner && item.active == false ? "Скрыт" : nil,
-                               accessibleName: item.sold == true ? nil : storefront && owner ? "Открыть «\(item.title)»" : nil,
-                               open: item.sold == true ? nil : { open(item) }) { EmptyView() }
+                               status: status,
+                               accessibleName: owner || item.sold == true ? "Открыть «\(item.title)»" : nil,
+                               accessibleDetails: [status, item.price?.nonempty].compactMap { $0 }.joined(separator: ", "),
+                               open: { open(item) }) { EmptyView() }
             }
         }
     }
@@ -637,7 +680,7 @@ private struct NativeBusinessListingsPage: View {
         .navigationDestination(item: $selectedProfile) { address in
             PublicWishlistScreen(address: address, initialSpace: space)
         }
-        .sheet(item: $selectedItem, onDismiss: finishDetails) { item in
+        .fullScreenCover(item: $selectedItem, onDismiss: finishDetails) { item in
             NativeBusinessItemDetails(item: item, space: space) { username in
                 guard NativePlatformRoute.validSeller(username) else { return }
                 afterDetails = .seller(username)
@@ -815,9 +858,19 @@ struct NativeSaleSheet: View {
     @State private var error: String?
     @State private var revision = 0
 
+    private var target: NativeSaleRoute? { route.wishID == nil ? route : loaded }
+
     var body: some View {
+        if let target, let item = target.item, item.sold == true {
+            NativeBusinessItemDetails(item: item, space: target.space)
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
-            if let target = route.wishID == nil ? route : loaded {
+            if let target {
                 SaleEditor(route: target, item: target.item) { onSaved(target.space) }
             } else {
                 Group {
@@ -997,6 +1050,10 @@ private struct SaleEditor: View {
             let endpoint = "/api/wishlist-business/\(route.space.rawValue)/sales"
             let data: Data
             if let id = item?.id {
+                if item?.publicationExpiresAt != nil, item?.active == false {
+                    if draft.active { payload["republish"] = true }
+                    else { payload["active"] = true }
+                }
                 data = try await store.nativeJSON(path: endpoint + "/" + id, method: "PATCH", object: payload,
                                                   expectedAccountID: route.expectedAccountID)
             } else {

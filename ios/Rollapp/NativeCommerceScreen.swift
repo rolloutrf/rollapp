@@ -289,8 +289,7 @@ private struct NativeCatCheckoutScreen: View {
             }
             if let point {
                 nativePointMap(point)
-                Button("Продолжить") { review = true }.buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                Button("Продолжить") { review = true }.buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             }
         }
     }
@@ -308,13 +307,13 @@ private struct NativeCatCheckoutScreen: View {
                 Label(verification, systemImage: "info.circle").font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
             }
             if restored != nil || verification != nil {
-                Button("Проверить покупку", systemImage: "arrow.clockwise") { Task { await check() } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Проверить покупку") { Task { await check() } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 Button("Повторить оплату", systemImage: "circle.hexagongrid") { Task { await purchase(point) } }
                     .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
             } else {
-                Button("Купить за 1 000", systemImage: "circle.hexagongrid") { Task { await purchase(point) } }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Купить за 1 000") { Task { await purchase(point) } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             }
             Button("Изменить пункт") { review = false }.buttonStyle(.bordered)
                 .frame(maxWidth: .infinity, minHeight: 48).disabled(store.isSaving)
@@ -329,8 +328,7 @@ private struct NativeCatCheckoutScreen: View {
             pointDetails(result.point).padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 16))
             Text("Заказ № \(result.id)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-            Button("Готово") { completed(result) }.buttonStyle(.borderedProminent)
-                .frame(maxWidth: .infinity, minHeight: 48)
+            Button("Готово") { completed(result) }.buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
         }
     }
 
@@ -701,7 +699,7 @@ struct NativeOrdersScreen: View {
                     ForEach(settlement.actions, id: \.self) { name in
                         if ["fulfill", "accept", "claim"].contains(name) {
                             Button(Self.actionLabel(name)) { action = .init(order: order, action: name) }
-                                .buttonStyle(.borderedProminent).frame(minHeight: 48)
+                                .buttonStyle(RollappPageActionStyle(filled: true))
                         } else {
                             Button(Self.actionLabel(name)) { action = .init(order: order, action: name) }
                                 .buttonStyle(.bordered).frame(minHeight: 48)

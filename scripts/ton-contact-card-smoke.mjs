@@ -38,7 +38,10 @@ try {
   page.on('pageerror',error=>errors.push(error.message));
   page.on('request',request=>{if(!request.url().startsWith(origin)&&!request.url().startsWith('data:'))errors.push('External request: '+request.url());});
   await page.goto(origin+'/__ton-card');await page.getByRole('button',{name:'Визитка',exact:true}).click();
-  const dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Подпись TON Testnet',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  const more=dialog.getByRole('button',{name:'Ещё действия с визиткой',exact:true});
+  await more.press('Enter');
+  await page.getByRole('menuitem',{name:'Подписать в TON Testnet',exact:true}).click();
   await page.evaluate(()=>{window.walletTest.mode='mainnet';});
   await dialog.getByRole('button',{name:'Test wallet',exact:true}).click();
   await dialog.getByRole('alert').filter({hasText:'Переключите кошелёк'}).waitFor();
@@ -93,7 +96,12 @@ try {
   await dialog.getByRole('button',{name:'Закрыть визитку',exact:true}).click();await dialog.waitFor({state:'detached'});
   await page.goto(origin+'/__ton-card?guest');
   await page.getByRole('button',{name:'Визитка',exact:true}).click();
-  assert.equal(await dialog.getByRole('button',{name:'Подпись TON Testnet',exact:true}).count(),0);
+  await more.click();
+  const menu=page.getByRole('menu');
+  await menu.waitFor();
+  assert.equal(await menu.getByRole('menuitem',{name:'Подписать в TON Testnet',exact:true}).count(),0);
+  await page.keyboard.press('Escape');
+  await more.and(page.locator(':focus')).waitFor();
   const address = dialog.getByRole('link',{name:origin+'/тестовый-профиль',exact:true});
   await address.waitFor();
   assert.equal(await address.getAttribute('href'),new URL('/тестовый-профиль',origin).href);
