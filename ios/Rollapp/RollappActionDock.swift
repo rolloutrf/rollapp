@@ -217,6 +217,52 @@ struct RollappPlanningScopeLabel: View {
     }
 }
 
+struct RollappScopeControlLabel<Leading: View>: View {
+    let title: String
+    @ViewBuilder let leading: () -> Leading
+
+    var body: some View {
+        HStack(spacing: RollappStyle.gap) {
+            leading().accessibilityHidden(true)
+            Text(title).font(RollappStyle.font(18, weight: 500)).lineLimit(1)
+            Spacer(minLength: 0)
+            RollappGlyph(symbol: "chevron.down").accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+        .foregroundStyle(RollappStyle.foreground)
+        .background(RollappStyle.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(RollappStyle.border))
+    }
+}
+
+struct RollappBusinessCategoryLabel: View {
+    let account: RollappAccount
+
+    var body: some View {
+        if let category = NativeBusinessClients.category(account) {
+            let sellerSpace = account.businessCategory == "seller"
+                ? account.sellerSpace.flatMap(WishSpace.init(rawValue:))
+                : nil
+            HStack(spacing: RollappStyle.gap) {
+                RollappGlyph(symbol: sellerSpace?.symbol ?? category.symbol)
+                    .accessibilityHidden(true)
+                Text(sellerSpace?.title ?? category.label)
+                    .font(RollappStyle.font(18, weight: 500))
+                    .lineLimit(2)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: RollappStyle.control)
+            .foregroundStyle(RollappStyle.card)
+            .background(RollappStyle.primary, in: Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Категория бизнеса")
+            .accessibilityValue(sellerSpace?.title ?? category.label)
+            .accessibilityIdentifier("native-business-category")
+        }
+    }
+}
+
 struct RollappActionDock<Navigation: View, Add: View>: View {
     @Environment(\.nativeAssistantHost) private var assistant
     @Environment(\.rollappNotificationBadge) private var notifications
@@ -318,14 +364,14 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
 
 struct NativePlanningFlow: View {
     enum Destination: Identifiable {
-        case canvas
+        case canvas(id: String? = nil)
         case notes(note: String? = nil, group: String? = nil, draft: NativeAssistantNoteDraft? = nil)
         case tasks(RollappPlanningSection, day: String? = nil, period: PlanningCalendarPeriod? = nil,
                    space: String? = nil, draft: NativeAssistantTaskDraft? = nil)
 
         init(_ section: RollappPlanningSection) {
             switch section {
-            case .canvas: self = .canvas
+            case .canvas: self = .canvas()
             case .notes: self = .notes()
             case .kanban, .calendar, .todo: self = .tasks(section)
             }
@@ -344,8 +390,8 @@ struct NativePlanningFlow: View {
         var url: URL {
             let variants: [URLQueryItem]
             switch self {
-            case .canvas:
-                variants = []
+            case let .canvas(id):
+                variants = [URLQueryItem(name: "canvas", value: id)]
             case let .notes(note, group, _):
                 variants = [URLQueryItem(name: "note", value: note), URLQueryItem(name: "noteGroup", value: group)]
             case let .tasks(_, day, period, space, _):
@@ -398,8 +444,9 @@ struct NativePlanningFlow: View {
             destination = Destination(section)
         }
         switch destination {
-        case .canvas:
-            NativePlanningCanvasScreen(accountID: account.id, planner: planner)
+        case let .canvas(id):
+            NativePlanningCanvasLibrary(accountID: account.id, initialID: id, planner: planner)
+                .id(account.id)
         case let .notes(note, group, draft):
             NativePlanningNotesScreen(accountID: account.id, initialNoteID: note, initialGroupID: group,
                                       initialAssistantDraft: draft, assistant: assistantEntry, planner: planner)

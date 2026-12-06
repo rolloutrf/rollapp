@@ -14,9 +14,45 @@ enum NativeProseMark: String, CaseIterable {
     }
 }
 
+enum NativeProseSlashCommand: String, CaseIterable {
+    case text, heading1, heading2, heading3, heading4, bullet, ordered, task
+    case quote, code, divider, columns, table, image, duplicate, delete
+
+    var option: (label: String, aliases: String, shortcut: String) {
+        switch self {
+        case .text: ("Текст", "text paragraph абзац", "")
+        case .heading1: ("Заголовок 1", "heading h1", "#")
+        case .heading2: ("Заголовок 2", "heading h2", "##")
+        case .heading3: ("Заголовок 3", "heading h3", "###")
+        case .heading4: ("Заголовок 4", "heading h4", "####")
+        case .bullet: ("Список", "bulleted list маркированный", "-")
+        case .ordered: ("Нумерованный список", "numbered list", "1.")
+        case .task: ("Чек-лист", "todo to-do task задачи", "[]")
+        case .quote: ("Цитата", "quote", "\"")
+        case .code: ("Код", "code codeblock блок кода", "```")
+        case .divider: ("Разделитель", "divider horizontal rule линия", "---")
+        case .columns: ("Две колонки", "columns 2 columns two колонки столбцы", "")
+        case .table: ("Таблица", "table таблицы", "")
+        case .image: ("Изображение", "image photo picture картинка фото фотография", "")
+        case .duplicate: ("Дублировать блок", "duplicate copy копия дубликат", "")
+        case .delete: ("Удалить блок", "delete remove удалить", "")
+        }
+    }
+
+    static func matching(_ query: String, images: Bool) -> [Self] {
+        let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+        return allCases.filter { command in
+            guard images || command != .image else { return false }
+            let option = command.option
+            let searchable = (option.label + " " + option.aliases).lowercased()
+            return words.allSatisfy { searchable.contains($0) }
+        }
+    }
+}
+
 struct NativeProseLine {
     enum Role: Equatable {
-        case body, heading(Int), quote, list, check(Bool), table, image, columns, literal
+        case body, heading(Int), quote, list, check(Bool), table, image, columns, structuredList, divider, literal
     }
     struct Run {
         let text: String
@@ -193,6 +229,8 @@ struct NativeProseLine {
     private(set) var image: NativeProseImage?
     private(set) var columnsID: UUID?
     private(set) var columns: NativeProseColumns?
+    private(set) var structuredListID: UUID?
+    private(set) var structuredList: NativeProseList?
     private let prefix: String
     private let lead: String
     private let contents: [Inline]
@@ -204,7 +242,17 @@ struct NativeProseLine {
     var display: String { lead + contents.map(\.display).joined() }
     var leadLength: Int { lead.utf16.count }
     var displayLength: Int { leadLength + contents.reduce(0) { $0 + $1.displayLength } }
-    var isAttachment: Bool { role == .table || role == .image || role == .columns }
+    var isAttachment: Bool { role == .table || role == .image || role == .columns || role == .structuredList || role == .divider }
+
+    init(literal text: String) {
+        source = text
+        role = .literal
+        fenceIn = nil
+        fenceOut = nil
+        prefix = ""
+        lead = ""
+        contents = [.plain(text)]
+    }
 
     init(table: NativeProseTable, id: UUID = UUID()) {
         self.table = table
@@ -242,6 +290,18 @@ struct NativeProseLine {
         contents = [.escape(source: source, text: NativeProseTable.attachmentCharacter)]
     }
 
+    init(structuredList: NativeProseList, id: UUID = UUID()) {
+        self.structuredList = structuredList
+        structuredListID = id
+        source = structuredList.source
+        role = .structuredList
+        fenceIn = nil
+        fenceOut = nil
+        prefix = ""
+        lead = ""
+        contents = [.escape(source: source, text: NativeProseTable.attachmentCharacter)]
+    }
+
     var links: [LinkSpan] {
         var result: [LinkSpan] = []
         var offset = leadLength
@@ -262,6 +322,11 @@ struct NativeProseLine {
     init(_ source: String, fence: String?, inlineOnly: Bool = false) {
         self.source = source
         fenceIn = fence
+        if fence == nil && !inlineOnly && source == "---" {
+            fenceOut = nil
+            role = .divider; prefix = ""; lead = ""; contents = [.plain("\u{FFFC}")]
+            return
+        }
         if !inlineOnly, let marker = Self.match(Self.fencePattern, in: source, group: 1) {
             if let fence {
                 let rest = source.drop(while: { $0 == " " || $0 == fence.first })
@@ -436,7 +501,7 @@ struct NativeProseLine {
         case .quote: newPrefix = "> "
         case .list: newPrefix = "- "
         case let .check(checked): newPrefix = checked ? "- [x] " : "- [ ] "
-        case .table, .image, .columns, .literal: return nil
+        case .table, .image, .columns, .structuredList, .divider, .literal: return nil
         }
         return newPrefix + contents.map(\.source).joined()
     }
@@ -716,17 +781,26 @@ struct NativeProseSource {
 
     private(set) var lines: [NativeProseLine]
     private let inlineOnly: Bool
+    private let literal: Bool
     var markdown: String { lines.map(\.source).joined(separator: "\n") }
     var display: String { lines.map(\.display).joined(separator: "\n") }
 
-    init(_ markdown: String, inlineOnly: Bool = false) {
-        self.inlineOnly = inlineOnly
-        lines = Self.parse(markdown.components(separatedBy: "\n"), fence: nil, inlineOnly: inlineOnly)
+    init(_ markdown: String, inlineOnly: Bool = false, literal: Bool = false) {
+        self.inlineOnly = inlineOnly || literal
+        self.literal = literal
+        lines = Self.parse(markdown.components(separatedBy: "\n"), fence: nil, inlineOnly: inlineOnly, literal: literal)
     }
 
     struct Edit {
         let previous: NSRange
         let updated: Range<Int>
+        let selection: NSRange
+        var listFocus: ListFocus? = nil
+    }
+
+    struct ListFocus {
+        let list: UUID
+        let block: UUID
         let selection: NSRange
     }
 
@@ -850,6 +924,86 @@ struct NativeProseSource {
         return insertHostedBlock(columns.source, at: selection, replacingSlash: replacingSlash)
     }
 
+    func slashQuery(in range: NSRange) -> String? {
+        guard !inlineOnly, range.length > 0, range.location >= 0,
+              range.location <= display.utf16.count - range.length else { return nil }
+        let point = line(at: range.location)
+        let line = lines[point.index]
+        let local = NSRange(location: point.offset, length: range.length)
+        guard !line.isAttachment, line.role != .literal, point.offset >= line.leadLength,
+              NSMaxRange(local) <= line.displayLength,
+              !line.links.contains(where: { $0.range.overlaps(local.location..<NSMaxRange(local)) }) else { return nil }
+        let text = line.display as NSString
+        let literal = text.substring(with: local)
+        guard literal.first == "/", !literal.dropFirst().contains(where: { $0 == "/" || $0.isNewline }),
+              point.offset == line.leadLength || text.substring(to: point.offset).last?.isWhitespace == true else { return nil }
+        var offset = 0
+        for run in line.runs {
+            let end = offset + run.text.utf16.count
+            if run.marks.contains(.code), (offset..<end).overlaps(local.location..<NSMaxRange(local)) { return nil }
+            offset = end
+        }
+        return String(literal.dropFirst())
+    }
+
+    mutating func applySlash(_ command: NativeProseSlashCommand, range: NSRange, image: NativeProseImage? = nil) -> Edit? {
+        guard slashQuery(in: range) != nil else { return nil }
+        let point = line(at: range.location)
+        let original = lines[point.index]
+        let removed = original.replacing(point.offset..<(point.offset + range.length), with: "")
+        let remaining = NativeProseLine(removed.0, fence: nil)
+        let raw: String
+        let caret: Int
+        switch command {
+        case .text, .heading1, .heading2, .heading3, .heading4, .bullet, .ordered, .task, .quote:
+            let prefix: String = switch command {
+            case .text: ""
+            case .bullet: "- "
+            case .ordered: "1. "
+            case .task: "- [ ] "
+            case .quote: "> "
+            default: command.option.shortcut + " "
+            }
+            let body = remaining.changingBlock(to: .body) ?? remaining.source
+            raw = prefix + body
+            caret = prefix.utf16.count + max(0, removed.1 - (remaining.source.utf16.count - body.utf16.count))
+        case .code:
+            let body = (remaining.display as NSString).substring(from: remaining.leadLength)
+            let fence = body.trimmingCharacters(in: .whitespaces).hasPrefix("```") ? "~~~" : "```"
+            raw = fence + "\n" + body + "\n" + fence
+            caret = fence.utf16.count + 1 + max(0, remaining.displayOffset(at: removed.1) - remaining.leadLength)
+        case .divider, .table, .columns, .image:
+            let structure: String
+            switch command {
+            case .table: structure = NativeProseTable.blank().source
+            case .columns:
+                guard let columns = NativeProseColumns.blank() else { return nil }
+                structure = columns.source
+            case .image:
+                guard let image else { return nil }
+                structure = image.source
+            default: structure = "---"
+            }
+            let before = remaining.source.isEmpty ? "" : remaining.source + "\n\n"
+            raw = before + structure + "\n\n"
+            caret = raw.utf16.count
+        case .duplicate:
+            raw = remaining.source + "\n\n" + remaining.source
+            caret = remaining.source.utf16.count + 2 + removed.1
+        case .delete:
+            if lines.count == 1 {
+                return update(first: point, last: point, raw: "", rawCaret: 0)
+            }
+            var previous = self.range(ofLine: point.index)
+            previous.length += 1
+            if point.index == lines.count - 1 { previous.location -= 1 }
+            lines.remove(at: point.index)
+            return .init(previous: previous, updated: point.index..<point.index,
+                         selection: .init(location: previous.location, length: 0))
+        }
+        return update(first: point, last: point, raw: raw, rawCaret: caret)
+    }
+
     private mutating func insertHostedBlock(_ source: String, at selection: NSRange, replacingSlash: Bool) -> Edit? {
         let point = line(at: selection.location)
         let target = lines[point.index]
@@ -870,6 +1024,17 @@ struct NativeProseSource {
 
     func columnsRange(id: UUID) -> NSRange? {
         lines.firstIndex { $0.columnsID == id }.map { range(ofLine: $0) }
+    }
+
+    mutating func replaceList(_ list: NativeProseList, id: UUID) -> Bool {
+        guard let index = lines.firstIndex(where: { $0.structuredListID == id }),
+              lines[index].source != list.source else { return false }
+        lines[index] = .init(structuredList: list, id: id)
+        return true
+    }
+
+    func listRange(id: UUID) -> NSRange? {
+        lines.firstIndex { $0.structuredListID == id }.map { range(ofLine: $0) }
     }
 
     mutating func replaceTable(_ table: NativeProseTable?, id: UUID) -> Edit? {
@@ -897,14 +1062,57 @@ struct NativeProseSource {
         lines.first { $0.imageID == id }?.image
     }
 
+    private struct ListMediaTarget {
+        let block: NativeProseList.MarkdownBlock
+        let selection: NSRange
+    }
+
+    private func listMediaTarget(_ block: NativeProseList.MarkdownBlock, at selection: NSRange) -> ListMediaTarget? {
+        let first = line(at: selection.location)
+        let last = line(at: NSMaxRange(selection))
+        guard let lower = block.offset(in: first.index, at: first.offset),
+              let upper = block.offset(in: last.index, at: last.offset), lower <= upper else { return nil }
+        return .init(block: block, selection: NSRange(lower..<upper))
+    }
+
+    private mutating func editMediaInList(_ target: ListMediaTarget,
+                                         change: (inout NativeProseSource, NSRange) -> Edit?) -> Edit? {
+        var paragraph = NativeProseSource(target.block.paragraph)
+        guard let edit = change(&paragraph, target.selection),
+              let list = target.block.list.replacingBlock(target.block.target.id, markdown: paragraph.markdown) else { return nil }
+        let indices = target.block.lines
+        let from = range(ofLine: indices.lowerBound).location
+        let to = NSMaxRange(range(ofLine: indices.upperBound - 1))
+        let id = UUID()
+        var replacement = [NativeProseLine(structuredList: list, id: id)]
+        let leadingSeparator = indices.lowerBound > 0 && !lines[indices.lowerBound - 1].source.isEmpty
+        if leadingSeparator { replacement.insert(.init("", fence: nil), at: 0) }
+        if lines.indices.contains(indices.upperBound), !lines[indices.upperBound].source.isEmpty {
+            replacement.append(.init("", fence: nil))
+        }
+        lines.replaceSubrange(indices, with: replacement)
+        return .init(previous: NSRange(from..<to), updated: indices.lowerBound..<(indices.lowerBound + replacement.count),
+                     selection: .init(location: from + (leadingSeparator ? 2 : 1), length: 0),
+                     listFocus: .init(list: id, block: target.block.target.id, selection: edit.selection))
+    }
+
     func canInsertImage(at selection: NSRange, replacingCommand: Bool = false) -> Bool {
         let length = display.utf16.count
         guard !inlineOnly, (0...length).contains(selection.location), selection.length >= 0,
               selection.length <= length - selection.location else { return false }
         let start = line(at: selection.location)
         let line = lines[start.index]
-        guard line.fenceIn == nil, line.fenceOut == nil,
-              self.line(at: NSMaxRange(selection)).index == start.index else { return false }
+        guard line.fenceIn == nil, line.fenceOut == nil else { return false }
+        if replacingCommand, !line.display.lowercased().hasSuffix("/image") &&
+            !line.display.lowercased().hasSuffix("/изображение") { return false }
+        switch NativeProseList.markdownPlacement(in: lines, around: start.index) {
+        case .protected: return false
+        case let .paragraph(block):
+            guard let target = listMediaTarget(block, at: selection) else { return false }
+            return NativeProseSource(target.block.paragraph).canInsertImage(at: target.selection, replacingCommand: replacingCommand)
+        case .outside: break
+        }
+        guard self.line(at: NSMaxRange(selection)).index == start.index else { return false }
         if replacingCommand {
             return selection.length == 0 && start.offset == line.displayLength &&
                 ["/image", "/изображение"].contains(line.source.lowercased())
@@ -919,6 +1127,10 @@ struct NativeProseSource {
                               replacingCommand: Bool = false) -> Edit? {
         guard canInsertImage(at: selection, replacingCommand: replacingCommand) else { return nil }
         let target = line(at: selection.location)
+        if case let .paragraph(block) = NativeProseList.markdownPlacement(in: lines, around: target.index) {
+            guard let list = listMediaTarget(block, at: selection) else { return nil }
+            return editMediaInList(list) { $0.insertImage(image, at: $1, replacingCommand: replacingCommand) }
+        }
         let paragraph = replacingCommand ? "" : lines[target.index].source
         let before = paragraph.isEmpty ? "" : paragraph + "\n\n"
         let following = target.index + 1
@@ -935,6 +1147,17 @@ struct NativeProseSource {
               range.length <= length - range.location else { return false }
         let first = line(at: range.location)
         let last = line(at: NSMaxRange(range))
+        switch NativeProseList.markdownPlacement(in: lines, around: first.index) {
+        case .protected: return false
+        case let .paragraph(block):
+            guard let target = listMediaTarget(block, at: range) else { return false }
+            return NativeProseSource(target.block.paragraph).canTransferImages(at: target.selection)
+        case .outside:
+            if first.index != last.index {
+                guard case .outside = NativeProseList.markdownPlacement(in: lines, around: last.index),
+                      !lines[first.index...last.index].contains(where: NativeProseList.hasMarkdownMarker) else { return false }
+            }
+        }
         guard first.offset >= lines[first.index].leadLength, last.offset >= lines[last.index].leadLength else { return false }
         return lines[first.index...last.index].allSatisfy {
             switch $0.role {
@@ -948,6 +1171,10 @@ struct NativeProseSource {
         guard !images.isEmpty, canTransferImages(at: range) else { return nil }
         let first = line(at: range.location)
         let last = line(at: NSMaxRange(range))
+        if case let .paragraph(block) = NativeProseList.markdownPlacement(in: lines, around: first.index) {
+            guard let target = listMediaTarget(block, at: range) else { return nil }
+            return editMediaInList(target) { $0.transferImages(images, at: $1) }
+        }
         let firstLine = lines[first.index]
         let before = firstLine.transferFragment(firstLine.leadLength..<first.offset)
         let lastLine = lines[last.index]
@@ -987,6 +1214,24 @@ struct NativeProseSource {
                      selection: NSRange(location: NSMaxRange(range) + 1, length: 0))
     }
 
+    mutating func appendQuestion() -> Edit? {
+        guard !inlineOnly, let last = lines.last else { return nil }
+        let index = lines.count - 1
+        let previous = range(ofLine: index)
+        if last.source.isEmpty, last.fenceOut == nil, index == 0 || lines[index - 1].source.isEmpty {
+            lines.removeLast()
+        } else if let fence = last.fenceOut {
+            lines.append(.init(fence, fence: fence))
+            lines.append(.init("", fence: nil))
+        } else if !last.source.isEmpty {
+            lines.append(.init("", fence: nil))
+        }
+        let heading = lines.count
+        lines.append(contentsOf: [.init("### ", fence: nil), .init("", fence: nil), .init("", fence: nil)])
+        return .init(previous: previous, updated: index..<lines.count,
+                     selection: .init(location: range(ofLine: heading).location, length: 0))
+    }
+
     func captionHTML() -> String? {
         guard lines.allSatisfy({ $0.role == .body }) else { return nil }
         return lines.compactMap { $0.cellInlineHTML() }.joined(separator: "<br/>")
@@ -1009,6 +1254,12 @@ struct NativeProseSource {
             firstBlock = false
         }
         for (index, line) in lines.enumerated() {
+            if let list = line.structuredList {
+                if !paragraph.isEmpty { append(paragraph); paragraph = "" }
+                output += list.markup
+                afterImage = false
+                continue
+            }
             if let image = line.image {
                 if !paragraph.isEmpty { append(paragraph); paragraph = "" }
                 output += image.cellMarkup
@@ -1037,7 +1288,7 @@ struct NativeProseSource {
                                  last: (index: Int, start: Int, offset: Int),
                                  raw: String, rawCaret: Int) -> Edit {
         let incoming = raw.components(separatedBy: "\n")
-        var next = Self.parse(incoming, fence: lines[first.index].fenceIn, inlineOnly: inlineOnly)
+        var next = Self.parse(incoming, fence: lines[first.index].fenceIn, inlineOnly: inlineOnly, literal: literal)
         var rawOffset = rawCaret
         var nearest = first.start
         for line in next {
@@ -1056,15 +1307,16 @@ struct NativeProseSource {
             tail += 1
             previousEnd += lines[tail].displayLength + 1
             next.append(contentsOf: Self.parse(lines[tail].source.components(separatedBy: "\n"),
-                fence: next.last?.fenceOut, inlineOnly: inlineOnly))
+                fence: next.last?.fenceOut, inlineOnly: inlineOnly, literal: literal))
         }
         lines.replaceSubrange(first.index...tail, with: next)
         return .init(previous: NSRange(first.start..<previousEnd),
             updated: first.index..<(first.index + next.count), selection: NSRange(location: nearest, length: 0))
     }
 
-    private static func parse(_ fragments: [String], fence: String?, inlineOnly: Bool) -> [NativeProseLine] {
-        sourceBlocks(fragments, fence: fence, inlineOnly: inlineOnly).map(\.line)
+    private static func parse(_ fragments: [String], fence: String?, inlineOnly: Bool, literal: Bool) -> [NativeProseLine] {
+        if literal { return fragments.map(NativeProseLine.init(literal:)) }
+        return sourceBlocks(fragments, fence: fence, inlineOnly: inlineOnly).map(\.line)
     }
 
     static func sourceBlocks(_ fragments: [String], fence: String? = nil, inlineOnly: Bool = false) -> [SourceBlock] {
@@ -1084,6 +1336,11 @@ struct NativeProseSource {
                     }
                     if let image = NativeProseImage.canonical(source) {
                         result.append(.init(range: index..<(ending + 1), line: .init(image: image)))
+                        index = ending + 1
+                        continue
+                    }
+                    if let list = NativeProseList.parse(source) {
+                        result.append(.init(range: index..<(ending + 1), line: .init(structuredList: list)))
                         index = ending + 1
                         continue
                     }

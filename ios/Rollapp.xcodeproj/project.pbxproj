@@ -28,6 +28,8 @@
 		A41000000000000000000014 /* NativeRemoteImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000017 /* NativeRemoteImage.swift */; };
 		A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000018 /* NativeCommerceScreen.swift */; };
 		A41000000000000000000016 /* NativeContactsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000019 /* NativeContactsScreen.swift */; };
+		A4100000000000000000008D /* NativeContactGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008F /* NativeContactGraph.swift */; };
+		A4100000000000000000008E /* NativeContactCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000090 /* NativeContactCards.swift */; };
 		A41000000000000000000017 /* NativeNotificationsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000001A /* NativeNotificationsScreen.swift */; };
 		A41000000000000000000018 /* NativeCatalogScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000001B /* NativeCatalogScreen.swift */; };
 		A41000000000000000000019 /* NativeProfilePublications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000001C /* NativeProfilePublications.swift */; };
@@ -74,6 +76,7 @@
 		A4100000000000000000003C /* NativePlanningCanvasSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000003F /* NativePlanningCanvasSync.swift */; };
 		A4100000000000000000003D /* NativePlanningCanvasBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000040 /* NativePlanningCanvasBoard.swift */; };
 		A4100000000000000000003E /* NativePlanningCanvasScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000041 /* NativePlanningCanvasScreen.swift */; };
+		A4100000000000000000008C /* NativePlanningCanvasLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008E /* NativePlanningCanvasLibrary.swift */; };
 		A4100000000000000000003F /* NativeProfileMood.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000042 /* NativeProfileMood.swift */; };
 		A410000000000000000000B1 /* NativeMemberNumber.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B1 /* NativeMemberNumber.swift */; };
 		A410000000000000000000B2 /* NativeProfileAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B2 /* NativeProfileAddress.swift */; };
@@ -154,6 +157,8 @@
 		A41000000000000000000087 /* NativePersonalOfferOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000089 /* NativePersonalOfferOperation.swift */; };
 		A41000000000000000000088 /* NativeProseColumns.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008A /* NativeProseColumns.swift */; };
 		A41000000000000000000089 /* NativeProseColumnsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008B /* NativeProseColumnsView.swift */; };
+		A4100000000000000000008A /* NativeProseList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008C /* NativeProseList.swift */; };
+		A4100000000000000000008B /* NativeProseListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008D /* NativeProseListView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -179,6 +184,8 @@
 		A42000000000000000000017 /* NativeRemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeRemoteImage.swift"; sourceTree = "<group>"; };
 		A42000000000000000000018 /* NativeCommerceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeCommerceScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000019 /* NativeContactsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactsScreen.swift"; sourceTree = "<group>"; };
+		A4200000000000000000008F /* NativeContactGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactGraph.swift"; sourceTree = "<group>"; };
+		A42000000000000000000090 /* NativeContactCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactCards.swift"; sourceTree = "<group>"; };
 		A4200000000000000000001A /* NativeNotificationsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeNotificationsScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000001B /* NativeCatalogScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeCatalogScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000001C /* NativeProfilePublications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProfilePublications.swift"; sourceTree = "<group>"; };
@@ -225,6 +232,7 @@
 		A4200000000000000000003F /* NativePlanningCanvasSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePlanningCanvasSync.swift"; sourceTree = "<group>"; };
 		A42000000000000000000040 /* NativePlanningCanvasBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePlanningCanvasBoard.swift"; sourceTree = "<group>"; };
 		A42000000000000000000041 /* NativePlanningCanvasScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePlanningCanvasScreen.swift"; sourceTree = "<group>"; };
+		A4200000000000000000008E /* NativePlanningCanvasLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePlanningCanvasLibrary.swift"; sourceTree = "<group>"; };
 		A42000000000000000000042 /* NativeProfileMood.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProfileMood.swift"; sourceTree = "<group>"; };
 		A420000000000000000000B1 /* NativeMemberNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeMemberNumber.swift"; sourceTree = "<group>"; };
 		A420000000000000000000B2 /* NativeProfileAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProfileAddress.swift"; sourceTree = "<group>"; };
@@ -305,6 +313,8 @@
 		A42000000000000000000089 /* NativePersonalOfferOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePersonalOfferOperation.swift"; sourceTree = "<group>"; };
 		A4200000000000000000008A /* NativeProseColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseColumns.swift"; sourceTree = "<group>"; };
 		A4200000000000000000008B /* NativeProseColumnsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseColumnsView.swift"; sourceTree = "<group>"; };
+		A4200000000000000000008C /* NativeProseList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseList.swift"; sourceTree = "<group>"; };
+		A4200000000000000000008D /* NativeProseListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseListView.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -351,6 +361,8 @@
 				A42000000000000000000017 /* NativeRemoteImage.swift */,
 				A42000000000000000000018 /* NativeCommerceScreen.swift */,
 				A42000000000000000000019 /* NativeContactsScreen.swift */,
+				A4200000000000000000008F /* NativeContactGraph.swift */,
+				A42000000000000000000090 /* NativeContactCards.swift */,
 				A4200000000000000000001A /* NativeNotificationsScreen.swift */,
 				A4200000000000000000001B /* NativeCatalogScreen.swift */,
 				A4200000000000000000001C /* NativeProfilePublications.swift */,
@@ -380,6 +392,7 @@
 				A4200000000000000000003F /* NativePlanningCanvasSync.swift */,
 				A42000000000000000000040 /* NativePlanningCanvasBoard.swift */,
 				A42000000000000000000041 /* NativePlanningCanvasScreen.swift */,
+				A4200000000000000000008E /* NativePlanningCanvasLibrary.swift */,
 				A42000000000000000000042 /* NativeProfileMood.swift */,
 				A420000000000000000000B1 /* NativeMemberNumber.swift */,
 				A420000000000000000000B2 /* NativeProfileAddress.swift */,
@@ -460,6 +473,8 @@
 				A42000000000000000000089 /* NativePersonalOfferOperation.swift */,
 				A4200000000000000000008A /* NativeProseColumns.swift */,
 				A4200000000000000000008B /* NativeProseColumnsView.swift */,
+				A4200000000000000000008C /* NativeProseList.swift */,
+				A4200000000000000000008D /* NativeProseListView.swift */,
 				A42000000000000000000031 /* NativeTableHTML.swift */,
 				A42000000000000000000030 /* NativeProseTable.swift */,
 				A4200000000000000000002D /* NativeDocumentDraft.swift */,
@@ -583,6 +598,8 @@
 				A41000000000000000000014 /* NativeRemoteImage.swift in Sources */,
 				A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */,
 				A41000000000000000000016 /* NativeContactsScreen.swift in Sources */,
+				A4100000000000000000008D /* NativeContactGraph.swift in Sources */,
+				A4100000000000000000008E /* NativeContactCards.swift in Sources */,
 				A41000000000000000000017 /* NativeNotificationsScreen.swift in Sources */,
 				A41000000000000000000018 /* NativeCatalogScreen.swift in Sources */,
 				A41000000000000000000019 /* NativeProfilePublications.swift in Sources */,
@@ -612,6 +629,7 @@
 				A4100000000000000000003C /* NativePlanningCanvasSync.swift in Sources */,
 				A4100000000000000000003D /* NativePlanningCanvasBoard.swift in Sources */,
 				A4100000000000000000003E /* NativePlanningCanvasScreen.swift in Sources */,
+				A4100000000000000000008C /* NativePlanningCanvasLibrary.swift in Sources */,
 				A4100000000000000000003F /* NativeProfileMood.swift in Sources */,
 				A410000000000000000000B1 /* NativeMemberNumber.swift in Sources */,
 				A410000000000000000000B2 /* NativeProfileAddress.swift in Sources */,
@@ -692,6 +710,8 @@
 				A41000000000000000000087 /* NativePersonalOfferOperation.swift in Sources */,
 				A41000000000000000000088 /* NativeProseColumns.swift in Sources */,
 				A41000000000000000000089 /* NativeProseColumnsView.swift in Sources */,
+				A4100000000000000000008A /* NativeProseList.swift in Sources */,
+				A4100000000000000000008B /* NativeProseListView.swift in Sources */,
 				A4100000000000000000002E /* NativeTableHTML.swift in Sources */,
 				A4100000000000000000002D /* NativeProseTable.swift in Sources */,
 				A4100000000000000000002A /* NativeDocumentDraft.swift in Sources */,

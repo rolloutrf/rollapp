@@ -8,21 +8,27 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
     let close: () -> Void
     var identifierPrefix = "education"
     var backStep: (() -> Void)? = nil
+    var showsHeading = true
+    var showsWideFooter = true
+    var panelWidth = RollappStyle.formWidth
     @ViewBuilder let fields: () -> Fields
     @ViewBuilder let actions: (Bool) -> Actions
 
-    private static var drawerWidth: CGFloat { 576 }
     private static var inset: CGFloat { 16 }
 
     var body: some View {
         GeometryReader { geometry in
             if geometry.size.width >= 768 {
-                RollappMessagePanel(allowsBackgroundDismissal: !busy, wideWidth: Self.drawerWidth,
+                RollappMessagePanel(allowsBackgroundDismissal: !busy, wideWidth: panelWidth,
                                     wideBackground: RollappStyle.card) { _ in
                     VStack(spacing: 0) {
                         HStack(alignment: .top, spacing: RollappStyle.gap) {
-                            heading(wide: true, compactHeight: geometry.size.height < 420)
-                                .padding(.top, 8)
+                            if showsHeading {
+                                heading(wide: true, compactHeight: geometry.size.height < 420)
+                                    .padding(.top, 8)
+                            } else {
+                                Spacer(minLength: 0)
+                            }
                             closeButton(wide: true)
                         }
                         .padding(.leading, Self.inset)
@@ -32,7 +38,7 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
                                abs(value.translation.height) < value.translation.width / 2 { close() }
                         })
                         bodyScroll(wide: true, viewport: geometry.frame(in: .global))
-                        footer(wide: true)
+                        if showsWideFooter { footer(wide: true) }
                     }
                 }
             } else {
@@ -67,10 +73,10 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
     private func bodyScroll(wide: Bool, viewport: CGRect) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !wide { heading(wide: false) }
+                if !wide && showsHeading { heading(wide: false) }
                 fields().environment(\.rollappTemporalFieldLayout, .init(compact: !wide, viewport: viewport))
             }
-            .frame(maxWidth: Self.drawerWidth, alignment: .leading)
+            .frame(maxWidth: panelWidth, alignment: .leading)
             .padding(Self.inset)
             .frame(maxWidth: .infinity)
         }

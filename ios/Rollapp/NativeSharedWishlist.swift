@@ -54,6 +54,7 @@ struct NativeSharedWishlistScreen: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
     let route: NativeSharedWishlistRoute
+    let onShellAction: ((RollappShellAction) -> Void)?
 
     @State private var result: Result<NativeSharedWishlist, Error>?
     @State private var loadedViewer: Viewer?
@@ -81,8 +82,9 @@ struct NativeSharedWishlistScreen: View {
         let revision: Int
     }
 
-    init(route: NativeSharedWishlistRoute) {
+    init(route: NativeSharedWishlistRoute, onShellAction: ((RollappShellAction) -> Void)? = nil) {
         self.route = route
+        self.onShellAction = onShellAction
         _pendingWishID = State(initialValue: route.wishID)
     }
 
@@ -185,7 +187,7 @@ struct NativeSharedWishlistScreen: View {
                 if data.isOwner {
                     NavigationLink {
                         PublicWishlistScreen(address: data.profile.address, initialSpace: data.list.category,
-                                             initialListID: data.list.id)
+                                             initialListID: data.list.id, onShellAction: onShellAction)
                     } label: { Text("Открыть мой список") }
                     .buttonStyle(RollappPageActionStyle())
                 }

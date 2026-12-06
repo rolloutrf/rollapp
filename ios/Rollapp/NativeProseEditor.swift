@@ -10,19 +10,25 @@ struct NativeProseEditor: UIViewRepresentable {
     var editable = true
     var insideTable = false
     var insideColumn = false
+    var insideList = false
     var cellHeader = false
     var cellAlignment: NativeProseTable.Alignment? = nil
     var caption = false
+    var code = false
     var minimumHeight: CGFloat? = nil
     var sharedHistory: UndoManager? = nil
     var beginSharedUndoStep: (() -> Void)? = nil
     var requestedFocus: UUID? = nil
+    var requestedSelection: NSRange? = nil
+    var requestedFocusIsCurrent: () -> Bool = { true }
+    var requestedQuestion: UUID? = nil
+    var canAppendQuestion: () -> Bool = { false }
     var focusChanged: (NativeProseTextView?) -> Void = { _ in }
     var tab: ((Bool) -> Void)? = nil
     var destination: (String) -> (() -> Void)? = { _ in nil }
     var uploadImage: NativeProseImageUpload? = nil
     var imageEditingEnabled = true
-    var cellImageTransfer: (() -> NativeProseCellImageTransfer?)? = nil
+    var nestedEdit: (() -> NativeProseNestedEdit?)? = nil
     var blockResized: () -> Void = {}
     var endCaption: (() -> Void)? = nil
     var changed: (String) -> Void = { _ in }
@@ -45,8 +51,9 @@ struct NativeProseEditor: UIViewRepresentable {
         view.smartQuotesType = .no
         view.smartDashesType = .no
         view.smartInsertDeleteType = .no
-        view.accessibilityIdentifier = caption ? "native-document-image-caption" :
-            insideTable ? "native-table-cell-editor" : insideColumn ? "native-column-editor" : "native-prose-editor"
+        view.accessibilityIdentifier = code ? "native-prose-code-editor" : caption ? "native-document-image-caption" :
+            insideTable ? "native-table-cell-editor" : insideColumn ? "native-column-editor" :
+            insideList ? "native-list-item-editor" : "native-prose-editor"
         view.accessibilityLabel = label
         view.accessibilityHint = editable ? placeholder : nil
         view.adjustsFontForContentSizeCategory = true
@@ -67,6 +74,7 @@ struct NativeProseEditor: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: NativeProseEditorView, coordinator: Coordinator) {
+        coordinator.retireSlash()
         coordinator.retireLinkForm()
         coordinator.retireImageViewer()
         coordinator.retireImageForm()
@@ -87,9 +95,13 @@ struct NativeProseEditor: UIViewRepresentable {
         private var generation = 0
         private var pendingInput: Input?
         private var typing: Typing?
+        private var slashRange: NSRange?
+        private var slashMenu: NativeProseSlashMenu?
+        private var droppingText = false
         private weak var editor: NativeProseTextView?
         private var attachments: [UUID: NativeProseTableAttachment] = [:]
         private var columnAttachments: [UUID: NativeProseColumnsAttachment] = [:]
+        private var listAttachments: [UUID: NativeProseListAttachment] = [:]
         private var images: [UUID: NativeProseImageAttachment] = [:]
         private var linkForm: LinkForm?
         private weak var linkAlert: UIAlertController?
@@ -107,12 +119,13 @@ struct NativeProseEditor: UIViewRepresentable {
             let revision: UUID
             let selection: NSRange
             let destination: NSRange
-            let cell: NativeProseCellImageTransfer?
+            let nested: NativeProseNestedEdit?
         }
 
         private struct ImageForm {
             enum Target {
                 case insert(replacingCommand: Bool)
+                case slash(NSRange)
                 case edit(UUID)
             }
             let id = UUID()
@@ -120,12 +133,14 @@ struct NativeProseEditor: UIViewRepresentable {
             let selection: NSRange
             let target: Target
             let wasEditing: Bool
+            let nested: NativeProseNestedEdit?
         }
 
         private struct ImageSession {
             let id: UUID
             let revision: UUID
             let selection: NSRange
+            var nested: NativeProseNestedEdit? = nil
         }
 
         private struct LinkForm {
@@ -153,7 +168,7 @@ struct NativeProseEditor: UIViewRepresentable {
 
         init(_ parent: NativeProseEditor) {
             self.parent = parent
-            document = NativeProseSource(parent.source, inlineOnly: parent.caption)
+            document = NativeProseSource(parent.source, inlineOnly: parent.caption, literal: parent.code)
             published = parent.source
         }
 
@@ -161,7 +176,8 @@ struct NativeProseEditor: UIViewRepresentable {
             editor = view
             view.isEditable = parent.editable
             view.isSelectable = true
-            view.placeholderLabel.font = RollappStyle.proseFont(18)
+            view.editsCode = parent.code
+            view.placeholderLabel.font = parent.code ? NativeProseCodeBlockView.uiFont : RollappStyle.proseFont(18)
             view.placeholderLabel.text = parent.editable ? parent.placeholder : nil
             view.formatSelection = { [weak self, weak view] mark in
                 guard let self, let view else { return }
@@ -176,7 +192,7 @@ struct NativeProseEditor: UIViewRepresentable {
             view.captionHardBreak = parent.caption
             view.saveDocument = parent.saveWithKeyboard
             view.textDropDelegate = self
-            view.acceptsImagePaste = parent.imageEditingEnabled && parent.uploadImage != nil && !parent.caption
+            view.acceptsImagePaste = parent.imageEditingEnabled && parent.uploadImage != nil && !parent.caption && !parent.code
             view.cancelImageTransfer = { [weak self] in
                 guard let self, self.imageTransfer != nil else { return false }
                 self.retireImageTransfer()
@@ -211,32 +227,39 @@ struct NativeProseEditor: UIViewRepresentable {
         }
 
         func update(_ next: NativeProseEditor, view: NativeProseTextView) {
-            let presentationChanged = parent.plainQuote != next.plainQuote || parent.editable != next.editable ||
-                parent.cellHeader != next.cellHeader || parent.cellAlignment != next.cellAlignment
-            if parent.editable != next.editable || published != next.source {
+            let syntaxChanged = next.caption != parent.caption || next.code != parent.code
+            let presentationChanged = syntaxChanged || parent.plainQuote != next.plainQuote || parent.editable != next.editable ||
+                parent.cellHeader != next.cellHeader || parent.cellAlignment != next.cellAlignment ||
+                parent.imageEditingEnabled != next.imageEditingEnabled
+            if syntaxChanged || parent.editable != next.editable || parent.imageEditingEnabled != next.imageEditingEnabled || published != next.source {
+                retireSlash()
                 retireImageViewer()
                 retireImageForm()
                 retireImageTransfer()
             }
-            if presentationChanged || parent.imageEditingEnabled != next.imageEditingEnabled || published != next.source {
+            if presentationChanged || published != next.source {
                 retireImageResize()
             }
             let focus = parent.requestedFocus != next.requestedFocus ? next.requestedFocus : nil
+            let question = parent.requestedQuestion != next.requestedQuestion ? next.requestedQuestion : nil
             parent = next
+            view.editsCode = next.code
             view.advanceTableCell = next.tab
             view.saveDocument = next.saveWithKeyboard
-            view.acceptsImagePaste = next.imageEditingEnabled && next.uploadImage != nil && !next.caption
-            if let cell = imageTransfer?.cell, !cell.isCurrent() { retireImageTransfer() }
+            view.acceptsImagePaste = next.imageEditingEnabled && next.uploadImage != nil && !next.caption && !next.code
+            if imageForm?.nested?.isCurrent() == false { retireImageForm() }
+            if imageTransfer?.nested?.isCurrent() == false { retireImageTransfer() }
+            if imageResize?.nested?.isCurrent() == false { retireImageResize() }
             if !next.editable || published != next.source { retireLinkForm() }
             if view.isEditable != next.editable { view.isEditable = next.editable }
             if view.accessibilityLabel != next.label { view.accessibilityLabel = next.label }
             let placeholder = next.editable ? next.placeholder : nil
             if view.placeholderLabel.text != placeholder { view.placeholderLabel.text = placeholder }
-            if published != next.source {
+            if syntaxChanged || published != next.source {
                 pendingInput = nil
                 typing = nil
                 view.restoreUndoRegistration()
-                document = NativeProseSource(next.source, inlineOnly: next.caption)
+                document = NativeProseSource(next.source, inlineOnly: next.caption, literal: next.code)
                 published = next.source
                 revision = UUID()
                 if next.sharedHistory == nil { view.editorHistory.removeAllActions() }
@@ -245,25 +268,57 @@ struct NativeProseEditor: UIViewRepresentable {
                 replaceAll(in: view, selection: view.selectedRange)
             }
             applyFocusRequest(focus, to: view)
+            if let question { appendQuestion(question, to: view) }
+        }
+
+        private func appendQuestion(_ request: UUID, to view: NativeProseTextView) {
+            let sourceRevision = revision
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, let window = view.window, self.revision == sourceRevision,
+                      self.parent.requestedQuestion == request, self.parent.editable, self.parent.canAppendQuestion(),
+                      self.pendingInput == nil, !self.applying, view.text == self.document.display,
+                      self.linkForm == nil, self.imageForm == nil, self.imageSession == nil,
+                      self.imageResize == nil, self.imageTransfer == nil,
+                      view.markedTextRange == nil, !self.hasComposingText(in: window) else { return }
+                let snapshot = History(document: self.document, selection: view.selectedRange)
+                guard view.becomeFirstResponder(), self.revision == sourceRevision,
+                      let edit = self.document.appendQuestion() else { return }
+                self.apply(edit, actualLengthDelta: 0, selection: edit.selection, to: view)
+                self.typing = nil
+                self.register(snapshot, in: view)
+                self.publish()
+                view.revealInsertionCaret()
+            }
+        }
+
+        private func hasComposingText(in view: UIView) -> Bool {
+            if view.isFirstResponder { return (view as? UITextInput)?.markedTextRange != nil }
+            return view.subviews.contains(where: hasComposingText)
         }
 
         private func applyFocusRequest(_ focus: UUID?, to view: NativeProseTextView) {
             guard let focus else { return }
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self, let view, self.parent.requestedFocus == focus,
-                      self.parent.editable, view.window != nil else { return }
-                if view.becomeFirstResponder() { view.selectedRange = .init(location: 0, length: 0) }
+                      self.parent.editable, view.window != nil, self.parent.requestedFocusIsCurrent() else { return }
+                let requested = self.parent.requestedSelection
+                let selection = requested ?? NSRange(location: 0, length: 0)
+                guard NSMaxRange(selection) <= view.textStorage.length, view.becomeFirstResponder() else { return }
+                view.selectedRange = selection
+                if requested != nil { view.revealInsertionCaret() }
             }
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard parent.editable, let view = textView as? NativeProseTextView else { return false }
             retireImageResize()
+            if text == "\n", !view.pasting, view.markedTextRange == nil,
+               let command = slashMenu?.selected, applySlash(command, in: view) { return false }
             if parent.caption, text == "\n", !view.pasting, view.markedTextRange == nil, let endCaption = parent.endCaption {
                 endCaption()
                 return false
             }
-            if !parent.caption, !parent.insideTable, !parent.insideColumn, text == "\n", !view.pasting,
+            if requiresNestedEdit, !parent.caption, text == "\n", !view.pasting,
                document.canInsertImage(at: range, replacingCommand: true),
                presentImageForm(.insert(replacingCommand: true), at: range, in: view) {
                 return false
@@ -286,6 +341,7 @@ struct NativeProseEditor: UIViewRepresentable {
             pendingInput = nil
             view.restoreUndoRegistration()
             guard view.markedTextRange == nil else {
+                retireSlash()
                 view.placeholderLabel.isHidden = !view.text.isEmpty
                 return
             }
@@ -297,20 +353,23 @@ struct NativeProseEditor: UIViewRepresentable {
             if let imageResize, view.selectedRange != imageResize.selection || view.markedTextRange != nil {
                 retireImageResize()
             }
-            if view.markedTextRange != nil { retireImageViewer(); retireImageForm(); retireImageTransfer(); return }
+            if view.markedTextRange != nil { retireSlash(); retireImageViewer(); retireImageForm(); retireImageTransfer(); return }
             if let imageSession, view.selectedRange != imageSession.selection { retireImageViewer() }
             if let form = linkForm, view.isFirstResponder, view.selectedRange != form.intent.selection { retireLinkForm() }
             if let form = imageForm, view.isFirstResponder, view.selectedRange != form.selection { retireImageForm() }
             if let saved = imageTransfer?.selection, view.selectedRange != saved { retireImageTransfer() }
+            if parent.code { view.revealInsertionCaret() }
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self, let view, view.markedTextRange == nil, self.pendingInput == nil else { return }
                 self.acceptInput(view, input: nil)
+                if self.slashRange != nil, !self.slashSelectionIsCurrent(in: view) { self.retireSlash() }
             }
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
             if let view = textView as? NativeProseTextView, view.markedTextRange == nil { acceptInput(view, input: nil) }
             typing = nil
+            retireSlash()
             retireImageTransfer()
             parent.focusChanged(nil)
             parent.ended()
@@ -339,20 +398,7 @@ struct NativeProseEditor: UIViewRepresentable {
             var insertion = diff.1
             let line = document.line(at: diff.0.location)
             let selected = document.lines[line.index]
-            if !parent.insideTable, !parent.insideColumn, !parent.caption, diff.0.length == 0, diff.1 == "\n",
-               line.offset == selected.displayLength, ["/table", "/таблица"].contains(selected.display.lowercased()),
-               let edit = document.insertTable(at: diff.0, replacingSlash: true) {
-                applyInsertedBlock(edit, snapshot: before, nativeDelta: 1, in: view)
-                return
-            }
-            if !parent.insideTable, !parent.insideColumn, !parent.caption, !view.pasting,
-               diff.0.length == 0, diff.1 == "\n", line.offset == selected.displayLength,
-               ["/columns", "/колонки"].contains(selected.display.lowercased()),
-               let edit = document.insertColumns(at: diff.0, replacingSlash: true) {
-                applyInsertedBlock(edit, snapshot: before, nativeDelta: 1, in: view)
-                return
-            }
-            if !parent.caption, diff.0.length == 0, diff.1 == " ", line.offset == 1, selected.display == "\"" {
+            if !parent.caption, !parent.code, diff.0.length == 0, diff.1 == " ", line.offset == 1, selected.display == "\"" {
                 // The typed quote shortcut is a lifecycle edit, not a Markdown reparse of its neighbours.
                 let combined = NSRange(location: line.start, length: 1)
                 let edit = document.replace(combined, with: "> ")
@@ -371,7 +417,92 @@ struct NativeProseEditor: UIViewRepresentable {
             apply(edit, actualLengthDelta: diff.1.utf16.count - diff.0.length,
                 selection: projected == actual ? nativeSelection : edit.selection, to: view)
             registerInput(before, text: diff.1, unchangedPresentation: projected == actual, in: view)
-            publish()
+            publish(keepsSlash: true)
+            updateSlash(after: diff, typed: input != nil && projected == actual && !view.pasting && !droppingText, in: view)
+            if parent.code { view.revealInsertionCaret() }
+        }
+
+        private func updateSlash(after edit: (NSRange, String), typed: Bool, in view: NativeProseTextView) {
+            guard typed, !requiresNestedEdit, !parent.caption, !parent.code,
+                  view.isFirstResponder, view.selectedRange.length == 0,
+                  let window = view.window, linkForm == nil, imageForm == nil, imageSession == nil,
+                  imageResize == nil, imageTransfer == nil else { retireSlash(); return }
+            let (changed, replacement) = edit
+            let caret = view.selectedRange.location
+            let next: NSRange
+            if let slash = replacement.lastIndex(of: "/") {
+                let start = changed.location + replacement[..<slash].utf16.count
+                guard caret > start else { retireSlash(); return }
+                next = .init(location: start, length: caret - start)
+            } else if let range = slashRange, changed.location > range.location, NSMaxRange(changed) <= NSMaxRange(range) {
+                next = .init(location: range.location, length: range.length + replacement.utf16.count - changed.length)
+            } else {
+                retireSlash()
+                return
+            }
+            guard let query = document.slashQuery(in: next), caret > next.location, caret <= NSMaxRange(next) else {
+                retireSlash()
+                return
+            }
+            slashRange = next
+            let menu = slashMenu ?? NativeProseSlashMenu(editor: view) { [weak self, weak view] command in
+                guard let self, let view else { return }
+                _ = self.applySlash(command, in: view)
+            }
+            if slashMenu == nil {
+                slashMenu = menu
+                menu.attach(to: window)
+                view.handleSlashKey = { [weak self, weak view] key in
+                    guard let self, let view, let menu = self.slashMenu else { return false }
+                    switch key {
+                    case .keyboardEscape: self.retireSlash()
+                    case .keyboardUpArrow: menu.move(by: -1)
+                    case .keyboardDownArrow: menu.move(by: 1)
+                    case .keyboardReturnOrEnter, .keyboardReturn:
+                        guard let command = menu.selected else { return false }
+                        return self.applySlash(command, in: view)
+                    default: return false
+                    }
+                    return true
+                }
+            }
+            menu.update(query: query, images: parent.imageEditingEnabled)
+        }
+
+        private func slashSelectionIsCurrent(in view: NativeProseTextView) -> Bool {
+            guard let range = slashRange, view.isFirstResponder, view.selectedRange.length == 0 else { return false }
+            return view.selectedRange.location > range.location && view.selectedRange.location <= NSMaxRange(range)
+        }
+
+        private func applySlash(_ command: NativeProseSlashCommand, in view: NativeProseTextView) -> Bool {
+            guard parent.editable, slashSelectionIsCurrent(in: view), let range = slashRange,
+                  view.window != nil, view.markedTextRange == nil, pendingInput == nil, !applying,
+                  view.text == document.display, slashMenu?.commands.contains(command) == true else { return false }
+            let selection = view.selectedRange
+            if command == .image {
+                retireSlash()
+                return presentImageForm(.slash(range), at: selection, in: view)
+            }
+            let snapshot = History(document: document, selection: selection)
+            guard let change = document.applySlash(command, range: range) else { return false }
+            retireSlash()
+            if command == .table || command == .columns {
+                applyInsertedBlock(change, snapshot: snapshot, nativeDelta: 0, in: view)
+            } else {
+                apply(change, actualLengthDelta: 0, selection: change.selection, to: view)
+                typing = nil
+                register(snapshot, in: view)
+                publish()
+                view.revealInsertionCaret()
+            }
+            return true
+        }
+
+        func retireSlash() {
+            slashRange = nil
+            slashMenu?.detach()
+            slashMenu = nil
+            editor?.handleSlashKey = nil
         }
 
         private static func changedRange(from before: String, to after: String) -> (NSRange, String) {
@@ -405,6 +536,7 @@ struct NativeProseEditor: UIViewRepresentable {
 
         private func editingMenu(in range: NSRange, for textView: UITextView,
                                  suggestedActions: [UIMenuElement]) -> UIMenu? {
+            retireSlash()
             let basicActions = suggestedActions.filter { element in
                 guard let menu = element as? UIMenu else { return true }
                 return menu.identifier != .lookup && menu.identifier != .learn
@@ -426,6 +558,7 @@ struct NativeProseEditor: UIViewRepresentable {
                     view?.restoreEdit(redo: true)
                 })
             }
+            if parent.code { return UIMenu(children: actions + basicActions) }
             var marks: [UIMenuElement] = []
             if let intent {
                 let label = intent.existing != nil ? "Изменить ссылку" : range.length == 0 ? "Вставить ссылку" : "Добавить ссылку"
@@ -433,7 +566,7 @@ struct NativeProseEditor: UIViewRepresentable {
                 if range.length > 0 { marks.append(addressAction) }
                 else { actions.insert(addressAction, at: 0) }
             }
-            if !parent.insideTable, !parent.insideColumn, !parent.caption, tableCanBeInserted(at: range) {
+            if !requiresNestedEdit, !parent.caption, tableCanBeInserted(at: range) {
                 let revision = revision
                 let insert = UIAction(title: "Вставить таблицу", image: UIImage(systemName: "tablecells")) { [weak self, weak view] _ in
                     guard let self, let view, self.revision == revision, self.parent.editable,
@@ -454,7 +587,7 @@ struct NativeProseEditor: UIViewRepresentable {
                 }
                 actions.append(columns)
             }
-            if parent.imageEditingEnabled, !parent.insideTable, !parent.insideColumn, !parent.caption,
+            if parent.imageEditingEnabled, !parent.caption, (!requiresNestedEdit || parent.nestedEdit != nil),
                document.canInsertImage(at: range) {
                 let revision = revision
                 let insert = UIAction(title: "Добавить изображение", image: UIImage(systemName: "photo.badge.plus")) { [weak self, weak view] _ in
@@ -679,11 +812,15 @@ struct NativeProseEditor: UIViewRepresentable {
         private func columnsAttachment(_ value: NativeProseColumns, id: UUID) -> NativeProseColumnsAttachment? {
             guard let editor else { return nil }
             if let existing = columnAttachments[id] {
-                existing.update(value, editable: parent.editable)
+                existing.update(value, editable: parent.editable, imageEditingEnabled: parent.imageEditingEnabled)
                 return existing
             }
             let state = NativeProseColumnsState(value, editable: parent.editable, plainQuote: parent.plainQuote,
-                history: editor.editorHistory, destination: { [weak self] href in self?.parent.destination(href) })
+                history: editor.editorHistory, destination: { [weak self] href in self?.parent.destination(href) },
+                uploadImage: parent.uploadImage, imageEditingEnabled: parent.imageEditingEnabled)
+            state.documentEditGuard = { [weak self] in
+                self?.captureDocumentEditGuard { $0.columnsRange(id: id) != nil }
+            }
             state.commit = { [weak self] value, record in self?.commitColumns(value, id: id, record: record) ?? false }
             state.focusChanged = { [weak self] view in self?.parent.focusChanged(view) }
             state.ended = { [weak self] in self?.parent.ended() }
@@ -708,19 +845,14 @@ struct NativeProseEditor: UIViewRepresentable {
         private func tableAttachment(_ table: NativeProseTable, id: UUID) -> NativeProseTableAttachment? {
             guard let editor else { return nil }
             if let existing = attachments[id] {
-                existing.update(table, editable: parent.editable)
+                existing.update(table, editable: parent.editable, imageEditingEnabled: parent.imageEditingEnabled)
                 return existing
             }
             let state = NativeProseTableState(table: table, editable: parent.editable, history: editor.editorHistory,
                 plainQuote: parent.plainQuote, destination: { [weak self] href in self?.parent.destination(href) },
-                uploadImage: parent.uploadImage)
-            state.documentTransferGuard = { [weak self] in
-                guard let self, self.parent.editable, self.document.tableRange(id: id) != nil else { return nil }
-                let versionsMatch = self.revision
-                return { [weak self] in
-                    guard let self else { return false }
-                    return self.parent.editable && self.revision == versionsMatch && self.document.tableRange(id: id) != nil
-                }
+                uploadImage: parent.uploadImage, imageEditingEnabled: parent.imageEditingEnabled)
+            state.documentEditGuard = { [weak self] in
+                self?.captureDocumentEditGuard { $0.tableRange(id: id) != nil }
             }
             state.commit = { [weak self] table, history in self?.commitTable(table, id: id, record: history) ?? false }
             state.focusChanged = { [weak self] view in self?.parent.focusChanged(view) }
@@ -741,13 +873,77 @@ struct NativeProseEditor: UIViewRepresentable {
             return attachment
         }
 
-        private func imageAttachment(_ media: NativeProseImage, id: UUID) -> NativeProseImageAttachment? {
+        private var requiresNestedEdit: Bool { parent.insideTable || parent.insideColumn || parent.insideList }
+
+        private func captureDocumentEditGuard(_ containsTarget: @escaping (NativeProseSource) -> Bool) -> (() -> Bool)? {
+            guard parent.editable, containsTarget(document) else { return nil }
+            let baseline = revision
+            let mediaEnabled = parent.imageEditingEnabled
+            return { [weak self] in
+                guard let self else { return false }
+                return self.parent.editable && self.parent.imageEditingEnabled == mediaEnabled &&
+                    self.revision == baseline && containsTarget(self.document)
+            }
+        }
+
+        private func listAttachment(_ list: NativeProseList, id: UUID) -> NativeProseListAttachment? {
             guard let editor else { return nil }
-            if let attachment = images[id] {
-                attachment.state.update(media, editable: parent.editable)
+            if let attachment = listAttachments[id] {
+                attachment.update(list, parent: parent)
                 return attachment
             }
-            let state = NativeProseImageState(media, editable: parent.editable, history: editor.editorHistory,
+            let state = NativeProseListState(list, parent: parent, history: editor.editorHistory)
+            state.destination = { [weak self] href in self?.parent.destination(href) }
+            state.focusChanged = { [weak self] view in self?.parent.focusChanged(view) }
+            state.ended = { [weak self] in self?.parent.ended() }
+            if parent.saveWithKeyboard != nil { state.saveWithKeyboard = { [weak self] in self?.parent.saveWithKeyboard?() } }
+            state.prepareWrite = { [weak self] in self?.prepareListWrite(id) }
+            let attachment = NativeProseListAttachment(state: state)
+            state.blockResized = { [weak self, weak attachment] in
+                DispatchQueue.main.async { [weak self, weak attachment] in
+                    guard let self, let attachment, self.listAttachments[id] === attachment,
+                          let range = self.document.listRange(id: id) else { return }
+                    attachment.invalidateSize()
+                    self.editor?.invalidateAttachment(at: range)
+                    self.parent.blockResized()
+                }
+            }
+            listAttachments[id] = attachment
+            return attachment
+        }
+
+        private func prepareListWrite(_ id: UUID) -> NativeProseListState.Write? {
+            guard let documentOwned = captureDocumentEditGuard({ $0.listRange(id: id) != nil }) else { return nil }
+            let ancestor = parent.nestedEdit?()
+            guard !requiresNestedEdit || ancestor != nil else { return nil }
+            let current = { documentOwned() && ancestor?.isCurrent() != false }
+            return .init(isCurrent: current, commit: { [weak self] list, record in
+                guard let self, current() else { return false }
+                return self.commitList(list, id: id, record: record, ancestor: ancestor)
+            })
+        }
+
+        private func commitList(_ list: NativeProseList, id: UUID, record: Bool, ancestor: NativeProseNestedEdit?) -> Bool {
+            guard let editor, editor.markedTextRange == nil, pendingInput == nil, !applying,
+                  editor.text == document.display, let attachment = listAttachments[id] else { return false }
+            let snapshot = History(document: document, selection: editor.selectedRange)
+            var next = document
+            guard next.replaceList(list, id: id), ancestor?.commit(next.markdown, record) != false else { return false }
+            document = next
+            attachment.update(list, parent: parent)
+            attachment.state.blockResized()
+            finishOwnedEdit(snapshot, in: editor, nested: ancestor, record: record)
+            return true
+        }
+
+        private func imageAttachment(_ media: NativeProseImage, id: UUID) -> NativeProseImageAttachment? {
+            guard let editor else { return nil }
+            let editable = parent.editable && parent.imageEditingEnabled
+            if let attachment = images[id] {
+                attachment.state.update(media, editable: editable)
+                return attachment
+            }
+            let state = NativeProseImageState(media, editable: editable, history: editor.editorHistory,
                 destination: { [weak self] href in self?.parent.destination(href) })
             let attachment = NativeProseImageAttachment(state: state)
             state.open = { [weak self] image in self?.presentImage(image, id: id) }
@@ -797,9 +993,15 @@ struct NativeProseEditor: UIViewRepresentable {
             case let .insert(replacingCommand):
                 guard document.canInsertImage(at: selection, replacingCommand: replacingCommand) else { return false }
                 existing = nil
+            case let .slash(range):
+                guard document.slashQuery(in: range) != nil else { return false }
+                existing = nil
             }
             retireImageTransfer()
-            let request = ImageForm(revision: revision, selection: selection, target: target, wasEditing: view.isFirstResponder)
+            let nested = parent.nestedEdit?()
+            guard !requiresNestedEdit || nested != nil else { return false }
+            let request = ImageForm(revision: revision, selection: selection, target: target,
+                                    wasEditing: view.isFirstResponder, nested: nested)
             let form = NativeProseImageForm(existing: existing, upload: parent.uploadImage,
                 isCurrent: { [weak self, weak view] in
                     guard let self, let view else { return false }
@@ -823,7 +1025,8 @@ struct NativeProseEditor: UIViewRepresentable {
         }
 
         private func imageFormIsCurrent(_ request: ImageForm, in view: NativeProseTextView) -> Bool {
-            imageForm?.id == request.id && revision == request.revision && parent.editable &&
+            imageForm?.id == request.id && revision == request.revision && parent.editable && parent.imageEditingEnabled &&
+                request.nested?.isCurrent() != false &&
                 view === editor && (!view.isFirstResponder || view.selectedRange == request.selection) &&
                 view.markedTextRange == nil &&
                 pendingInput == nil && !applying && view.text == document.display &&
@@ -836,18 +1039,28 @@ struct NativeProseEditor: UIViewRepresentable {
                   let media = NativeProseImage.applying(details, to: existing) else { return false }
             switch request.target {
             case let .edit(id):
+                if let nested = request.nested, media.source != existing?.source {
+                    guard commitImage(media, id: id, record: true, using: nested) else { return false }
+                    closeImageForm(restoreFocus: request.wasEditing, selection: request.selection)
+                    return true
+                }
                 closeImageForm(restoreFocus: request.wasEditing, selection: request.selection)
                 if media.source != existing?.source { return commitImage(media, id: id, record: true) }
-            case let .insert(replacingCommand):
+            case .insert, .slash:
                 let history = History(document: document, selection: request.selection)
-                guard let change = document.insertImage(media, at: request.selection, replacingCommand: replacingCommand) else {
+                var next = document
+                let change = switch request.target {
+                case let .insert(replacingCommand): next.insertImage(media, at: request.selection, replacingCommand: replacingCommand)
+                case let .slash(range): next.applySlash(.image, range: range, image: media)
+                case .edit: nil as NativeProseSource.Edit?
+                }
+                guard let change, request.nested?.commit(next.markdown, true) != false else {
                     return false
                 }
-                closeImageForm(restoreFocus: request.wasEditing, selection: change.selection)
+                closeImageForm(restoreFocus: request.wasEditing, selection: change.selection, listFocus: change.listFocus)
+                document = next
                 apply(change, actualLengthDelta: 0, selection: change.selection, to: view)
-                typing = nil
-                register(history, in: view)
-                publish()
+                finishOwnedEdit(history, in: view, nested: request.nested, record: true)
             }
             return true
         }
@@ -857,7 +1070,7 @@ struct NativeProseEditor: UIViewRepresentable {
             closeImageForm(restoreFocus: restoreFocus && request.wasEditing, selection: request.selection)
         }
 
-        private func closeImageForm(restoreFocus: Bool, selection: NSRange) {
+        private func closeImageForm(restoreFocus: Bool, selection: NSRange, listFocus: NativeProseSource.ListFocus? = nil) {
             let presenter = imageFormController?.presentingViewController
             imageForm = nil
             imageFormController = nil
@@ -865,8 +1078,9 @@ struct NativeProseEditor: UIViewRepresentable {
                 guard restoreFocus, let self, let view = self.editor, self.parent.editable,
                       view.window != nil, self.imageForm == nil, view.selectedRange == selection,
                       view.text == self.document.display else { return }
-                view.becomeFirstResponder()
+                guard view.becomeFirstResponder() else { return }
                 view.selectedRange = selection
+                if let listFocus { self.restoreListFocus(listFocus, from: view) }
             }
         }
 
@@ -896,9 +1110,15 @@ struct NativeProseEditor: UIViewRepresentable {
         }
 
         func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+            droppingText = true
+            retireSlash()
             guard !drop.isSameView, let view = textDroppableView as? NativeProseTextView,
                   let items = NativeProseImageTransfer.items(from: drop.dropSession.items.map(\.itemProvider)) else { return }
             beginImageTransfer(items, at: dropRange(drop, in: view), in: view)
+        }
+
+        func textDroppableView(_ textDroppableView: UIView & UITextDroppable, dropSessionDidEnd session: UIDropSession) {
+            droppingText = false
         }
 
         private func dropRange(_ drop: UITextDropRequest, in view: NativeProseTextView) -> NSRange {
@@ -908,7 +1128,7 @@ struct NativeProseEditor: UIViewRepresentable {
 
         private func canBeginImageTransfer(in view: NativeProseTextView) -> Bool {
             parent.editable && parent.imageEditingEnabled && !parent.caption && parent.uploadImage != nil &&
-                (!parent.insideTable || parent.cellImageTransfer != nil) && view.window != nil &&
+                (!requiresNestedEdit || parent.nestedEdit != nil) && view.window != nil &&
                 view.markedTextRange == nil && pendingInput == nil && !applying &&
                 imageForm == nil && imageSession == nil && linkForm == nil
         }
@@ -921,12 +1141,12 @@ struct NativeProseEditor: UIViewRepresentable {
                 reportImageTransferError("Выберите место в тексте для изображения.", in: view)
                 return
             }
-            let cell = parent.cellImageTransfer?()
-            guard !parent.insideTable || cell != nil else { return }
+            let nested = parent.nestedEdit?()
+            guard !requiresNestedEdit || nested != nil else { return }
             retireImageResize()
             retireImageTransfer()
             let session = ImageTransferSession(revision: revision, selection: view.selectedRange,
-                destination: range, cell: cell)
+                destination: range, nested: nested)
             imageTransfer = session
             view.setImageTransferProgress(at: range.location)
             let pending = items.map { $0.beginReading() }
@@ -953,7 +1173,7 @@ struct NativeProseEditor: UIViewRepresentable {
         private func imageTransferIsCurrent(_ session: ImageTransferSession, in view: NativeProseTextView) -> Bool {
             imageTransfer?.id == session.id && revision == session.revision && view === editor &&
                 canBeginImageTransfer(in: view) && view.selectedRange == session.selection &&
-                view.text == document.display && (session.cell?.isCurrent() ?? true)
+                view.text == document.display && session.nested?.isCurrent() != false
         }
 
         private func commitImageTransfer(_ images: [NativeProseImage], session: ImageTransferSession,
@@ -962,21 +1182,28 @@ struct NativeProseEditor: UIViewRepresentable {
             var next = document
             guard let edit = next.transferImages(images, at: session.destination) else { return false }
             let snapshot = History(document: document, selection: session.selection)
-            if let cell = session.cell, !cell.commit(next.markdown) { return false }
+            if session.nested?.commit(next.markdown, true) == false { return false }
             retireImageTransfer()
             document = next
             apply(edit, actualLengthDelta: 0, selection: edit.selection, to: view)
-            typing = nil
-            if session.cell == nil {
-                register(snapshot, in: view)
-                publish()
-            } else {
-                published = next.markdown
-                revision = UUID()
+            finishOwnedEdit(snapshot, in: view, nested: session.nested, record: true)
+            if view.becomeFirstResponder() {
+                view.selectedRange = edit.selection
+                if let focus = edit.listFocus { restoreListFocus(focus, from: view) }
+                else { view.revealInsertionCaret() }
             }
-            if view.becomeFirstResponder() { view.selectedRange = edit.selection }
-            view.revealInsertionCaret()
             return true
+        }
+
+        private func restoreListFocus(_ focus: NativeProseSource.ListFocus, from view: NativeProseTextView) {
+            guard let attachment = listAttachments[focus.list] else { return }
+            let revision = revision
+            let selection = view.selectedRange
+            attachment.state.requestFocus(focus.block, selection: focus.selection) { [weak self, weak view] in
+                guard let self, let view else { return false }
+                return self.parent.editable && self.revision == revision && self.document.listRange(id: focus.list) != nil &&
+                    view.window != nil && view.isFirstResponder && view.selectedRange == selection && view.markedTextRange == nil
+            }
         }
 
         func retireImageTransfer() {
@@ -986,6 +1213,9 @@ struct NativeProseEditor: UIViewRepresentable {
         }
 
         @objc private func applicationDidEnterBackground(_ notification: Notification) {
+            retireSlash()
+            retireImageViewer()
+            retireImageForm()
             retireImageTransfer()
             retireImageResize()
         }
@@ -1008,24 +1238,42 @@ struct NativeProseEditor: UIViewRepresentable {
             owner.present(alert, animated: true)
         }
 
-        private func commitImage(_ media: NativeProseImage, id: UUID, record: Bool) -> Bool {
-            guard parent.editable, let editor, let attachment = images[id], editor.markedTextRange == nil,
+        private func commitImage(_ media: NativeProseImage, id: UUID, record: Bool,
+                                 using captured: NativeProseNestedEdit? = nil) -> Bool {
+            guard parent.editable, parent.imageEditingEnabled, let editor, let attachment = images[id],
+                  editor.markedTextRange == nil,
                   pendingInput == nil, !applying, editor.text == document.display else { return false }
+            let nested = captured ?? parent.nestedEdit?()
+            guard !requiresNestedEdit || nested != nil else { return false }
             let snapshot = History(document: document, selection: editor.selectedRange)
-            guard document.replaceImage(media, id: id) != nil else { return false }
-            if record { register(snapshot, in: editor) }
+            var next = document
+            guard next.replaceImage(media, id: id) != nil, nested?.commit(next.markdown, record) != false else { return false }
+            document = next
             attachment.state.update(media, editable: parent.editable)
-            typing = nil
-            publish()
+            finishOwnedEdit(snapshot, in: editor, nested: nested, record: record)
             return true
+        }
+
+        private func finishOwnedEdit(_ snapshot: History, in view: NativeProseTextView,
+                                       nested: NativeProseNestedEdit?, record: Bool) {
+            typing = nil
+            if nested == nil {
+                if record { register(snapshot, in: view) }
+                publish()
+            } else {
+                published = document.markdown
+                revision = UUID()
+            }
         }
 
         private func selectImageResize(id: UUID) {
             guard imageResize?.id != id, let editor, let state = images[id]?.state,
                   canResizeImage(id, in: editor) else { return }
+            let nested = parent.nestedEdit?()
+            guard !requiresNestedEdit || nested != nil else { return }
             retireImageResize()
             NotificationCenter.default.post(name: Self.resizedImageOwnerChanged, object: self)
-            imageResize = ImageSession(id: id, revision: revision, selection: editor.selectedRange)
+            imageResize = ImageSession(id: id, revision: revision, selection: editor.selectedRange, nested: nested)
             state.setResizeVisible(true)
         }
 
@@ -1039,7 +1287,7 @@ struct NativeProseEditor: UIViewRepresentable {
 
         private func currentImageResize(id: UUID) -> Bool {
             guard let owner = imageResize, let editor, owner.id == id, owner.revision == revision,
-                  owner.selection == editor.selectedRange else { return false }
+                  owner.selection == editor.selectedRange, owner.nested?.isCurrent() != false else { return false }
             return canResizeImage(id, in: editor)
         }
 
@@ -1047,8 +1295,10 @@ struct NativeProseEditor: UIViewRepresentable {
             guard currentImageResize(id: id), let owner = imageResize else { retireImageResize(); return }
             committingImageResize = true
             defer { committingImageResize = false }
-            if commitImage(image, id: id, record: true) {
-                imageResize = .init(id: id, revision: revision, selection: owner.selection)
+            if commitImage(image, id: id, record: true, using: owner.nested) {
+                let nested = parent.nestedEdit?()
+                if requiresNestedEdit && nested == nil { retireImageResize() }
+                else { imageResize = .init(id: id, revision: revision, selection: owner.selection, nested: nested) }
             } else {
                 retireImageResize()
             }
@@ -1109,7 +1359,7 @@ struct NativeProseEditor: UIViewRepresentable {
             let snapshot = History(document: document, selection: editor.selectedRange)
             guard document.replaceColumns(value, id: id) else { return false }
             if record { register(snapshot, in: editor) }
-            attachment.update(value, editable: parent.editable)
+            attachment.update(value, editable: parent.editable, imageEditingEnabled: parent.imageEditingEnabled)
             attachment.state.resized()
             typing = nil
             publish()
@@ -1124,7 +1374,7 @@ struct NativeProseEditor: UIViewRepresentable {
             if record { register(snapshot, in: editor) }
             if let table, let attachment = attachments[id] {
                 let height = attachment.layoutHeight
-                attachment.update(table, editable: parent.editable)
+                attachment.update(table, editable: parent.editable, imageEditingEnabled: parent.imageEditingEnabled)
                 DispatchQueue.main.async { [weak self, weak editor, weak attachment] in
                     guard let self, let attachment, self.attachments[id] === attachment,
                           attachment.updateLayout(from: height),
@@ -1184,10 +1434,15 @@ struct NativeProseEditor: UIViewRepresentable {
                 view.typingAttributes = attributes(document.lines[document.line(at: offset).index], marks: [])
             }
             view.placeholderLabel.isHidden = storage.length != 0
+            // A standalone figure exposes its real hosted image and caption. The
+            // backing text view contains only an invisible attachment character.
+            view.accessibilityElementsHidden = document.lines.count == 1 && document.lines.first?.image != nil
             let currentTableIDs = Set(document.lines.compactMap(\.tableID))
             attachments = attachments.filter { currentTableIDs.contains($0.key) }
             let currentColumnIDs = Set(document.lines.compactMap(\.columnsID))
+            let currentListIDs = Set(document.lines.compactMap(\.structuredListID))
             columnAttachments = columnAttachments.filter { currentColumnIDs.contains($0.key) }
+            listAttachments = listAttachments.filter { currentListIDs.contains($0.key) }
             let currentImageIDs = Set(document.lines.compactMap(\.imageID))
             images = images.filter { currentImageIDs.contains($0.key) }
             view.invalidateDocumentSize()
@@ -1205,9 +1460,17 @@ struct NativeProseEditor: UIViewRepresentable {
                     var attrs = attributes(line, marks: [])
                     attrs[.attachment] = attachment
                     result.append(NSAttributedString(string: NativeProseTable.attachmentCharacter, attributes: attrs))
+                } else if let list = line.structuredList, let id = line.structuredListID, let attachment = listAttachment(list, id: id) {
+                    var attrs = attributes(line, marks: [])
+                    attrs[.attachment] = attachment
+                    result.append(NSAttributedString(string: NativeProseTable.attachmentCharacter, attributes: attrs))
                 } else if let media = line.image, let id = line.imageID, let attachment = imageAttachment(media, id: id) {
                     var attrs = attributes(line, marks: [])
                     attrs[.attachment] = attachment
+                    result.append(NSAttributedString(string: NativeProseTable.attachmentCharacter, attributes: attrs))
+                } else if line.role == .divider {
+                    var attrs = attributes(line, marks: [])
+                    attrs[.attachment] = NativeProseDividerAttachment()
                     result.append(NSAttributedString(string: NativeProseTable.attachmentCharacter, attributes: attrs))
                 } else {
                     for run in line.runs {
@@ -1228,8 +1491,13 @@ struct NativeProseEditor: UIViewRepresentable {
             let size: CGFloat
             let lineHeight: CGFloat
             var weight = marks.contains(.bold) ? 650 : parent.cellHeader ? 600 : 400
-            switch line.role {
-            case let .heading(level):
+            switch (parent.code, line.role) {
+            case (true, _):
+                size = NativeProseCodeBlockView.fontSize
+                lineHeight = NativeProseCodeBlockView.lineHeight
+                paragraph.tabStops = []
+                paragraph.defaultTabInterval = ("  " as NSString).size(withAttributes: [.font: NativeProseCodeBlockView.uiFont]).width
+            case let (false, .heading(level)):
                 let sizes: [CGFloat] = [36, 30, 24, 20, 18, 16]
                 let heights: [CGFloat] = [40, 36, 32, 28, 28, 24]
                 size = sizes[level - 1]
@@ -1245,13 +1513,13 @@ struct NativeProseEditor: UIViewRepresentable {
             }
             paragraph.minimumLineHeight = lineHeight
             paragraph.maximumLineHeight = lineHeight
-            switch parent.cellAlignment {
+            switch parent.code ? nil : parent.cellAlignment {
             case .left: paragraph.alignment = .left
             case .center: paragraph.alignment = .center
             case .right: paragraph.alignment = .right
             case nil: break
             }
-            let nativeFont = marks.contains(.code) || line.role == .literal
+            let nativeFont = parent.code ? NativeProseCodeBlockView.uiFont : marks.contains(.code) || line.role == .literal
                 ? UIFont.monospacedSystemFont(ofSize: line.role == .literal ? 15 : size, weight: .regular)
                 : RollappStyle.proseFont(size, weight: weight)
             var attrs: [NSAttributedString.Key: Any] = [
@@ -1270,7 +1538,8 @@ struct NativeProseEditor: UIViewRepresentable {
             return attrs
         }
 
-        private func publish() {
+        private func publish(keepsSlash: Bool = false) {
+            if !keepsSlash { retireSlash() }
             let source = document.markdown
             guard source != published else { return }
             retireImageViewer()
@@ -1288,6 +1557,182 @@ struct NativeProseEditor: UIViewRepresentable {
 protocol NativeProseHostedBlock {
     func hostedView(width: CGFloat) -> UIView
     func size(in width: CGFloat) -> CGRect
+}
+
+private final class NativeProseDividerAttachment: NSTextAttachment, NativeProseHostedBlock {
+    private let divider = UIView()
+
+    init() {
+        super.init(data: nil, ofType: nil)
+        image = NativeProseEditorView.attachmentSpacer
+        allowsTextAttachmentView = false
+        divider.backgroundColor = UIColor(RollappStyle.border)
+        divider.autoresizingMask = [.flexibleWidth, .flexibleTopMargin, .flexibleBottomMargin]
+        divider.isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation,
+                                   textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
+        size(in: proposedLineFragment.width)
+    }
+
+    override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment: CGRect,
+                                   glyphPosition: CGPoint, characterIndex: Int) -> CGRect {
+        size(in: proposedLineFragment.width)
+    }
+
+    func hostedView(width: CGFloat) -> UIView {
+        if let container = divider.superview { return container }
+        let container = UIView(frame: size(in: width))
+        container.isUserInteractionEnabled = false
+        divider.frame = CGRect(x: 0, y: 13.5, width: width, height: 1)
+        container.addSubview(divider)
+        return container
+    }
+
+    func size(in width: CGFloat) -> CGRect {
+        guard width.isFinite, width > 0 else { return .zero }
+        return .init(x: 0, y: 0, width: width, height: 28)
+    }
+}
+
+private final class NativeProseSlashMenu: UIView, UITableViewDataSource, UITableViewDelegate {
+    private weak var editor: NativeProseTextView?
+    private let choose: (NativeProseSlashCommand) -> Void
+    private let table = UITableView()
+    private let empty = UILabel()
+    private var ticker: CADisplayLink?
+    private var query: String?
+    private var index = 0
+    private(set) var commands: [NativeProseSlashCommand] = []
+    var selected: NativeProseSlashCommand? { commands.indices.contains(index) ? commands[index] : nil }
+
+    init(editor: NativeProseTextView, choose: @escaping (NativeProseSlashCommand) -> Void) {
+        self.editor = editor
+        self.choose = choose
+        super.init(frame: .zero)
+        accessibilityIdentifier = "native-block-commands"
+        backgroundColor = UIColor(RollappStyle.card)
+        layer.cornerRadius = 16
+        layer.borderWidth = 1
+        layer.borderColor = UIColor(RollappStyle.border).cgColor
+        clipsToBounds = true
+
+        table.backgroundColor = .clear
+        table.separatorStyle = .none
+        table.rowHeight = RollappStyle.control
+        table.contentInsetAdjustmentBehavior = .never
+        table.dataSource = self
+        table.delegate = self
+        table.accessibilityLabel = "Команды блока"
+        addSubview(table)
+
+        empty.text = "Ничего не найдено. Попробуйте другое название."
+        empty.font = RollappStyle.proseFont(16)
+        empty.textColor = UIColor(RollappStyle.muted)
+        empty.numberOfLines = 0
+        addSubview(empty)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func attach(to window: UIWindow) {
+        window.addSubview(self)
+        let ticker = CADisplayLink(target: self, selector: #selector(positionMenu))
+        ticker.preferredFrameRateRange = .init(minimum: 20, maximum: 60, preferred: 30)
+        ticker.add(to: .main, forMode: .common)
+        self.ticker = ticker
+    }
+
+    func detach() {
+        ticker?.invalidate()
+        ticker = nil
+        removeFromSuperview()
+    }
+
+    func update(query: String, images: Bool) {
+        guard query != self.query else { return }
+        self.query = query
+        commands = NativeProseSlashCommand.matching(query, images: images)
+        index = 0
+        table.isHidden = commands.isEmpty
+        empty.isHidden = !commands.isEmpty
+        positionMenu()
+        table.setContentOffset(.zero, animated: false)
+        table.reloadData()
+    }
+
+    func move(by delta: Int) {
+        guard !commands.isEmpty else { return }
+        let previous = index
+        index = (index + delta + commands.count) % commands.count
+        table.reloadRows(at: Set([previous, index]).map { .init(row: $0, section: 0) }, with: .none)
+        table.scrollToRow(at: .init(row: index, section: 0), at: .none, animated: false)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        table.frame = bounds.insetBy(dx: 8, dy: 8)
+        empty.frame = bounds.insetBy(dx: 16, dy: 4)
+    }
+
+    @objc private func positionMenu() {
+        guard let window, let editor, editor.window === window, editor.isFirstResponder,
+              let insertion = editor.selectedTextRange?.end else { isHidden = true; return }
+        let caret = editor.convert(editor.caretRect(for: insertion), to: window)
+        var viewport = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 16, dy: 8)
+        let keyboard = window.keyboardLayoutGuide.layoutFrame
+        if keyboard.height > window.safeAreaInsets.bottom + 1, keyboard.minY > viewport.minY {
+            viewport.size.height = min(viewport.height, keyboard.minY - viewport.minY - 8)
+        }
+        var editorViewport = viewport
+        var ancestor = editor.superview
+        while let current = ancestor, current !== window {
+            if current.clipsToBounds || current is UIScrollView {
+                editorViewport = editorViewport.intersection(current.convert(current.bounds, to: window))
+            }
+            ancestor = current.superview
+        }
+        let above = caret.minY - viewport.minY - 8
+        let below = viewport.maxY - caret.maxY - 8
+        let desired = min(480, commands.isEmpty ? 64 : CGFloat(commands.count) * RollappStyle.control + 16)
+        let downward = below >= desired || below >= above
+        let height = min(desired, downward ? below : above)
+        let width = min(352, viewport.width)
+        guard editorViewport.intersects(caret), height >= RollappStyle.control, width > 0 else { isHidden = true; return }
+        let next = CGRect(x: min(max(caret.minX, viewport.minX), viewport.maxX - width),
+                          y: downward ? caret.maxY + 8 : caret.minY - height - 8, width: width, height: height)
+        if frame != next { frame = next }
+        isHidden = false
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { commands.count }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let command = commands[indexPath.row]
+        let option = command.option
+        let cell = tableView.dequeueReusableCell(withIdentifier: "command") ?? UITableViewCell(style: .value1, reuseIdentifier: "command")
+        cell.accessibilityIdentifier = "native-slash-command-\(command.rawValue)"
+        cell.accessibilityLabel = option.label
+        cell.accessibilityTraits = indexPath.row == index ? [.button, .selected] : .button
+        cell.textLabel?.text = option.label
+        cell.textLabel?.font = RollappStyle.proseFont(18)
+        cell.textLabel?.textColor = command == .delete ? .systemRed : UIColor(RollappStyle.foreground)
+        cell.detailTextLabel?.text = option.shortcut
+        cell.detailTextLabel?.font = RollappStyle.proseFont(18)
+        cell.detailTextLabel?.textColor = UIColor(RollappStyle.muted)
+        cell.backgroundColor = indexPath.row == index ? UIColor(RollappStyle.secondary) : .clear
+        cell.layer.cornerRadius = 8
+        cell.selectionStyle = .none
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard commands.indices.contains(indexPath.row) else { return }
+        choose(commands[indexPath.row])
+    }
 }
 
 final class NativeProseEditorView: UIView {
@@ -1330,6 +1775,15 @@ final class NativeProseEditorView: UIView {
 
 final class NativeProseTextView: UITextView {
     var editorHistory = UndoManager()
+    var handleSlashKey: ((UIKeyboardHIDUsage) -> Bool)?
+    var editsCode = false {
+        didSet {
+            guard editsCode != oldValue else { return }
+            autocorrectionType = editsCode ? .no : .default
+            autocapitalizationType = editsCode ? .none : .sentences
+            spellCheckingType = editsCode ? .no : .default
+        }
+    }
     private let inputHistory = UndoManager()
     let placeholderLabel = UILabel()
     var formatSelection: ((NativeProseMark) -> Void)?
@@ -1369,8 +1823,15 @@ final class NativeProseTextView: UITextView {
 
     override var accessibilityAttributedValue: NSAttributedString? {
         get {
-            if !isEditable, let text { return NSAttributedString(string: text) }
-            return super.accessibilityAttributedValue
+            guard let text else { return nil }
+            guard isEditable, let value = super.accessibilityAttributedValue else {
+                return NSAttributedString(string: text)
+            }
+            // UIKit serializes this value across processes. CoreText can fail
+            // to reconstitute the app's registered variable font there.
+            let accessible = NSMutableAttributedString(attributedString: value)
+            accessible.removeAttribute(.font, range: NSRange(location: 0, length: accessible.length))
+            return accessible
         }
         set { super.accessibilityAttributedValue = newValue }
     }
@@ -1399,19 +1860,26 @@ final class NativeProseTextView: UITextView {
     }
 
     var presentationOwner: UIViewController? {
+        guard let window else { return nil }
         var item: UIResponder? = next
         while let responder = item {
             if let controller = responder as? UIViewController, controller.viewIfLoaded?.window === window {
-                return controller
+                if controller.parent != nil || controller.presentingViewController != nil || window.rootViewController === controller {
+                    return controller
+                }
+                // Column, cell and caption hosts own their views without being
+                // children of the screen's presentation controller.
+                item = controller.viewIfLoaded?.superview
+            } else {
+                item = responder.next
             }
-            item = responder.next
         }
         return nil
     }
 
     override var keyCommands: [UIKeyCommand]? {
         guard isEditable else { return super.keyCommands }
-        var commands = Self.shortcuts.map { shortcut in
+        var commands: [UIKeyCommand] = editsCode ? [] : Self.shortcuts.map { shortcut in
             let command = UIKeyCommand(input: shortcut.key, modifierFlags: shortcut.modifiers,
                                        action: #selector(formatWithKeyboard(_:)))
             command.discoverabilityTitle = shortcut.mark.label
@@ -1423,10 +1891,12 @@ final class NativeProseTextView: UITextView {
             command.wantsPriorityOverSystemBehavior = true
             commands.append(command)
         }
-        let address = UIKeyCommand(input: "k", modifierFlags: .command, action: #selector(editAddressWithKeyboard))
-        address.discoverabilityTitle = "Ссылка"
-        address.wantsPriorityOverSystemBehavior = true
-        commands.append(address)
+        if !editsCode {
+            let address = UIKeyCommand(input: "k", modifierFlags: .command, action: #selector(editAddressWithKeyboard))
+            address.discoverabilityTitle = "Ссылка"
+            address.wantsPriorityOverSystemBehavior = true
+            commands.append(address)
+        }
         if saveDocument != nil {
             let save = UIKeyCommand(input: "s", modifierFlags: .command, action: #selector(saveDocumentWithKeyboard))
             save.discoverabilityTitle = "Сохранить"
@@ -1440,6 +1910,14 @@ final class NativeProseTextView: UITextView {
                 commands.append(tab)
             }
         }
+        let undo = UIKeyCommand(input: "z", modifierFlags: .command,
+                                action: #selector(restoreWithKeyboard(_:)))
+        undo.wantsPriorityOverSystemBehavior = true
+        commands.append(undo)
+        let redo = UIKeyCommand(input: "z", modifierFlags: [.command, .shift],
+                                action: #selector(restoreWithKeyboard(_:)))
+        redo.wantsPriorityOverSystemBehavior = true
+        commands.append(redo)
         return commands + (super.keyCommands ?? [])
     }
 
@@ -1466,6 +1944,7 @@ final class NativeProseTextView: UITextView {
 
     func restoreEdit(redo: Bool) {
         guard isEditable, markedTextRange == nil else { return }
+        _ = handleSlashKey?(.keyboardEscape)
         if redo { editorHistory.redo() }
         else { editorHistory.undo() }
     }
@@ -1474,6 +1953,11 @@ final class NativeProseTextView: UITextView {
         if isEditable, markedTextRange == nil, presses.count == 1, let key = presses.first?.key {
             let modifiers = key.modifierFlags.intersection([.command, .shift, .control, .alternate])
             let input = key.charactersIgnoringModifiers.lowercased()
+            if modifiers.isEmpty, handleSlashKey?(key.keyCode) == true { return }
+            if editsCode, input == "\t", modifiers.isEmpty {
+                insertText("\t")
+                return
+            }
             if key.keyCode == .keyboardEscape, modifiers.isEmpty,
                cancelImageResize?() == true || cancelImageTransfer?() == true { return }
             if captionHardBreak, modifiers == .shift, input == "\r" || input == "\n" {
@@ -1484,7 +1968,7 @@ final class NativeProseTextView: UITextView {
                 advanceTableCell(modifiers == .shift)
                 return
             }
-            if input == "k" && modifiers == .command {
+            if !editsCode, input == "k" && modifiers == .command {
                 editAddress?()
                 return
             }
@@ -1492,7 +1976,7 @@ final class NativeProseTextView: UITextView {
                 restoreEdit(redo: modifiers.contains(.shift))
                 return
             }
-            if let shortcut = Self.shortcuts.first(where: { $0.key == input && $0.modifiers == modifiers }),
+            if !editsCode, let shortcut = Self.shortcuts.first(where: { $0.key == input && $0.modifiers == modifiers }),
                selectedRange.length > 0 {
                 formatSelection?(shortcut.mark)
                 return
@@ -1502,6 +1986,13 @@ final class NativeProseTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
+        if editsCode {
+            guard isEditable, let text = UIPasteboard.general.string else { return }
+            pasting = true
+            defer { pasting = false }
+            insertText(text)
+            return
+        }
         if isEditable, acceptsImagePaste, pasteboardOffersImages,
            pasteImages?(UIPasteboard.general.itemProviders) == true { return }
         pasting = true
@@ -1510,6 +2001,9 @@ final class NativeProseTextView: UITextView {
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if editsCode, action == #selector(paste(_:)) {
+            return isEditable && UIPasteboard.general.hasStrings
+        }
         if action == #selector(paste(_:)), isEditable, acceptsImagePaste,
            pasteboardOffersImages { return true }
         return super.canPerformAction(action, withSender: sender)

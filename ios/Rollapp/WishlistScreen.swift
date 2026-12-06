@@ -151,6 +151,8 @@ struct WishlistScreen: View {
     @StateObject private var brands = NativeBrandDirectoryModel()
     @State private var collectionAddAction: NativeCollectionAddAction?
     @State private var canAddCollectionRecord = false
+    @State private var cvAddAction: NativeCVEditorKind?
+    @State private var cvAddOptions: [NativeCVEditorKind] = []
 
     private enum DockMenu { case spaces, add }
     init(account: RollappAccount, initialSphere: NativeSphereLink? = nil, initialWishlist: NativeWishlistLink? = nil,
@@ -208,7 +210,22 @@ struct WishlistScreen: View {
     private var showsLabAdd: Bool {
         spherePage == .content && sphere == .health && sphereTab?.id == "lab-results"
     }
-    private var hasDockAdd: Bool { showsBusinessAdd || showsAdd || showsLabAdd || collectionAddSection != nil }
+    private var acceptsContactAdd: Bool {
+        spherePage == .content && sphere == .career && sphereTab?.id == "contacts"
+    }
+    private var acceptsAboutAdd: Bool {
+        spherePage == .content && sphere == .career && sphereTab?.id == "about"
+    }
+    private var showsPerformanceImport: Bool {
+        spherePage == .content && sphere == .career && sphereTab?.id == "performance"
+    }
+    private var acceptsCVAdd: Bool {
+        spherePage == .content && sphere == .career && sphereTab?.id == "cv"
+    }
+    private var hasDockAdd: Bool {
+        showsBusinessAdd || showsAdd || showsLabAdd || showsPerformanceImport || collectionAddSection != nil ||
+            ((acceptsContactAdd || acceptsAboutAdd) && canAddCollectionRecord) || (acceptsCVAdd && !cvAddOptions.isEmpty)
+    }
     private var activeBrandRequest: NativeBrandDirectoryModel.Request? {
         guard !showingClients else { return nil }
         if let sphere {
@@ -248,7 +265,7 @@ struct WishlistScreen: View {
                     }
                 case let .profile(address, space):
                     PublicWishlistScreen(address: address, initialSpace: space,
-                                         openBusinessClients: openBusinessClients)
+                                         openBusinessClients: openBusinessClients, onShellAction: routeFromPresentation)
                 case let .businessGrant(grant):
                     NativeBusinessGrantScreen(grant: grant)
                 }
@@ -304,6 +321,7 @@ struct WishlistScreen: View {
             .rollappError($error)
             .onPreferenceChange(RollappScopeDraftKey.self) { sphereDraftChanged = $0 }
             .onPreferenceChange(RollappCollectionAddAvailableKey.self) { canAddCollectionRecord = $0 }
+            .onPreferenceChange(RollappCVAddOptionsKey.self) { cvAddOptions = $0 }
             .onChange(of: path.last) { previous, next in
                 if case let .group(id)? = previous, next == nil,
                    selection?.entries.contains(where: { $0.id == "group/" + id }) == true {
@@ -379,7 +397,9 @@ struct WishlistScreen: View {
                         .environment(\.rollappScopeLayout, .init(width: width,
                             hero: AnyView(sphereHero(sphere, width: width)), top: contentTop, bottom: contentBottom))
                         .environment(\.rollappCollectionAddAction,
-                            collectionAddSection != nil || showsLabAdd ? $collectionAddAction : nil)
+                            collectionAddSection != nil || showsLabAdd || showsPerformanceImport || acceptsContactAdd || acceptsAboutAdd
+                                ? $collectionAddAction : nil)
+                        .environment(\.rollappCVAddAction, acceptsCVAdd ? $cvAddAction : nil)
                         .id(SphereRoute(sphere: sphere, tab: sphereTab.id, page: spherePage))
                 } else {
                     ScrollView {
@@ -576,7 +596,7 @@ struct WishlistScreen: View {
             }
             if desktop { sphereButton }
         } scope: {
-            if desktop { scopeControl }
+            if desktop || showingClients { scopeControl }
         } trailing: {
             Button {
                 if let shareURL {
@@ -903,7 +923,8 @@ struct WishlistScreen: View {
                           openPlanning: { planning = .init($0) }) {
             if !desktop {
                 sphereButton
-                scopeControl
+                if !showingClients { scopeControl }
+                else { Spacer(minLength: 0) }
             } else {
                 Spacer(minLength: 0)
             }
@@ -914,18 +935,28 @@ struct WishlistScreen: View {
                 }
                 .disabled(!canCreateBusinessOfferItem || store.isSaving || store.isRefreshing)
                 .accessibilityLabel("Добавить товар")
-            } else if showsLabAdd {
+            } else if showsLabAdd || showsPerformanceImport || acceptsContactAdd || acceptsAboutAdd {
+                let title = if showsPerformanceImport { "Импортировать PDF" }
+                    else if acceptsContactAdd { "Добавить контакт" }
+                    else if acceptsAboutAdd { "Добавить блок" }
+                    else { "Добавить анализ" }
                 Button { menu = nil; collectionAddAction = .record } label: {
                     RollappControl(symbol: "plus", prominent: canAddCollectionRecord, glass: true)
                 }
                 .disabled(!canAddCollectionRecord)
-                .accessibilityLabel("Добавить анализ")
+                .accessibilityLabel(title)
             } else if collectionAddSection != nil {
                 Button { toggle(.add) } label: {
                     RollappControl(symbol: "plus", prominent: canAddCollectionRecord, glass: true)
                 }
                 .disabled(!canAddCollectionRecord)
                 .accessibilityLabel("Добавить")
+            } else if acceptsCVAdd {
+                Button { toggle(.add) } label: {
+                    RollappControl(symbol: "plus", prominent: true, glass: true)
+                }
+                .accessibilityLabel("Добавить")
+                .accessibilityIdentifier("native-cv-dock-add")
             } else if showsAdd {
                 Button {
                     switch section {
@@ -948,17 +979,9 @@ struct WishlistScreen: View {
     @ViewBuilder private var scopeControl: some View {
         if !showingClients {
             spaceButton
-        } else if let category = NativeBusinessClients.category(account) {
-            let seller = account.businessCategory == "seller" ?
-                account.sellerSpace.flatMap(WishSpace.init(rawValue:)) : nil
-            HStack(spacing: RollappStyle.gap) {
-                RollappGlyph(symbol: seller?.symbol ?? category.symbol)
-                Text(seller?.title ?? category.label).font(RollappStyle.font(18, weight: 500)).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
         } else {
-            Color.clear.frame(maxWidth: .infinity, minHeight: RollappStyle.control)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            RollappBusinessCategoryLabel(account: account)
+                .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
         }
     }
 
@@ -966,21 +989,13 @@ struct WishlistScreen: View {
         let brands = sphere == nil && section == .brands
         let label = sphereTab?.title ?? (brands ? "Бизнес-аккаунты" : space.title)
         return Button { toggle(.spaces) } label: {
-            HStack(spacing: 8) {
+            RollappScopeControlLabel(title: label) {
                 if let sphereTab {
                     if sphereTab.id == "contacts" { RollappGlyph(symbol: sphereTab.symbol) }
                 } else {
                     RollappGlyph(symbol: brands ? "building.2" : space.symbol)
                 }
-                Text(label).font(RollappStyle.font(18, weight: 500)).lineLimit(1)
-                Spacer(minLength: 0)
-                RollappGlyph(symbol: "chevron.down")
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
-            .foregroundStyle(RollappStyle.foreground)
-            .background(RollappStyle.card, in: Capsule())
-            .overlay(Capsule().strokeBorder(RollappStyle.border))
         }
         .buttonStyle(.plain)
         .disabled(brands && brandAccounts.isEmpty)
@@ -1037,6 +1052,13 @@ struct WishlistScreen: View {
                     menuRow(collection.newContainerTitle, icon: "list.bullet.badge.plus") {
                         self.menu = nil
                         collectionAddAction = .list
+                    }
+                } else if acceptsCVAdd {
+                    ForEach(cvAddOptions) { option in
+                        menuRow(option.addTitle, icon: "plus") {
+                            self.menu = nil
+                            cvAddAction = option
+                        }
                     }
                 } else {
                     menuRow("Добавить желание", icon: "plus") {

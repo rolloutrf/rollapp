@@ -19,20 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.1</string>
+	<string>1.0.8</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>Rollapp native authorization</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>rf.rollapp.desktop</string>
-			</array>
-		</dict>
-	</array>
+	<string>9</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>

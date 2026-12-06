@@ -216,10 +216,10 @@ private struct RollappScreen: View {
             if reportInvalid { linkError = "Эту ссылку нельзя открыть в Rollapp." }
             return
         }
-        if !route.requiresSignIn {
-            publicLink = route
-        } else if isSignedIn {
+        if isSignedIn {
             signedInLink = route
+        } else if !route.requiresSignIn {
+            publicLink = route
         } else {
             pendingLink = route
             if linkSession == .guest { showingSignIn = true }

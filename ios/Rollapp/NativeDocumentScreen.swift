@@ -64,6 +64,7 @@ struct NativeDocumentScreen: View {
     }
 
     private var plainQuote: Bool { endpoint.hasSuffix("/theses") || endpoint.hasSuffix("/principles") }
+    private var editorTitle: String { endpoint == "/api/career/content/development" ? "Индивидуальный план развития" : title }
 
     init(title: String, endpoint: String, kind: NativeDocumentKind) {
         self.title = title
@@ -87,15 +88,27 @@ struct NativeDocumentScreen: View {
                     }
                 }
             case let .editing(draft, source):
-                NativeEditableDocument(title: title, plainQuote: plainQuote,
+                NativeEditableDocument(title: editorTitle, plainQuote: plainQuote,
                     draft: draft, destination: resolveDestination,
                     uploadImage: { [store] file in try await store.uploadDocumentImage(file, source: source) },
+                    canAppendQuestion: {
+                        guard endpoint == "/api/career/content/about", grant == nil,
+                              case let .signedIn(active) = store.session else { return false }
+                        return active.id == source.accountID
+                    },
                     save: { [store] content, source in try await store.saveDocument(content, source: source) })
             case let .reading(document):
                 RollappScopeScroll {
-                    NativeDocumentText(title: title, content: document, plainQuote: plainQuote,
-                        editable: false, destination: resolveDestination)
-                        .frame(maxWidth: 720, alignment: .leading).padding(16).frame(maxWidth: .infinity)
+                    Group {
+                        if endpoint == "/api/career/content/domain", case let .markdown(text) = document, text.trimmed.isEmpty {
+                            RollappEmptyState(symbol: "doc.text", title: "Раздел пока пуст",
+                                message: "Здесь появится текст, когда владелец его добавит.")
+                        } else {
+                            NativeDocumentText(title: editorTitle, content: document, plainQuote: plainQuote,
+                                editable: false, destination: resolveDestination)
+                        }
+                    }
+                    .frame(maxWidth: 720, alignment: .leading).padding(16).frame(maxWidth: .infinity)
                 }
                 .refreshable { await load() }
             case let .structured(lines):
@@ -106,7 +119,7 @@ struct NativeDocumentScreen: View {
         .foregroundStyle(RollappStyle.foreground)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: endpoint) { await load() }
+        .task(id: grant) { await load() }
         .modifier(NativeDocumentDestinationPresenter(destination: $linkDestination))
     }
 
@@ -116,6 +129,7 @@ struct NativeDocumentScreen: View {
     }
 
     private func load() async {
+        let grant = grant
         state = .loading
         do {
             guard case let .signedIn(account) = store.session else { throw RollappAPIError.signedOut }
@@ -160,6 +174,7 @@ struct NativeDocumentScreen: View {
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(error.localizedDescription)
         }
     }
@@ -216,19 +231,20 @@ enum NativeDocumentDestination: Identifiable, Hashable {
     var id: Self { self }
 
     @ViewBuilder func screen(returnLabel: String, close: @escaping () -> Void,
-                             onShellAction: @escaping (RollappShellAction) -> Void) -> some View {
+                             onShellAction: ((RollappShellAction) -> Void)?) -> some View {
         switch self {
         case let .profile(address, space, publication, target):
             NavigationStack {
                 PublicWishlistScreen(address: address, initialSpace: space, initialPublication: publication,
-                                     initialTarget: target, close: close, returnLabel: returnLabel)
+                                     initialTarget: target, close: close, returnLabel: returnLabel,
+                                     onShellAction: onShellAction)
             }
         case let .booking(address, slot):
             NativeBookingCalendarScreen(address: address, initialSlotID: slot)
         case let .sharedWishlist(route):
-            NativeSharedWishlistScreen(route: route).id(route)
+            NativeSharedWishlistScreen(route: route, onShellAction: onShellAction).id(route)
         case let .platform(route):
-            NativePlatformRouteScreen(route: route, returnLabel: returnLabel, onShellAction: onShellAction)
+            NativePlatformRouteScreen(route: route, returnLabel: returnLabel, onShellAction: onShellAction ?? { _ in })
         }
     }
 
@@ -333,14 +349,22 @@ struct NativeDocumentDestinationPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: binding(fullScreen: false)) { route in
-                route.screen(returnLabel: returnLabel, close: { destination = nil }, onShellAction: { _ in })
+                route.screen(returnLabel: returnLabel, close: { destination = nil }, onShellAction: nil)
             }
             .fullScreenCover(item: binding(fullScreen: true), onDismiss: finishAction) { route in
-                route.screen(returnLabel: returnLabel, close: { destination = nil }) { target in
-                    pendingAction = target
-                    destination = nil
-                }
+                route.screen(returnLabel: returnLabel, close: { destination = nil },
+                             onShellAction: navigation(for: route))
             }
+    }
+
+    private func navigation(for route: NativeDocumentDestination) -> ((RollappShellAction) -> Void)? {
+        if case .platform = route { return queueAction }
+        return navigate == nil ? nil : queueAction
+    }
+
+    private func queueAction(_ action: RollappShellAction) {
+        pendingAction = action
+        destination = nil
     }
 
     private func binding(fullScreen: Bool) -> Binding<NativeDocumentDestination?> {
@@ -362,21 +386,26 @@ struct NativeDocumentDestinationPresenter: ViewModifier {
 
 struct NativeEditableDocument: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.rollappCollectionAddAction) private var addAction
     @ObservedObject var draft: NativeDocumentDraft
+    @State private var questionRequest: UUID?
     let title: String
     let plainQuote: Bool
     let destination: (String) -> (() -> Void)?
     let uploadImage: NativeProseImageUpload?
+    let canAppendQuestion: () -> Bool
     let save: NativeDocumentDraft.Save
 
     init(title: String, plainQuote: Bool, draft: NativeDocumentDraft,
          destination: @escaping (String) -> (() -> Void)? = { _ in nil },
-         uploadImage: NativeProseImageUpload? = nil, save: @escaping NativeDocumentDraft.Save) {
+         uploadImage: NativeProseImageUpload? = nil, canAppendQuestion: @escaping () -> Bool = { false },
+         save: @escaping NativeDocumentDraft.Save) {
         self.title = title
         self.plainQuote = plainQuote
         self.draft = draft
         self.destination = destination
         self.uploadImage = uploadImage
+        self.canAppendQuestion = canAppendQuestion
         self.save = save
     }
 
@@ -385,6 +414,7 @@ struct NativeEditableDocument: View {
             VStack(alignment: .leading, spacing: 24) {
                 NativeDocumentText(title: title, content: draft.content, plainQuote: plainQuote, editable: true,
                     destination: destination, uploadImage: uploadImage,
+                    requestedQuestion: questionRequest, canAppendQuestion: canAppendQuestion,
                     changeParagraph: { draft.changeMarkdown($0, save: save) },
                     changeAnswer: { draft.changeAnswer($0, index: $1, save: save) }, ended: flush)
                 NativeDocumentSaveFeedback(status: draft.status) { draft.flush(force: true, save: save) }
@@ -394,6 +424,12 @@ struct NativeEditableDocument: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .preference(key: RollappCollectionAddAvailableKey.self, value: addAction != nil && canAppendQuestion())
+        .onChange(of: addAction?.wrappedValue) { _, action in
+            guard action == .record, canAppendQuestion() else { return }
+            addAction?.wrappedValue = nil
+            questionRequest = UUID()
+        }
         .onChange(of: scenePhase) { if scenePhase != .active { flush() } }
         .onDisappear(perform: flush)
     }
@@ -431,6 +467,8 @@ private struct NativeDocumentText: View {
     let editable: Bool
     let destination: (String) -> (() -> Void)?
     var uploadImage: NativeProseImageUpload?
+    var requestedQuestion: UUID?
+    var canAppendQuestion: () -> Bool = { false }
     var changeParagraph: (String) -> Void = { _ in }
     var changeAnswer: (String, Int) -> Void = { _, _ in }
     var ended: () -> Void = {}
@@ -439,6 +477,7 @@ private struct NativeDocumentText: View {
         switch content {
         case let .markdown(text):
             NativeProseEditor(source: text, label: title, plainQuote: plainQuote, editable: editable,
+                requestedQuestion: requestedQuestion, canAppendQuestion: canAppendQuestion,
                 destination: destination, uploadImage: uploadImage, changed: changeParagraph, ended: ended)
         case .answers:
             VStack(alignment: .leading, spacing: 24) {

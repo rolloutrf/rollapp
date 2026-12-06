@@ -5,11 +5,17 @@ import Foundation
 struct NativeProseColumns {
     static let marker = "<div data-inline-block=\"true\">"
 
+    static func codeText(_ element: NativeTableHTML.Element) -> String? {
+        guard element.tag == "pre", element.elements.isEmpty else { return nil }
+        return NativeProseHTML.decode(element.body)
+    }
+
     struct Block: Identifiable {
         let id: UUID
         let markdown: String
         let markup: String
         let editable: Bool
+        let codeText: String?
         private let tag: String
         private let opening: String
         private let closing: String
@@ -20,9 +26,19 @@ struct NativeProseColumns {
             opening = element.opening
             closing = element.closing
             markup = element.raw
+            codeText = NativeProseColumns.codeText(element)
             let inline = "<span data-inline-rich>" + element.body + "</span>"
             let prefix = Self.prefix(for: element.tag)
-            if let prefix, element.body.isEmpty || NativeProseLine(prefix + inline, fence: nil).role != .literal {
+            if let codeText {
+                markdown = codeText
+                editable = true
+            } else if NativeProseImage.canonical(element.raw) != nil {
+                markdown = NativeProseImage.blockMarker + element.raw + "</div>"
+                editable = true
+            } else if let list = NativeProseList.parse(element) {
+                markdown = list.source
+                editable = true
+            } else if let prefix, element.body.isEmpty || NativeProseLine(prefix + inline, fence: nil).role != .literal {
                 markdown = element.body.isEmpty ? prefix : prefix + inline
                 editable = true
             } else {
@@ -31,7 +47,8 @@ struct NativeProseColumns {
             }
         }
 
-        private init(id: UUID, markdown: String, markup: String, tag: String, opening: String, closing: String) {
+        private init(id: UUID, markdown: String, markup: String, tag: String, opening: String, closing: String,
+                     codeText: String? = nil) {
             self.id = id
             self.markdown = markdown
             self.markup = markup
@@ -39,33 +56,53 @@ struct NativeProseColumns {
             self.opening = opening
             self.closing = closing
             editable = true
+            self.codeText = codeText
         }
 
-        func changing(_ markdown: String) -> Self? {
+        func changing(_ markdown: String, requiresParagraph: Bool = false) -> Self? {
             guard editable, markdown != self.markdown else { return nil }
+            if codeText != nil {
+                return .init(id: id, markdown: markdown, markup: opening + NativeProseHTML.escape(markdown) + closing,
+                             tag: tag, opening: opening, closing: closing, codeText: markdown)
+            }
             let lines = NativeProseSource(markdown).lines
-            let substantive = lines.filter { !$0.source.isEmpty }
-            let blocks = substantive.isEmpty ? [NativeProseLine("", fence: nil)] : substantive
-            var result = ""
-            for (index, line) in blocks.enumerated() {
+            let substantive = lines.indices.filter { index in
+                if !lines[index].source.isEmpty { return true }
+                return index > 0 && lines[index - 1].image != nil &&
+                    (!lines.indices.contains(index + 1) || lines[index + 1].image == nil)
+            }
+            let blocks = substantive.isEmpty ? [NativeProseLine("", fence: nil)] : substantive.map { lines[$0] }
+            let needsAnchor = requiresParagraph && blocks.first?.role != .body
+            var result = needsAnchor ? opening + closing : ""
+            var keepsBlockStart = !needsAnchor
+            for line in blocks {
+                if let image = line.image {
+                    result += image.cellMarkup
+                    continue
+                }
+                if let list = line.structuredList {
+                    result += list.markup
+                    continue
+                }
                 guard let inline = line.cellInlineHTML() else { return nil }
                 let rendered: String
                 switch line.role {
                 case .body, .literal:
-                    rendered = index == 0 && tag == "p" ? opening + inline + closing : "<p>" + inline + "</p>"
+                    rendered = keepsBlockStart && tag == "p" ? opening + inline + closing : "<p>" + inline + "</p>"
                 case let .heading(level):
                     let heading = "h" + String(level)
-                    rendered = index == 0 && tag == heading ? opening + inline + closing : "<\(heading)>\(inline)</\(heading)>"
+                    rendered = keepsBlockStart && tag == heading ? opening + inline + closing : "<\(heading)>\(inline)</\(heading)>"
                 case .quote:
                     rendered = "<blockquote><p>" + inline + "</p></blockquote>"
                 case .list:
                     rendered = Self.list(line, inline: inline)
                 case let .check(checked):
                     rendered = "<ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"\(checked)\"><p>\(inline)</p></li></ul>"
-                case .table, .image, .columns:
+                case .table, .image, .columns, .structuredList, .divider:
                     return nil
                 }
                 result += rendered
+                keepsBlockStart = false
             }
             return .init(id: id, markdown: markdown, markup: result, tag: tag, opening: opening, closing: closing)
         }
@@ -111,7 +148,7 @@ struct NativeProseColumns {
                 }.joined(separator: "\n")
             }
             if element.tag == "blockquote" {
-                return element.elements.map { "> " + readable($0) }.joined(separator: "\n")
+                return element.elements.map { "> " + readable($0) }.joined(separator: "\n\n")
             }
             if element.tag == "hr" { return "────────" }
             return element.children.map {
