@@ -13,12 +13,12 @@ import { PageActionButton } from "@/components/page-action-button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { fulfillmentLabel, PersonalOfferOperationDialog, readPendingPersonalOffers } from "@/modules/checkout/personal-offer-operation.jsx";
+import { fulfillmentLabel, PersonalOfferIncludedItems, PersonalOfferOperationDialog, readPendingPersonalOffers } from "@/modules/checkout/personal-offer-operation.jsx";
 import { ControlBar } from "@/components/control-bar";
 import { BUSINESS_CATEGORIES, canBusinessAccessSection } from "../../shared/modules/catalog-marketplace/business-accounts.js";
 import { SPHERE_SECTIONS } from "../../shared/modules/access/sphere-sharing.js";
 import { formatRolls } from "../../shared/modules/payments/rolls.js";
-import { publicSpacePath } from "../../shared/modules/profile/profile-links.js";
+import { publicSpacePath, publicWishPath } from "../../shared/modules/profile/profile-links.js";
 import { formatEventDate } from "@/modules/wishlist/wish-form-data.jsx";
 
 export const durations = [["1", "1 час"], ["24", "24 часа"], ["72", "3 дня"], ["168", "7 дней"], ["720", "30 дней"]];
@@ -183,7 +183,7 @@ export function BusinessPersonalOffers({ client = api, user }) {
   </section>;
 }
 
-function OfferCard({ title, attribution, price, itemType, fulfillmentTerms, imageUrl, children }) {
+function OfferCard({ title, attribution, price, itemType, fulfillmentTerms, includedItems, imageUrl, children }) {
   return <article className="relative flex min-w-0 flex-col gap-3 rounded-2xl border p-4">
     <div className="flex min-w-0 items-start gap-4">
       {imageUrl && <img src={imageUrl} alt="" loading="lazy" className="size-20 shrink-0 rounded-xl object-cover" />}
@@ -194,6 +194,7 @@ function OfferCard({ title, attribution, price, itemType, fulfillmentTerms, imag
         <p>{fulfillmentLabel(itemType)}: {fulfillmentTerms || "уточняется у продавца"}</p>
       </div>
     </div>
+    <PersonalOfferIncludedItems items={includedItems} />
     {children}
   </article>;
 }
@@ -325,6 +326,7 @@ export function PersonalOffers({ user, sphere, wishlistSpace, client = api }) {
       const outgoing = offer.business.id === user.id;
       const recovery = pending.find(entry => entry.offer.id === offer.id);
       return <OfferCard key={offer.id} {...offer} price={formatRolls(offer.priceRolls)} attribution={outgoing ? `Для: ${offer.recipient.name}` : offer.business.name}>
+        {!outgoing && offer.wishId && user.username && <Link className="relative z-10 self-start underline" to={publicWishPath(user, offer.wishId)}>К своему желанию</Link>}
         {!expired && offer.status === "active" && <p className="text-muted-foreground">Цена действует до <time dateTime={offer.expiresAt}>{offerExpiryFormat.format(new Date(offer.expiresAt))}</time></p>}
         {recovery ? <ControlBar><Button variant="outline" aria-haspopup="dialog" onClick={(event) => openOperation(event, recovery.offer, recovery.action)}>Открыть проверку</Button></ControlBar>
           : offer.status === "refunded" ? <p role="status">Роллы возвращены</p>

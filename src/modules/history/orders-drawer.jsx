@@ -6,6 +6,7 @@ import { api } from "@/modules/runtime/api.js";
 import { DrawerBack, DrawerContent, DrawerSectionHeader } from "@/components/form-surface";
 import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
+import { fulfillmentLabel, PersonalOfferIncludedItems } from "@/modules/checkout/personal-offer-operation.jsx";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -71,6 +72,10 @@ function OrderCard({ order, product, busy, onRefund, onOpenReceipt }) {
         <span>{fulfillment.pickup}</span><small>{dateFormatter.format(new Date(fulfillment.deliveryOn + "T12:00:00"))}</small>
       </div>
     </section>}
+    {!fulfillment && order.delivery?.personalOfferId && order.delivery.fulfillmentTerms && <div className="col-span-full grid gap-2 wrap-anywhere">
+      <p>{fulfillmentLabel(order.delivery.itemType)}: {order.delivery.fulfillmentTerms}</p>
+      <PersonalOfferIncludedItems items={order.delivery.includedItems} />
+    </div>}
     <ControlBar className="col-span-full flex min-w-0 gap-2" aria-label="Действия заказа" data-order-actions="">
       {!refunded && !order.delivery?.personalOfferId && <Button type="button" variant="outline" className="min-w-0 flex-1" disabled={busy}
         aria-label="Вернуть товар" onClick={() => onRefund(order)}>

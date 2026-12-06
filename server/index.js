@@ -147,7 +147,7 @@ import { canonicalSphereSection, isSphereSection, sphereSectionStorageScope } fr
 import { BUSINESS_CATEGORIES, BUSINESS_OFFER_SPHERES, canBusinessAccessSection } from "../shared/modules/catalog-marketplace/business-accounts.js";
 import { registrationAccountSchema } from "./modules/catalog-marketplace/business-accounts.js";
 import { readBusinessAccessSnapshot } from "./modules/access/business-access.js";
-import { registerBrandOfferConsentRoutes } from "./modules/access/brand-offer-consent.js";
+import { brandOfferScope, registerBrandOfferConsentRoutes } from "./modules/access/brand-offer-consent.js";
 import { wishlistProfileGrant, wishlistWishVisibility } from "./modules/wishlist/wishlist-profile-access.js";
 import { getSmsConfig, sendSms } from "./modules/identification/sms.js";
 import {
@@ -2733,6 +2733,10 @@ app.get("/api/profile/:username", asyncRoute(async (req, res) => {
     query("SELECT COUNT(*) AS count FROM follows WHERE following_id=$1", [owner.id]),
     query("SELECT COUNT(*) AS count FROM follows WHERE follower_id=$1", [owner.id]),
   ]);
+  const canSendWishlistOffer = !isOwner && owner.account_type === "personal" &&
+    req.user?.account_type === "business" && req.user.business_category === "seller" &&
+    Boolean((await query(`SELECT 1 FROM sphere_section_shares WHERE owner_user_id=$1 AND viewer_user_id=$2 AND ${brandOfferScope}`,
+      [owner.id, req.user.id])).rowCount);
   const visibleLists = lists.map((list) => {
     const { shareToken: _shareToken, ...publicList } = list;
     return {
@@ -2745,7 +2749,7 @@ app.get("/api/profile/:username", asyncRoute(async (req, res) => {
     profile: { ...shareUser(owner, addresses), bio: owner.bio, birthday: owner.birthday, wishlistLinks: externalWishlistLinks(owner.wishlist_links) }, lists: visibleLists, wishes,
     ...(isOwner ? { sharedWishes: await getSharedWishes(owner.id) } : {}),
     groups: await getVisibleWishGroups(owner.id, visibleLists, wishes),
-    isOwner, isFollowing: follower, hasWishlistAccess,
+    isOwner, isFollowing: follower, hasWishlistAccess, ...(canSendWishlistOffer && { canSendWishlistOffer: true }),
     followersCount: Number(stats[0].rows[0].count), followingCount: Number(stats[1].rows[0].count),
   });
 }));

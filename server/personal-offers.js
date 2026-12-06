@@ -124,19 +124,22 @@ async function lockPersonalOfferPaymentAccess(client, offer, recipientId, batchC
   const business = users.find((user) => user.id === offer.business_user_id);
   const wishlist = Boolean(offer.wishlist_item_id);
   const item = await lockPersonalOfferItem(client, offer.business_user_id, offer.wishlist_item_id || offer.item_id, wishlist);
-  const directCheckout = wishlist && isBatchCheckout(batchCheckout, {
+  const directCheckout = !offer.targeted_terms && wishlist && isBatchCheckout(batchCheckout, {
     buyerId: recipientId, sellerId: offer.business_user_id, itemId: offer.wishlist_item_id,
     total: Number(offer.price_rolls), key: offer.idempotency_key,
   });
-  if (!business || !item || !personalOfferItemAllowed(business, item, wishlist) ||
-      (!directCheckout && !await lockPersonalOfferPaymentConsent(client, recipientId, business.id, wishlist && item.space))) {
+  const consent = business && item && personalOfferItemAllowed(business, item, wishlist) &&
+    (directCheckout || (offer.targeted_terms ? await lockBrandOfferConsent(client, recipientId, business.id)
+      : await lockPersonalOfferPaymentConsent(client, recipientId, business.id, wishlist && item.space)));
+  if (!consent) {
     throw new RollsError("Предложение больше недоступно", "OFFER_ACCESS_REVOKED", 403);
   }
 }
 
 function readPersonalOfferAvailability(row) {
   const wishlist = Boolean(row.wishlist_item_id);
-  return Boolean(row.current_item_id && row.current_item_live && (row.offer_consent || row.subscribed || (wishlist && row.wishlist_consent)) &&
+  const consent = row.offer_consent || (!row.targeted_terms && (row.subscribed || (wishlist && row.wishlist_consent)));
+  return Boolean(row.current_item_id && row.current_item_live && consent &&
     personalOfferItemAllowed(row, { space: row.current_space, sphere: row.current_sphere }, wishlist));
 }
 
@@ -145,19 +148,21 @@ export function personalOfferStatus(row, available = true) {
     : available ? "active" : "unavailable";
 }
 
-export function personalOfferFromRow(row) {
+export function personalOfferFromRow(row, viewerId) {
   const available = readPersonalOfferAvailability(row);
   return { id: row.id, itemId: row.wishlist_item_id || row.item_id, itemSource: row.wishlist_item_id ? "wishlist" : "marketplace", title: row.item_title,
     priceRolls: Number(row.price_rolls), expiresAt: row.expires_at,
-    fulfillmentTerms: row.fulfillment_terms || "", itemType: row.current_item_type,
-    ...(available && { imageUrl: row.current_item_image_url, description: row.current_item_description }),
+    fulfillmentTerms: row.fulfillment_terms || "", itemType: row.targeted_terms?.itemType || row.current_item_type,
+    ...(row.targeted_terms?.includedItems?.length && { includedItems: row.targeted_terms.includedItems }),
+    ...(viewerId === row.recipient_id && row.targeted_terms?.wishId && row.wish_is_active && { wishId: row.targeted_terms.wishId }),
+    ...(available && { imageUrl: row.current_item_image_url, description: row.targeted_terms ? row.targeted_terms.description : row.current_item_description }),
     createdAt: row.created_at, purchaseId: row.purchase_id,
     status: personalOfferStatus(row, available),
     business: { id: row.business_user_id, name: row.business_name },
     recipient: { id: row.recipient_id, name: row.recipient_name } };
 }
 
-export async function createPersonalOffer(client, businessId, input, { batchCheckout, space, needId } = {}) {
+export async function createPersonalOffer(client, businessId, input, { batchCheckout, space, needId, targeting } = {}) {
   const parsed = createPersonalOfferSchema.safeParse(input);
   if (!parsed.success) throw new RollsError("Укажите получателя, цену и срок от 1 часа до 30 дней", "INVALID_OFFER");
   const data = parsed.data;
@@ -168,7 +173,7 @@ export async function createPersonalOffer(client, businessId, input, { batchChec
   const previous = await client.query("SELECT *, EXTRACT(EPOCH FROM (expires_at-created_at))/3600 AS duration_hours FROM business_personal_offers WHERE business_user_id=$1 AND idempotency_key=$2", [businessId, data.idempotencyKey]);
   if (previous.rowCount) {
     const row = previous.rows[0];
-    if ((data.itemSource === "wishlist" ? row.wishlist_item_id : row.item_id) !== data.itemId || row.recipient_id !== data.recipientId || Number(row.price_rolls) !== data.priceRolls || Number(row.duration_hours) !== data.durationHours || (row.fulfillment_terms || "") !== data.fulfillmentTerms) {
+    if ((data.itemSource === "wishlist" ? row.wishlist_item_id : row.item_id) !== data.itemId || row.recipient_id !== data.recipientId || Number(row.price_rolls) !== data.priceRolls || Number(row.duration_hours) !== data.durationHours || (row.fulfillment_terms || "") !== data.fulfillmentTerms || row.targeted_terms?.fingerprint !== targeting?.fingerprint) {
       throw new RollsError("Ключ уже использован для другого оффера", "IDEMPOTENCY_CONFLICT", 409);
     }
     if (space) {
@@ -190,7 +195,7 @@ export async function createPersonalOffer(client, businessId, input, { batchChec
   // A buyer can explicitly authorize a single batch checkout without sharing
   // their other purchase needs with this seller. Only the server batch command
   // supplies this context after locking and verifying the commitment.
-  const directCheckout = wishlist && isBatchCheckout(batchCheckout, {
+  const directCheckout = !targeting && wishlist && isBatchCheckout(batchCheckout, {
     buyerId: data.recipientId, sellerId: businessId, itemId: data.itemId,
     total: data.priceRolls, key: data.idempotencyKey,
   });
@@ -200,6 +205,7 @@ export async function createPersonalOffer(client, businessId, input, { batchChec
   if (needId && !await lockOpenPurchaseNeed(client.query.bind(client), data.recipientId, needId)) {
     throw new RollsError("Потребность покупателя больше недоступна", "OFFER_NEED_UNAVAILABLE", 409);
   }
+  const targetedTerms = targeting && { ...await targeting.resolve(owner.rows[0]), fingerprint: targeting.fingerprint };
   if (wishlist && !await lockPersonalOfferItem(client, businessId, data.itemId, true)) {
     throw new RollsError("Срок объявления истёк. Опубликуйте его снова", "PRODUCT_NOT_FOUND", 404);
   }
@@ -207,14 +213,19 @@ export async function createPersonalOffer(client, businessId, input, { batchChec
   const values = [id, businessId, data.recipientId, wishlist ? null : data.itemId, item.title, data.priceRolls,
     data.durationHours, data.idempotencyKey, wishlist ? data.itemId : null];
   // Omitted terms keep existing clients compatible with the previous schema.
-  const termsColumn = data.fulfillmentTerms ? ",fulfillment_terms" : "";
-  const termsValue = data.fulfillmentTerms ? ",$10" : "";
-  if (data.fulfillmentTerms) values.push(data.fulfillmentTerms);
+  const termsColumn = data.fulfillmentTerms || targeting ? ",fulfillment_terms" : "";
+  const termsValue = termsColumn ? ",$10" : "";
+  if (termsColumn) values.push(data.fulfillmentTerms);
+  if (targeting) values.push(JSON.stringify(targetedTerms));
   try {
     await client.query(`INSERT INTO business_personal_offers
-      (id,business_user_id,recipient_id,item_id,item_title,price_rolls,created_at,expires_at,idempotency_key,wishlist_item_id${termsColumn})
-      SELECT $1,$2,$3,$4,$5,$6,t,t+($7 * INTERVAL '1 hour'),$8,$9${termsValue} FROM (SELECT clock_timestamp() AS t) now`, values);
+      (id,business_user_id,recipient_id,item_id,item_title,price_rolls,created_at,expires_at,idempotency_key,wishlist_item_id${termsColumn}${targeting ? ",targeted_terms" : ""})
+      SELECT $1,$2,$3,$4,$5,$6,t,t+($7 * INTERVAL '1 hour'),$8,$9${termsValue}${targeting ? ",$11::jsonb" : ""}
+      FROM (SELECT ${targeting ? "transaction_timestamp()" : "clock_timestamp()"} AS t) now`, values);
   } catch (error) {
+    if (targeting && error.code === "42703") {
+      throw new RollsError("Целевые оферы пока недоступны", "TARGETED_OFFERS_UNAVAILABLE", 503);
+    }
     if (data.fulfillmentTerms && error.code === "42703") {
       throw new RollsError("Сохранение срока исполнения пока недоступно", "OFFER_FULFILLMENT_UNAVAILABLE", 503);
     }
@@ -253,6 +264,7 @@ export async function payPersonalOffer(client, recipientId, offerId, { expectedP
     provider: "business", personalOfferId: offer.id, paymentTransactionId: payment.id,
     marketplaceItemId: offer.item_id, wishlistItemId: offer.wishlist_item_id, business: { id: offer.business_user_id },
     ...(offer.fulfillment_terms && { fulfillmentTerms: offer.fulfillment_terms }),
+    ...(offer.targeted_terms && { itemType: offer.targeted_terms.itemType, includedItems: offer.targeted_terms.includedItems }),
   };
   await client.query(`INSERT INTO roll_store_purchases
     (id,user_id,product_id,product_title,amount,idempotency_key,delivery)
@@ -296,6 +308,8 @@ export function registerPersonalOfferRoutes(app, { requireAuth, query, transacti
     const { offset, sphere } = parsed.data;
     const result = await query(`SELECT o.*,b.name AS business_name,r.name AS recipient_name,b.account_type,b.business_category,b.seller_space,
       o.expires_at <= clock_timestamp() AS expired,p.refunded_at,
+      EXISTS (SELECT 1 FROM wishes wish WHERE o.recipient_id=$1 AND wish.user_id=$1 AND wish.status='active'
+        AND wish.id=to_jsonb(o)->'targeted_terms'->>'wishId') AS wish_is_active,
       COALESCE(i.id,w.id) AS current_item_id,i.sphere AS current_sphere,w.space AS current_space,
       COALESCE(i.item_type, CASE WHEN w.space='products' THEN 'product' END) AS current_item_type,
       COALESCE(i.image_url,w.image_url) AS current_item_image_url,COALESCE(i.description,w.description) AS current_item_description,
@@ -314,7 +328,7 @@ export function registerPersonalOfferRoutes(app, { requireAuth, query, transacti
       WHERE (o.recipient_id=$1 OR o.business_user_id=$1)
         AND ($3::text IS NULL OR i.sphere=$3 OR ($3='career' AND i.sphere='contacts'))
       ORDER BY o.created_at DESC,o.id DESC LIMIT 101 OFFSET $2`, [req.user.id, offset, sphere ?? null]);
-    res.json({ offers: result.rows.slice(0, 100).map(personalOfferFromRow), nextOffset: result.rows.length > 100 ? offset + 100 : null });
+    res.json({ offers: result.rows.slice(0, 100).map(row => personalOfferFromRow(row, req.user.id)), nextOffset: result.rows.length > 100 ? offset + 100 : null });
   }));
   app.post("/api/personal-offers", requireAuth, handle(async (req, res) => {
     const offer = await transaction((client) => createPersonalOffer(client, req.user.id, req.body));

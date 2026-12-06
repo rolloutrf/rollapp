@@ -20,6 +20,7 @@ test("personal offers on existing production schema: every test write is rolled 
   const { productionRollsDatabase } = await import("../scripts/rolls-database.mjs");
   const db = await productionRollsDatabase();
   const client = await db.pool.connect();
+  let fixtureAccounts = [];
   try {
     await t.test("exact lookup runs on the configured PostgreSQL in READ ONLY mode", async () => {
       await client.query("BEGIN READ ONLY");
@@ -33,6 +34,7 @@ test("personal offers on existing production schema: every test write is rolled 
     // Never initialize, migrate or backfill the production database for a test.
     await client.query("SELECT id,purchase_id FROM business_personal_offers LIMIT 0");
     const [seller, buyer, other, itemId] = Array.from({ length: 4 }, () => randomUUID());
+    fixtureAccounts = [seller, buyer, other];
     for (const [id, type] of [[seller,"business"],[buyer,"personal"],[other,"personal"]]) {
       await client.query("INSERT INTO users (id,email,username,name,password_hash,account_type) VALUES ($1,$2,$3,'Offer test','unusable',$4)", [id, `${id}@offer-test.invalid`, `offer-${id}`, type]);
       await ensureRollWallet(client, id);
@@ -360,10 +362,14 @@ test("personal offers on existing production schema: every test write is rolled 
           const request=async(path,body,userId=buyer)=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/api${path}`,{method:body?"POST":"GET",headers:{"x-test-user":userId,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});return{status:response.status,body:await response.json()};};
           const terms={buyerId:buyer,priceRolls:40,durationHours:24,idempotencyKey:randomUUID()};
           const path=`/wishlist-business/products/items/${wishlistItem}/recommend`;
+          const targetedPath = `/wishlist-business/products/items/${wishlistItem}/targeted-offers`;
+          const targetedTerms = { recipientIds: [buyer], priceRolls: 40, durationHours: 24,
+            fulfillmentTerms: "Три дня после оплаты", idempotencyKey: randomUUID() };
           const account = (space) => request(`/wishlist-business/${space}/accounts`).then(({ body }) =>
             body.accounts.find(entry => entry.username === `offer-${seller}`));
           await blockBrand();
           assert.deepEqual((await request("/wishlist-business/products/buyers", null, seller)).body.buyers, []);
+          assert.equal((await request(targetedPath, targetedTerms, seller)).body.code, "OFFER_CONSENT_REQUIRED");
           const grantOnly = await request(path, terms, seller);
           assert.equal(grantOnly.status, 403);
           assert.equal(grantOnly.body.code, "OFFER_CONSENT_REQUIRED");
@@ -425,6 +431,17 @@ test("personal offers on existing production schema: every test write is rolled 
           await allowBrand();
           const buyers = await request('/wishlist-business/products/buyers',null,seller);
           assert.deepEqual(buyers.body.buyers.map(person => person.id), [buyer]);
+          const exactSearch = `/wishlist-business/products/buyers?search=${encodeURIComponent(`@OFFER-${buyer}`)}`;
+          const { body: { buyers: matching } } = await request(exactSearch, null, seller);
+          assert.deepEqual(matching.map(({ id }) => id), [buyer]);
+          assert.deepEqual(Object.keys(matching[0]).sort(), ["id", "name", "username"]);
+          assert.deepEqual((await request(`/wishlist-business/products/buyers?search=offer-${other}`, null, seller)).body.buyers, []);
+          assert.equal((await request(exactSearch, null, other)).status, 403);
+          const privateWish = randomUUID();
+          await client.query("INSERT INTO wishes(id,user_id,title,space,privacy) VALUES($1,$2,'Private console','products','private')", [privateWish, buyer]);
+          const hiddenOffer = await request(targetedPath, { ...targetedTerms, wishId: privateWish }, seller);
+          assert.equal(hiddenOffer.status, 409);
+          assert.equal(hiddenOffer.body.code, "OFFER_WISH_UNAVAILABLE");
           const paid=await request(`/personal-offers/${paymentId}/pay`,{});assert.equal(paid.status,201,JSON.stringify(paid.body));
           assert.equal((await request(`/personal-offers/${paymentId}/pay`,{})).status,200);
           assert.equal((await client.query("SELECT balance::text FROM roll_wallets WHERE user_id=$1",[buyer])).rows[0].balance,'60');
@@ -434,6 +451,98 @@ test("personal offers on existing production schema: every test write is rolled 
           const subscribed = await request(path, {...terms, idempotencyKey: randomUUID()},seller);
           assert.equal(subscribed.status,200);
         } finally { await client.query("ROLLBACK TO SAVEPOINT wishlist_checkout"); }
+        const { rows: [{ ready: targetedReady }] } = await client.query(`
+          SELECT count(*)=2 AS ready FROM pg_attribute WHERE NOT attisdropped AND
+            ((attrelid='wishlist_business_items'::regclass AND attname='offer_configuration') OR
+             (attrelid='business_personal_offers'::regclass AND attname='targeted_terms'))`);
+        await http.test("targeted single and group sends persist in each recipient's private offers feed", {
+          skip: targetedReady ? false : "Separate authorized targeted-offer migration is required",
+        }, async () => {
+          await client.query("SAVEPOINT targeted_offer");
+          try {
+            await client.query("UPDATE users SET business_category='seller',seller_space='products' WHERE id=$1", [seller]);
+            await client.query("INSERT INTO wishlist_business_pages(business_user_id,space,title,published) VALUES($1,'products','Seller page',TRUE)", [seller]);
+            const [mainId, addonId, wishId] = Array.from({ length: 3 }, () => randomUUID());
+            await client.query(`INSERT INTO wishlist_business_items(id,business_user_id,space,title,price,offer_configuration)
+              VALUES($1,$2,'products','Console','52 000 RUB',$3::jsonb),($4,$2,'products','Setup','',$5::jsonb)`,
+            [mainId, seller, JSON.stringify({ itemType: "product", addonIds: [addonId] }), addonId, JSON.stringify({ itemType: "service", addonIds: [] })]);
+            await client.query("INSERT INTO wishes(id,user_id,title,space,privacy) VALUES($1,$2,'Private console','products','private')", [wishId, buyer]);
+            const request = async (path, actor, body) => {
+              const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+                method: body ? "POST" : "GET", headers: { "x-test-user": actor, "Content-Type": "application/json" },
+                ...(body && { body: JSON.stringify(body) }),
+              });
+              return { status: response.status, body: await response.json() };
+            };
+            const path = `/wishlist-business/products/items/${mainId}/targeted-offers`;
+            const list = async actor => {
+              const { status, body } = await request("/personal-offers", actor);
+              assert.equal(status, 200, JSON.stringify(body));
+              return body.offers.filter(offer => offer.itemId === mainId);
+            };
+            const [consenting, blocked] = [buyer, other].sort();
+            await client.query("DELETE FROM sphere_section_shares WHERE viewer_user_id=$1 AND owner_user_id=ANY($2::text[]) AND sphere='brand-offers'", [seller, [buyer, other]]);
+            const grant = person => client.query("INSERT INTO sphere_section_shares(owner_user_id,viewer_user_id,sphere,section) VALUES($1,$2,'brand-offers','needs')", [person, seller]);
+            await grant(consenting);
+            const terms = { recipientIds: [buyer, other], addonIds: [addonId], priceRolls: 1, durationHours: 24,
+              fulfillmentTerms: "Три дня после оплаты", idempotencyKey: randomUUID() };
+            assert.equal((await request(path, seller, terms)).body.code, "OFFER_CONSENT_REQUIRED");
+            assert.deepEqual(await list(seller), [], "The first insert must roll back when a later recipient is ineligible");
+            await grant(blocked);
+            assert.deepEqual(await request(path, seller, terms), { status: 201, body: { sent: true, count: 2, alreadySent: false } });
+            assert.deepEqual(await request(path, seller, { ...terms, recipientIds: [other, buyer] }),
+              { status: 200, body: { sent: true, count: 2, alreadySent: true } });
+            assert.equal((await request(path, seller, { ...terms, recipientIds: [buyer] })).body.code, "IDEMPOTENCY_CONFLICT");
+            const mineOffers = await list(buyer);
+            const theirOffers = await list(other);
+            assert.equal(mineOffers.length, 1);
+            assert.equal(theirOffers.length, 1);
+            const [mine] = mineOffers;
+            const [theirs] = theirOffers;
+            assert.equal(mine.recipient.id, buyer);
+            assert.equal(theirs.recipient.id, other);
+            assert.notEqual(mine.id, theirs.id);
+            assert.equal(mine.expiresAt, theirs.expiresAt);
+            assert.deepEqual(mine.includedItems, [{ title: "Setup", itemType: "service" }]);
+            assert.deepEqual(theirs.includedItems, mine.includedItems);
+            assert.equal(mine.status, "active");
+            assert.equal(theirs.status, "active");
+            assert.equal((await request(`/personal-offers/${mine.id}/pay`, other, {})).status, 404);
+            const single = { ...terms, recipientIds: [buyer], priceRolls: 52_000, durationHours: 48, idempotencyKey: randomUUID() };
+            assert.deepEqual(await request(path, seller, single), { status: 201, body: { sent: true, count: 1, alreadySent: false } });
+            const buyerAfterSingle = await list(buyer);
+            assert.equal(buyerAfterSingle.length, 2);
+            const individual = buyerAfterSingle.find(offer => offer.id !== mine.id);
+            assert.equal(individual.recipient.id, buyer);
+            assert.equal(individual.priceRolls, single.priceRolls);
+            assert.equal(individual.fulfillmentTerms, single.fulfillmentTerms);
+            assert.equal(Date.parse(individual.expiresAt) - Date.parse(individual.createdAt), 48 * 60 * 60 * 1000);
+            assert.deepEqual(individual.includedItems, mine.includedItems);
+            assert.deepEqual((await list(other)).map(offer => offer.id), [theirs.id]);
+            const targeted = { ...terms, wishId, recipientIds: [buyer], idempotencyKey: randomUUID() };
+            assert.equal((await request(path, seller, targeted)).body.code, "OFFER_WISH_UNAVAILABLE");
+            await client.query("INSERT INTO sphere_section_shares(owner_user_id,viewer_user_id,sphere,section) VALUES($1,$2,'wishlist','products')", [buyer, seller]);
+            assert.equal((await request(path, seller, targeted)).status, 201);
+            const buyerAfterWish = await list(buyer);
+            assert.equal(buyerAfterWish.length, 3);
+            assert.equal(buyerAfterWish.filter(offer => offer.wishId === wishId).length, 1);
+            assert((await list(seller)).every(offer => !offer.wishId));
+            assert((await list(other)).every(offer => !offer.wishId));
+            await client.query("UPDATE wishlist_business_items SET title='Edited setup' WHERE id=$1", [addonId]);
+            await blockBrand();
+            const payPath = `/personal-offers/${mine.id}/pay`;
+            assert.equal((await request(payPath, buyer, {})).body.code, "OFFER_ACCESS_REVOKED");
+            await allowBrand();
+            const paid = await request(payPath, buyer, {});
+            assert.equal(paid.status, 201, JSON.stringify(paid.body));
+            const { orders: [order] } = await readRollOrders(client, buyer, { orderId: paid.body.purchase.id });
+            assert.deepEqual(order.delivery.includedItems, mine.includedItems);
+            assert.equal(order.delivery.fulfillmentTerms, terms.fulfillmentTerms);
+          } finally {
+            await client.query("ROLLBACK TO SAVEPOINT targeted_offer");
+            await client.query("RELEASE SAVEPOINT targeted_offer");
+          }
+        });
         await http.test("business listings share a publication limit across spaces and expire without a write", async () => {
           await client.query("SAVEPOINT listing_publication");
           try {
@@ -515,5 +624,21 @@ test("personal offers on existing production schema: every test write is rolled 
       await reject(() => payPersonalOffer(client, buyer, costly.id), "INSUFFICIENT_ROLLS");
       assert.equal((await client.query("SELECT count(*)::int AS count FROM roll_store_purchases WHERE user_id=$1", [buyer])).rows[0].count, 1);
     });
-  } finally { await client.query("ROLLBACK"); client.release(); await db.pool.end(); }
+  } finally {
+    try {
+      await client.query("ROLLBACK");
+      if (fixtureAccounts.length) await t.test("rolled-back accounts, offers, listings and orders are absent", async () => {
+        await client.query("BEGIN READ ONLY");
+        try {
+          const { rows: [remaining] } = await client.query(`
+            SELECT
+              (SELECT count(*)::int FROM users WHERE id=ANY($1::text[])) AS accounts,
+              (SELECT count(*)::int FROM business_personal_offers WHERE business_user_id=ANY($1::text[]) OR recipient_id=ANY($1::text[])) AS offers,
+              (SELECT count(*)::int FROM wishlist_business_items WHERE business_user_id=ANY($1::text[])) AS listings,
+              (SELECT count(*)::int FROM roll_store_purchases WHERE user_id=ANY($1::text[])) AS orders`, [fixtureAccounts]);
+          assert.deepEqual(remaining, { accounts: 0, offers: 0, listings: 0, orders: 0 });
+        } finally { await client.query("ROLLBACK"); }
+      });
+    } finally { client.release(); await db.pool.end(); }
+  }
 });

@@ -865,7 +865,7 @@ for (const component of ["Drawer", "DrawerContent", "DrawerHeader"]) {
 }
 assert(/const Title = screen \? "h1" : DrawerTitle/.test(primaryWishDetailsDialog) && /const Description = screen \? "p" : DrawerDescription/.test(primaryWishDetailsDialog), "Wish details must use semantic page titles on mobile and Drawer semantics on desktop");
 assert(/const ActionBar = screen \? ContentPageActions : DrawerFooter/.test(primaryWishDetailsDialog), "WishDetailsModal must use page actions on routes and the shared footer in drawers");
-assert(/\{detailsContent\}\s*\{renderActions\(\)\}\s*<\/DrawerContent>/.test(primaryWishDetailsDialog), "WishDetailsModal drawer actions must stay outside the scrolling body");
+assert(/\{detailsContent\}\s*\{renderActions\(primaryAction\)\}\s*<\/DrawerContent>/.test(primaryWishDetailsDialog), "WishDetailsModal drawer actions must stay outside the scrolling body");
 const wishActionsTag = primaryWishDetailsDialog.match(/<ActionBar\b[^>]*data-slot="wish-actions"[^>]*>/)?.[0] || "";
 for (const className of ["flex", "w-full", "max-w-(--layout-compact-width)", "flex-nowrap", "gap-2"]) {
   assert(wishActionsTag.includes(className), `WishDetailsModal action group is missing ${className}`);
@@ -874,8 +874,8 @@ assert(/role="group"/.test(wishActionsTag) && /aria-label="Действия с �
 assert(!/(?:border-t|bg-muted\/50|p-4|rounded-b-xl|-mx-4|-mb-4)/.test(wishActionsTag), "WishDetailsModal action group must not restore footer chrome");
 const activeGuestNotice = '{!owner && !sharedBy && wish.status === "active" && <Alert';
 assert(
-  primaryWishDetailsDialog.indexOf("wish-buy-action") < primaryWishDetailsDialog.indexOf("{screen && !marketplacePrimary && renderActions()}")
-    && primaryWishDetailsDialog.indexOf("{screen && !marketplacePrimary && renderActions()}") < primaryWishDetailsDialog.indexOf(activeGuestNotice),
+  primaryWishDetailsDialog.indexOf("wish-buy-action") < primaryWishDetailsDialog.indexOf("{screen && renderActions(primaryAction)}")
+    && primaryWishDetailsDialog.indexOf("{screen && renderActions(primaryAction)}") < primaryWishDetailsDialog.indexOf(activeGuestNotice),
   "WishDetailsModal page actions must follow the buy action and precede the guest notice",
 );
 assert(primaryWishDetailsDialog.includes(activeGuestNotice), "WishDetailsModal must not ask visitors to reserve fulfilled wishes");
@@ -901,7 +901,7 @@ const quickListPickerStart = primaryWishDetailsDialog.indexOf(quickListPickerId)
 const quickListPickerTag = quickListPickerStart < 0 ? "" : primaryWishDetailsDialog.slice(quickListPickerStart, primaryWishDetailsDialog.indexOf(">", quickListPickerStart) + 1);
 assert(quickListPickerTag && !/\bw-64\b/.test(quickListPickerTag), "WishDetails quick-list popup must not override the trigger-width primitive with a fixed width");
 assert(/\bmax-w-\(--available-width\)/.test(quickListPickerTag), "WishDetails quick-list popup must stay inside the Base UI available width");
-assert((primaryWishDetailsDialog.match(/max-w-\(--layout-compact-width\)/g) || []).length === 8, "WishDetailsModal must align all eight content sections to the 448px shadcn rail");
+assert((primaryWishDetailsDialog.match(/max-w-\(--layout-compact-width\)/g) || []).length === 9, "WishDetailsModal must align its content and targeted offer action to the 448px shadcn rail");
 assert(!/max-w-\[35rem\]/.test(primaryWishDetailsDialog), "WishDetailsModal must not restore the oversized 560px content rail");
 assert(!/(?:^|\s)(?:h-dvh|max-h-none|w-screen|top-0|left-0|translate-x-0|translate-y-0|auto-rows-max|max-w-none|sm:max-w-none|data-\[swipe-direction=down\]:rounded-t-none|data-\[swipe-direction=down\]:border-t-0)(?:\s|$)/.test(primaryWishDetailsContentTag), "WishDetailsModal must stay a native side drawer without fullscreen or Dialog positioning overrides");
 const wishDetailsDrawerTag = primaryWishDetailsDialog.match(/<Drawer\b[^>]*>/)?.[0] || "";

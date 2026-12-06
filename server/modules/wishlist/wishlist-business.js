@@ -6,6 +6,7 @@ import { WISHLIST_LISTING_LIMIT, WISHLIST_SPACE_IDS, WISH_SALE_SPACES, canManage
 import { brandOfferScope } from "../access/brand-offer-consent.js";
 import { isWishLinkedSaleId, wishLinkedSalePattern, wishSaleIdForWish, wishSalePrefix, wishSaleSourceByItemId } from "./wish-sales.js";
 import { activeWishlistListing, hasFreeListingSlot, listingExpiresAt } from "./listing-publication.js";
+import { assertOfferAddons, createWishlistTargetedOffers, offerConfigurationSchema, targetedOfferSchema } from "./wishlist-targeted-offers.js";
 
 const spacesSql = WISHLIST_SPACE_IDS.map(id => `'${id}'`).join(",");
 // Explicit additive migration only; never invoked by runtime startup.
@@ -62,8 +63,8 @@ const itemSchema = z.object({
  brand: z.string().trim().max(100).default(""), imageUrl: z.union([z.literal(""), uploadedImage]).default(""),
  actionUrl: webUrl.default(""), price: z.string().trim().max(80).default(""), active: z.boolean().default(true),
 }).strict();
-const createItemSchema = itemSchema.extend({ requestId: z.uuid().optional() });
-const updateItemSchema = itemSchema.extend({ republish: z.boolean().optional() });
+const createItemSchema = itemSchema.extend({ requestId: z.uuid().optional(), offerConfiguration: offerConfigurationSchema.optional() });
+const updateItemSchema = itemSchema.extend({ republish: z.boolean().optional(), offerConfiguration: offerConfigurationSchema.optional() });
 const wishIdSchema = z.string().min(1).max(200);
 const saleFields = itemSchema.extend({ active: z.boolean() });
 const createSaleSchema = z.union([
@@ -92,6 +93,10 @@ const cleanSale = (row, sources) => {
   const source = sources.get(row.id);
   return { ...clean(row), ...(source ? { sourceWishId: source.wishId, sold: source.sold } : {}) };
 };
+const cleanOwnerItem = row => ({
+  ...clean(row),
+  ...(row.offer_configuration?.itemType && { offerConfiguration: row.offer_configuration }),
+});
 const fail = (res, status, error) => res.status(status).json({ error });
 const wishSaleSpaceError = "Исполненное желание можно выставить на продажу в разделах «Товары», «Транспорт» и «Пространство»";
 
@@ -176,7 +181,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
  app.get(`${base}/page`,requireAuth,scope,seller,route(async(req,res) => {
    const page = await query("SELECT title,description,published FROM wishlist_business_pages WHERE business_user_id=$1 AND space=$2",[req.user.id,req.params.space]);
    const items = await query(`${itemSelect} WHERE i.business_user_id=$1 AND i.space=$2 ORDER BY i.created_at DESC,i.id`,[req.user.id,req.params.space]);
-   res.json({page:page.rows[0] || {title:req.user.name,description:"",published:false},items:items.rows.map(clean)});
+   res.json({page:page.rows[0] || {title:req.user.name,description:"",published:false},items:items.rows.map(cleanOwnerItem)});
  }));
  app.get(`${base}/sales`, requireAuth, scope, saleOwner, route(async (req, res) => {
    const { space } = req.params;
@@ -210,6 +215,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    const parsed = (editing ? updateItemSchema : sale ? createSaleSchema : createItemSchema).safeParse(req.body);
    if (!parsed.success) return fail(res, 400, "Проверьте поля карточки");
    const input = parsed.data;
+   if (sale && input.offerConfiguration) return fail(res, 400, "Комплект настраивается на витрине продавца");
    const { wishId, requestId } = input;
    const id = req.params.itemId || (sale
      ? wishId ? wishSaleIdForWish(wishId) : manualSaleId(req.user.id, req.params.space, requestId)
@@ -235,7 +241,7 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
      if (editing && !current) return null;
      if (requestId || wishId) {
        const existing = await readItem();
-       if (existing) return { item: clean(existing), replayed: true };
+       if (existing) return { item: cleanOwnerItem(existing), replayed: true };
      }
      if (editing && input.active && isWishLinkedSaleId(id)) {
        const candidates = await client.query("SELECT id FROM wishes WHERE user_id=$1 AND status='fulfilled'", [req.user.id]);
@@ -274,8 +280,18 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
          WHERE business_user_id=$1 AND space=$2`, pageKey);
      }
      if (editing && !saved.rowCount) return null;
+     if (saved.rowCount && input.offerConfiguration) {
+       try {
+         await assertOfferAddons(client, req.user.id, id, req.params.space, input.offerConfiguration.addonIds);
+         await client.query("UPDATE wishlist_business_items SET offer_configuration=$4::jsonb WHERE id=$1 AND business_user_id=$2 AND space=$3",
+           [...itemKey, JSON.stringify(input.offerConfiguration)]);
+       } catch (error) {
+         if (error.code === "42703") throw new RollsError("Настройка комплекта пока недоступна", "TARGETED_OFFERS_UNAVAILABLE", 503);
+         throw error;
+       }
+     }
      const item = await readItem();
-     if (item) return { item: clean(item), replayed: !saved.rowCount };
+     if (item) return { item: cleanOwnerItem(item), replayed: !saved.rowCount };
      if (wishId) throw new RollsError("Желание уже добавлено в продажи в другом разделе", "wish_sale_exists", 409);
      return null;
    });
@@ -328,14 +344,28 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    res.json(outcome);
  }));
  app.get(`${base}/buyers`,requireAuth,scope,seller,route(async(req,res) => {
+   const search = String(req.query.search || "").trim().replace(/^@/, "").slice(0, 80).toLowerCase();
    const result = await query(
      `SELECT u.id,u.name,u.username FROM sphere_section_shares s
       JOIN users u ON u.id=s.owner_user_id AND u.account_type='personal'
       WHERE s.viewer_user_id=$1 AND ${brandOfferScope}
+        AND ($2='' OR strpos(lower(u.name),$2)>0 OR strpos(lower(u.username),$2)>0)
       ORDER BY u.name,u.id LIMIT 200`,
-     [req.user.id],
+     [req.user.id, search],
    );
    res.set("Cache-Control", "private, no-store").json({buyers:result.rows});
+ }));
+ app.post(`${base}/items/:itemId/targeted-offers`, requireAuth, scope, seller, route(async (req, res) => {
+   const parsed = targetedOfferSchema.safeParse(req.body);
+   if (!parsed.success) return fail(res, 400, "Проверьте получателей, состав и условия офера");
+   try {
+     const result = await transaction(client =>
+       createWishlistTargetedOffers(client, req.user.id, req.params.space, req.params.itemId, parsed.data));
+     res.status(result.alreadySent ? 200 : 201).json(result);
+   } catch (error) {
+     if (error.code === "42703") throw new RollsError("Целевые оферы пока недоступны", "TARGETED_OFFERS_UNAVAILABLE", 503);
+     throw error;
+   }
  }));
  app.post(`${base}/items/:itemId/recommend`,requireAuth,scope,seller,route(async(req,res) => {
    const parsed=z.object({buyerId:z.string().min(1).max(100),needId:z.string().trim().min(1).max(200).optional(),priceRolls:z.number().int().min(1).max(1000000),durationHours:z.number().int().min(1).max(720),fulfillmentTerms:personalOfferFulfillmentSchema,idempotencyKey:z.string().uuid()}).strict().safeParse(req.body);

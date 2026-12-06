@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { createPersonalOfferSchema, createPersonalOffer, payPersonalOffer, personalOfferFromRow } from "./personal-offers.js";
+import { createWishlistTargetedOffers, targetedOfferSchema } from "./modules/wishlist/wishlist-targeted-offers.js";
 
 const input = () => ({ itemId: "item", recipientId: "buyer", priceRolls: 50, durationHours: 24, idempotencyKey: randomUUID() });
 function scripted(steps) {
@@ -80,6 +81,66 @@ test("status keeps paid and expired history when payment access changes", () => 
   assert.equal(personalOfferFromRow({ ...unpaid, subscribed: true, current_item_live: false }).status, "unavailable");
   assert.equal(personalOfferFromRow({ ...unpaid, subscribed: true, business_category: "doctor" }).status, "unavailable");
   assert.equal(personalOfferFromRow(row).idempotencyKey, undefined);
+});
+
+test("targeted offers validate a single wish owner, unique recipients and a delivery promise", () => {
+  const { itemId, recipientId, ...terms } = input();
+  const group = { ...terms, recipientIds: [recipientId, "another"], fulfillmentTerms: "Три дня" };
+  assert(targetedOfferSchema.safeParse(group).success);
+  for (const invalid of [{ recipientIds: [recipientId, recipientId] }, { recipientIds: [] }, { wishId: "wish" }, { fulfillmentTerms: " " }, { addonIds: ["same", "same"] }]) {
+    assert(!targetedOfferSchema.safeParse({ ...group, ...invalid }).success);
+  }
+  assert(!targetedOfferSchema.safeParse({ ...group, recipientIds: [recipientId], wishId: "wish", needId: "need" }).success);
+  assert(targetedOfferSchema.safeParse({ ...group, recipientIds: [recipientId], wishId: "wish" }).success);
+});
+
+test("a group creates one private offer per recipient with an identical frozen package and a shared expiry", async () => {
+  const seller = { id: "seller", account_type: "business", business_category: "seller", seller_space: "products" };
+  const item = { id: "item", space: "products", title: "Console" };
+  const steps = (buyer, resolveSteps = []) => [
+    [/account_type='business'/, [seller]], [/idempotency_key/, []], [/JOIN wishlist_business_pages/, [item]],
+    [/account_type='personal'/, [{ id: buyer }]], [/brand-offers.*FOR SHARE/s, [{ one: 1 }]],
+    ...resolveSteps, [/JOIN wishlist_business_pages/, [item]], [/INSERT INTO business_personal_offers.*targeted_terms.*transaction_timestamp/s, []],
+  ];
+  const client = scripted([...steps("buyer-a", [
+    [/SELECT offer_configuration/, [{ offer_configuration: { itemType: "product", addonIds: ["setup"] } }]],
+    [/i.id=ANY.*FOR SHARE/s, [{ id: "setup", title: "Setup", offer_configuration: { itemType: "service" } }]],
+  ]), ...steps("buyer-b")]);
+  const data = targetedOfferSchema.parse({ recipientIds: ["buyer-b", "buyer-a"], addonIds: ["setup"],
+    priceRolls: 50, durationHours: 72, fulfillmentTerms: "После оплаты", idempotencyKey: randomUUID() });
+  assert.deepEqual(await createWishlistTargetedOffers(client, "seller", "products", item.id, data), { sent: true, count: 2, alreadySent: false });
+  const writes = client.calls.filter(({ sql }) => sql.includes("INSERT INTO business_personal_offers")).map(({ params }) => params);
+  assert.deepEqual(writes.map(values => values[2]), ["buyer-a", "buyer-b"]);
+  assert.notEqual(writes[0][7], writes[1][7]);
+  assert.equal(writes[0][10], writes[1][10]);
+  const frozen = JSON.parse(writes[0][10]);
+  assert.deepEqual(frozen.includedItems, [{ title: "Setup", itemType: "service" }]);
+  assert.equal(writes[0][9], "После оплаты");
+  client.done();
+  const previous = writes.map(params => ({
+    id: params[0], recipient_id: params[2], wishlist_item_id: item.id, price_rolls: "50",
+    duration_hours: "72", fulfillment_terms: params[9], targeted_terms: frozen,
+  }));
+  const retry = scripted(previous.flatMap(row => [[/FOR UPDATE/, [seller]], [/idempotency_key/, [row]], [/space=\$3/, [item]]]));
+  assert.deepEqual(await createWishlistTargetedOffers(retry, "seller", "products", item.id, data), { sent: true, count: 2, alreadySent: true });
+  retry.done();
+  const changed = scripted([[/FOR UPDATE/, [seller]], [/idempotency_key/, [previous[0]]]]);
+  await reject(createWishlistTargetedOffers(changed, "seller", "products", item.id, { ...data, recipientIds: ["buyer-a"] }), "IDEMPOTENCY_CONFLICT");
+  changed.done();
+});
+
+test("a new targeted invoice loses payment access on revocation and exposes the wish link only to its owner", () => {
+  const row = { id: randomUUID(), price_rolls: 52, wishlist_item_id: "console", recipient_id: "buyer",
+    current_item_id: "console", current_item_live: true, current_space: "products", account_type: "business",
+    business_category: "seller", subscribed: true, wishlist_consent: true, wish_is_active: true,
+    targeted_terms: { itemType: "product", wishId: "wish", fingerprint: "internal", includedItems: [{ title: "Setup", itemType: "service" }] } };
+  assert.equal(personalOfferFromRow(row, "buyer").status, "unavailable");
+  assert.equal(personalOfferFromRow(row, "seller").wishId, undefined);
+  assert.equal(personalOfferFromRow(row, "buyer").wishId, "wish");
+  const active = personalOfferFromRow({ ...row, offer_consent: true }, "buyer");
+  assert.equal(active.status, "active");
+  assert.deepEqual(active.includedItems, row.targeted_terms.includedItems);
+  assert(!JSON.stringify(active).includes("fingerprint"));
 });
 
 test("expired offers fail before any wallet operation", async () => {

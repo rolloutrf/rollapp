@@ -4,7 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { BusinessAccessPage, SessionContext, ToastContext } from "../../src/App.jsx?personal-offers-test-export";
 import App from "../../src/App.jsx";
 import { MobileFormPages } from "../../src/components/mobile-form-pages";
-import { WishlistBusinessManager } from "../../src/modules/wishlist/wishlist-business.jsx";
+import { WishlistBusinessManager, WishSalesPage } from "../../src/modules/wishlist/wishlist-business.jsx";
 import { RollsWallet } from "../../src/modules/payments/rolls-wallet.jsx";
 import { APP_WISH_OFFERS_PATH } from "../../src/modules/shell/app-routing.js";
 import { api } from "../../src/modules/runtime/api.js";
@@ -19,6 +19,8 @@ const scenario = params.get("case");
 if (params.get("theme") === "light") document.documentElement.classList.remove("dark");
 const catalog = scenario === "sphere-catalog";
 const wishlistBuyerScenario = scenario === "wishlist-buyer" || scenario === "wishlist-recorded";
+const fromWish = scenario === "target-wish" || scenario === "target-wish-without-consent";
+const fromSales = scenario === "target-sales";
 const offersRoute = params.get("surface") === "offers" || wishlistBuyerScenario;
 const sphere = params.get("sphere") || "health";
 const section = { health: "sport", career: "contacts", identity: "identity-reports", education: "courses" }[sphere];
@@ -43,12 +45,17 @@ function persistFixture() {
   if (recording) sessionStorage.setItem(fixtureKey, JSON.stringify({ paid, refunded, calls: window.offerCalls, checks: window.offerChecks }));
 }
 const rollbackError = (message, code) => Object.assign(new Error(message), { status: 409, code });
-const wishlistItem = { id:"wishlist-item",title:"Wishlist товар",description:"Описание товара",price:"999 RUB",active:true,brand:"Бренд",business:{id:"seller",name:"Продавец",username:"seller",pageTitle:"Магазин"} };
+const wishlistItem = { id:"wishlist-item",space:"products",title:"Wishlist товар",description:"Описание товара",price:"999 RUB",active:true,brand:"Бренд",business:{id:"seller",name:"Продавец",username:"seller",pageTitle:"Магазин"} };
 const expiredListing = { ...wishlistItem, id: "expired-listing", title: "Объявление с истёкшим сроком", active: false, publicationExpiresAt: new Date(0).toISOString() };
+const addon = { ...wishlistItem, id: "addon", title: "Настройка приставки", offerConfiguration: { itemType: "service", addonIds: [] } };
+const kit = { ...wishlistItem, publicationExpiresAt: base.expiresAt, offerConfiguration: { itemType: "product", addonIds: [addon.id] } };
+const buyerProfile = { id: "buyer", name: "Михаил", username: "buyer", accountType: "personal" };
+const buyerWish = { id: "target-wish", title: "Sony PlayStation", status: "active", space: "products", listIds: [], reservationCount: 0 };
 let publicationFailed = false;
 const deliveryTerms = "В течение 3 дней после оплаты";
 const wishlistOffer = { ...base, id: "wishlist-invoice", itemId: wishlistItem.id, title: wishlistItem.title,
-  priceRolls: 75, itemType: "product", fulfillmentTerms: deliveryTerms, business: wishlistItem.business };
+  priceRolls: 75, itemType: "product", fulfillmentTerms: deliveryTerms, business: wishlistItem.business,
+  includedItems: [{ title: addon.title, itemType: "service" }] };
 const recommendation = { ...wishlistItem, id: "legacy-item", offerId: "legacy-offer", title: "Рекомендация продавца" };
 const client = {
   async get(path) {
@@ -61,10 +68,13 @@ const client = {
       return { purchase: recorded ? { id: "purchase", offerId, priceRolls: offerId === "wishlist-invoice" ? 75 : 50,
         businessId: "seller", recipientId: "buyer", refundedAt: action === "refund" ? base.expiresAt : null } : null };
     }
-    if (catalog || offersRoute) {
+    if (catalog || offersRoute || fromWish) {
       if (path === "/me") return { user: { ...user, canDiscoverSpheres: true } };
       if (path.startsWith("/sphere-shares/context?")) return { isOwner: true, owner: user, requests: [], people: [] };
     }
+    if (fromWish && path === "/profile/buyer") return {
+      profile: buyerProfile, wishes: [buyerWish], lists: [], groups: [], canSendWishlistOffer: scenario === "target-wish",
+    };
     if (catalog) {
       if (path === `/business-catalog/${sphere}`) return { accounts: [{ username: "brand", name: "Партнёр сферы", offerConsent: subscribed }] };
       if (path === `/personal-offers?sphere=${sphere}`) return { offers: subscribed ? [{ ...base, id: "brand-offer", title: "Предложение партнёра", status: "active" }] : [] };
@@ -77,10 +87,14 @@ const client = {
     if (path === "/personal-offers/recipients/buyer/needs") return {
       needs: [{ id: "open-need", title: "Нужна настольная лампа", criteria: "Тёплый свет", neededBy: "2026-12-01" }],
     };
-    if(path.endsWith("/buyers"))return {buyers:[{id:"buyer",name:"Получатель",username:"buyer"}]};
+    if(path.includes("/buyers")) return { buyers: [
+      { id: "buyer", name: "Получатель", username: "buyer" },
+      { id: "second", name: "Второй покупатель", username: "second" },
+    ] };
     if (path.startsWith("/wishlist-business/")) {
+      if (fromSales && path.endsWith("/sales")) return { items: [kit], editor: null };
       if (path.endsWith("/page")) return { page: { title: "Магазин", description: "", published: true },
-        items: scenario === "wishlist-manager" ? [{ ...wishlistItem, publicationExpiresAt: base.expiresAt }, expiredListing] : [wishlistItem] };
+        items: scenario === "wishlist-manager" || fromWish || fromSales ? [kit, expiredListing, addon] : [wishlistItem] };
       const position = { ...wishlistItem, personalOffer: { ...wishlistOffer, status: paid ? "paid" : "active" } };
       return { items: offersRoute && !scenario ? [position, recommendation] : [position] };
     }
@@ -118,6 +132,10 @@ const client = {
     return { offers };
   },
   async patch(path, body) {
+    if (path === "/wishlist-business/products/items/wishlist-item") {
+      window.offerCalls.push({ path, body });
+      return { item: { ...kit, ...body } };
+    }
     if (path !== "/wishlist-business/products/items/expired-listing") throw new Error(`Unexpected PATCH ${path}`);
     window.offerCalls.push({ path, body });
     if (!publicationFailed) {
@@ -143,7 +161,10 @@ const client = {
       subscribed = body.granted;
       return { granted: subscribed };
     }
-    if(path.startsWith("/wishlist-business/")){if(!creationFailed){creationFailed=true;throw new Error("Повторите рекомендацию");}return{sent:true,personalOfferId:"wishlist-invoice"};}
+    if (path.endsWith("/targeted-offers")) {
+      if (!creationFailed) { creationFailed = true; throw new Error("Повторите рекомендацию"); }
+      return { sent: true, count: body.recipientIds.length };
+    }
     if (path === "/personal-offers/items") { if (!itemFailed) { itemFailed = true; throw new Error("Повторите сохранение"); } createdItem = { id: "new-item", title: body.title }; return { item: createdItem }; }
     if (path === "/personal-offers") { if (!creationFailed) { creationFailed = true; throw new Error("Повторите создание"); } return { offer: { id: "created" } }; }
     if (path.endsWith("/refund")) {
@@ -174,17 +195,18 @@ const client = {
 api.get = client.get;
 api.post = client.post;
 api.patch = client.patch;
-const businessUser = sellerScenario || scenario === "business-page";
+const businessUser = sellerScenario || fromWish || fromSales || scenario === "business-page";
 const user = { id: businessUser ? "seller" : "buyer", name: "Пользователь", username: "fixture",
   accountType: businessUser ? "business" : "personal",
   enabledSpheres: ["wishlist", "identity", "career", "education", "health"],
-  ...(sellerScenario ? { businessCategory: "seller", sellerSpace: "products" } : {}) };
+  ...(sellerScenario || fromWish || fromSales ? { businessCategory: "seller", sellerSpace: "products", commercePreferences: { marketplace: true } } : {}) };
 const showToast = () => {};
 const content = scenario === "wishlist-manager" ? <main className="app-page rollapp-body"><WishlistBusinessManager user={{id:"seller",accountType:"business",businessCategory:"seller",sellerSpace:"products"}} space="products" /></main> : scenario === "business-page" ? <BusinessAccessPage /> : scenario === "wallet-page" ? <RollsWallet user={user} /> : <main className="app-page rollapp-body page-stack">{scenario === "business" ? <BusinessPersonalOffers client={client} /> : <>{(!scenario || scenario === "long-recipient") && <PersonalOfferComposer item={item} client={client} />}<PersonalOffers user={{ id: sellerScenario ? "seller" : "buyer" }} client={client} /></>}</main>;
 if (catalog) history.replaceState({}, "", `/app/spheres/${sphere}?tab=${section}`);
+if (fromWish) history.replaceState({}, "", "/buyer/wishes/target-wish");
 if (offersRoute) {
   const query = new URLSearchParams({ tab: "products" });
   if (params.get("view") === "invoices") query.set("view", "invoices");
   history.replaceState({}, "", `${APP_WISH_OFFERS_PATH}?${query}`);
 }
-createRoot(document.getElementById("root")).render(<BrowserRouter>{catalog || offersRoute ? <App /> : <SessionContext.Provider value={{ user }}><ToastContext.Provider value={showToast}><MobileFormPages>{content}</MobileFormPages></ToastContext.Provider></SessionContext.Provider>}</BrowserRouter>);
+createRoot(document.getElementById("root")).render(<BrowserRouter>{catalog || offersRoute || fromWish ? <App /> : <SessionContext.Provider value={{ user }}><ToastContext.Provider value={showToast}><MobileFormPages>{fromSales ? <WishSalesPage user={user} /> : content}</MobileFormPages></ToastContext.Provider></SessionContext.Provider>}</BrowserRouter>);

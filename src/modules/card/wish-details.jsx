@@ -30,6 +30,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageActionButton } from "@/components/page-action-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { MarketplaceOffers } from "@/modules/assistant/marketplace-offers.jsx";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
@@ -61,10 +62,12 @@ import { GiftSuggestionPeople } from "../assistant/gift-suggestions.jsx";
 import { WishDeleteAlert } from "../wishlist/wish-delete-alert.jsx";
 import { MediaNotesPanel } from "../wishlist/media-notes.jsx";
 import { ScreenNavigation } from "../shell/screen-navigation.jsx";
+import { WishlistOfferComposer } from "../wishlist/wishlist-offer-composer.jsx";
+import { canManageWishlistSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 
 const EMPTY_LISTS = Object.freeze([]);
 
-export function WishDetailsModal({ wish, screen = false, owner = false, profile, shareToken = "", lists = EMPTY_LISTS, giftSuggestion = null, onChanged, onEdit, onCreateList, onClose }) {
+export function WishDetailsModal({ wish, screen = false, owner = false, profile, shareToken = "", canSendWishlistOffer, lists = EMPTY_LISTS, giftSuggestion = null, onChanged, onEdit, onCreateList, onClose }) {
   const isMobile = useIsMobile();
   const user = useSession()?.user;
   const marketplaceEnabled = isCommerceFeatureEnabled(user, "marketplace");
@@ -84,6 +87,10 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [plannedWishId, setPlannedWishId] = useState(null);
+  const [offerWishId, setOfferWishId] = useState(null);
+  const offerOpener = useRef(null);
+  const canOffer = canSendWishlistOffer && !owner && !shareToken && !sharedBy && wish.status === "active" &&
+    marketplaceEnabled && canManageWishlistSpace(user, resolvedSpace);
   const canPlanPurchase = owner && !shareToken && wish.status === "active";
   const planOpen = canPlanPurchase && plannedWishId === wish.id;
   const [selectedListIds, setSelectedListIds] = useState(() => normalizeListIds(wish.listIds));
@@ -332,6 +339,12 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
           {externalWishUrl && (sharedBy || !marketplaceEnabled || !["products", "food"].includes(resolvedSpace)) && <a href={externalWishUrl} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>{telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Где купить"}</a>}
           {fundraisingUrl && <a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>Перейти к сбору </a>}
 
+          {canOffer && <div className="mx-auto w-full max-w-(--layout-compact-width)">
+            <PageActionButton aria-haspopup="dialog" className="w-full" onClick={event => {
+              offerOpener.current = event.currentTarget;
+              setOfferWishId(wish.id);
+            }}>Предложить офер</PageActionButton>
+          </div>}
           {screen && renderActions(primaryAction)}
 
           {!owner && !sharedBy && wish.status === "active" && <Alert className="mx-auto w-full max-w-(--layout-compact-width)"><Hand /><AlertDescription>Если вы решили исполнить это желание, обязательно забронируйте его, чтобы никто другой не подарил то же самое.</AlertDescription></Alert>}
@@ -353,5 +366,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
       {deleteOpen && <WishDeleteAlert open wish={wish} busy={busy} onOpenChange={setDeleteOpen} onConfirm={async () => { if (await remove()) setDeleteOpen(false); }} />}
       {planOpen && <WishPurchasePlan key={wish.id} wish={wish} onClose={() => setPlannedWishId(null)}
         onSaved={() => { Promise.resolve(onChanged?.()).catch(() => {}); }} />}
+      {canOffer && offerWishId === wish.id && <WishlistOfferComposer key={wish.id} space={resolvedSpace} recipient={profile}
+        wish={wish} onClose={() => setOfferWishId(null)} returnFocus={() => offerOpener.current} />}
     </>;
 }

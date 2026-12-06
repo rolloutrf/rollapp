@@ -116,6 +116,7 @@ async function checkWishlistOffers(page, width, height) {
   await product.getByText(/75/).waitFor();
   await product.getByText("Срок доставки: В течение 3 дней после оплаты").waitFor();
   await service.getByText("Срок оказания услуги: На следующей неделе").waitFor();
+  await product.getByRole("listitem").filter({ hasText: "Настройка приставки" }).waitFor();
   await page.getByRole("heading", { name: "Рекомендация продавца" }).waitFor();
   assert.equal(await product.count(), 1, "Wishlist payment record appears only once");
   assert.equal(await page.getByRole("tab", { name: "Счета", exact: true }).count(), 0);
@@ -129,6 +130,7 @@ async function checkWishlistOffers(page, width, height) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await checkout.getByText(/Wishlist товар.*75/).waitFor();
   await checkout.getByText("Срок доставки: В течение 3 дней после оплаты").waitFor();
+  await checkout.getByRole("listitem").filter({ hasText: "Настройка приставки" }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.offerCalls), []);
   await page.getByRole("button", { name: "Отмена", exact: true }).click();
   await checkout.waitFor({ state: "hidden" });
@@ -156,17 +158,17 @@ async function checkListingPublication(page, theme) {
   const activeListing = page.getByRole("button", { name: "Открыть «Wishlist товар»" });
   await activeListing.press("Enter");
   await page.getByText("Опубликовано до", { exact: false }).waitFor();
-  await page.getByLabel("Покупатель", { exact: true }).click();
-  await page.getByRole("option", { name: "Получатель · @buyer" }).click();
+  await page.getByRole("button", { name: "Предложить офер", exact: true }).press("Enter");
+  await page.getByRole("checkbox", { name: "Получатель · @buyer", exact: true }).click();
   const need = page.getByLabel("Потребность покупателя", { exact: true });
   await need.press("ArrowDown");
   await page.getByRole("option", { name: "Нужна настольная лампа" }).click();
   await page.getByText("Тёплый свет", { exact: true }).waitFor();
-  await page.getByLabel("Цена в роллах", { exact: true }).fill("75");
+  await page.getByLabel("Итоговая цена в роллах", { exact: true }).fill("75");
   await page.getByLabel("Срок доставки", { exact: true }).fill("За 3 дня");
-  await page.getByLabel("Срок действия цены", { exact: true }).click();
+  await page.getByLabel("Срок действия офера", { exact: true }).click();
   await page.getByRole("option", { name: "3 дня", exact: true }).click();
-  const send = page.getByRole("button", { name: "Предложить", exact: true });
+  const send = page.getByRole("button", { name: "Отправить офер", exact: true });
   assert.equal((await send.boundingBox()).height, 48);
   assert.equal((await need.boundingBox()).height, 48);
   await send.click();
@@ -177,15 +179,18 @@ async function checkListingPublication(page, theme) {
   assert.equal(recommendations.length, 2);
   assert.deepEqual(recommendations[0], recommendations[1]);
   assert.equal(recommendations[0].body.needId, "open-need");
+  assert.deepEqual(recommendations[0].body.recipientIds, ["buyer"]);
+  assert.deepEqual(recommendations[0].body.addonIds, ["addon"]);
   assert.equal(recommendations[0].body.priceRolls, 75);
   assert.equal(recommendations[0].body.durationHours, 72);
   assert.equal(recommendations[0].body.fulfillmentTerms, "За 3 дня");
+  await page.getByRole("button", { name: page.viewportSize().width < 768 ? "Назад" : "Закрыть", exact: true }).click();
 
   const expiredListing = page.getByRole("button", { name: "Открыть «Объявление с истёкшим сроком»" });
   await page.getByText("Срок истёк", { exact: true }).waitFor();
   await expiredListing.press("Enter");
   await page.getByText("Срок объявления истёк", { exact: false }).waitFor();
-  assert.equal(await send.count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Предложить офер", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Редактировать товар" }).press("Enter");
   const toggle = page.getByRole("switch", { name: "Опубликовать объявление" });
   await toggle.waitFor();
@@ -201,17 +206,188 @@ async function checkListingPublication(page, theme) {
   await publish.click();
   await publish.waitFor({ state: "hidden" });
   await page.getByText("Срок истёк", { exact: true }).waitFor({ state: "hidden" });
+  await page.waitForURL(url => !url.searchParams.has("formScreen"));
   const [, , firstPublication, retryPublication] = await page.evaluate(() => window.offerCalls);
   assert.equal(firstPublication.body.republish, true);
   assert.deepEqual(firstPublication, retryPublication);
 }
+async function checkTargetedOfferEntries(page, theme) {
+  const origin = smokeOrigin(server);
+  const suffix = `&theme=${theme}`;
+  await page.goto(`${origin}/__offers-smoke?case=wishlist-manager${suffix}`);
+  const menu = page.getByRole("button", { name: "Действия с товаром «Wishlist товар»" });
+  await menu.press("Enter");
+  await page.getByRole("menuitem", { name: "Предложить офер" }).press("Enter");
+  const back = page.getByRole("button", { name: "Назад", exact: true });
+  const title = page.getByRole("heading", { name: "Предложить офер", exact: true });
+  await title.waitFor();
+  assert.equal((await back.boundingBox()).height, 48);
+  if (page.viewportSize().width >= 768) {
+    const [backBox, titleBox] = await Promise.all([back.boundingBox(), title.boundingBox()]);
+    assert(backBox.x < titleBox.x);
+    await page.keyboard.press("Escape");
+  } else await back.click();
+  await title.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Действия с товаром «Wishlist товар»");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Предложить офер" }).click();
+  await page.getByRole("checkbox", { name: "Получатель · @buyer", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Второй покупатель · @second", exact: true }).click();
+  assert.equal(await page.getByLabel("Потребность покупателя").count(), 0);
+  await page.getByRole("checkbox", { name: /Настройка приставки/ }).click();
+  await page.getByLabel("Итоговая цена в роллах").fill("42");
+  await page.getByLabel("Срок доставки").fill("Через 2 дня после оплаты");
+  const sendGroup = page.getByRole("button", { name: "Отправить (2)", exact: true });
+  await sendGroup.click();
+  await page.getByText("Повторите рекомендацию").waitFor();
+  await sendGroup.click();
+  await title.waitFor({ state: "hidden" });
+  await page.waitForURL(url => !url.searchParams.has("formScreen"));
+  const group = await page.evaluate(() => window.offerCalls);
+  assert.equal(group.length, 2);
+  assert.deepEqual(group[0], group[1]);
+  assert.deepEqual(group[0].body.recipientIds, ["buyer", "second"]);
+  assert.deepEqual(group[0].body.addonIds, []);
+
+  await page.getByRole("button", { name: "Открыть «Wishlist товар»" }).click();
+  await page.getByRole("button", { name: "Редактировать товар" }).click();
+  const addOn = page.getByRole("checkbox", { name: /Настройка приставки/ });
+  assert(await addOn.isChecked());
+  await addOn.press("Space");
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await addOn.waitFor({ state: "hidden" });
+  await page.waitForURL(url => !url.searchParams.has("formScreen"));
+  const configuration = await page.evaluate(() => window.offerCalls.at(-1).body.offerConfiguration);
+  assert.deepEqual(configuration, { itemType: "product", addonIds: [] });
+
+  await page.goto(`${origin}/__offers-smoke?case=target-sales${suffix}`);
+  await page.getByRole("button", { name: "Открыть «Wishlist товар»" }).click();
+  await page.getByRole("button", { name: "Предложить офер", exact: true }).click();
+  await page.getByRole("checkbox", { name: /Настройка приставки/ }).waitFor();
+  assert.equal(await page.getByRole("checkbox", { name: /Настройка приставки/ }).isChecked(), true);
+  await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await title.waitFor({ state: "hidden" });
+  if (page.viewportSize().width < 768) await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await page.waitForURL(url => !url.searchParams.has("formScreen"));
+
+  await page.goto(`${origin}/__offers-smoke?case=target-wish-without-consent${suffix}`);
+  await page.getByRole("heading", { name: /Sony PlayStation/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Предложить офер", exact: true }).count(), 0);
+  await page.goto(`${origin}/__offers-smoke?case=target-wish${suffix}`);
+  const wishAction = page.getByRole("button", { name: "Предложить офер", exact: true });
+  await wishAction.click();
+  await page.getByText(/Получатель · Михаил/).waitFor();
+  assert.equal(await page.getByLabel("Поиск покупателей").count(), 0);
+  await page.getByLabel("Позиция с вашей витрины").click();
+  assert.equal(await page.getByRole("option", { name: "Объявление с истёкшим сроком" }).count(), 0);
+  await page.getByRole("option", { name: "Wishlist товар", exact: true }).click();
+  await page.getByLabel("Итоговая цена в роллах").fill("48");
+  await page.getByLabel("Срок доставки").fill("Завтра");
+  const sendWish = page.getByRole("button", { name: "Отправить офер", exact: true });
+  assert.equal(await sendWish.isEnabled(), true);
+  const width = page.viewportSize().width;
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Targeted offer root overflow");
+  if ([390, 1440].includes(width)) await page.screenshot({ path: `${output}/targeted-wish-${width}-${page.viewportSize().height}-${theme}.png`, animations: "disabled" });
+  await sendWish.click();
+  await page.getByText("Повторите рекомендацию").waitFor();
+  await sendWish.click();
+  await sendWish.waitFor({ state: "hidden" });
+  await page.waitForURL(url => !url.searchParams.has("formScreen"));
+  const requests = (await page.evaluate(() => window.offerCalls)).filter(({ path }) => path.endsWith("/targeted-offers"));
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], requests[1]);
+  assert.deepEqual(requests[0].body.addonIds, ["addon"]);
+  assert.deepEqual(requests[0].body.recipientIds, ["buyer"]);
+  assert.equal(requests[0].body.wishId, "target-wish");
+  assert.equal(await wishAction.isVisible(), true);
+}
+async function checkOfferCardSwipe(width, height, theme) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager&theme=${theme}`);
+    const card = page.getByRole("button", { name: "Открыть «Wishlist товар»", exact: true });
+    const menu = page.getByRole("button", { name: "Действия с товаром «Wishlist товар»", exact: true });
+    const action = page.getByRole("menuitem", { name: "Предложить офер", exact: true });
+    const details = page.getByText("Опубликовано до", { exact: false });
+    await card.scrollIntoViewIfNeeded();
+    const swipe = async (direction, finish = "touchEnd") => {
+      const box = await card.boundingBox();
+      const y = box.y + box.height * 0.6;
+      const x = box.x + box.width * (direction < 0 ? 0.85 : 0.15);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (const fraction of [0.2, 0.45, 0.7]) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove", touchPoints: [{ x: x + direction * box.width * fraction, y }],
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: finish, touchPoints: [] });
+    };
+    await swipe(-1, "touchCancel");
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    await swipe(1);
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.equal(await details.count(), 0);
+
+    if (height === 400) {
+      const box = await card.boundingBox();
+      const start = { x: box.x + box.width / 2, y: Math.min(height - 35, box.y + box.height * 0.75) };
+      const scroll = await page.evaluate(() => window.scrollY);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+      for (const distance of [25, 55, 85]) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove", touchPoints: [{ x: start.x, y: start.y - distance }],
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForFunction(before => window.scrollY > before, scroll);
+      assert.equal(await menu.getAttribute("aria-expanded"), "false");
+      await card.scrollIntoViewIfNeeded();
+    }
+
+    await swipe(-1);
+    await action.waitFor();
+    assert.equal(await details.count(), 0, "Opening the menu must not also tap the item");
+    assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Swiping must not send an offer");
+    await action.tap();
+    const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
+    await formTitle.waitFor();
+    await page.getByRole("button", { name: "Назад", exact: true }).tap();
+    await formTitle.waitFor({ state: "hidden" });
+    await page.waitForURL(url => !url.searchParams.has("formScreen"));
+    await card.tap({ position: { x: 30, y: 80 } });
+    await details.waitFor();
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 try {
-  await checkRecordedOperations();
+  const targetedOnly = process.argv.includes("--targeted-only");
+  if (!targetedOnly) await checkRecordedOperations();
+  if (!process.argv.includes("--recovery-only")) {
+    for (const [width, height] of [[320, 844], [390, 400]]) {
+      for (const theme of ["dark", "light"]) await checkOfferCardSwipe(width, height, theme);
+      console.log(`PASS ${width}x${height}: touch swipe opens offer menu in both themes`);
+    }
+  }
   for (const [width, height] of (process.argv.includes("--recovery-only") ? [] : viewports)) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+    for (const theme of ["dark", "light"]) {
+      await checkListingPublication(page, theme);
+      await checkTargetedOfferEntries(page, theme);
+    }
+    console.log(`PASS ${width}x${height}: storefront, group and client wish offer entry in both themes`);
+    if (targetedOnly) {
+      assert.deepEqual(errors, []);
+      await page.close();
+      continue;
+    }
     await checkWishlistOffers(page, width, height);
     console.log(`PASS ${width}x${height}: one Wishlist feed, exact terms and checkout, retry and overflow`);
     if (process.argv.includes("--wishlist-only")) {
@@ -383,7 +559,6 @@ try {
     assert(await name.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "Selected recipient wraps inside the form");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long recipient root overflow");
     await page.screenshot({ path: `${output}/long-recipient-${width}-${height}.png`, fullPage: true });
-    for (const theme of ["dark", "light"]) await checkListingPublication(page, theme);
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}x${height}: terms, retry key, cancellation, insufficient balance, paid/expired, overflow`);
     await page.close();

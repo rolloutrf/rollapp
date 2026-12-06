@@ -70,11 +70,17 @@ const sources = [
   // place_listings is a platform-owned public catalog, so its descriptions are
   // deliberately excluded; the account-owned place_waitlist rows are exported above.
   ["wishlist_business_pages", "t.business_user_id=$1"],
-  // Includes the business publication clock (updated_at) only for the listing owner.
+  // Includes the publication clock and offer_configuration (owned listing references) only for the listing owner.
   ["wishlist_business_items", "t.business_user_id=$1"],
   ["wishlist_business_offers", "t.buyer_user_id=$1"],
+  // Targeted terms include the agreed package. Export the wish reference only to its owner
+  // and exclude the internal batch fingerprint for both participants.
   ["business_personal_offers", "(t.business_user_id=$1 OR t.recipient_id=$1)",
-    `${strip("idempotency_key")} || jsonb_build_object('refunded_at',
+    `(${strip("idempotency_key")} - 'targeted_terms') ||
+      CASE WHEN to_jsonb(t)->'targeted_terms' IS NULL OR to_jsonb(t)->'targeted_terms' = 'null'::jsonb THEN '{}'::jsonb
+        ELSE jsonb_build_object('targeted_terms', (to_jsonb(t)->'targeted_terms') -
+          CASE WHEN t.recipient_id=$1 THEN ARRAY['fingerprint'] ELSE ARRAY['fingerprint','wishId'] END) END
+      || jsonb_build_object('refunded_at',
       (SELECT p.refunded_at FROM roll_store_purchases p WHERE p.id=t.purchase_id AND p.user_id=t.recipient_id))`],
   ["business_gift_cards", "t.owner_id=$1", strip("issue_key")],
   ["business_gift_card_events", "(t.actor_id=$1 OR t.recipient_id=$1)", strip("request_key")],

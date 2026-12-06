@@ -13,13 +13,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { WISHLIST_LISTING_LIFETIME_DAYS, WISHLIST_LISTING_LIMIT } from "../../../shared/modules/wishlist/wishlist-business.js";
+import { listingItemType, WishlistOfferAddonFields } from "./wishlist-offer-composer.jsx";
 
 const itemDefaults = { title: "", description: "", brand: "", imageUrl: "", actionUrl: "", price: "", active: true };
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxImageBytes = 8 * 1024 * 1024;
+const sameOfferConfiguration = (first, second) => first?.itemType === second.itemType &&
+  first.addonIds.length === second.addonIds.length && first.addonIds.every((id, index) => id === second.addonIds[index]);
 
 function listingUrl(value) {
   const url = value.trim();
@@ -111,12 +115,13 @@ function ItemPhoto({ photo, onChange, disabled, captionId, error, unreadable, on
   );
 }
 
-export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, onSaved, onSold, renderPreview, sale, open = true, onAfterClose }) {
+export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, onSaved, onSold, renderPreview, sale, open = true, onAfterClose, offerItems }) {
   const prefix = useId();
   const [initial] = useState(() => Object.fromEntries(Object.entries(itemDefaults).map(
     ([key, value]) => [key, item[key] ?? value],
   )));
   const [form, setForm] = useState(initial);
+  const [offerConfiguration, setOfferConfiguration] = useState(null);
   const [file, setFile] = useState(null);
   const [localPreview, setLocalPreview] = useState(null);
   const [photoError, setPhotoError] = useState("");
@@ -137,7 +142,11 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
   const isProduct = space === "products";
   const noun = isProduct ? "товар" : "позицию";
   const unreadable = Boolean(file && file === unreadableFile);
-  const dirty = Boolean(file) || Object.keys(initial).some((key) => form[key] !== initial[key]);
+  const initialOfferConfiguration = item.offerConfiguration ?? { itemType: listingItemType(item, space), addonIds: [] };
+  const offerSettings = offerConfiguration ?? initialOfferConfiguration;
+  const offerChanged = !sameOfferConfiguration(offerSettings, initialOfferConfiguration);
+  const addOnCandidates = offerItems?.filter(entry => entry.id !== item.id && (entry.active || offerSettings.addonIds.includes(entry.id)));
+  const dirty = Boolean(file) || offerChanged || Object.keys(initial).some((key) => form[key] !== initial[key]);
   const active = form.active;
   const business = !sale || sale.business;
   const publishes = active && (!item.id || (business && !initial.active));
@@ -216,6 +225,7 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
       uploading = false;
       setPhase("saving");
       const payload = { ...form, active, title, actionUrl, imageUrl, brand: form.brand.trim(), price: form.price.trim(), description: form.description.trim() };
+      if (offerChanged) payload.offerConfiguration = offerSettings;
       if (business && item.id) {
         if (publishes) payload.republish = true;
         // Keep the expired status when saving content with the switch left off.
@@ -231,7 +241,10 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
         result = await api.post(endpoint, { ...payload, requestId: requestId.current }, options);
       }
       if (!result.item?.id) throw new Error("Сервер не подтвердил сохранение.");
-      const replayChanged = result.replayed && Object.keys(payload).some((key) => result.item[key] !== payload[key]);
+      const replayChanged = result.replayed && Object.keys(payload).some((key) =>
+        key === "offerConfiguration"
+          ? !sameOfferConfiguration(result.item[key], payload[key])
+          : result.item[key] !== payload[key]);
       if (replayChanged) {
         toast.info(isProduct ? "Товар уже добавлен" : "Позиция уже добавлена", { description: "Последние правки можно внести в сохранённой карточке." });
       } else {
@@ -357,6 +370,23 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
                     : <p id={`${prefix}-link-hint`} className="text-xs text-muted-foreground">Необязательно. Покупатели смогут открыть эту страницу из карточки.</p>}
                 </Field>
               </section>
+
+              {offerItems && <section aria-labelledby={`${prefix}-offer`} className="grid min-w-0 gap-4 border-t pt-5">
+                <h2 id={`${prefix}-offer`} className="font-heading text-xl font-semibold">Комплект для офера</h2>
+                <Field>
+                  <FieldLabel htmlFor={`${prefix}-offer-type`}>Тип позиции</FieldLabel>
+                  <Select value={offerSettings.itemType} onValueChange={itemType => setOfferConfiguration({ ...offerSettings, itemType })} disabled={Boolean(phase)}>
+                    <SelectTrigger id={`${prefix}-offer-type`} className="w-full"><SelectValue>{() => offerSettings.itemType === "service" ? "Услуга" : "Товар"}</SelectValue></SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectItem value="product">Товар</SelectItem><SelectItem value="service">Услуга</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                {addOnCandidates.length
+                  ? <WishlistOfferAddonFields label="Дополнительные товары и услуги" items={addOnCandidates} selected={offerSettings.addonIds}
+                    onChange={addonIds => setOfferConfiguration({ ...offerSettings, addonIds })} disabled={Boolean(phase)} />
+                  : <p className="text-muted-foreground">Здесь можно выбрать другие опубликованные позиции из этого раздела вашей витрины.</p>}
+              </section>}
 
               <div className="grid min-w-0 gap-3 border-t pt-5">
                 <section aria-labelledby={`${prefix}-visibility`} className="grid min-w-0 gap-3">

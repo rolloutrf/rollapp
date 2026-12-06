@@ -21,3 +21,5 @@ export function canManageWishSales(account, space) {
 }
 export const WISHLIST_LISTING_LIMIT = 24;
 export const WISHLIST_LISTING_LIFETIME_DAYS = 24;
+export const WISHLIST_OFFER_RECIPIENT_LIMIT = 20;
+export const WISHLIST_OFFER_ADDON_LIMIT = 8;

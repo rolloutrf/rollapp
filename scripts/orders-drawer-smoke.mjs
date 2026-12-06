@@ -45,7 +45,8 @@ try {
       const savedAction = JSON.parse(sessionStorage.getItem("orders-fixture-action") || "null");
       const fixture = window.ordersDrawerFixture = { mode: savedAction ? "protected" : "loading", reads: 0,
         unexpected: [], submittedActions: savedAction?.attempts ?? [], actionChecks: [] };
-      const user = { id: "orders-smoke", username: "orders-smoke", name: "Покупатель", accountType: "personal", canDiscoverSpheres: true };
+      const user = { id: "orders-smoke", username: "orders-smoke", name: "Покупатель", accountType: "personal", canDiscoverSpheres: true,
+        commercePreferences: { finance: true, marketplace: true, certificates: true } };
       const point = { code: "PICKUP-TEST", city: "Москва", cityCode: "44", region: "Москва", address: "Улица проверки, 1" };
       const pickupPoints = Array.from({ length: 3 }, (_, index) => ({
         ...point, code: `PICKUP-${index + 1}`, address: `Улица проверки, ${index + 1}`, workTime: "Пн–вс 10:00–20:00",
@@ -139,10 +140,13 @@ try {
             productTitle: `Синий кот — Уставший (${i + 1})`,
             createdAt: "2026-09-24T12:00:00Z",
             amount: 1000,
-            delivery: { ...(i === 7 && { giftCardId: "private-card-fixture" }), point: { city: "1-е Туркменево", address: "улица Салавата Юлаева, 17", code: "YET1", workTime: "Вт–Пт 09:00–17:00" } },
+            delivery: i === 0 ? { personalOfferId: "targeted-invoice", itemType: "product", fulfillmentTerms: "Через 2 дня после оплаты",
+              includedItems: [{ title: "Настройка приставки", itemType: "service" }] }
+              : { ...(i === 7 && { giftCardId: "private-card-fixture" }), point: { city: "1-е Туркменево", address: "улица Салавата Юлаева, 17", code: "YET1", workTime: "Вт–Пт 09:00–17:00" } },
           })) };
         },
         post(path, input) {
+          if (path === "/wishes/backfill-previews") return Promise.resolve({ updated: 0 });
           if (path === "/rolls/purchases") {
             fixture.catSends.push(input);
             return { purchase: catReceipt };
@@ -278,6 +282,8 @@ try {
       assert.equal(Math.round(box.x + box.width), width);
       assert.equal(Math.round(box.y + box.height), height);
       const heading = drawer.getByRole("heading", { name: "Заказы", exact: true });
+      await drawer.getByText("Срок доставки: Через 2 дня после оплаты", { exact: true }).waitFor();
+      await drawer.getByRole("listitem").filter({ hasText: "Настройка приставки" }).waitFor();
       assert.deepEqual(await heading.evaluate((node) => {
         const title = getComputedStyle(node);
         const header = getComputedStyle(node.parentElement);

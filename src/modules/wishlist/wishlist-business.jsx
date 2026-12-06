@@ -4,10 +4,8 @@ import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Check, Pencil, X, Package } from "lucide-react";
+import { Check, MoreHorizontal, Pencil, X, Package } from "lucide-react";
 import { toast } from "sonner";
-import { durations, RecipientPurchaseNeeds } from "@/components/personal-offers";
-import { fulfillmentLabel } from "@/modules/checkout/personal-offer-operation.jsx";
 import { publicSpacePath } from "../../../shared/modules/profile/profile-links.js";
 import { api } from "@/modules/runtime/api.js";
 import { APP_WISH_LISTINGS_PATH, APP_WISH_SALES_PATH } from "@/modules/shell/app-routing.js";
@@ -16,12 +14,14 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { WishlistSnippet } from "@/modules/card/wishlist-snippet.jsx";
 import { isVideoUrl } from "../../../shared/modules/media-import/video-links.js";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "@/components/form-surface";
 import { WishlistBusinessItemEditor } from "@/modules/wishlist/wishlist-business-item-editor.jsx";
+import { WishlistOfferComposer } from "@/modules/wishlist/wishlist-offer-composer.jsx";
+import { ControlBar } from "@/components/control-bar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export function wishlistSpace(search) { return WISHLIST_SPACES.find(item => item.id === new URLSearchParams(search).get("tab"))?.id || "products"; }
 export function wishSalesPath(space, wishId) {
@@ -46,10 +46,33 @@ function Status({state,children}) {
  return children;
 }
 function ErrorMessage({message}) {return message ? <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>:null;}
-function BusinessItem({ item, onOpen, storefront = false }) {
+function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
+ const offerMenu = useRef(null);
+ const swipeStart = useRef(null);
+ const suppressSwipeClick = useRef(false);
  const title = item.title || "Название";
  const attribution = item.brand || (!storefront && (item.business.pageTitle || item.business.name));
  const hidden = !item.sold && !item.active && onOpen;
+ const swipeHandlers = onOffer && {
+   className: "touch-pan-y touch-pinch-zoom",
+   onPointerDown(event) {
+     suppressSwipeClick.current = false;
+     swipeStart.current = event.pointerType === "touch" && event.isPrimary
+       ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+       : null;
+   },
+   onPointerCancel() { swipeStart.current = null; },
+   onPointerUp(event) {
+     const start = swipeStart.current;
+     swipeStart.current = null;
+     if (start?.id !== event.pointerId) return;
+     const left = start.x - event.clientX;
+     const vertical = Math.abs(start.y - event.clientY);
+     if (left < 56 || left <= vertical * 1.5 || !offerMenu.current) return;
+     suppressSwipeClick.current = true;
+     offerMenu.current.click();
+   },
+ };
  return (
    <WishlistSnippet
      title={title}
@@ -59,10 +82,26 @@ function BusinessItem({ item, onOpen, storefront = false }) {
      price={item.price}
      mediaBadge={item.sold ? <Badge variant="secondary"><Check data-icon="inline-start" aria-hidden="true" /> Продано</Badge> : null}
      openButton={onOpen && {
+       ...swipeHandlers,
        "aria-label": `Открыть «${title}»`,
        "aria-haspopup": "dialog",
-       onClick: () => onOpen(item),
+       onClick: (event) => {
+         if (suppressSwipeClick.current && event.detail !== 0) {
+           suppressSwipeClick.current = false;
+           return;
+         }
+         onOpen(item);
+       },
      }}
+     menu={onOffer && <ControlBar className="wish-card__menu-trigger pointer-events-none" data-slot="card-action">
+       <DropdownMenu>
+         <DropdownMenuTrigger render={<Button ref={offerMenu} data-control-icon type="button" className="pointer-events-auto" variant="outline" size="icon" />}
+           aria-label={`Действия с товаром «${title}»`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
+         <DropdownMenuContent align="end" className="[&_[data-slot=dropdown-menu-item]]:min-h-12">
+           <DropdownMenuItem aria-haspopup="dialog" onClick={() => onOffer(item, offerMenu.current)}>Предложить офер</DropdownMenuItem>
+         </DropdownMenuContent>
+       </DropdownMenu>
+     </ControlBar>}
      details={(attribution || hidden) && <>
        {attribution && <span>{attribution}</span>}
        {hidden && <span>{item.publicationExpiresAt ? "Срок истёк" : "Скрыт"}</span>}
@@ -70,41 +109,13 @@ function BusinessItem({ item, onOpen, storefront = false }) {
    />
  );
 }
-function ItemDetails({item,space,onClose,owner,onEdit,open=true,onAfterClose,viewerId,storefront=false}) {
+function ItemDetails({item,space,onClose,owner,onEdit,onOffer,open=true,onAfterClose,viewerId,storefront=false}) {
  const location = useLocation();
  const navigate = useNavigate();
  const [conversationId, setConversationId] = useState(null);
- const [price,setPrice]=useState(""),[hours,setHours]=useState("24");const pending=useRef(null),sendLock=useRef(false);
- const [fulfillmentTerms, setFulfillmentTerms] = useState("");
- const [needId, setNeedId] = useState("");
- const fulfillment = fulfillmentLabel(space === "products" ? "product" : undefined);
- const [buyers,setBuyers]=useState([]);const [buyerId,setBuyerId]=useState("");const [error,setError]=useState("");const [loading,setLoading]=useState(owner);const [busy,setBusy]=useState(false);
- const canOffer = owner && item.active;
- useEffect(()=>{if(!canOffer)return;let current=true;api.get(`/wishlist-business/${space}/buyers`).then(data=>{if(current)setBuyers(data.buyers);}).catch(e=>{if(current)setError(e.message);}).finally(()=>{if(current)setLoading(false);});return()=>{current=false;};},[canOffer,space]);
- const send = async () => {
-   if (sendLock.current) return;
-   sendLock.current = true;
-   setBusy(true);
-   setError("");
-   const terms = {
-     buyerId, priceRolls: Number(price), durationHours: Number(hours),
-     fulfillmentTerms: fulfillmentTerms.trim(), ...(needId && { needId }),
-   };
-   const signature = JSON.stringify(terms);
-   if (pending.current?.signature !== signature) {
-     pending.current = { signature, payload: { ...terms, idempotencyKey: crypto.randomUUID() } };
-   }
-   try {
-     const result = await api.post(`/wishlist-business/${space}/items/${encodeURIComponent(item.id)}/recommend`, pending.current.payload);
-     toast.success(result.alreadySent ? "Это предложение уже отправлено" : "Предложение отправлено");
-     onClose();
-   } catch (error) {
-     setError(error.message);
-   } finally {
-     sendLock.current = false;
-     setBusy(false);
-   }
- };
+ const sendLock=useRef(false);
+ const [error,setError]=useState("");
+ const [busy,setBusy]=useState(false);
  const contact = async () => {
    if (sendLock.current) return;
    sendLock.current = true;
@@ -137,18 +148,11 @@ function ItemDetails({item,space,onClose,owner,onEdit,open=true,onAfterClose,vie
  </p>}
  <Link to={publicSpacePath(item.business,space)} onClick={onClose}>Страница продавца · {item.business.name}</Link>
  {item.actionUrl&&<a href={item.actionUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({variant:"outline"})}>Открыть у продавца</a>}
- {canOffer&&<Field><FieldLabel htmlFor="offer-buyer">Покупатель</FieldLabel>{loading?<p role="status">Загружаем покупателей…</p>:buyers.length?<Select value={buyerId||null} onValueChange={(id) => { setBuyerId(id); setNeedId(""); }} disabled={busy}><SelectTrigger id="offer-buyer" className="w-full"><SelectValue placeholder="Выберите покупателя">{selected=>buyers.find(buyer=>buyer.id===selected)?.name}</SelectValue></SelectTrigger><SelectContent alignItemWithTrigger={false}>{buyers.map(buyer=><SelectItem key={buyer.id} value={buyer.id}>{buyer.name} · @{buyer.username}</SelectItem>)}</SelectContent></Select>:<p>Пока нет покупателей, разрешивших предложения.</p>}</Field>}
- {canOffer && buyerId && <RecipientPurchaseNeeds recipientId={buyerId} selection={needId} onSelect={setNeedId} disabled={busy} />}
- {canOffer&&<>
-  <Field><FieldLabel htmlFor="wishlist-offer-price">Цена в роллах</FieldLabel><Input id="wishlist-offer-price" type="number" min="1" max="1000000" step="1" value={price} disabled={busy} onChange={e=>setPrice(e.target.value)} /></Field>
-  <Field><FieldLabel htmlFor="wishlist-offer-fulfillment">{fulfillment}</FieldLabel><Input id="wishlist-offer-fulfillment" value={fulfillmentTerms} maxLength={240} required disabled={busy} onChange={e=>setFulfillmentTerms(e.target.value)} placeholder="Например, в течение 3 дней после оплаты" /></Field>
-  <Field><FieldLabel htmlFor="wishlist-offer-duration">Срок действия цены</FieldLabel><Select value={hours} onValueChange={setHours} disabled={busy}><SelectTrigger id="wishlist-offer-duration" className="w-full"><SelectValue>{()=>durations.find(([value])=>value===hours)?.[1]}</SelectValue></SelectTrigger><SelectContent alignItemWithTrigger={false}>{durations.map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></Field>
- </>}
  <ErrorMessage message={error}/></div>
  <DrawerFooter>
    {item.personalSale && viewerId && viewerId !== item.business.id && <Button type="button" disabled={busy} onClick={contact}>Написать продавцу</Button>}
    {owner && <>
-     {canOffer && <Button type="button" disabled={!buyerId || busy || !fulfillmentTerms.trim() || !Number.isInteger(Number(price)) || Number(price) < 1 || Number(price) > 1000000} onClick={send}>Предложить</Button>}
+     {item.active && onOffer && <Button type="button" aria-haspopup="dialog" onClick={event => onOffer(item, event.currentTarget)}>Предложить офер</Button>}
      <Button type="button" variant="outline" size="icon" data-control-icon aria-label={space === "products" ? "Редактировать товар" : "Редактировать позицию"} disabled={busy} onClick={() => onEdit(item)}><Pencil aria-hidden="true" /></Button>
    </>}
  </DrawerFooter>
@@ -166,6 +170,7 @@ function SellerStorefront({ space }) {
   const [demandOpen, setDemandOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [pendingEdit, setPendingEdit] = useState(null);
+  const [offer, setOffer] = useState(null);
   const [items, setItems] = useState(null);
   const isProduct = space === "products";
   const addLabel = isProduct ? "Добавить товар" : "Добавить позицию";
@@ -178,6 +183,7 @@ function SellerStorefront({ space }) {
   const saveItem = (saved) => setItems((current) => current.some((item) => item.id === saved.id)
     ? current.map((item) => item.id === saved.id ? saved : item)
     : [saved, ...current]);
+  const openOffer = (item, opener) => setOffer({ item, opener });
 
   return <Status state={state}>{items && <div className="page-stack">
     <AddFab actions={[{ label: addLabel, onSelect: () => setEditor({}) }]} />
@@ -186,14 +192,14 @@ function SellerStorefront({ space }) {
     </div>}
     {demandOpen && <WishDemandSeller items={items} onClose={() => setDemandOpen(false)} />}
     {items.length ? (
-      <div className="wish-grid snippet-grid catalog-wish-grid">{items.map((item) => <BusinessItem key={item.id} item={item} storefront onOpen={setSelected} />)}</div>
+      <div className="wish-grid snippet-grid catalog-wish-grid">{items.map((item) => <BusinessItem key={item.id} item={item} storefront onOpen={setSelected} onOffer={item.active ? openOffer : undefined} />)}</div>
     ) : (
       <EmptyState icon={Package} title={isProduct ? "Добавьте первый товар" : "Добавьте первую позицию"} text="Загрузите фото, укажите название и цену." />
     )}
     {selected && (
       <ItemDetails
         key={selected.id} item={selected} space={space} owner storefront
-        open={!pendingEdit} onClose={() => setSelected(null)} onEdit={setPendingEdit}
+        open={!pendingEdit} onClose={() => setSelected(null)} onEdit={setPendingEdit} onOffer={openOffer}
         onAfterClose={() => {
           if (!pendingEdit) return;
           setSelected(null);
@@ -205,7 +211,7 @@ function SellerStorefront({ space }) {
     {editor && (
       <WishlistBusinessItemEditor
         key={editor.id || "new"} item={editor} space={space} spaceLabel={labelFor(space)}
-        onClose={() => setEditor(null)} onSaved={saveItem}
+        onClose={() => setEditor(null)} onSaved={saveItem} offerItems={items}
         renderPreview={(draft) => (
           <div className="mx-auto w-full max-w-xs" role="group" aria-label="Предпросмотр карточки">
             <BusinessItem storefront item={{ ...draft, title: draft.title.trim() }} />
@@ -213,6 +219,8 @@ function SellerStorefront({ space }) {
         )}
       />
     )}
+    {offer && <WishlistOfferComposer item={offer.item} items={items} space={space} onClose={() => setOffer(null)}
+      returnFocus={() => offer.opener?.isConnected ? offer.opener : undefined} />}
   </div>}</Status>;
 }
 export function WishlistBusinessListing({space,business="",publicProfile=false,viewerId}) {
@@ -235,7 +243,9 @@ function WishSalesManager({ user, space, wishId }) {
  const [editorOpen, setEditorOpen] = useState(false);
  const [selected, setSelected] = useState(null);
  const [pendingEdit, setPendingEdit] = useState(null);
+ const [offer, setOffer] = useState(null);
  const business = canManageWishlistSpace(user, space);
+ const openOffer = (item, opener) => setOffer({ item, opener });
  const savedItem = useRef(null);
  const openEditor = useCallback((item) => {
    savedItem.current = null;
@@ -261,13 +271,14 @@ function WishSalesManager({ user, space, wishId }) {
      <AddFab actions={[{ label: space === "products" ? "Добавить товар" : "Добавить позицию", onSelect: () => openEditor({ space, active: false }) }]} />
      {state.data?.items.length ? (
        <div className="wish-grid snippet-grid catalog-wish-grid">
-         {state.data.items.map(item => <BusinessItem key={item.id} item={item} onOpen={item.sold ? undefined : business ? setSelected : openEditor} />)}
+         {state.data.items.map(item => <BusinessItem key={item.id} item={item} onOpen={item.sold ? undefined : business ? setSelected : openEditor}
+           onOffer={business && item.active && !item.sold ? openOffer : undefined} />)}
        </div>
      ) : <EmptyState icon={Package} title="Объявлений пока нет" text="Добавьте объявление здесь или выставьте на продажу исполненное желание." />}
    </Status>
    {selected && <ItemDetails
      key={selected.id} item={selected} space={space} owner
-     open={!pendingEdit} onClose={() => setSelected(null)} onEdit={setPendingEdit}
+     open={!pendingEdit} onClose={() => setSelected(null)} onEdit={setPendingEdit} onOffer={openOffer}
      onAfterClose={() => {
        if (!pendingEdit) return;
        setSelected(null);
@@ -287,6 +298,8 @@ function WishSalesManager({ user, space, wishId }) {
        </div>
      )}
    />}
+   {offer && <WishlistOfferComposer item={offer.item} space={offer.item.space ?? space} onClose={() => setOffer(null)}
+     returnFocus={() => offer.opener?.isConnected ? offer.opener : undefined} />}
  </>;
 }
 

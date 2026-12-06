@@ -77,10 +77,13 @@ if (params.has("owner-catalog")) {
   history.replaceState({}, "", (params.has("revoke") || params.has("audit-section") ? home : catalogue) + encodeURIComponent(section));
   root.render(<BrowserRouter><App /></BrowserRouter>);
 } else if (params.has("clients")) {
-  const seller = { id: "seller-account", name: "Мой магазин", username: "seller-profile", accountType: "business", businessCategory: "seller", sellerSpace: "products" };
+  const seller = { id: "seller-account", name: "Мой магазин", username: "seller-profile", accountType: "business",
+    businessCategory: "seller", sellerSpace: "products", commercePreferences: { marketplace: true } };
   const shared = { id: "shared-client", name: "Александр Соколов", username: "shared-client" };
+  const consented = { id: "consented-client", name: "Михаил Орлов", username: "mikhail", accountType: "personal" };
   const shares = ["products", "wishlist"].map(section => ({ owner: shared, sphere: "wishlist", section }));
   let accessUnavailable = params.has("access-unavailable");
+  let buyersUnavailable = params.has("buyers-unavailable");
   window.restoreClientAccess = () => { accessUnavailable = false; };
   window.clientAccessReads = [];
   api.get = async (path) => {
@@ -90,6 +93,21 @@ if (params.has("owner-catalog")) {
       if (accessUnavailable) throw new Error("Внутренняя ошибка. Мы уже разбираемся.");
       return { shares };
     }
+    if (path.startsWith("/wishlist-business/products/buyers")) {
+      if (buyersUnavailable) {
+        buyersUnavailable = false;
+        throw new Error("Повторите загрузку покупателей");
+      }
+      const search = new URLSearchParams(path.split("?")[1]).get("search")?.replace(/^@/, "").toLowerCase();
+      return { buyers: !search || consented.username.includes(search) ? [consented] : [] };
+    }
+    if (path === "/profile/mikhail") return {
+      profile: consented, lists: [], groups: [], canSendWishlistOffer: true,
+      wishes: [{ id: "console-wish", title: "Sony PlayStation", space: "products", status: "active", listIds: [] }],
+    };
+    if (path === "/wishlist-business/products/page") return {
+      items: [{ id: "console-product", title: "Приставка PlayStation", space: "products", active: true }],
+    };
     return {};
   };
   api.post = async (path) => { throw new Error(`Unexpected POST ${path}`); };

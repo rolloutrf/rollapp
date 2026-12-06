@@ -165,6 +165,35 @@ async function checkAllOwnerSections(page) {
   console.log("PASS all owner sphere sections without manual access buttons");
 }
 
+async function checkOfferBuyers(page, label, theme = "dark") {
+  await page.goto(`${origin}/__business-accounts?clients=1&buyers-unavailable`);
+  await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+  const buyers = page.getByRole("region", { name: "Покупатели, разрешившие оферы", exact: true });
+  const search = buyers.getByLabel("Имя или @username");
+  const buyerLink = buyers.getByRole("link", { name: "Вишлист — Михаил Орлов", exact: true });
+  await buyers.getByText("Не удалось загрузить покупателей").waitFor();
+  await buyers.getByRole("button", { name: "Повторить поиск", exact: true }).click();
+  await buyerLink.waitFor();
+  assert.equal(await buyerLink.getAttribute("href"), "/mikhail/products");
+  assert.deepEqual(await buyerLink.evaluate(link => [link.offsetHeight, link.scrollWidth <= link.clientWidth + 1]), [48, true]);
+  assert.equal(await buyers.getByRole("link", { name: /Александр Соколов/ }).count(), 0);
+  await search.fill("unknown");
+  await buyers.getByText("Покупатели не найдены.", { exact: true }).waitFor();
+  await search.fill("@mikhail");
+  await buyerLink.waitFor();
+  assert((await page.evaluate(() => window.clientAccessReads)).includes("/wishlist-business/products/buyers?search=%40mikhail"));
+  await geometry(page, `${label} ${theme} buyers with offer consent`);
+  if (theme === "light") await buyers.screenshot({ path: `${output}/${label}-offer-buyers-light.png`, animations: "disabled" });
+  await buyerLink.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/mikhail/products");
+  await page.getByRole("button", { name: "Sony PlayStation", exact: false }).first().click();
+  await page.getByRole("button", { name: "Предложить офер", exact: true }).click();
+  await page.getByText("Получатель · Михаил Орлов · @mikhail", { exact: true }).waitFor();
+  await page.getByLabel("Позиция с вашей витрины").click();
+  await page.getByRole("option", { name: "Приставка PlayStation", exact: true }).waitFor();
+}
+
 try {
   for (const [width, height] of [[320, 844], [390, 844], [768, 844], [820, 844], [1024, 844], [1440, 900], [1920, 1080], [390, 400]]) {
     const page = await browser.newPage({ viewport: { width, height } });
@@ -225,10 +254,12 @@ try {
     if ([390, 1440].includes(width) && height >= 800) {
       await page.screenshot({ path: `${output}/${label}-client-access.png`, fullPage: true, animations: "disabled" });
     }
+    await checkOfferBuyers(page, label);
+    if (width === 390 || width === 1440) await checkOfferBuyers(page, label, "light");
     if (!clientsOnly) await checkOwnerCatalog(page, width, height);
     if (!clientsOnly && width === 1440) await checkAllOwnerSections(page);
     assert.deepEqual(errors, [], `${label}: runtime errors or API requests`);
     await page.close();
-    console.log(`PASS ${label}: ${clientsOnly ? "" : "registration, categories, brand consent, "}legacy client cards and retry; no API requests`);
+    console.log(`PASS ${label}: ${clientsOnly ? "" : "registration, categories, brand consent, "}clients, buyer search, wish entry and retry; no API requests`);
   }
 } finally { await browser.close(); await server.close(); }
