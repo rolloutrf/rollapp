@@ -1,8 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ExternalLink, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { api } from "../runtime/api.js";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "../shell/page-feedback.jsx";
+import { Button as UiButton, buttonVariants } from "@/components/ui/button";
+import {
+  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+} from "@/components/form-surface";
+import { cn } from "@/lib/utils";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import "./contact-fb-graph.css";
 import { buildGraph, runTick, DEFAULT_PHYSICS, ALPHA_FLOOR, ALPHA_DECAY } from "./fb-graph-engine.js";
@@ -352,15 +357,6 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
     };
   }, [highlight]);
 
-  useEffect(() => {
-    if (!selected) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setSelected(null);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [selected != null]);
-
   const selectedCommunitySize = selected?.community != null ? communitySizes?.get(selected.community) : null;
   const initials = selected?.name
     ?.split(/\s+/)
@@ -386,78 +382,75 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
         </div>
       )}
       {selected && (
-        <div
-          className="fb-graph__drawer-backdrop"
-          role="presentation"
-          onClick={() => setSelected(null)}
+        <Drawer
+          mobileDrawer
+          open={!!selected}
+          onOpenChange={(open) => { if (!open) setSelected(null); }}
         >
-          <section
-            className="fb-graph__drawer"
-            role="dialog"
-            aria-modal="false"
-            aria-label={`Карточка друга: ${selected.name}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="fb-graph__drawer-head">
-              {selected.photoUrl ? (
-                <img
-                  className="fb-graph__drawer-photo"
-                  src={selected.photoUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  onError={(event) => { event.currentTarget.style.display = "none"; }}
-                />
-              ) : (
-                <span
-                  className="fb-graph__drawer-avatar"
-                  style={{ background: `hsl(${avatarHue} 65% 45%)` }}
-                  aria-hidden="true"
-                >
-                  {initials}
-                </span>
-              )}
-              <div className="fb-graph__drawer-title">
-                <h3 className="fb-graph__drawer-name">{selected.name}</h3>
-                <p className="fb-graph__drawer-sub">
-                  {selected.mutual != null ? `${selected.mutual} общих ${selected.mutual === 1 ? "друг" : selected.mutual < 5 ? "друга" : "друзей"}` : "Друг Facebook"}
-                </p>
+          <DrawerContent className="rollapp-body fb-graph__card">
+            <DrawerClose
+              render={<UiButton className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" />}
+              aria-label="Закрыть карточку"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>
+            <DrawerHeader className="pr-16 text-left!">
+              <div className="fb-graph__drawer-head">
+                {selected.photoUrl ? (
+                  <img
+                    className="fb-graph__drawer-photo"
+                    src={selected.photoUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                  />
+                ) : (
+                  <span
+                    className="fb-graph__drawer-avatar"
+                    style={{ background: `hsl(${avatarHue} 65% 45%)` }}
+                    aria-hidden="true"
+                  >
+                    {initials}
+                  </span>
+                )}
+                <div className="fb-graph__drawer-title">
+                  <DrawerTitle className="wrap-anywhere">{selected.name}</DrawerTitle>
+                  <DrawerDescription>
+                    {selected.mutual != null ? `${selected.mutual} общих ${selected.mutual === 1 ? "друг" : selected.mutual < 5 ? "друга" : "друзей"}` : "Друг Facebook"}
+                  </DrawerDescription>
+                </div>
               </div>
-              <button
-                type="button"
-                className="fb-graph__drawer-close"
-                aria-label="Закрыть карточку"
-                onClick={() => setSelected(null)}
-              >
-                <X aria-hidden="true" />
-              </button>
-            </header>
-            <dl className="fb-graph__drawer-facts">
-              <div className="fb-graph__drawer-fact">
-                <dt>Связей в графе</dt>
-                <dd>{selected.degree ?? "—"}</dd>
-              </div>
-              <div className="fb-graph__drawer-fact">
-                <dt>Сообщество</dt>
-                <dd>
-                  {selected.community != null
-                    ? `№${selected.community}${selectedCommunitySize ? ` · ${selectedCommunitySize} чел.` : ""}`
-                    : "—"}
-                </dd>
-              </div>
-            </dl>
+            </DrawerHeader>
+            <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+              <dl className="fb-graph__drawer-facts">
+                <div className="fb-graph__drawer-fact">
+                  <dt>Связей в графе</dt>
+                  <dd>{selected.degree ?? "—"}</dd>
+                </div>
+                <div className="fb-graph__drawer-fact">
+                  <dt>Сообщество</dt>
+                  <dd>
+                    {selected.community != null
+                      ? `№${selected.community}${selectedCommunitySize ? ` · ${selectedCommunitySize} чел.` : ""}`
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+            </div>
             {selected.url && (
-              <a
-                className="fb-graph__drawer-link"
-                href={selected.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Открыть профиль в Facebook
-                <ExternalLink aria-hidden="true" />
-              </a>
+              <DrawerFooter>
+                <a
+                  className={cn(buttonVariants({ size: "lg" }), "gap-2")}
+                  href={selected.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Открыть профиль в Facebook
+                </a>
+              </DrawerFooter>
             )}
-          </section>
-        </div>
+          </DrawerContent>
+        </Drawer>
       )}
     </div>
   );
