@@ -15,6 +15,7 @@ export const owner = {
   memberNumber: 12345, bio: "Планирую поездки и собираю идеи для дома.",
   birthday: "1992-09-19", publicMood: 4,
   enabledPlanningSections: ["notes", "kanban", "calendar", "todo", "canvas"],
+  commercePreferences: { finance: true, transfers: true, fundraisers: true, certificates: true, marketplace: true },
 };
 export const person = { id: "storybook-member", name: "Алексей Орлов", username: "storybook-member" };
 
