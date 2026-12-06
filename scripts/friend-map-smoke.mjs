@@ -28,7 +28,15 @@ const yandexRuntime = `
   class YMap {
     constructor(container, options) { this.container = container; window.__friendMapMock.options = options; }
     addChild(entity) {
-      if (entity.element) { this.container.append(entity.element); window.__friendMapMock.markers.push(entity); }
+      if (entity.element) {
+        // The real YMap projects entities into the viewport; pin mock markers to the
+        // container center so pointer-target probes hit the iframe, not the parent page.
+        entity.element.style.position = "absolute";
+        entity.element.style.insetInlineStart = "50%";
+        entity.element.style.insetBlockStart = "50%";
+        this.container.append(entity.element);
+        window.__friendMapMock.markers.push(entity);
+      }
       return entity;
     }
     removeChild(entity) { entity.element?.remove(); }
