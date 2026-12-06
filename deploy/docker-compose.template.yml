@@ -40,8 +40,6 @@ services:
       PGUSER: "rollapp_app"
       # Leave capacity for persistent production-connected development previews.
       PG_POOL_SIZE: "2"
-      YC_LOCKBOX_SECRET_ID: "e6qn7uuqpp2jg3krbh4u"
-      YC_LOCKBOX_SECRET_KEY: "postgresql_password"
       PUBLIC_APP_URL: "https://xn--80avakiab.xn--p1ai"
       TON_ROLLS_ENABLED: "false"
       TON_WALLET_ENABLED: "false"
