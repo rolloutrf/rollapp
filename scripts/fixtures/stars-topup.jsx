@@ -6,7 +6,7 @@ import { ROLL_STAR_PACKAGES, ROLL_STAR_TERMS, ROLL_STAR_TERMS_VERSION } from "..
 import "../../src/styles.css";
 import "../../src/index.css";
 
-const user = { id: "stars-buyer", name: "Покупатель" };
+const user = { id: "stars-buyer", name: "Покупатель", commercePreferences: { finance: true, transfers: true, fundraisers: true, certificates: true, marketplace: true } };
 const serverKey = "stars-test-fixture";
 const mode = new URLSearchParams(location.search).get("mode");
 const state = JSON.parse(sessionStorage.getItem(serverKey)) ?? {

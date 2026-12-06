@@ -94,5 +94,5 @@ function Fixture() {
   </main>;
 }
 createRoot(document.getElementById("root")).render(<BrowserRouter><MobileFormPages>
-  {mode === "wallet-status" ? <main className="app-layout app-layout--dark"><RollsWallet user={{ id: userId }} /></main> : <Fixture />}
+  {mode === "wallet-status" ? <main className="app-layout app-layout--dark"><RollsWallet user={{ id: userId, commercePreferences: { finance: true, transfers: true, fundraisers: true, certificates: true, marketplace: true } }} /></main> : <Fixture />}
 </MobileFormPages></BrowserRouter>);
