@@ -360,7 +360,7 @@ try {
       await budget.fill("900");
       const priceSwitch = page.getByRole("switch", { name: "Отслеживать цену с доставкой" });
       await priceSwitch.click();
-      await page.getByRole("combobox", { name: "Страна доставки" }).waitFor();
+      await page.getByText("Доставка по России", { exact: true }).waitFor();
       await choose("03.12.2026");
       await save.click();
       await budget.waitFor({ state: "hidden" });

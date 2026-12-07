@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App, { ProfileSettingsModal, SessionContext, ToastContext } from "/src/App.jsx?profile-settings-fixture";
 import { AppShell } from "@/modules/shell/app-shell.jsx";
 import { ProfileEditorProvider } from "@/modules/profile/profile-editor.jsx";
+import { PublicProfileHero } from "@/modules/profile/public-profile-hero.jsx";
 import { MobileFormPages } from "@/components/mobile-form-pages";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { api } from "@/modules/runtime/api.js";
@@ -22,6 +23,7 @@ const fixtureUser = {
     name: new URLSearchParams(location.search).get("name") || "Имя профиля",
     avatarUrl: "/api/media/01234567-89ab-4cde-8fab-0123456789ab",
   }),
+  ...(mode === "storefront-avatar" && { accountType: "business", businessCategory: "seller", sellerSpace: "products" }),
   canViewTelegramWaitlist: mode === "telegram-waitlist",
   ...(mode === "commerce" && new URLSearchParams(location.search).has("business") && { accountType: "business" }),
   ...(mode === "business-card" && {
@@ -120,6 +122,7 @@ api.get = async (path) => {
     }
     return {
       balance: 23_999_870,
+      fundraiserAccounts: [{ id: "funded", title: "Карта сбора", status: "funded", balance: 150, target: 150, card: { id: "TEST-00001234" } }],
       transactions: Array.from({ length: 16 }, (_, index) => ({
         id: String(index), kind: "manual_grant", direction: "incoming",
         amount: 1_000_000_000, createdAt: "2026-09-23T10:07:00Z",
@@ -256,9 +259,14 @@ function Fixture() {
     {mode === "hero" && <ProfileEditorProvider>
       <AppShell wishlistChrome><div aria-hidden="true" style={{ height: "120vh" }} /></AppShell>
     </ProfileEditorProvider>}
+    {mode === "storefront-avatar" && <ProfileEditorProvider>
+      <main className="app-layout app-layout--dark">
+        <PublicProfileHero profile={user} user={user} isOwner businessStorefront activeSpace="products" />
+      </main>
+    </ProfileEditorProvider>}
     {savedName && <output>{savedName}</output>}
     {user.avatarUrl && mode !== "hero" && <output>Фото сохранено</output>}
-    {mode !== "hero" && open && <ProfileSettingsModal user={user} onClose={() => setOpen(false)} onProfileUpdated={setUser} onSaved={(saved) => { setSavedName(saved.name); setOpen(false); }} />}
+    {!["hero", "storefront-avatar"].includes(mode) && open && <ProfileSettingsModal user={user} onClose={() => setOpen(false)} onProfileUpdated={setUser} onSaved={(saved) => { setSavedName(saved.name); setOpen(false); }} />}
   </MobileFormPages></ToastContext.Provider></SessionContext.Provider>;
 }
 createRoot(document.getElementById("root")).render(

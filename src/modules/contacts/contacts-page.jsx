@@ -1,4 +1,4 @@
-import { Avatar, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
+import { Avatar, AvatarButton, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
 import { profileCardAccent } from "@/modules/profile/profile-card-accent.js";
 import { ContactMeetingNotes } from "@/modules/contacts/contact-meeting-notes.jsx";
 import { ContactCompanyInput } from "@/modules/contacts/contact-company-input.jsx";
@@ -356,10 +356,8 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
             <ContactIdentity
               name={creating ? (form.name.trim() || "Новый контакт") : contact.name}
               avatar={(
-                <ShadcnButton
-                  type="button"
-                  variant="ghost"
-                  className="contact-detail__avatar-picker size-(--contact-detail-avatar-size) rounded-full border-0 p-0 active:translate-y-0"
+                <AvatarButton
+                  className="contact-detail__avatar-picker size-(--contact-detail-avatar-size) border-0 p-0 active:translate-y-0"
                   aria-label={`${previewAvatarUrl ? "Сменить фото контакта" : "Добавить фото контакта"} · ${avatarInitials({ name: form.name || contact?.name })}`}
                   title={previewAvatarUrl ? "Сменить фото" : "Добавить фото"}
                   aria-busy={imageUploading || avatarResolving || undefined}
@@ -367,7 +365,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
                   onClick={() => avatarFileRef.current?.click()}
                 >
                   <Avatar user={{ name: form.name || contact?.name, avatarUrl: previewAvatarUrl }} size="xl" className="contact-detail__avatar" aria-hidden="true" />
-                </ShadcnButton>
+                </AvatarButton>
               )}
             />
             <Input

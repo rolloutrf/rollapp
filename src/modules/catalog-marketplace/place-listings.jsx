@@ -29,7 +29,7 @@ export function usePlaceListings(space) {
   return { result, retry: () => setRevision(value => value + 1) };
 }
 
-function PlaceWaitButton({ place, space }) {
+function PlaceWaitButton({ place, space, primary = false }) {
   const [waiting, setWaiting] = useState(place.isWaiting);
   const [waitCount, setWaitCount] = useState(place.waitCount || 0);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ function PlaceWaitButton({ place, space }) {
     }
   };
   return <div className="grid min-w-0 flex-1 gap-2">
-    <PageActionButton className="w-full" type="button" variant={waiting ? "secondary" : "outline"} aria-pressed={waiting}
+    <PageActionButton className="w-full" type="button" variant={waiting ? "secondary" : primary ? "default" : "outline"} aria-pressed={waiting}
       aria-label={`${label} · ${place.name}`} aria-busy={busy || undefined} disabled={busy} onClick={change}>
       {label}{waitCount > 0 ? ` (${waitCount})` : ""}
     </PageActionButton>
@@ -189,10 +189,10 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
         </>}
       </div>
       {loaded && result.error && <DrawerFooter>
-        <PageActionButton className="w-full" type="button" variant="outline" onClick={retry}>Повторить</PageActionButton>
+        <PageActionButton className="w-full" type="button" onClick={retry}>Повторить</PageActionButton>
       </DrawerFooter>}
       {place && typeof place.isWaiting === "boolean" && <DrawerFooter>
-        <PlaceWaitButton key={`${place.slug}:${place.isWaiting}`} place={place} space={space} />
+        <PlaceWaitButton key={`${place.slug}:${place.isWaiting}`} place={place} space={space} primary />
       </DrawerFooter>}
     </DrawerContent>
   </Drawer>;

@@ -127,6 +127,7 @@
 - Wish creation and editing share one `WishModal` form inside the common `Drawer`/`DrawerContent` surface: bottom sheet on phones and right sheet on wider screens. Never branch wish editing into `FullscreenDialog`, a standalone route or a local full-screen shell. Keep nested list creation and delete confirmation stacked without unmounting the wish draft, and guard this contract in `test:ui` and `test:form-actions`.
 
 - Profile-name headings are plain text, never links or buttons and never inside an interactive profile wrapper. Keep profile editing on the avatar or an explicitly labelled control; do not underline the name or give its container a pointer cursor.
+- Use the shared `AvatarButton` for avatar-only buttons. Hover must leave the avatar and its surround visually unchanged in both themes. Preserve visible keyboard focus and the active story indicator.
 
 - Never give footer containers a separate background, gradient, backdrop blur or painted pseudo-element, on desktop or mobile. This includes To Do/composer footers, navigation/action rows, drawer footers and native form footers. Keep the container transparent; only individual controls retain their semantic, opaque surfaces (including disabled/destructive states). The global header follows the same transparent-container rule. Do not reintroduce a footer background to hide scrolling content; preserve scroll clearance instead.
 

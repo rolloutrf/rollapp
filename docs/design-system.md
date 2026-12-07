@@ -27,6 +27,7 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Отлив настроения на плитках | `WishListNavigation`, `src/index.css`, `profile-tile-mood.js` | Исходный блик и отражение, один оттенок на ряд, более яркая активная плитка. При уменьшении движения отлив статичен. `test:profile-mood` |
 | Создание/настройки коллекций | `WishListNavigation`, `AddFab`, общие action rails | `test:action-rails`, `test:wish-groups`, `test:identity-reports`, `test:lab-results`, `test:ui` |
 | Фото и имя в шапке профиля и настройках | `ProfilePortrait`, `.profile-display-name`, `.wishes-page__identity` | Общие кадрирование, типографика и отступ. Положение при открытии на телефоне проверяет `test:profile`. |
+| Аватар как кнопка | `AvatarButton` из модуля профиля | Прозрачная кнопка с круглой формой. При наведении фон, рамка и тень не меняются. Видимый фокус остаётся для клавиатуры. |
 | Пустой раздел | `EmptyState` из модуля оболочки | [Эталон магазина](modules/29-shell.md); `test:profile-publications`, `test:catalog-page` |
 | Оповещения и напоминания | shadcn `Tabs` line в `ControlBar`, `Item`, `Field`, `Switch`, `RadioGroup` | `DrawerBody` задаёт отступ и область прокрутки, `DrawerFooter` остаётся вне неё. На мобильной странице формы прокручивается документ. [Оповещения](notifications.md), `test:notifications` |
 | Видимость разделов профиля | `ProfileSectionSwitches`, shadcn `FieldGroup`, `Field`, `Switch` | Общие строки для сфер, планирования и финансовых функций. Сохранение через `DrawerFooter`, `test:profile` |

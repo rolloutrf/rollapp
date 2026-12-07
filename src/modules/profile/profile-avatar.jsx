@@ -1,4 +1,6 @@
 import { Avatar as ShadcnAvatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function avatarInitials(user) {
   return (user?.name || "?").split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
@@ -21,4 +23,17 @@ export function Avatar({ user, size = "md", className = "", ...props }) {
       <AvatarFallback className="avatar--fallback" aria-hidden="true">{initials}</AvatarFallback>
     </ShadcnAvatar>
   );
+}
+
+export function AvatarButton({ className, ...props }) {
+  return <Button
+    {...props}
+    type="button"
+    variant="ghost"
+    data-content-control=""
+    className={cn(
+      "cursor-pointer rounded-full bg-transparent hover:bg-transparent hover:text-inherit dark:hover:bg-transparent aria-expanded:bg-transparent aria-expanded:text-inherit",
+      className,
+    )}
+  />;
 }

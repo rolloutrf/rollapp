@@ -270,7 +270,7 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
       </div>
       {(actions || notice) && <DrawerFooter>
         {actions}
-        {notice && <Button type="button" variant="outline" disabled={busy} onClick={() => mutate(refresh)}>{data ? "Обновить сбор" : "Повторить"}</Button>}
+        {notice && <Button type="button" variant={actions ? "outline" : "default"} disabled={busy} onClick={() => mutate(refresh)}>{data ? "Обновить сбор" : "Повторить"}</Button>}
       </DrawerFooter>}
       <AlertDialog open={Boolean(fund && confirming)} onOpenChange={open => { if (!busy) setConfirming(open); }}>
         <AlertDialogContent>

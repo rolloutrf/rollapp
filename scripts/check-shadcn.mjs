@@ -55,6 +55,7 @@ const appSources = [
   "src/modules/identification/phone-otp.jsx",
   "src/modules/loyalty/wish-reward.jsx",
   "src/modules/planning/planning-fab.jsx",
+  "src/modules/profile/profile-avatar.jsx",
   "src/modules/profile/profile-editor.jsx",
   "src/modules/profile/profile-hero.jsx",
   "src/modules/profile/profile-portrait.jsx",
@@ -712,11 +713,13 @@ assert(!/max-w-none/.test(alertDialogSource), "AlertDialogContent must not conta
 assert(!/function Modal\b|viewportClassName=/.test(app), "App.jsx must not restore the legacy modal adapter");
 assert(!/nativeButton=\{false\}/.test(app), "Styled links must use native Link/a elements with buttonVariants");
 const appProfileButtonSource = appComponentSource("src/modules/shell/app-shell.jsx", "AppProfileButton", "FriendsTopbar");
-assert(/<ShadcnButton\b/.test(appProfileButtonSource), "AppProfileButton must use the official shadcn Button");
+const avatarButtonSource = appComponentSource("src/modules/profile/profile-avatar.jsx", "AvatarButton");
+assert(/<Button\b/.test(avatarButtonSource) && /type="button"/.test(avatarButtonSource), "AvatarButton must compose the shadcn Button");
+assert(/<AvatarButton\b/.test(appProfileButtonSource), "AppProfileButton must use the shared avatar button");
 assert(/type="button"/.test(appProfileButtonSource) && /onClick=\{openProfileEditor\}/.test(appProfileButtonSource), "AppProfileButton must open profile editing in place");
 assert(!/<(?:Link|NavLink)\b/.test(appProfileButtonSource), "AppProfileButton must not navigate away from the current screen");
 const wishesProfileHeroSource = appComponentSource("src/modules/profile/profile-hero.jsx", "PersistentProfileHero");
-assert(/<ShadcnButton\b/.test(wishesProfileHeroSource) && /type="button"/.test(wishesProfileHeroSource), "PersistentProfileHero must expose the official profile button");
+assert(/<AvatarButton\b/.test(wishesProfileHeroSource), "PersistentProfileHero must use the shared avatar button");
 assert(/onClick=\{openProfileEditor\}/.test(wishesProfileHeroSource), "PersistentProfileHero must open profile editing in place");
 const listTileContentSource = await read("src/components/list-tile-content.jsx");
 assert.doesNotMatch(listTileContentSource, /style=/, "List tile typography belongs to shared CSS, never inline styles");

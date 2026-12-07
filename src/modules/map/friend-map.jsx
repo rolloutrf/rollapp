@@ -158,13 +158,16 @@ export function FriendMapPage({ accountId }) {
   }, [load]);
 
   const savePreferences = async preferences => {
+    const requestLocation = preferences.shareLocation && !data.preferences.shareLocation;
     setBusy(true);
     try {
       const result = await api.patch("/friend-map/preferences", preferences, { accountId });
       readId.current++;
       setData(current => ({ ...current, preferences: result.preferences,
         ...(!result.preferences.shareLocation ? { selfLocation: null, friends: [] } : {}) }));
-      window.dispatchEvent(new CustomEvent("rollapp:friend-map-preferences", { detail: result.preferences }));
+      window.dispatchEvent(new CustomEvent("rollapp:friend-map-preferences", {
+        detail: { ...result.preferences, requestLocation },
+      }));
       setLocationError("");
       if (!result.preferences.shareLocation) setLocating(false);
       toast(result.preferences.shareLocation ? "Геопозиция доступна только взаимным друзьям" : "Передача геопозиции выключена");

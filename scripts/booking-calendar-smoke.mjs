@@ -107,6 +107,7 @@ try {
     const qrTab = paymentTabs.getByRole("tab", { name: "Готовый QR-код" });
     await linkTab.press("ArrowRight");
     await qrTab.and(page.locator(":focus")).press("Enter");
+    await paymentTabs.getByRole("tab", { name: "Готовый QR-код", selected: true }).waitFor();
     assert.equal(await editor.getByLabel("Платёжная ссылка").count(), 0);
     const chooseFile = page.waitForEvent("filechooser");
     await editor.getByRole("button", { name: "Прикрепить QR-код" }).press("Enter");

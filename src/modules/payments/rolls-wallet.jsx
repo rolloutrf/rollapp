@@ -174,7 +174,6 @@ export function RollsWallet({ user, embedded = false }) {
     restoreTransferFocus.current = true;
     setConfirmOpen(false);
     setTransferView(false);
-    chooseSection("wallet");
   }
 
   function resetTransferForm() {

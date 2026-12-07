@@ -317,6 +317,16 @@ try {
     assert.match(await page.getByRole("link", { name: "Войти для записи" }).getAttribute("href"), /zone%3DUTC$/);
     assert.equal(await page.getByRole("group", { name: "Действия со списком желаний" }).count(), 0);
     assert.deepEqual(await page.evaluate(() => window.publicationTransport.calls), []);
+    if (width === 390 || width === 1440) {
+      await page.goto(`${origin}/__profile-publications?routing=public&viewer=visitor&fundraiser`);
+      const fundraiser = page.getByRole("dialog", { name: /Сбор роллов/ });
+      await fundraiser.getByRole("progressbar", { name: "Прогресс сбора" }).waitFor();
+      assert.equal(await fundraiser.getByRole("progressbar").getAttribute("aria-valuenow"), "25");
+      await fundraiser.getByRole("button", { name: "Поделиться сбором" }).waitFor();
+      await fundraiser.getByRole("button", { name: "Закрыть сбор" }).click();
+      await fundraiser.waitFor({ state: "hidden" });
+      await page.getByRole("dialog", { name: /Группа «Кино»/ }).waitFor();
+    }
     for (const routing of ["wishlist", "public"]) {
       await page.goto(`${origin}/__profile-publications?routing=${routing}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       const actions = page.getByRole("group", { name: "Действия со списком желаний" });

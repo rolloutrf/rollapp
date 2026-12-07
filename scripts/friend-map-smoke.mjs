@@ -69,6 +69,7 @@ try {
     const errors = [];
     const patches = [];
     const locations = [];
+    let preferences = mapPayload.preferences;
     let mapLoads = 0;
     let resolvePatch;
     const patchReceived = new Promise(resolve => { resolvePatch = resolve; });
@@ -83,12 +84,16 @@ try {
         async query({ name }) {
           if (name !== "geolocation") return { state: "denied" };
           window.locationPermissionChecks++;
-          return { state: sessionStorage.getItem("fixture-location-granted") ? "granted" : "prompt" };
+          return { state: sessionStorage.getItem("fixture-location-permission") || "prompt" };
         },
       } });
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
         getCurrentPosition(success) {
-          sessionStorage.setItem("fixture-location-granted", "1");
+          if (sessionStorage.getItem("fixture-location-permission") !== "granted") {
+            const prompts = Number(sessionStorage.getItem("fixture-location-prompts") || 0);
+            sessionStorage.setItem("fixture-location-prompts", String(prompts + 1));
+            sessionStorage.setItem("fixture-location-permission", "granted");
+          }
           setTimeout(() => success({ coords: { longitude: 30.31, latitude: 59.94, accuracy: 12 } }), 0);
         },
       } });
@@ -100,7 +105,7 @@ try {
     await page.route("**/api/friend-map**", async route => {
       const pathname = new URL(route.request().url()).pathname;
       if (pathname === "/api/friend-map/status") return route.fulfill({ json: {
-        preferences: mapPayload.preferences, notificationsConfigured: true, locationTtlMinutes: 10,
+        preferences, notificationsConfigured: true, locationTtlMinutes: 10,
       } });
       if (pathname === "/api/friend-map/location") {
         locations.push(route.request().postDataJSON());
@@ -109,9 +114,9 @@ try {
       }
       if (route.request().method() === "GET") {
         mapLoads += 1;
-        return route.fulfill({ json: mapLoads === 1 ? emptyMapPayload : mapPayload });
+        return route.fulfill({ json: { ...(mapLoads === 1 ? emptyMapPayload : mapPayload), preferences } });
       }
-      const preferences = route.request().postDataJSON();
+      preferences = route.request().postDataJSON();
       patches.push(preferences);
       resolvePatch();
       return route.fulfill({ json: { preferences } });
@@ -120,6 +125,8 @@ try {
     await page.getByRole("region", { name: "Карта друзей" }).waitFor();
     await page.waitForFunction(() => window.locationPermissionChecks > 0);
     assert.deepEqual(locations, [], "Opening a service with browser permission set to prompt must not request coordinates");
+    const prompts = () => page.evaluate(() => Number(sessionStorage.getItem("fixture-location-prompts") || 0));
+    assert.equal(await prompts(), 0);
     await page.getByRole("button", { name: "Определить геопозицию", exact: true }).click();
     const frame = page.frameLocator('iframe[title="Друзья на Яндекс Картах"]');
     await frame.locator(".rollapp-map-marker").first().waitFor();
@@ -143,8 +150,32 @@ try {
       .some(element => element.getAttribute("aria-checked") === "false"));
     assert.equal(await alertSwitch.isChecked(), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+
+    const refreshedLocation = page.waitForResponse(response => response.url().endsWith("/api/friend-map/location"));
+    await page.reload();
+    await refreshedLocation;
+    assert.equal(await prompts(), 1, "Reload with granted permission updates silently");
+    for (const permission of ["prompt", "denied"]) {
+      await page.evaluate(state => sessionStorage.setItem("fixture-location-permission", state), permission);
+      await page.reload();
+      await page.waitForFunction(() => window.locationPermissionChecks > 0);
+      assert.equal(await prompts(), 1, "Background updates cannot request permission again");
+      assert.equal(locations.length, 2);
+    }
+
+    preferences = { shareLocation: false, nearbyNotifications: false };
+    await page.evaluate(() => sessionStorage.setItem("fixture-location-permission", "granted"));
+    await page.reload();
+    const sharing = page.getByRole("switch", { name: /Показывать меня взаимным друзьям/ });
+    await sharing.waitFor();
+    assert.equal(await sharing.isChecked(), false);
+    const enabledLocation = page.waitForResponse(response => response.url().endsWith("/api/friend-map/location"));
+    await sharing.click();
+    await enabledLocation;
+    assert.equal(await prompts(), 1, "Re-enabling sharing reuses browser permission");
+
     assert.deepEqual(errors, []);
-    console.log(`PASS ${viewport.width}x${viewport.height}: Yandex iframe, only friend markers, selection and proximity settings`);
+    console.log(`PASS ${viewport.width}x${viewport.height}: friend markers, proximity settings and no permission prompt on reload`);
     await page.close();
   }
 } finally {

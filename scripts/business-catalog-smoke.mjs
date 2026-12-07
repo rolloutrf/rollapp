@@ -69,8 +69,8 @@ try {
       });
       assert(bounds.fits && bounds.aligned && bounds.centered && bounds.ordered, JSON.stringify(bounds));
       assert.equal(bounds.textAlign, "center");
-      assert.match(bounds.accent, /^#[0-9a-f]{6}$/);
-      assert.match(bounds.background, /^radial-gradient/);
+      assert.equal(bounds.accent, "");
+      assert.equal(bounds.background, "none");
       assert.equal(bounds.radius, width <= 560 ? "21px" : "24px");
       assert.equal(bounds.avatarSize, width <= 560 ? 54 : 60);
       if (bounds.action) {
@@ -79,7 +79,7 @@ try {
       }
     }
     const accents = await cards.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).getPropertyValue("--contact-accent")));
-    assert(new Set(accents).size > 1);
+    assert(accents.every(accent => accent === ""));
     const initials = cards.nth(1).locator('[data-slot="avatar-fallback"]');
     assert.equal(await initials.textContent(), "НС");
     await grid.screenshot({ path: join(output, `${width}x${height}.png`), animations: "disabled" });
@@ -93,7 +93,7 @@ try {
       const expectedAvatarSize = width <= 560 ? 54 : 60;
       for (const placeCard of await placeCards.all()) {
         assert.equal(Math.round(await placeCard.locator('[data-slot="avatar"]').evaluate(node => node.getBoundingClientRect().width)), expectedAvatarSize);
-        assert.match(await placeCard.evaluate(node => getComputedStyle(node).getPropertyValue("--contact-accent")), /^#[0-9a-f]{6}$/);
+        assert.equal(await placeCard.evaluate(node => getComputedStyle(node).backgroundImage), "none");
       }
       assert.match(await placeCards.first().locator('[data-slot="avatar"] img').getAttribute("src"), /\/art\/coffee\.svg$/);
       assert.equal(await placeCards.nth(1).locator('[data-slot="avatar-fallback"]').textContent(), "AB");
@@ -134,7 +134,6 @@ try {
         const placeOpener = placeCards.first().getByRole("button", { name: "Открыть карточку места ХОНГ" });
         await placeOpener.click();
         const drawer = page.locator("[data-slot=drawer-popup].place-listing-details");
-        await drawer.getByRole("heading", { name: "Описание" }).waitFor();
         await drawer.getByText("Лапшичная в контейнере «Третьего кластера».").waitFor();
         await drawer.getByText("Рейтинг 4,9 · 321 отзывов").waitFor();
         const gallery = drawer.getByRole("region", { name: "Галерея ХОНГ" });
@@ -165,12 +164,10 @@ try {
         assert(await placeOpener.evaluate(node => document.activeElement === node));
         if (width === 1024) {
           await placeCards.nth(1).getByRole("button", { name: "Открыть карточку места AF Brew" }).click();
-          await drawer.getByRole("heading", { name: "Описание" }).waitFor();
           await drawer.getByText("Пивоварня и тапрум в Санкт-Петербурге. Адрес: Курляндская ул., 48.").waitFor();
           await drawer.getByRole("button", { name: "Закрыть" }).click();
           await drawer.waitFor({ state: "detached" });
           await placeCards.last().getByRole("button", { name: "Открыть карточку места Место без кнопки" }).click();
-          await drawer.getByRole("heading", { name: "Описание" }).waitFor();
           await drawer.getByText("Кино в подборке мест Санкт-Петербурга.").waitFor();
           await drawer.getByRole("button", { name: "Закрыть" }).click();
           await drawer.waitFor({ state: "detached" });

@@ -85,7 +85,7 @@ try {
           gap: group.querySelector(".wish-grid").offsetTop - group.querySelector(".app-group-dialog__header").offsetHeight,
           overflow: [...body.querySelectorAll("*")].filter(element => { const r = element.getBoundingClientRect(); return r.width > 0 && (r.left < bounds.left - 1 || r.right > bounds.right + 1); }).map(element => element.tagName),
           body: [getComputedStyle(body).fontSize, getComputedStyle(body).lineHeight],
-          bodyActions: body.querySelectorAll('button, a[href]:not([href="/app/rolls"])').length,
+          bodyActions: [...body.querySelectorAll('button, a[href]')].map(action => action.textContent.trim()),
           scrollBody: getComputedStyle(body).overflowY === "auto" && bodyBounds.top >= header.bottom - 1,
           footerAtBottom: !footer || (footer.hasAttribute("data-control-bar") && !body.contains(footer)
             && Math.abs(footerBounds.bottom - bounds.bottom) <= 1
@@ -96,7 +96,7 @@ try {
       assert(result.fits && result.root, `${width} section overflow: ${JSON.stringify(result.dimensions)}`);
       assert(result.outsideGroup && result.scrollBody, `${width} drawer must own a separate scroller`);
       assert(result.footerAtBottom, `${width} footer must stay flush with the bottom of the drawer`);
-      assert.equal(result.bodyActions, 0, `${width} actions belong in the footer`);
+      assert(result.bodyActions.every(label => ["Открыть «Финансы»", "Поделиться сбором"].includes(label)), `${width} form actions belong in the footer`);
       assert.deepEqual(result.overflow, [], `${width} descendant overflow`);
       assert.deepEqual(result.body, ["18px", "28px"]);
       assert(Math.abs(result.gap - 24) < 1, `${width} group header/grid gap ${result.gap}`);

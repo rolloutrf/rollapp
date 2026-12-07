@@ -67,7 +67,7 @@ export function FriendLocationReporter({ userId }) {
     const update = event => {
       revision++;
       const enabled = event.detail?.shareLocation === true;
-      if (enabled && !consent.current) requestOnEnable.current = true;
+      if (enabled && event.detail?.requestLocation === true && !consent.current) requestOnEnable.current = true;
       if (!enabled) requestOnEnable.current = false;
       updateSharing(enabled);
     };
@@ -87,9 +87,8 @@ export function FriendLocationReporter({ userId }) {
     const canContinue = () => consent.current && !controller.signal.aborted && !document.hidden;
     let lastAttempt = 0;
     let locating = false;
-    let denied = false;
     const locate = async (explicit = false) => {
-      if (!canContinue() || locating || (!explicit && (denied || Date.now() - lastAttempt < LOCATION_RESUME_INTERVAL_MS))) return;
+      if (!canContinue() || locating || (!explicit && Date.now() - lastAttempt < LOCATION_RESUME_INTERVAL_MS)) return;
       locating = true;
       lastAttempt = Date.now();
       let reading = false;
@@ -108,11 +107,10 @@ export function FriendLocationReporter({ userId }) {
           longitude, latitude,
           accuracyMeters: Math.min(MAX_FRIEND_LOCATION_ACCURACY_METERS, accuracy),
         }, { signal: controller.signal, accountId: userId });
-        if (canContinue()) { denied = false; notify("location", result); }
+        if (canContinue()) notify("location", result);
       } catch (error) {
         if (!canContinue()) return;
         if (error.status === 403) { consent.current = false; setSharing(false); }
-        if (error.code === 1) denied = true;
         if (error.status !== 429) notify("location-error", { code: typeof error.code === "number" ? error.code : null, message: typeof error.code === "number" ? locationErrorMessage(error) : error.message });
       } finally {
         locating = false;

@@ -47,6 +47,40 @@ async function measureProfileIdentity(scope, name) {
 }
 const viewports = [[320,568],[390,844],[768,900],[820,900],[1024,768],[1440,900],[1920,1080],[390,400],[1440,400]];
 
+async function assertAvatarHover(page, button) {
+  const paint = () => button.evaluate(node => {
+    const { backgroundColor, backgroundImage, borderColor, boxShadow, outlineWidth } = getComputedStyle(node);
+    return { backgroundColor, backgroundImage, borderColor, boxShadow, outlineWidth };
+  });
+  for (const dark of [true, false]) {
+    await page.mouse.move(0, 0);
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+    const rest = await paint();
+    assert.equal(rest.backgroundColor, "rgba(0, 0, 0, 0)");
+    await button.hover();
+    assert.deepEqual(await paint(), rest, `Avatar changes on hover in the ${dark ? "dark" : "light"} theme`);
+  }
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+}
+
+async function checkStorefrontAvatar() {
+  for (const [width, height] of [[390, 400], [1440, 400]]) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+    await page.goto(`${origin}/__profile-settings?state=storefront-avatar`);
+    const avatar = page.getByRole("button", { name: /Редактировать профиль/ });
+    await assertAvatarHover(page, avatar);
+    await page.keyboard.press("Tab");
+    assert(await avatar.evaluate(node => node.matches(":focus-visible") && parseFloat(getComputedStyle(node).outlineWidth) > 0));
+    await page.keyboard.press("Enter");
+    await page.getByRole("group", { name: "Фото профиля" }).waitFor();
+    await page.close();
+    console.log(`PASS storefront avatar ${width}×${height}: unchanged on hover in both themes, keyboard focus and opening settings`);
+  }
+}
+
 async function checkCommerceSettings() {
   for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
@@ -57,6 +91,7 @@ async function checkCommerceSettings() {
     const menu = page.getByRole("navigation", { name: "Разделы профиля" });
     const back = button("Назад");
     await menu.waitFor();
+    await assertAvatarHover(page, page.getByRole("button", { name: /Изменить фото профиля/ }));
     for (const label of ["Финансы", "Подарочные карты", "Заказы"]) assert.equal(await button(label).count(), 0);
     const commerceForm = page.getByRole("region", { name: "Финансы и маркетплейс" });
     const commerceSettings = ["Финансы", "Переводы", "Сборы", "Сертификаты", "Маркетплейс"];
@@ -70,7 +105,7 @@ async function checkCommerceSettings() {
     else {
       const enabled = page.getByRole("switch", { checked: true });
       assert.equal(await enabled.count(), 1);
-      assert(await enabled.getAttribute("id") === "settings-sphere-wishlist");
+      assert.equal(await page.getByRole("switch", { name: "Вишлист", exact: true, checked: true }).count(), 1);
     }
     assert(await button("Сохранить").isDisabled());
     for (const dark of [true, false]) {
@@ -166,7 +201,9 @@ async function checkProfileSettings() {
       assert.equal(await page.evaluate(() => window.scrollY), 36);
     }
     const original = await measureProfileIdentity(hero, name);
-    await hero.getByRole("button", { name: /Редактировать профиль/ }).click();
+    const avatar = hero.getByRole("button", { name: /Редактировать профиль/ });
+    await assertAvatarHover(page, avatar);
+    await avatar.click();
     const editor = page.getByRole("group", { name: "Фото профиля", exact: true });
     const opened = await measureProfileIdentity(editor, name);
     assert.deepEqual(opened.crop, original.crop, `Portrait crop and framing at ${width}px`);
@@ -670,9 +707,9 @@ async function checkProfileSettings() {
     await button("Повторить").click();
     const balance = page.getByRole("region", { name: "Баланс роллов" });
     await balance.getByText(/23\s999\s870/).waitFor();
-    const fundraiserCards = page.getByRole("region", { name: "Карты сборов" });
+    const fundraiserCards = page.getByRole("region", { name: "Счета сборов" });
     await fundraiserCards.getByText("Карта сбора", { exact: true }).waitFor();
-    await fundraiserCards.getByText("150 роллов · тестовый баланс", { exact: true }).waitFor();
+    await fundraiserCards.getByText(/150 роллов на счёте из 150 роллов/).waitFor();
     assert.equal(await page.getByRole("region", { name: "Персональные офферы" }).count(), 0);
     assert.equal(await page.evaluate(() => window.personalOfferReads || 0), 0);
     assert.equal(await page.getByRole("region", { name: "Подарочные карты" }).count(), 0);
@@ -1206,6 +1243,7 @@ async function checkProfileSettings() {
 }
 
 try {
+  await checkStorefrontAvatar();
   await checkCommerceSettings();
   if (!process.argv.includes("--commerce-only")) await checkProfileSettings();
 } finally { await browser.close(); await server.close(); }

@@ -27,6 +27,7 @@ const date = future.toISOString().slice(0, 10);
 const baseSlot = { startsAt: `${date}T09:00:00Z`, endsAt: `${date}T10:00:00Z` };
 const paymentMethod = params.get("payment");
 const browsingAsVisitor = params.get("viewer") === "visitor";
+const fundraiser = params.has("fundraiser");
 const paymentUrl = "https://pay.vtb.ru/?order-id=fixture%2Fconsultation";
 const payment = paymentMethod === "link" ? { paymentUrl }
   : paymentMethod === "qr" ? { paymentQr: await QRCode.toDataURL(paymentUrl) } : null;
@@ -58,7 +59,7 @@ const openBooking = `${endpoint}/open/bookings/open-booking`;
 if (routing) {
   const account = { ...profile, id: "owner", accountType: "personal", commercePreferences: { marketplace: true } };
   const viewerAccount = browsingAsVisitor
-    ? { id: "visitor", username: "visitor", name: "Посетитель", accountType: "personal", commercePreferences: { marketplace: true } }
+    ? { id: "visitor", username: "visitor", name: "Посетитель", accountType: "personal", commercePreferences: { marketplace: true, fundraisers: true } }
     : account;
   const collection = {
     profile: account,
@@ -67,8 +68,10 @@ if (routing) {
       { id: `${spaceId}-list`, title: spaceId === "media" ? "Медиатека" : "Подборка", space: spaceId, privacy: "public" },
     ],
     wishes: [{ id: "film", title: "Фильм для вечера", space: spaceId, listIds: [`${spaceId}-list`], status: "active", userId: account.id }],
-    groups: [], isOwner: !browsingAsVisitor, followersCount: 0, followingCount: 0,
+    groups: fundraiser ? [{ id: "film-group", title: "Кино", listId: `${spaceId}-list`, space: spaceId, wishIds: ["film", "projector"] }] : [],
+    isOwner: !browsingAsVisitor, followersCount: 0, followingCount: 0,
   };
+  if (fundraiser) collection.wishes.push({ ...collection.wishes[0], id: "projector", title: "Проектор" });
   api.get = async path => {
     if (path === "/me") return { user: routing === "booking" ? null : viewerAccount };
     if (path === "/sphere-shares/incoming") return { shares: [] };
@@ -78,6 +81,10 @@ if (routing) {
     if (path.startsWith("/catalog?")) return { items: [], total: 0 };
     if (path === "/wishlist-business/" + spaceId + "/accounts") return { accounts: [] };
     if (path === "/personal-offers") return { offers: [], nextOffset: null };
+    if (path === "/wish-groups/film-group/fundraiser") return {
+      fundraiser: { id: "film-fund", raised: 25, target: 100, contributors: 1, status: "active" },
+      signedIn: true, isOwner: false, balance: 100,
+    };
     if (path === `/wishlist-business/${spaceId}/offers` || path === `/wishlist-business/${spaceId}/sales`) return { items: [] };
     if (path === "/profile/host/calendar" || path === "/profile/host/calendar?summary=1" || path === "/profile/host/announcements") {
       return { ...snapshot, isOwner: routing !== "booking" && collection.isOwner };
@@ -91,7 +98,7 @@ if (routing) {
   };
   const path = {
     wishlist: wishlistTabs[params.get("tabView")] || `/app/wishes?tab=${spaceId}`,
-    public: `/host/lists/${spaceId}-list`,
+    public: `/host/lists/${spaceId}-list${fundraiser ? "?fundraiser=film-group" : ""}`,
     booking: "/host/calendar/book?slot=open&zone=UTC",
   };
   history.replaceState({}, "", path[routing]);

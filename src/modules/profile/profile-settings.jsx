@@ -3,7 +3,7 @@ import { EXTERNAL_WISHLIST_PROVIDERS, EXTERNAL_WISHLIST_URL_MAX_LENGTH, external
 import { platformLink } from "../../applications/location.js";
 import { localDateKey } from "../../../shared/modules/planning/planning.js";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
-import { Avatar, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
+import { Avatar, AvatarButton, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
 import { ProfilePortrait } from "./profile-portrait.jsx";
 import { MemberNumberBoard } from "./member-number-board.jsx";
 import { ProfileMoodSettings } from "@/modules/profile/profile-mood-settings.jsx";
@@ -476,17 +476,15 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   );
   const menu = <div className="profile-settings-menu flex flex-col gap-4 px-4 pt-4 pb-1">
     <div className="wishes-page__identity" role="group" aria-label="Фото профиля">
-      <ShadcnButton
-        type="button"
-        variant="ghost"
-        className="persistent-profile-hero__avatar-button h-auto min-h-0 rounded-full p-0 active:translate-y-0"
+      <AvatarButton
+        className="persistent-profile-hero__avatar-button h-auto min-h-0 p-0 active:translate-y-0"
         aria-label={`Изменить фото профиля · ${avatarInitials(user)}`}
         aria-busy={imageUploading || undefined}
         disabled={busy}
         onClick={() => imageFileRef.current?.click()}
       >
         <ProfilePortrait user={user} />
-      </ShadcnButton>
+      </AvatarButton>
       <h2 className="profile-display-name">{user.name}</h2>
       <Input ref={imageFileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => uploadAvatar(event.target.files?.[0])} />
       {imageError && <FieldError>{imageError}</FieldError>}

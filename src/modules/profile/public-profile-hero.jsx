@@ -1,13 +1,13 @@
 import { useNavigate } from "react-router-dom";
 import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ContactCardButton } from "../contacts/contact-card-dialog.jsx";
 import { BusinessGiftAction } from "../loyalty/gift-cards.jsx";
 import { AppFriendsLink } from "../social/friends-link.jsx";
 import { APP_BUSINESS_ACCESS_PATH } from "../shell/app-routing.js";
 import { publicPublicationPath, publicSpacePath } from "../../../shared/modules/profile/profile-links.js";
+import { AvatarButton } from "./profile-avatar.jsx";
 import { ProfilePortrait } from "./profile-portrait.jsx";
 import { useProfileEditor } from "./profile-editor.jsx";
 import { ProfilePublicationLinks } from "./profile-publications.jsx";
@@ -30,16 +30,14 @@ export function PublicProfileHero({
       aria-labelledby="public-profile-name"
     >
       <div className="wishes-page__identity friend-profile-page__identity">
-        {isOwner ? <Button
-          type="button"
-          variant="ghost"
-          className={cn("h-auto min-h-0 rounded-full p-0", !business && "persistent-profile-hero__avatar-button hover:bg-transparent dark:hover:bg-transparent active:translate-y-0")}
+        {isOwner ? <AvatarButton
+          className="persistent-profile-hero__avatar-button h-auto min-h-0 p-0 active:translate-y-0"
           aria-label={`Редактировать профиль ${profile.name}`}
           title={business ? undefined : "Редактировать профиль"}
           onClick={openProfileEditor}
         >
           <ProfilePortrait user={profile} />
-        </Button> : <ProfilePortrait user={profile} />}
+        </AvatarButton> : <ProfilePortrait user={profile} />}
         <div className="wishes-page__hero-copy">
           <h1 className="profile-display-name" id="public-profile-name">{profile.name}</h1>
           {isOwner && <AppFriendsLink memberNumber={profile.memberNumber} />}

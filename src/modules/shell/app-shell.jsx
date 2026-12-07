@@ -1,4 +1,4 @@
-import { Avatar } from "@/modules/profile/profile-avatar.jsx";
+import { Avatar, AvatarButton } from "@/modules/profile/profile-avatar.jsx";
 import { StoryAvatar } from "@/modules/profile/story-avatar.jsx";
 import { useLocation } from "react-router-dom";
 import { FriendLocationReporter } from "@/modules/map/friend-location-reporter.jsx";
@@ -22,7 +22,7 @@ export function AppProfileButton({ user, compact = false }) {
   const storiesEnabled = /^\/app\/friends(?:\/|$)/.test(location.pathname);
   return <div className="flex min-w-0 items-center gap-2">
     {storiesEnabled ? <StoryAvatar user={user} own onEditProfile={openProfileEditor}><Avatar user={user} size="sm" className="!size-8" /></StoryAvatar>
-      : <ShadcnButton type="button" variant="ghost" size="icon" className="rounded-full" aria-label={`Редактировать профиль ${user.name}`} onClick={openProfileEditor}><Avatar user={user} size="sm" className="!size-8" /></ShadcnButton>}
+      : <AvatarButton size="icon" aria-label={`Редактировать профиль ${user.name}`} onClick={openProfileEditor}><Avatar user={user} size="sm" className="!size-8" /></AvatarButton>}
     {!compact && <ShadcnButton type="button" variant="ghost" className="app-user-profile h-12 min-w-0 rounded-xl px-3" aria-label={`Редактировать профиль ${user.name}`} onClick={openProfileEditor}>
       <span className="app-user-profile__copy flex min-w-0 flex-col items-start"><strong className="max-w-full truncate text-sm leading-4">{user.name}</strong><span className="max-w-full truncate text-xs leading-4 text-muted-foreground">@{user.username}</span></span>
     </ShadcnButton>}

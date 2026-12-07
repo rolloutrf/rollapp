@@ -1,9 +1,8 @@
-import { avatarInitials } from "./profile-avatar.jsx";
+import { AvatarButton, avatarInitials } from "./profile-avatar.jsx";
 import { StoryAvatar } from "@/modules/profile/story-avatar.jsx";
 import { useLocation, useMatch } from "react-router-dom";
 import { Eye } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button as ShadcnButton } from "@/components/ui/button";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { APP_HOME } from "../shell/home-path.jsx";
 import { useProfileEditor } from "./profile-editor.jsx";
@@ -30,9 +29,9 @@ export function PersistentProfileHero({ user, wishlistChrome = false, storefront
         <div className="sphere-share-avatars">
           {/^\/app\/friends(?:\/|$)/.test(location.pathname) ? <StoryAvatar user={profile} own={editable} onEditProfile={openProfileEditor}>
             <ProfilePortrait user={profile} />
-          </StoryAvatar> : editable ? <ShadcnButton type="button" variant="ghost" className="persistent-profile-hero__avatar-button h-auto min-h-0 rounded-full p-0 active:translate-y-0" aria-label={`Редактировать профиль ${profile.name} · ${avatarInitials(profile)}`} title="Редактировать профиль" onClick={openProfileEditor}>
+          </StoryAvatar> : editable ? <AvatarButton className="persistent-profile-hero__avatar-button h-auto min-h-0 p-0 active:translate-y-0" aria-label={`Редактировать профиль ${profile.name} · ${avatarInitials(profile)}`} title="Редактировать профиль" onClick={openProfileEditor}>
             <ProfilePortrait user={profile} />
-          </ShadcnButton> : <ProfilePortrait user={profile} />}
+          </AvatarButton> : <ProfilePortrait user={profile} />}
         </div>
         <div className="wishes-page__hero-copy">
           <h1 className="profile-display-name" id="persistent-profile-name">{profile.name}</h1>

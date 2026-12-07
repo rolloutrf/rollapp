@@ -85,7 +85,7 @@ function Fixture() {
     setPlan(next);
     return { task: makeTask(next) };
   }, [plan, replenishmentMode]);
-  return <SessionContext.Provider value={{ user: { id: "owner", username: "owner" } }}><ToastContext.Provider value={setStatus}><MobileFormPages>
+  return <SessionContext.Provider value={{ user: { id: "owner", username: "owner", commercePreferences: { marketplace: true } } }}><ToastContext.Provider value={setStatus}><MobileFormPages>
     <main className="app-page rollapp-body">
       {search.has("todo") ? <>
         <Link to={replenishmentMode ? "/__purchase-plan?replenishment" : "/__purchase-plan"}>Мои желания</Link>
@@ -113,7 +113,7 @@ function SummaryFixture() {
   const viewer = search.get("collaborator") || "owner";
   const [reviewTask, setReviewTask] = useState(null);
   const [, saved] = useState(0);
-  return <SessionContext.Provider value={{ user: { id: viewer, username: viewer, enabledPlanningSections: ["todo"] } }}><ToastContext.Provider value={() => {}}><ProfileEditorProvider>
+  return <SessionContext.Provider value={{ user: { id: viewer, username: viewer, enabledPlanningSections: ["todo"], commercePreferences: { marketplace: true } } }}><ToastContext.Provider value={() => {}}><ProfileEditorProvider>
     <div className="app-layout app-layout--dark"><main className="app-main app-main--wishes"><MobileFormPages>
       {search.has("subscription-todo") ? <>
         <Link to="/__purchase-plan?summary&finance=purchases">К покупкам</Link>

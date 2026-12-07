@@ -107,7 +107,9 @@ export function useContactProximities(contactIds, enabled = true) {
           ...(!result.preferences.shareLocation && { contactProximities: {}, selfLocationAvailable: false }),
         },
       }));
-      window.dispatchEvent(new CustomEvent("rollapp:friend-map-preferences", { detail: result.preferences }));
+      window.dispatchEvent(new CustomEvent("rollapp:friend-map-preferences", {
+        detail: { ...result.preferences, requestLocation: shareLocation && !preferences.shareLocation },
+      }));
       return result.preferences;
     } catch (error) {
       setState(current => ({ ...current, busy: false, error }));

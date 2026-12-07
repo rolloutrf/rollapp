@@ -98,17 +98,17 @@ export function BookingPaymentFields({ value, onChange, disabled = false }) {
             </TabsList>
           </ControlBar>
           <TabsContent value="link">
-            <Field>
+            {value.method === "link" && <Field>
               <FieldLabel htmlFor={`${id}-url`}>Платёжная ссылка</FieldLabel>
               <Input id={`${id}-url`} type="url" inputMode="url" placeholder="https://" maxLength={MAX_BOOKING_PAYMENT_URL_LENGTH}
                 required disabled={disabled} value={value.url} aria-describedby={`${id}-url-help`}
                 onChange={event => change({ url: event.target.value })} />
               <FieldDescription id={`${id}-url-help`}>Вставьте ссылку ВТБ QR, СБП или другого поддерживаемого банка. Участник увидит QR-код сразу после бронирования.</FieldDescription>
               {isBookingPaymentUrl(value.url.trim()) && <PaymentQr url={value.url.trim()} />}
-            </Field>
+            </Field>}
           </TabsContent>
           <TabsContent value="qr">
-            <Field className="items-start">
+            {value.method === "qr" && <Field className="items-start">
               <Input ref={fileInput} hidden aria-label="QR-код из банка" type="file" accept="image/png,image/jpeg" disabled={disabled}
                 onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }} />
               <PageActionButton type="button" variant="outline" className="w-fit" aria-describedby={`${id}-help`}
@@ -123,7 +123,7 @@ export function BookingPaymentFields({ value, onChange, disabled = false }) {
                 </AttachmentMedia>
                 <AttachmentContent><AttachmentTitle title={value.qrFilename}>{value.qrFilename || "QR-код из банка"}</AttachmentTitle></AttachmentContent>
               </Attachment>}
-            </Field>
+            </Field>}
           </TabsContent>
         </Tabs>
       </Field>

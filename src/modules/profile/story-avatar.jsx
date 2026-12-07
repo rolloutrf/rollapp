@@ -3,6 +3,7 @@ import { Camera, RotateCcw, Upload, Settings } from 'lucide-react';
 import { api } from '@/modules/runtime/api.js';
 import { useUserStories } from '@/hooks/use-user-stories';
 import { Button } from '@/components/ui/button';
+import { AvatarButton } from './profile-avatar.jsx';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from '@/components/form-surface';
 import '../../components/stories.css';
 
@@ -104,12 +105,12 @@ export function StoryAvatar({ user, own = false, onEditProfile, children, classN
     finally { if (intent === generation.current) setBusy(false); }
   };
   return <>
-    <Button variant="ghost" type="button" className={`story-avatar ${stories.length ? 'story-avatar--active' : ''} ${className}`}
+    <AvatarButton className={`story-avatar ${stories.length ? 'story-avatar--active' : ''} ${className}`}
       aria-label={own ? (stories.length ? 'Посмотреть или добавить сторис' : 'Записать сторис') : `Сторис ${user.name}`}
       title={own ? 'Сторис · до 1 минуты' : 'Посмотреть сторис'}
       onClick={() => { setIndex(0); setMode(stories.length || !own ? 'view' : 'record'); setBusy(false); setOpen(true); }}>
       {children}
-    </Button>
+    </AvatarButton>
     <Drawer open={open} onOpenChange={setOpen} onAfterClose={() => { if (pendingProfile.current) { pendingProfile.current = false; onEditProfile?.(); } }}>
       <DrawerContent className="story-surface rollapp-body">
         <form className="story-form" onSubmit={event => {
