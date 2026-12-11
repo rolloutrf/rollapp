@@ -369,6 +369,7 @@ async function checkOfferCardSwipe(width, height, theme) {
       }
     });
     try {
+      await page.waitForTimeout(500);
       await action.tap();
       await action.waitFor({ state: "hidden", timeout: 2500 });
     } catch (error) {
