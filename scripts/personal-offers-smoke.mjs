@@ -352,8 +352,33 @@ async function checkOfferCardSwipe(width, height, theme) {
     await action.waitFor();
     assert.equal(await details.count(), 0, "Opening the menu must not also tap the item");
     assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Swiping must not send an offer");
-    await action.tap();
-    await action.waitFor({ state: "hidden" });
+    const trace = [];
+    await page.exposeFunction("recordOfferInput", event => trace.push(event));
+    await page.evaluate(() => {
+      for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click"]) {
+        document.addEventListener(type, event => {
+          void window.recordOfferInput({
+            type,
+            time: Math.round(performance.now()),
+            target: event.target.closest("[data-slot]")?.getAttribute("data-slot"),
+            detail: event.detail,
+            pointerType: event.pointerType,
+            trusted: event.isTrusted,
+          });
+        }, { capture: true });
+      }
+    });
+    try {
+      await action.tap();
+      await action.waitFor({ state: "hidden", timeout: 2500 });
+    } catch (error) {
+      console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));
+      await action.tap();
+      await action.waitFor({ state: "hidden", timeout: 2500 });
+      console.log("SECOND TAP TRACE", JSON.stringify(trace));
+      throw error;
+    }
+    console.log("SUCCESS TRACE", JSON.stringify({ width, height, theme, trace }));
     const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
     await formTitle.waitFor();
     await page.getByRole("button", { name: "Назад", exact: true }).tap();
@@ -366,7 +391,8 @@ async function checkOfferCardSwipe(width, height, theme) {
 }
 
 try {
-  const targetedOnly = process.argv.includes("--targeted-only");
+  const swipeOnly = process.argv.includes("--swipe-only");
+  const targetedOnly = swipeOnly || process.argv.includes("--targeted-only");
   if (!targetedOnly) await checkRecordedOperations();
   if (!process.argv.includes("--recovery-only")) {
     for (const [width, height] of [[320, 844], [390, 400]]) {
@@ -374,7 +400,7 @@ try {
       console.log(`PASS ${width}x${height}: touch swipe opens offer menu in both themes`);
     }
   }
-  for (const [width, height] of (process.argv.includes("--recovery-only") ? [] : viewports)) {
+  for (const [width, height] of (swipeOnly || process.argv.includes("--recovery-only") ? [] : viewports)) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
