@@ -35,14 +35,15 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
     variantIds: plan?.need.variantIds || [],
     quantity: String(plan?.need.demand?.quantity || 1),
     interval: String((plan?.need.demand ? plan.need.demand.intervalDays : plan?.replenishment?.intervalDays) ?? ""),
-    category: plan?.need.demand?.category ?? null, share: Boolean(plan?.need.demand?.consent),
+    category: plan?.need.demand?.category ?? null,
+    share: plan?.need.country === PURCHASE_DELIVERY_COUNTRY && Boolean(plan?.need.demand?.consent),
   }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const set = (field, value) => setForm((current) => ({
     ...current, [field]: value,
-    ...(["category", "quantity", "country", "neededBy"].includes(field) && current[field] !== value && { share: false }),
+    ...(["category", "quantity", "neededBy"].includes(field) && current[field] !== value && { share: false }),
   }));
   const eligible = wishes.filter((wish) => wish.currency === form.currency);
   const options = eligible.filter((wish) => !form.variantIds.includes(wish.id)).map(({ id: value, title: label }) => ({ value, label }));
@@ -51,7 +52,7 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
   const invalidSaved = savedMinor === null || (budgetMinor !== null && savedMinor > budgetMinor);
   const quantity = Number(form.quantity);
   const intervalDays = form.interval ? Number(form.interval) : null;
-  const shareAvailable = Boolean(form.category && form.neededBy && form.country === "RU");
+  const shareAvailable = Boolean(form.category && form.neededBy);
   const validQuantity = Number.isInteger(quantity) && quantity > 0 && quantity <= WISH_DEMAND_MAX_QUANTITY;
   const validInterval = intervalDays === null || (Number.isInteger(intervalDays) && intervalDays > 0 && intervalDays <= MAX_REPLENISHMENT_DAYS);
   const valid = validQuantity && validInterval && form.title.trim() && budgetMinor && !invalidSaved && form.dueOn && form.variantIds.every((key) => eligible.some((wish) => wish.id === key));
@@ -157,26 +158,24 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
                 aria-invalid={!validInterval || undefined} value={form.interval} onChange={(event) => set("interval", event.target.value)} />
               <FieldDescription>Следующий срок появится после отметки о покупке. Для разовой покупки оставьте поле пустым.</FieldDescription>
             </Field>
-            {form.country === "RU" && <>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-category`}>Категория пилота · {WISH_DEMAND_CITY}</FieldLabel>
-                <NeedSelect id={`${formId}-category`} value={form.category ?? "none"} disabled={busy}
-                  items={[{ value: "none", label: "Без категории пилота" }, ...Object.entries(WISH_DEMAND_CATEGORIES).map(([value, label]) => ({ value, label }))]}
-                  onValueChange={(category) => set("category", category === "none" ? null : category)} />
-              </Field>
-              <Field orientation="horizontal">
-                <Switch id={`${formId}-share`} checked={form.share} disabled={busy || !shareAvailable}
-                  aria-describedby={`${formId}-share-help`} onCheckedChange={(share) => set("share", share)} />
-                <div className="grid gap-1">
-                  <FieldLabel htmlFor={`${formId}-share`}>Включить в сводку спроса</FieldLabel>
-                  <FieldDescription id={`${formId}-share-help`}>
-                    {shareAvailable
-                      ? "В сводку могут попасть категория, количество, город и месяц получения. Отзыв действует для будущих выпусков. Для следующего цикла нужно новое согласие."
-                      : "Укажите категорию пилота и дату получения, чтобы согласиться на сводку."}
-                  </FieldDescription>
-                </div>
-              </Field>
-            </>}
+            <Field>
+              <FieldLabel htmlFor={`${formId}-category`}>Категория пилота · {WISH_DEMAND_CITY}</FieldLabel>
+              <NeedSelect id={`${formId}-category`} value={form.category ?? "none"} disabled={busy}
+                items={[{ value: "none", label: "Без категории пилота" }, ...Object.entries(WISH_DEMAND_CATEGORIES).map(([value, label]) => ({ value, label }))]}
+                onValueChange={(category) => set("category", category === "none" ? null : category)} />
+            </Field>
+            <Field orientation="horizontal">
+              <Switch id={`${formId}-share`} checked={form.share} disabled={busy || !shareAvailable}
+                aria-describedby={`${formId}-share-help`} onCheckedChange={(share) => set("share", share)} />
+              <div className="grid gap-1">
+                <FieldLabel htmlFor={`${formId}-share`}>Включить в сводку спроса</FieldLabel>
+                <FieldDescription id={`${formId}-share-help`}>
+                  {shareAvailable
+                    ? "В сводку могут попасть категория, количество, город и месяц получения. Отзыв действует для будущих выпусков. Для следующего цикла нужно новое согласие."
+                    : "Укажите категорию пилота и дату получения, чтобы согласиться на сводку."}
+                </FieldDescription>
+              </div>
+            </Field>
           </FieldGroup>
           {plan?.need.demand?.category && <WishDemandBuyer needId={plan.id} parentBusy={busy} />}
         </div>

@@ -179,7 +179,8 @@ try{
    const root=card.closest('[data-wishlist-snippet]').getBoundingClientRect(),avatar=card.querySelector('.wish-card__contact-avatar').getBoundingClientRect();
    return Math.abs((avatar.left+avatar.width/2)-(root.left+root.width/2))<=1&&getComputedStyle(card.querySelector('.wish-card__contact-body')).textAlign==='center';
   }),'Telegram channel content must be centred');
-  assert(channelGeometry.link.height>=48&&parseFloat(channelGeometry.linkRadius)>=channelGeometry.link.height/2-1,'Telegram channel link is not a 48px capsule');
+  assert(channelGeometry.link.height>=48,'Telegram channel link lost its 48px minimum height');
+  assert.equal(channelGeometry.linkRadius,'24px','Telegram channel link must retain the shared action radius when its label wraps');
   assert.deepEqual({fontSize:channelGeometry.linkFontSize,lineHeight:channelGeometry.linkLineHeight},{fontSize:'18px',lineHeight:'28px'});
   assert(channelGeometry.linkOverflow<=1,'Telegram channel link label overflows');
   await page.getByText('Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',{exact:true}).waitFor();

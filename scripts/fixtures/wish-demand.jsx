@@ -25,6 +25,9 @@ function Fixture() {
   const cycle = { intervalDays: 30 };
   const need = { ...plan.need, variants: [], demand: { ...plan.need.demand,
     intervalDays: params.has("once") ? null : plan.need.demand.intervalDays } };
+  const editedPlan = params.has("legacy-country") ? {
+    ...plan, need: { ...plan.need, country: "KZ", demand: { ...plan.need.demand, consent: { cycle: null, grantedAt: "2026-12-01T10:00:00.000Z" } } },
+  } : plan;
   return <MobileFormPages>
     <main className="app-page page-stack rollapp-body">
       {params.has("seller") ? <WishlistBusinessManager user={seller} space="products" /> : <>
@@ -32,7 +35,7 @@ function Fixture() {
         {open && (review
           ? <WishPurchaseReview purchase={plan} onClose={() => setOpen(false)}
             load={async () => ({ need, plan: { ...plan, budgetMinor: plan.purchaseBudget.minor, currency: "RUB", replenishment: cycle } })} />
-          : <WishPurchaseNeed plan={plan} wishes={[]} onSaved={() => {}} onClose={() => setOpen(false)} />)}
+          : <WishPurchaseNeed plan={editedPlan} wishes={[]} onSaved={() => {}} onClose={() => setOpen(false)} />)}
       </>}
     </main>
   </MobileFormPages>;

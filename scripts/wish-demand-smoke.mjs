@@ -98,6 +98,16 @@ try {
         else assert.equal(await interval.inputValue(), "14");
       }
 
+      if (width === 390 && height === 400 && !dark) {
+        await page.goto(`${base}legacy-country`);
+        await open();
+        assert.equal(await share.getAttribute("aria-checked"), "false", "consent must be given again when the delivery country changes");
+        await save.click();
+        await page.getByRole("heading", { name: "Изменить потребность" }).waitFor({ state: "hidden" });
+        assert.equal(posted.at(-1).country, "RU");
+        assert.equal(posted.at(-1).demand.share, false);
+      }
+
       await page.goto(`${base}seller`);
       const sellerAction = page.getByRole("button", { name: "Спрос и партии", exact: true });
       assert.deepEqual(await sellerAction.evaluate(el => {
