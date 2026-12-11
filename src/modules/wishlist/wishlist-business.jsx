@@ -48,6 +48,7 @@ function Status({state,children}) {
 function ErrorMessage({message}) {return message ? <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>:null;}
 function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
  const offerMenu = useRef(null);
+ const pendingOffer = useRef(false);
  const swipeStart = useRef(null);
  const suppressSwipeClick = useRef(false);
  const title = item.title || "Название";
@@ -94,11 +95,19 @@ function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
        },
      }}
      menu={onOffer && <ControlBar className="wish-card__menu-trigger pointer-events-none" data-slot="card-action">
-       <DropdownMenu>
+       <DropdownMenu modal={false} onOpenChange={open => {
+         if (open) pendingOffer.current = false;
+       }} onOpenChangeComplete={open => {
+         if (open || !pendingOffer.current) return;
+         pendingOffer.current = false;
+         const opener = offerMenu.current;
+         if (!opener?.isConnected) return;
+         onOffer(item, opener);
+       }}>
          <DropdownMenuTrigger render={<Button ref={offerMenu} data-control-icon type="button" className="pointer-events-auto" variant="outline" size="icon" />}
            aria-label={`Действия с товаром «${title}»`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
          <DropdownMenuContent align="end" className="[&_[data-slot=dropdown-menu-item]]:min-h-12">
-           <DropdownMenuItem aria-haspopup="dialog" onClick={() => onOffer(item, offerMenu.current)}>Предложить офер</DropdownMenuItem>
+           <DropdownMenuItem aria-haspopup="dialog" onClick={() => { pendingOffer.current = true; }}>Предложить офер</DropdownMenuItem>
          </DropdownMenuContent>
        </DropdownMenu>
      </ControlBar>}

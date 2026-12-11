@@ -353,6 +353,7 @@ async function checkOfferCardSwipe(width, height, theme) {
     assert.equal(await details.count(), 0, "Opening the menu must not also tap the item");
     assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Swiping must not send an offer");
     await action.tap();
+    await action.waitFor({ state: "hidden" });
     const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
     await formTitle.waitFor();
     await page.getByRole("button", { name: "Назад", exact: true }).tap();
