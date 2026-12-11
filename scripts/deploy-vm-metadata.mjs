@@ -9,6 +9,9 @@ const validId = value => typeof value === "string" && /^[a-zA-Z0-9-]{1,50}$/.tes
 function validate(config) {
   if (![config.vmId, config.folderId, config.runtimeSaId].every(validId)
     || [config.eveNotificationSecretId, config.yandexMapsSecretId].some(id => id && !validId(id))
+    || (config.aliceClientId && !/^[a-zA-Z0-9._-]{1,128}$/.test(config.aliceClientId))
+    || (config.aliceCounter && !/^[1-9]\d{0,11}$/.test(config.aliceCounter))
+    || [config.aliceRedirect, config.aliceReturn].some(url => url && (!/^https:\/\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9._~/-]*$/.test(url) || URL.parse(url)?.href !== url))
     || !/^[a-f0-9]{40}$/.test(config.version || "")
     || !/^cr\.yandex\/[a-z0-9]+\/[a-z0-9/_.-]+:[a-f0-9]{40}$/.test(config.image || "")
     || !config.image.endsWith(`:${config.version}`)
@@ -22,6 +25,10 @@ export function renderDeploymentCompose(template, config) {
   if (!template.includes('__IMAGE__') || !template.includes('__VERSION__')) throw new Error("Deployment template is missing immutable image/version placeholders");
   return template.replaceAll('__IMAGE__', config.image).replaceAll('__VERSION__', config.version)
     .replaceAll('__ROLLAPP_YANDEX_DISK_PROFILE_ENABLED__', String(config.yandexDiskProfileEnabled === true))
+    .replaceAll('__ROLLAPP_ALICE_CLIENT_ID__', config.aliceClientId || '')
+    .replaceAll('__ROLLAPP_ALICE_REDIRECT_URI__', config.aliceRedirect || '')
+    .replaceAll('__ROLLAPP_ALICE_RETURN_URL__', config.aliceReturn || '')
+    .replaceAll('__ROLLAPP_ALICE_METRIKA_ID__', config.aliceCounter || '')
     .replaceAll('__ROLLAPP_WEB_PUSH_ENABLED__', String(config.webPushEnabled === true))
     .replaceAll('__YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID__', config.eveNotificationSecretId || '')
     .replaceAll('__YC_YANDEX_MAPS_LOCKBOX_SECRET_ID__', config.yandexMapsSecretId || '');
@@ -93,6 +100,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const config = { vmId: process.env.YC_VM_ID, folderId: process.env.YC_FOLDER_ID, runtimeSaId: process.env.YC_RUNTIME_SA_ID, token: process.env.YC_IAM_TOKEN, image: process.env.IMAGE_SHA, version: process.env.GITHUB_SHA,
       yandexDiskProfileEnabled: process.env.ROLLAPP_YANDEX_DISK_PROFILE_ENABLED === "true",
+      aliceClientId: process.env.ROLLAPP_ALICE_CLIENT_ID,
+      aliceRedirect: process.env.ROLLAPP_ALICE_REDIRECT_URI,
+      aliceReturn: process.env.ROLLAPP_ALICE_RETURN_URL,
+      aliceCounter: process.env.ROLLAPP_ALICE_METRIKA_ID,
       webPushEnabled: process.env.ROLLAPP_WEB_PUSH_ENABLED === "true",
       eveNotificationSecretId: process.env.YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID,
       yandexMapsSecretId: process.env.YC_YANDEX_MAPS_LOCKBOX_SECRET_ID,

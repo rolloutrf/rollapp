@@ -84,9 +84,19 @@ test("real deployment template renders exact SHA without changing other content"
   const rendered = renderDeploymentCompose(template, config);
   assert.equal(rendered, template.replaceAll("__IMAGE__", config.image).replaceAll("__VERSION__", version)
     .replaceAll("__ROLLAPP_YANDEX_DISK_PROFILE_ENABLED__", "false")
+    .replaceAll("__ROLLAPP_ALICE_CLIENT_ID__", "")
+    .replaceAll("__ROLLAPP_ALICE_REDIRECT_URI__", "")
+    .replaceAll("__ROLLAPP_ALICE_RETURN_URL__", "")
+    .replaceAll("__ROLLAPP_ALICE_METRIKA_ID__", "")
     .replaceAll("__ROLLAPP_WEB_PUSH_ENABLED__", "false")
     .replaceAll("__YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID__", "")
     .replaceAll("__YC_YANDEX_MAPS_LOCKBOX_SECRET_ID__", ""));
+  const alice = renderDeploymentCompose(template, { ...config, aliceClientId: "alice-1",
+    aliceRedirect: "https://assistant.test/cb", aliceReturn: "https://assistant.test/return", aliceCounter: "123" });
+  assert(alice.includes('ROLLAPP_ALICE_RETURN_URL: "https://assistant.test/return"'));
+  assert(alice.includes('ROLLAPP_ALICE_METRIKA_ID: "123"'));
+  assert.throws(() => renderDeploymentCompose(template, { ...config, aliceRedirect: "http://assistant.test/cb" }));
+  assert.throws(() => renderDeploymentCompose(template, { ...config, aliceCounter: '12"\n' }));
   const withDiskProfile = renderDeploymentCompose(template, { ...config, yandexDiskProfileEnabled: true });
   assert.equal(withDiskProfile, rendered.replace('ROLLAPP_YANDEX_DISK_PROFILE_ENABLED: "false"', 'ROLLAPP_YANDEX_DISK_PROFILE_ENABLED: "true"'));
   assert.match(rendered, /^      YANDEX_DISK_AUTO_CONNECT: "true"$/m);

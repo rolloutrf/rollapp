@@ -107,3 +107,5 @@ codex mcp add rollapp -- "$(command -v node)" "$PWD/scripts/mcp/server.mjs" --wr
 ## Проверка
 
 `node --test server/modules/runtime/mcp-http.test.js scripts/mcp/mcp.test.js` проверяет оба транспорта, маршрутизацию, валидацию, scope, отзыв и истечение ключей через изолированные HTTP fixture. `npm run test:profile` проверяет выпуск, копирование, скрытие и отзыв в настройках на девяти размерах. В production ответ `/api/healthz` должен показывать точный SHA выпуска, а `/mcp` без ключа — HTTP `401`. Для проверки с ключом вызовите `get_service_status`, `get_account` и `list_planning_spaces`. Эти вызовы не меняют данные аккаунта.
+
+[Магазин в Алисе AI и проверки MCP Commerce](mcp-commerce.md) используют отдельную точку входа `/mcp/commerce`.

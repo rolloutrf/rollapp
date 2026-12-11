@@ -77,6 +77,7 @@ import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
 import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
+import { registerCommerceMcp } from "./modules/runtime/commerce-mcp.js";
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
 import { registerNotesRoutes } from "./modules/planning/notes.js";
 import { registerCalendarDeviceRoutes } from "./modules/calendar/calendar-device.js";
@@ -748,6 +749,7 @@ app.use("/api", requireTrustedSessionMutation);
 app.use("/api", requireExpectedAccount);
 mcpHttp.registerRoutes(app, { asyncRoute, requireAuth });
 
+if (!sphereApplication) registerCommerceMcp(app, { query, transaction, asyncRoute, requireAuth });
 registerRollsRoutes(app, { requireAuth, query, transaction });
 registerTonBalanceRoutes(app, { requireAuth });
 registerTonContactCardRoutes(app, { requireAuth, rateLimit: contactCardRateLimit });

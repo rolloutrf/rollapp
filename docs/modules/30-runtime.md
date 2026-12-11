@@ -23,3 +23,5 @@ Production и personal-mode используют один OAuth-сервис `Ro
 получает его реквизиты из существующего Yandex OAuth Lockbox, а
 `YANDEX_DISK_AUTO_CONNECT=true` включает `app_folder` и очередь копирования без
 отдельного Disk/Local Lockbox или второго client ID.
+
+[MCP Commerce для Алисы](../mcp-commerce.md) регистрируется платформой отдельно на `/mcp/commerce`. `commerce-mcp.js` связывает транспорт с авторизацией, каталогом и чекаутом. Счётчик работает в изолированном фрейме. Vite проксирует запросы MCP, обнаружения и обмена кодом на тот же сервер.

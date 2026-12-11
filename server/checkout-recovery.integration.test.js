@@ -4,6 +4,7 @@ import { test } from "node:test";
 import express from "express";
 import { purchaseBusinessMarketplaceItem, readBusinessPurchaseStatus, registerBusinessMarketplaceRoutes } from "./modules/catalog-marketplace/business-marketplace.js";
 import { purchaseWithRolls, readCatPurchaseStatus, refundRollPurchase } from "./modules/checkout/roll-purchases.js";
+import { createCdekCatalog } from "./modules/delivery/cdek.js";
 import { changeGiftCard, issueGiftCard } from "./modules/loyalty/gift-cards.js";
 import { grantRolls } from "./modules/loyalty/roll-rewards.js";
 import { ensureRollWallet } from "./modules/payments/rolls.js";
@@ -56,6 +57,8 @@ async function checkSources(db) {
     assert.equal(await check(giftParams.idempotencyKey, other), null);
     assert.equal((await client.query("SELECT balance::text FROM business_gift_cards WHERE id=$1", [card.id])).rows[0].balance, "70");
 
+    // Load the catalog as the pickup selector does, using only the rollback client.
+    await createCdekCatalog(client.query.bind(client))();
     const { rows: [point] } = await client.query(`SELECT point->>'code' AS code FROM cdek_catalog,jsonb_array_elements(points) point
       WHERE id='ru' AND synced_at>=CURRENT_TIMESTAMP-INTERVAL '7 days' ORDER BY code LIMIT 1`);
     assert(point, "An active production CDEK point is required");

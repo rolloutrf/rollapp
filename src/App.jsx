@@ -1,5 +1,5 @@
 import { CAREER_TABS, IDENTITY_TABS, EDUCATION_TABS, HEALTH_TABS } from "../shared/modules/shell/sphere-tabs.js";
-import { useLocation, Navigate, Outlet, useParams, Route, Routes } from "react-router-dom";
+import { matchPath, useLocation, Navigate, Outlet, useParams, Route, Routes } from "react-router-dom";
 import { TabbedSpherePage } from "./modules/shell/sphere-page.jsx";
 import { ContactsSpherePage, LegacyContactsRedirect } from "./modules/contacts/contacts-page.jsx";
 import { APP_HOME } from "./modules/shell/home-path.jsx";
@@ -15,6 +15,7 @@ import { AppShell } from "./modules/shell/app-shell.jsx";
 import { useState, useEffect } from "react";
 import { WishesPage } from "./modules/wishlist/wishes-page.jsx";
 import { WishModal } from "./modules/wishlist/wish-editor.jsx";
+import { CommerceConsent } from "./modules/auth/commerce-consent.jsx";
 import { StorePage } from "./modules/checkout/store-page.jsx";
 import { BusinessMarketplacePage } from "@/modules/catalog-marketplace/business-marketplace-page.jsx";
 import {
@@ -261,6 +262,7 @@ export default function App({ application = null }) {
     telegram: Boolean(window.Telegram?.WebApp?.initData),
   });
   const linkingResult = pathname === "/login" && new URLSearchParams(search).get("auth_success") === "YANDEX_LINKED";
+  const standaloneAuth = linkingResult || matchPath("/oauth/commerce/authorize", pathname);
   if (redirect) return <ApplicationRedirect to={redirect} />;
   return (
     <ToastProvider>
@@ -270,12 +272,13 @@ export default function App({ application = null }) {
           <CollectionNavigationProvider>
           <CatalogBusinessDirectoryScope>
           <AppPlanningSpaces>
-          {!linkingResult && <GlobalAppChrome />}
-          {!linkingResult && <PlanningFab />}
+          {!standaloneAuth && <GlobalAppChrome />}
+          {!standaloneAuth && <PlanningFab />}
           <Routes>
             {!application && <>
               <Route path="/" element={<RootRoute />} />
               <Route path="/login" element={<AuthPage />} />
+              <Route path="/oauth/commerce/authorize" element={<CommerceConsent />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<AuthPage recovery="forgot" />} />
               <Route path="/reset-password" element={<AuthPage recovery="reset" />} />

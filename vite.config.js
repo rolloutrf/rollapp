@@ -95,6 +95,10 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      "^/(mcp(/commerce)?|\\.well-known/oauth-(protected-resource/mcp/commerce|authorization-server)|oauth/commerce/(token|revoke))($|[?])": {
+        target: `http://127.0.0.1:${backendPort}`,
+        changeOrigin: false,
+      },
       "/tonconnect-manifest.json": {
         target: `http://127.0.0.1:${backendPort}`,
         changeOrigin: false,

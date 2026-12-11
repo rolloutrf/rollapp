@@ -95,6 +95,8 @@ const sources = [
     "status", "bitcoin_height", "bitcoin_hash", "verified_at", "created_at"), 1],
   ["roll_transactions", "(t.sender_id=$1 OR t.recipient_id=$1)", strip("idempotency_key")],
   ["roll_manual_grants", owned, strip("idempotency_key")],
+  // Alice orders include the buyer's item snapshot and CDEK point in delivery.
+  // OAuth grants and temporary checkout sessions stay out of the account export.
   ["roll_store_purchases", owned, strip("idempotency_key")],
   ["roll_ton_orders", owned, strip("idempotency_key")],
   ["roll_star_orders", owned, strip("idempotency_key", "invoice_url", "checkout_query_id", "telegram_payment_charge_id", "telegram_user_id")],

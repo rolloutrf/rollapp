@@ -3,6 +3,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { resolveCdekPoint } from "../delivery/cdek.js";
 import { RollsError, ensureRollWallet, refundGiftCardOrder } from "../payments/rolls.js";
+import { catByOffer, catTitle } from "../../../shared/modules/catalog-marketplace/store-cats.js";
 import { CAT_STORE_PRICE } from "../../../shared/modules/checkout/cat-store-price.js";
 import { ROLLS_MAX_BALANCE } from "../../../shared/modules/payments/rolls.js";
 import { orderFromRow } from "../history/order-history.js";
@@ -13,15 +14,6 @@ export const rollPurchaseSchema = z.object({
   pickupPointCode: z.string().trim().min(1).max(40),
   expectedPrice: z.number().int().positive().optional(),
 }).strict();
-
-const ROLL_STORE_PRODUCTS = new Map([
-  ["cat:red", { title: "Красный кот — Злой" }],
-  ["cat:white", { title: "Белый кот — Милаха" }],
-  ["cat:blue", { title: "Синий кот — Уставший" }],
-  ["cat:pink", { title: "Розовый кот — Влюблён" }],
-  ["cat:black", { title: "Чёрный кот — Крутой" }],
-  ["cat:gold", { title: "Золотой кот" }],
-]);
 
 async function findStorePurchase(client, userId, requestKey) {
   const { rows: [row] } = await client.query(
@@ -45,10 +37,17 @@ export async function purchaseWithRolls(client, userId, input) {
   const parsed = rollPurchaseSchema.safeParse(input);
   if (!parsed.success) throw new RollsError("Некорректные данные покупки", "INVALID_PURCHASE");
   const { productId, idempotencyKey, pickupPointCode, expectedPrice } = parsed.data;
-  const product = ROLL_STORE_PRODUCTS.get(productId);
+  const product = catByOffer(productId);
   if (!product) throw new RollsError("Товар не найден", "PRODUCT_NOT_FOUND", 404);
-  const { title: productTitle } = product;
-  const amount = CAT_STORE_PRICE;
+  return placeStoreOrder(client, userId, {
+    productId, productTitle: catTitle(product), amount: CAT_STORE_PRICE, idempotencyKey, pickupPointCode, expectedPrice,
+  });
+}
+
+// Callers resolve the product and amount from the server catalog before entering this transaction.
+export async function placeStoreOrder(client, userId, {
+  productId, productTitle, amount, idempotencyKey, pickupPointCode, expectedPrice, items,
+}) {
   await ensureRollWallet(client, userId);
   const row = await findStorePurchase(client, userId, idempotencyKey);
   if (row) {
@@ -64,7 +63,7 @@ export async function purchaseWithRolls(client, userId, input) {
   }
   const point = await resolveCdekPoint(client, pickupPointCode);
   if (!point) throw new RollsError("Этот пункт CDEK больше недоступен. Найдите и выберите пункт заново.", "INVALID_PICKUP_POINT", 409);
-  const delivery = { provider: "cdek", point };
+  const delivery = { provider: "cdek", point, ...(items && { source: "alice", items }) };
   const debit = await client.query(
     "UPDATE roll_wallets SET balance=balance-$1 WHERE user_id=$2 AND balance >= $1 RETURNING balance",
     [amount, userId],

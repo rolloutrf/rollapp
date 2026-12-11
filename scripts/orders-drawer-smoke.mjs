@@ -3,26 +3,13 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { createServer } from "vite";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
-import { listenSmokeServer, smokeOrigin } from "./smoke-server.mjs";
+import { checkoutSmokeServer } from "./checkout-smoke-server.mjs";
 import { APP_ORDERS_PATH, APP_STORE_PATH } from "../src/modules/shell/app-routing.js";
 import { spherePageUrl } from "../shared/modules/shell/sphere-page-urls.js";
 
-const server = await createServer({
-  cacheDir: "node_modules/.vite-orders-drawer-smoke",
-  server: { host: "127.0.0.1", port: 0, strictPort: true, hmr: false, watch: null },
-  plugins: [{
-    name: "orders-drawer-fixture",
-    enforce: "pre",
-    transform(code, id) {
-      if (id.endsWith("/src/modules/runtime/api.js")) return code + "\nObject.assign(api, window.ordersDrawerFixture.api);";
-    },
-  }],
-});
-
-await listenSmokeServer(server);
-const origin = smokeOrigin(server);
+const server = await checkoutSmokeServer("ordersDrawerFixture");
+const { origin } = server;
 const ordersUrl = origin + spherePageUrl(APP_ORDERS_PATH);
 const storeUrl = origin + spherePageUrl(APP_STORE_PATH);
 const marketplaceUrl = origin + "/studio";
@@ -254,7 +241,10 @@ try {
       await catReview.getByText("Москва, Улица проверки, 3", { exact: true }).waitFor();
       await assertCheckoutDrawer(catReview);
       if (width === 1440 || height < 500) await page.screenshot({ path: join(screenshots, `cdek-review-${width}x${height}.png`) });
-      await catReview.getByRole("button", { name: "Изменить пункт", exact: true }).click();
+      const changePoint = catReview.getByRole("button", { name: "Изменить пункт", exact: true });
+      assert.equal(await changePoint.evaluate(node => node.closest("[data-slot=drawer-header], [data-slot=drawer-footer]")?.dataset.slot),
+        width < 768 ? "drawer-footer" : "drawer-header");
+      await changePoint.click();
       await pickupDialog.getByText("Москва, Улица проверки, 3", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await pickupDialog.waitFor({ state: "hidden" });

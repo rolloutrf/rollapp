@@ -52,11 +52,12 @@ test("CDEK checkout against production PostgreSQL; fixture operations roll back"
       catch (error) { await client.query("ROLLBACK TO SAVEPOINT request"); throw error; }
       finally { await client.query("RELEASE SAVEPOINT request"); }
     };
-    app.get("/api/me", (_req, res) => res.json({ user: { id, name: "Проверка CDEK", username: `cdek-${id}`, accountType: "person" } }));
+    app.get("/api/me", (_req, res) => res.json({ user: { id, name: "Проверка CDEK", username: `cdek-${id}`, accountType: "personal",
+      commercePreferences: { marketplace: true } } }));
     registerCdekRoutes(app, { requireAuth, query });
     registerRollsRoutes(app, { requireAuth, query, transaction });
     app.use("/api", (_req, res) => res.sendStatus(404));
-    const buildRoot = path.resolve("dist");
+    const buildRoot = path.resolve(process.env.ROLLAPP_CDEK_TEST_DIST || "dist");
     app.use(express.static(buildRoot));
     app.get("*splat", (_req, res) => res.sendFile("index.html", { root: buildRoot }));
     server = await new Promise((resolve) => { const instance = app.listen(0, "127.0.0.1", () => resolve(instance)); });

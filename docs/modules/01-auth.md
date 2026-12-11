@@ -29,3 +29,5 @@
 [Сессии аккаунтов](../../server/modules/auth/account-sessions.js) · [Сессии приложений](../../server/modules/auth/application-sessions.js) · [Приглашения](../../server/modules/auth/invites.js)
 
 [Привязка iPhone](../../server/modules/auth/native-device-auth.js) · [iOS runbook](../../ios/README.md) · [Матрица iOS](../../ios/NATIVE-PARITY.md)
+
+[Доступ Алисы к магазину](../mcp-commerce.md) выдаёт `server/modules/auth/commerce-oauth.js` после входа и согласия на `/oauth/commerce/authorize`. Применяется OAuth с PKCE S256 и отдельными правами на оформление, просмотр и отмену. Токен не даёт браузерную сессию.

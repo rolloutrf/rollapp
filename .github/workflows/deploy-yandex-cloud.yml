@@ -330,6 +330,10 @@ jobs:
           IMAGE_SHA: ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
           ROLLAPP_YANDEX_DISK_PROFILE_ENABLED: ${{ vars.ROLLAPP_YANDEX_DISK_PROFILE_ENABLED }}
           ROLLAPP_WEB_PUSH_ENABLED: ${{ vars.ROLLAPP_WEB_PUSH_ENABLED }}
+          ROLLAPP_ALICE_CLIENT_ID: ${{ vars.ROLLAPP_ALICE_CLIENT_ID }}
+          ROLLAPP_ALICE_REDIRECT_URI: ${{ vars.ROLLAPP_ALICE_REDIRECT_URI }}
+          ROLLAPP_ALICE_RETURN_URL: ${{ vars.ROLLAPP_ALICE_RETURN_URL }}
+          ROLLAPP_ALICE_METRIKA_ID: ${{ vars.ROLLAPP_ALICE_METRIKA_ID }}
           YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID: ${{ vars.YC_EVE_NOTIFICATION_LOCKBOX_SECRET_ID }}
           YC_YANDEX_MAPS_LOCKBOX_SECRET_ID: ${{ vars.YC_YANDEX_MAPS_LOCKBOX_SECRET_ID }}
         run: node scripts/deploy-vm-metadata.mjs
@@ -398,6 +402,8 @@ jobs:
             echo "Unauthenticated MCP endpoint returned ${mcp_status}, expected 401" >&2
             exit 1
           fi
+          curl -fsS --max-time 10 "${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp/commerce" |
+            jq -e --arg resource "${PUBLIC_URL}/mcp/commerce" '.resource == $resource' >/dev/null
           curl -fsS --max-time 10 "${PUBLIC_URL}/api/auth/yandex/config" |
             jq -e '.enabled == true and .diskAutoConnect == true and .diskSyncEnabled == true' >/dev/null
           health="$(read_health)"

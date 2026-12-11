@@ -1,9 +1,10 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PageActionButton } from "@/components/page-action-button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Coins, ShoppingBag } from "lucide-react";
+import { CommerceCheckout } from "./commerce-checkout.jsx";
 import { CatCheckout, restoreCatPurchase } from "@/modules/checkout/cat-checkout.jsx";
 import { OrdersDrawerContent } from "@/modules/history/orders-drawer.jsx";
 import { Button as ShadcnButton } from "@/components/ui/button";
@@ -24,6 +25,10 @@ export function StorePage({ user, selectedSpace, ordersOpen }) {
   }
   const toast = useToast();
   const isProducts = selectedSpace === "products";
+  const checkout = isProducts && !ordersOpen && new URLSearchParams(location.search).get("checkout");
+  useEffect(() => {
+    if (location.hash.startsWith("#cat:")) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, [location.hash]);
   const storageKey = `rollapp:pending-cat-purchase:${user.id}`;
   const [purchase, setPurchase] = useState(() => isProducts ? restoreCatPurchase(storageKey, STORE_CATS) : null);
   const deferredPurchase = isProducts && !purchase ? restoreCatPurchase(storageKey, STORE_CATS) : null;
@@ -35,7 +40,9 @@ export function StorePage({ user, selectedSpace, ordersOpen }) {
       <Drawer mobileDrawer open={ordersOpen} onOpenChange={changeOrdersOpen}>
         <OrdersDrawerContent products={STORE_CATS} userId={user.id} />
       </Drawer>
-      {deferredPurchase && <Alert><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+      {checkout && <CommerceCheckout key={checkout} id={checkout} userId={user.id}
+        onClose={() => navigate(APP_STORE_PATH, { replace: true })} />}
+      {!checkout && deferredPurchase && <Alert><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         <span>Ожидает проверки покупка · {formatRolls(deferredPurchase.expectedPrice)}</span>
         <PageActionButton variant="outline" onClick={() => setPurchase(deferredPurchase)}>Проверить покупку</PageActionButton>
       </AlertDescription></Alert>}
@@ -43,6 +50,7 @@ export function StorePage({ user, selectedSpace, ordersOpen }) {
         {STORE_CATS.map((cat) => (
           <WishlistSnippet
             key={cat.id}
+            id={`cat:${cat.id}`}
             className="cat-store-card"
             title={`${cat.name} кот${cat.mood ? ` — ${cat.mood}` : ""}`}
             imageUrl={cat.image}
@@ -57,6 +65,7 @@ export function StorePage({ user, selectedSpace, ordersOpen }) {
                 className="!size-12 !rounded-full !border-black !bg-black !p-0 !text-white hover:!bg-black/85"
                 aria-label={`Купить «${cat.name} кот» за ${STORE_CAT_PRICE}`}
                 title="Купить"
+                disabled={Boolean(checkout)}
                 onClick={() => beginPurchase(cat)}
               >
                 <Coins className="size-5 text-amber-300" aria-hidden="true" />
@@ -66,6 +75,6 @@ export function StorePage({ user, selectedSpace, ordersOpen }) {
         ))}
       </div> : <EmptyState title="В этом разделе магазина пока пусто" icon={ShoppingBag} text="Новые товары появятся здесь." />}
     </div>
-    {!ordersOpen && purchase && <CatCheckout key={purchase.idempotencyKey} purchase={purchase} storageKey={storageKey} onClose={() => setPurchase(null)} onSuccess={(cat, amount) => toast(`${cat.name} кот куплен за ${formatRolls(amount)}`, "success")} />}
+    {!ordersOpen && !checkout && purchase && <CatCheckout key={purchase.idempotencyKey} purchase={purchase} storageKey={storageKey} onClose={() => setPurchase(null)} onSuccess={(cat, amount) => toast(`${cat.name} кот куплен за ${formatRolls(amount)}`, "success")} />}
   </>;
 }
