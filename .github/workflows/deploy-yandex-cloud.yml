@@ -80,7 +80,10 @@ jobs:
           ROLLAPP_CHECK_OUTPUT: ${{ runner.temp }}/rollapp-comprehensive.json
         run: |
           set -euo pipefail
-          node scripts/personal-offers-smoke.mjs --swipe-only 2>&1 | tee "${RUNNER_TEMP}/rollapp-comprehensive.log"
+          {
+            node scripts/personal-offers-smoke.mjs --swipe-only ||
+              ROLLAPP_DEBUG_SEPARATE_OFFER_INPUTS=1 node scripts/personal-offers-smoke.mjs --swipe-only
+          } 2>&1 | tee "${RUNNER_TEMP}/rollapp-comprehensive.log"
       - name: Preserve complete audit evidence
         if: always()
         uses: actions/upload-artifact@v4

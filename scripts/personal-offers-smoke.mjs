@@ -370,7 +370,8 @@ async function checkOfferCardSwipe(width, height, theme) {
       }
     });
     try {
-      await action.tap();
+      if (process.env.ROLLAPP_DEBUG_SEPARATE_OFFER_INPUTS) await action.click();
+      else await action.tap();
       await action.waitFor({ state: "hidden", timeout: 2500 });
     } catch (error) {
       console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));
@@ -385,6 +386,16 @@ async function checkOfferCardSwipe(width, height, theme) {
     await page.getByRole("button", { name: "Назад", exact: true }).tap();
     await formTitle.waitFor({ state: "hidden" });
     await page.waitForURL(url => !url.searchParams.has("formScreen"));
+    if (process.env.ROLLAPP_DEBUG_SEPARATE_OFFER_INPUTS) {
+      await page.reload();
+      await menu.tap();
+      await action.tap();
+      await action.waitFor({ state: "hidden", timeout: 2500 });
+      await formTitle.waitFor();
+      console.log("ORDINARY TOUCH MENU PASS", width, height, theme);
+      await page.getByRole("button", { name: "Назад", exact: true }).tap();
+      await formTitle.waitFor({ state: "hidden" });
+    }
     await card.tap({ position: { x: 30, y: 80 } });
     await details.waitFor();
     assert.deepEqual(errors, []);

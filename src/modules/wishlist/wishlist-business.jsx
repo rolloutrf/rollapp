@@ -109,7 +109,7 @@ function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
          <DropdownMenuTrigger render={<Button ref={offerMenu} data-control-icon type="button" className="pointer-events-auto" variant="outline" size="icon" />}
            aria-label={`Действия с товаром «${title}»`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
          <DropdownMenuContent align="end" className="[&_[data-slot=dropdown-menu-item]]:min-h-12">
-           <DropdownMenuItem aria-haspopup="dialog" onClick={() => { pendingOffer.current = true; }}>Предложить офер</DropdownMenuItem>
+           <DropdownMenuItem nativeButton render={<button type="button" />} aria-haspopup="dialog" onClick={() => { pendingOffer.current = true; }}>Предложить офер</DropdownMenuItem>
          </DropdownMenuContent>
        </DropdownMenu>
      </ControlBar>}
