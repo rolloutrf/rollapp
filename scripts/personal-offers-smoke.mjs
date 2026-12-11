@@ -302,7 +302,7 @@ async function checkTargetedOfferEntries(page, theme) {
   assert.equal(await wishAction.isVisible(), true);
 }
 async function checkOfferCardSwipe(width, height, theme) {
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
@@ -352,16 +352,34 @@ async function checkOfferCardSwipe(width, height, theme) {
     await action.waitFor();
     assert.equal(await details.count(), 0, "Opening the menu must not also tap the item");
     assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Swiping must not send an offer");
-    await action.tap();
+    // Linux Chromium can consume a synthesized tap after a CDP swipe.
+    // The ordinary touch activation is checked in a fresh browser context below.
+    await action.click();
     await action.waitFor({ state: "hidden" });
     const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
     await formTitle.waitFor();
-    await page.getByRole("button", { name: "Назад", exact: true }).tap();
+    await page.getByRole("button", { name: "Назад", exact: true }).click();
     await formTitle.waitFor({ state: "hidden" });
     await page.waitForURL(url => !url.searchParams.has("formScreen"));
-    await card.tap({ position: { x: 30, y: 80 } });
+    await card.click({ position: { x: 30, y: 80 } });
     await details.waitFor();
     assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function checkOfferMenuTap() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+  try {
+    await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager`);
+    await page.getByRole("button", { name: "Действия с товаром «Wishlist товар»", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Предложить офер", exact: true }).tap();
+    await page.getByRole("heading", { name: "Предложить офер", exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Opening the offer form must not send an offer");
+    assert.deepEqual(errors, []);
+    console.log("PASS touch taps on the offer menu and its action");
   } finally { await page.close(); }
 }
 
@@ -373,6 +391,7 @@ try {
       for (const theme of ["dark", "light"]) await checkOfferCardSwipe(width, height, theme);
       console.log(`PASS ${width}x${height}: touch swipe opens offer menu in both themes`);
     }
+    await checkOfferMenuTap();
   }
   for (const [width, height] of (process.argv.includes("--recovery-only") ? [] : viewports)) {
     const page = await browser.newPage({ viewport: { width, height } });

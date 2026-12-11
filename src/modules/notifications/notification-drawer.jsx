@@ -51,7 +51,7 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     && 'PushManager' in window && 'Notification' in window);
 
   function editReminder(reminder) {
-    setSection('reminders');
+    setSection('settings');
     nextEditor.current = { reminder, timeZone: preferences.timeZone };
     onOpenChange(false);
   }

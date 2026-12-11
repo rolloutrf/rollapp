@@ -659,7 +659,6 @@ async function checkNotifications(page, width, height) {
   await unreadBell.click();
   const dialog = page.getByRole('dialog', { name: 'Оповещения', exact: true });
   const inboxTab = dialog.getByRole('tab', { name: /^Входящие/ });
-  const remindersTab = dialog.getByRole('tab', { name: 'Активные', exact: true });
   const settingsTab = dialog.getByRole('tab', { name: 'Настройки', exact: true });
   await inboxTab.waitFor();
   assert.equal(await inboxTab.getAttribute('data-active'), '');
@@ -684,7 +683,8 @@ async function checkNotifications(page, width, height) {
   assert.equal(await tabs.getAttribute('data-variant'), 'line');
   const tabBounds = await tabs.boundingBox();
   assert.equal(tabBounds.height, 48);
-  for (const tab of [inboxTab, remindersTab, settingsTab]) {
+  assert.equal(await tabs.getByRole('tab').count(), 2);
+  for (const tab of [inboxTab, settingsTab]) {
     const box = await tab.boundingBox();
     assert.equal(box.height, 48);
     assert(box.x >= tabBounds.x && box.x + box.width <= tabBounds.x + tabBounds.width + 0.1);
@@ -700,8 +700,8 @@ async function checkNotifications(page, width, height) {
   await viewport.evaluate(node => { node.scrollTop = 0; });
   await inboxTab.focus();
   await inboxTab.press('ArrowRight');
-  assert(await remindersTab.evaluate(node => document.activeElement === node));
-  await remindersTab.press('Enter');
+  assert(await settingsTab.evaluate(node => document.activeElement === node));
+  await settingsTab.press('Enter');
   await dialog.getByText('Нет активных напоминаний', { exact: true }).waitFor();
   await inboxTab.click();
   const paidNotice = dialog.getByRole('listitem').filter({ hasText: 'Запрос на платную встречу: Разбор' });
@@ -714,7 +714,7 @@ async function checkNotifications(page, width, height) {
   let footer = dialog.locator('[data-slot="drawer-footer"]');
   assert.equal((await mark.boundingBox()).height, 48);
   assert.equal(await footer.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
-  await remindersTab.click();
+  await settingsTab.click();
   await dialog.getByText('Нет активных напоминаний', { exact: true }).waitFor();
   footer = dialog.locator('[data-slot="drawer-footer"]');
   const create = footer.getByRole('button', { name: 'Добавить напоминание', exact: true });
