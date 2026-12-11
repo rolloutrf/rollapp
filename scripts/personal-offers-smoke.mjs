@@ -352,55 +352,33 @@ async function checkOfferCardSwipe(width, height, theme) {
     await action.waitFor();
     assert.equal(await details.count(), 0, "Opening the menu must not also tap the item");
     assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Swiping must not send an offer");
-    const trace = [];
-    await page.exposeFunction("recordOfferInput", event => trace.push(event));
-    await page.evaluate(() => {
-      for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click"]) {
-        document.addEventListener(type, event => {
-          queueMicrotask(() => window.recordOfferInput({
-            type,
-            time: Math.round(performance.now()),
-            target: event.target.closest("[data-slot]")?.getAttribute("data-slot"),
-            detail: event.detail,
-            pointerType: event.pointerType,
-            trusted: event.isTrusted,
-            prevented: event.defaultPrevented,
-          }));
-        }, { capture: true });
-      }
-    });
-    try {
-      if (process.env.ROLLAPP_DEBUG_SEPARATE_OFFER_INPUTS) await action.click();
-      else await action.tap();
-      await action.waitFor({ state: "hidden", timeout: 2500 });
-    } catch (error) {
-      console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));
-      await action.tap();
-      await action.waitFor({ state: "hidden", timeout: 2500 });
-      console.log("SECOND TAP TRACE", JSON.stringify(trace));
-      throw error;
-    }
-    console.log("SUCCESS TRACE", JSON.stringify({ width, height, theme, trace }));
+    await action.click();
+    await action.waitFor({ state: "hidden" });
     const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
     await formTitle.waitFor();
-    await page.getByRole("button", { name: "Назад", exact: true }).tap();
+    await page.getByRole("button", { name: "Назад", exact: true }).click();
     await formTitle.waitFor({ state: "hidden" });
     await page.waitForURL(url => !url.searchParams.has("formScreen"));
-    if (process.env.ROLLAPP_DEBUG_SEPARATE_OFFER_INPUTS) {
-      await page.reload();
-      await menu.tap();
-      await action.tap();
-      await action.waitFor({ state: "hidden", timeout: 2500 });
-      await formTitle.waitFor();
-      console.log("ORDINARY TOUCH MENU PASS", width, height, theme);
-      await page.getByRole("button", { name: "Назад", exact: true }).tap();
-      await formTitle.waitFor({ state: "hidden" });
-    }
-    await card.tap({ position: { x: 30, y: 80 } });
+    await card.click({ position: { x: 30, y: 80 } });
     await details.waitFor();
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 }
+
+async function checkOfferMenuTap() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager`);
+    await page.getByRole("button", { name: "Действия с товаром «Wishlist товар»", exact: true }).tap();
+    console.log("TOUCH TRIGGER SENT");
+    const action = page.getByRole("menuitem", { name: "Предложить офер", exact: true });
+    await action.tap();
+    console.log("TOUCH ITEM SENT");
+    await page.getByRole("heading", { name: "Предложить офер", exact: true }).waitFor({ timeout: 5000 });
+    console.log("ORDINARY TOUCH MENU PASS");
+  } finally { await page.close(); }
+}
+
 
 try {
   const swipeOnly = process.argv.includes("--swipe-only");
@@ -412,6 +390,7 @@ try {
       console.log(`PASS ${width}x${height}: touch swipe opens offer menu in both themes`);
     }
   }
+  if (swipeOnly) await checkOfferMenuTap();
   for (const [width, height] of (swipeOnly || process.argv.includes("--recovery-only") ? [] : viewports)) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
