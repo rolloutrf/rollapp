@@ -369,8 +369,14 @@ async function checkOfferCardSwipe(width, height, theme) {
       }
     });
     try {
-      await page.waitForTimeout(500);
-      await action.tap();
+      await action.scrollIntoViewIfNeeded();
+      const option = await action.boundingBox();
+      await cdp.send("Input.synthesizeTapGesture", {
+        x: option.x + option.width / 2,
+        y: option.y + option.height / 2,
+        duration: 70,
+        gestureSourceType: "touch",
+      });
       await action.waitFor({ state: "hidden", timeout: 2500 });
     } catch (error) {
       console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));
