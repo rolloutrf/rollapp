@@ -302,7 +302,7 @@ async function checkTargetedOfferEntries(page, theme) {
   assert.equal(await wishAction.isVisible(), true);
 }
 async function checkOfferCardSwipe(width, height, theme) {
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true , isMobile: true });
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
@@ -357,19 +357,20 @@ async function checkOfferCardSwipe(width, height, theme) {
     await page.evaluate(() => {
       for (const type of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click"]) {
         document.addEventListener(type, event => {
-          void window.recordOfferInput({
+          queueMicrotask(() => window.recordOfferInput({
             type,
             time: Math.round(performance.now()),
             target: event.target.closest("[data-slot]")?.getAttribute("data-slot"),
             detail: event.detail,
             pointerType: event.pointerType,
             trusted: event.isTrusted,
-          });
+            prevented: event.defaultPrevented,
+          }));
         }, { capture: true });
       }
     });
     try {
-    await action.tap();
+      await action.tap();
       await action.waitFor({ state: "hidden", timeout: 2500 });
     } catch (error) {
       console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));

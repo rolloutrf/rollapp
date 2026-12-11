@@ -48,6 +48,7 @@ function Status({state,children}) {
 function ErrorMessage({message}) {return message ? <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>:null;}
 function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
  const offerMenu = useRef(null);
+ const [offerMenuOpen, setOfferMenuOpen] = useState(false);
  const pendingOffer = useRef(false);
  const swipeStart = useRef(null);
  const suppressSwipeClick = useRef(false);
@@ -71,7 +72,7 @@ function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
      const vertical = Math.abs(start.y - event.clientY);
      if (left < 56 || left <= vertical * 1.5 || !offerMenu.current) return;
      suppressSwipeClick.current = true;
-     offerMenu.current.click();
+     setOfferMenuOpen(true);
    },
  };
  return (
@@ -95,8 +96,9 @@ function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
        },
      }}
      menu={onOffer && <ControlBar className="wish-card__menu-trigger pointer-events-none" data-slot="card-action">
-       <DropdownMenu modal={false} onOpenChange={open => {
+       <DropdownMenu modal={false} open={offerMenuOpen} onOpenChange={open => {
          if (open) pendingOffer.current = false;
+         setOfferMenuOpen(open);
        }} onOpenChangeComplete={open => {
          if (open || !pendingOffer.current) return;
          pendingOffer.current = false;
