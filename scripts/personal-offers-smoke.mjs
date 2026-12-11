@@ -302,7 +302,7 @@ async function checkTargetedOfferEntries(page, theme) {
   assert.equal(await wishAction.isVisible(), true);
 }
 async function checkOfferCardSwipe(width, height, theme) {
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true , isMobile: true });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
@@ -369,14 +369,7 @@ async function checkOfferCardSwipe(width, height, theme) {
       }
     });
     try {
-      await action.scrollIntoViewIfNeeded();
-      const option = await action.boundingBox();
-      await cdp.send("Input.synthesizeTapGesture", {
-        x: option.x + option.width / 2,
-        y: option.y + option.height / 2,
-        duration: 70,
-        gestureSourceType: "touch",
-      });
+    await action.tap();
       await action.waitFor({ state: "hidden", timeout: 2500 });
     } catch (error) {
       console.log("TOUCH TRACE", JSON.stringify({ width, height, theme, trace, menu: await menu.getAttribute("aria-expanded") }));
