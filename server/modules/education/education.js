@@ -1,3 +1,4 @@
+import { courseCreateSchema, conferenceCreateSchema, coachingSessionCreateSchema, educationListCreateSchema } from "./entry-schema.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, transaction } from "../../db.js";
@@ -5,49 +6,12 @@ import { courseLogoHandler } from "./course-logo-resolver.js";
 import { providerLogoHandler } from "./provider-logos.js";
 
 export function registerEducationRoutes(app, {
-  asyncRoute, courseGroupMoveSchema, courseGroupPatchSchema, detachCourseFromEducationGroup, detachEducationItemFromGroup, educationCourseGroupsForUser, educationItemGroupsForUser, educationItemListMoveSchema, educationListBelongsToUser, educationListIdSchema, educationListsForUser, formatEventDate, mapEducationList, metadataRateLimit, optionalEducationTimeSchema, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, uploadedMediaUrlPattern, withMutationLock,
+  asyncRoute, courseGroupMoveSchema, courseGroupPatchSchema, detachCourseFromEducationGroup, detachEducationItemFromGroup, educationCourseGroupsForUser, educationItemGroupsForUser, educationItemListMoveSchema, educationListBelongsToUser, educationListIdSchema, educationListsForUser, formatEventDate, mapEducationList, metadataRateLimit, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock,
 }) {
-  const educationUrlSchema = z.union([
-    z.literal(""),
-    z.string().trim().max(2_000).url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
-  ]);
-
-  const optionalEducationDateSchema = z.union([z.literal(""), z.string().date()]);
-
-  const educationListSectionSchema = z.enum(["courses", "conferences", "coaching", "workouts"]);
-
-  const educationListCreateSchema = z.object({
-    section: educationListSectionSchema,
-    title: z.string().trim().min(1).max(80),
-    description: z.string().trim().max(300).default(""),
-  }).strict();
-
   const educationListPatchSchema = z.object({
     title: z.string().trim().min(1).max(80),
     description: z.string().trim().max(300).default(""),
   }).strict();
-
-  const educationLogoUrlSchema = z.union([
-    z.literal(""),
-    z.string().trim().max(2_000).url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
-    z.string().trim().max(2_000).regex(uploadedMediaUrlPattern),
-  ]);
-
-  const courseCreateSchema = z.object({
-    title: z.string().trim().min(1).max(160),
-    provider: z.string().trim().max(160),
-    status: z.enum(["planned", "in_progress", "completed"]),
-    logoUrl: educationLogoUrlSchema,
-    url: educationUrlSchema,
-    description: z.string().trim().max(4_000),
-    startedOn: optionalEducationDateSchema,
-    completedOn: optionalEducationDateSchema,
-    listId: educationListIdSchema,
-  }).strict().superRefine((course, context) => {
-    if (course.startedOn && course.completedOn && course.completedOn < course.startedOn) {
-      context.addIssue({ code: "custom", path: ["completedOn"], message: "Дата завершения должна быть не раньше даты начала" });
-    }
-  });
 
   const courseReorderSchema = z.object({
     courseIds: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
@@ -79,43 +43,6 @@ export function registerEducationRoutes(app, {
       context.addIssue({ code: "custom", path: ["conferenceIds"], message: "Конференции не должны повторяться" });
     }
   });
-
-  const conferenceCreateSchema = z.object({
-    title: z.string().trim().min(1).max(160),
-    logoUrl: educationLogoUrlSchema,
-    status: z.enum(["planned", "registered", "attended"]),
-    role: z.enum(["attendee", "speaker", "organizer"]),
-    format: z.enum(["offline", "online", "hybrid"]),
-    location: z.string().trim().max(240),
-    url: educationUrlSchema,
-    description: z.string().trim().max(4_000),
-    startsOn: optionalEducationDateSchema,
-    endsOn: optionalEducationDateSchema,
-    listId: educationListIdSchema,
-  }).strict().superRefine((conference, context) => {
-    if (conference.startsOn && conference.endsOn && conference.endsOn < conference.startsOn) {
-      context.addIssue({ code: "custom", path: ["endsOn"], message: "Дата завершения должна быть не раньше даты начала" });
-    }
-  });
-
-  const optionalDurationMinutesSchema = z.union([
-    z.literal(""),
-    z.coerce.number().int().min(15).max(480),
-  ]);
-
-  const coachingSessionCreateSchema = z.object({
-    title: z.string().trim().min(1).max(160),
-    coach: z.string().trim().max(160),
-    status: z.enum(["scheduled", "completed", "cancelled"]),
-    format: z.enum(["online", "offline"]),
-    location: z.string().trim().max(240),
-    url: educationUrlSchema,
-    description: z.string().trim().max(4_000),
-    sessionOn: optionalEducationDateSchema,
-    sessionTime: optionalEducationTimeSchema,
-    durationMinutes: optionalDurationMinutesSchema,
-    listId: educationListIdSchema,
-  }).strict();
 
   const coachingSessionReorderSchema = z.object({
     sessionIds: z.array(z.string().trim().min(1).max(200)).min(1).max(200),

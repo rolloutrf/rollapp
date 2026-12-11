@@ -13,7 +13,8 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 
 // A reviewed inventory: never infer ownership from table names or automatically
 // follow references into another account. Credentials and operational caches
-// are intentionally absent. Each relationship checks its owning endpoint(s).
+// are intentionally absent, including sessions and MCP key hashes with their access levels.
+// Each relationship checks its owning endpoint(s).
 const sources = [
   // enabled_spheres also contains the owner's commerce visibility preferences.
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",

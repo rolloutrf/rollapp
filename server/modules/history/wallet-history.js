@@ -24,8 +24,8 @@ function rollTransactionFromRow(row) {
   };
 }
 
-export async function readRollWallet(client, userId, { offset = 0, limit = 30 } = {}) {
-  await ensureRollWallet(client, userId);
+export async function readRollWallet(client, userId, { offset = 0, limit = 30, initialize = true } = {}) {
+  if (initialize) await ensureRollWallet(client, userId);
   const wallet = await client.query("SELECT balance FROM roll_wallets WHERE user_id=$1", [userId]);
   const sources = await readRollAccountingSources(client);
   const balances = await readRollBalanceBreakdown(client, userId, sources);
@@ -39,7 +39,7 @@ export async function readRollWallet(client, userId, { offset = 0, limit = 30 } 
     [userId, limit + 1, offset],
   );
   return {
-    balance: Number(wallet.rows[0].balance),
+    balance: wallet.rowCount ? Number(wallet.rows[0].balance) : null,
     balances,
     fundraiserAccounts: sources.fundraiserAccounts ? await readFundraiserAccounts(client, userId) : [],
     orderAttention,

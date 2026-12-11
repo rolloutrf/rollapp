@@ -146,6 +146,11 @@ test("Rollapp sessions are private, origin-bound, and redirects are rejected", a
     return { status: 401, data: { error: "expired" } };
   });
   assert.throws(() => mcpConfig({ ROLLAPP_MCP_URL: "http://example.com" }), /HTTPS/);
+  assert.equal(mcpConfig({ ROLLAPP_MCP_URL: "http://localhost:5172/mcp" }).origin, "http://localhost:5172");
+  assert.equal(mcpConfig({ ROLLAPP_MCP_URL: "https://роллапп.рф/mcp" }).origin, "https://xn--80avakiab.xn--p1ai");
+  for (const value of ["https://example.com/mcp?token=abc", "https://example.com/other", "http://localhost.example.com/mcp"]) {
+    assert.throws(() => mcpConfig({ ROLLAPP_MCP_URL: value }));
+  }
   assert.equal(await readSession(config), null);
   await withClient(config, [], async (client) => {
     const missing = await client.callTool({ name: "get_account", arguments: {} });

@@ -176,9 +176,9 @@ api.post = async (path, data) => {
     return { active: true, available: true, user: { ...fixtureUser, diskProfile: true } };
   }
   if (path === "/mcp/tokens") {
-    window.mcpKeyRequests.push(data.scope);
+    window.mcpKeyRequests.push(data);
     const id = window.mcpKeyRequests.length.toString(16).padStart(64, "0");
-    const key = { id, scope: data.scope, expiresAt: "2026-12-12T12:00:00.000Z" };
+    const key = { id, scope: data.scope, access: data.access, expiresAt: "2026-12-12T12:00:00.000Z" };
     mcpKeys = [key, ...mcpKeys];
     return { ...key, token: `rwmcp_${data.scope}_${"x".repeat(43)}` };
   }

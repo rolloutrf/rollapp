@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 const productionOrigin = "https://xn--80avakiab.xn--p1ai";
-const loopbackHosts = new Set(["127.0.0.1", "[::1]"]);
+const loopbackHosts = new Set(["127.0.0.1", "[::1]", "localhost"]);
 export const sessionTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 export const mcpTokenPattern = /^rwmcp_(read|write)_[A-Za-z0-9_-]{43}$/;
 export const mcpHopHeader = "X-Rollapp-Mcp-Hop";
@@ -10,8 +10,8 @@ export const mcpHopHeader = "X-Rollapp-Mcp-Hop";
 export function mcpConfig(env = process.env) {
   const url = new URL(env.ROLLAPP_MCP_URL || productionOrigin);
   const secure = url.protocol === "https:" || (url.protocol === "http:" && loopbackHosts.has(url.hostname));
-  if (!secure || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("ROLLAPP_MCP_URL должен содержать только HTTPS origin Rollapp или loopback HTTP.");
+  if (!secure || url.username || url.password || !["/", "/mcp"].includes(url.pathname) || url.search || url.hash) {
+    throw new Error("Скопируйте адрес сервера MCP из профиля в ROLLAPP_MCP_URL. Требуется HTTPS или локальный HTTP.");
   }
   const sessionPath = env.ROLLAPP_MCP_SESSION_FILE || path.join(homedir(), ".config", "rollapp", "mcp-session.json");
   if (!path.isAbsolute(sessionPath)) throw new Error("ROLLAPP_MCP_SESSION_FILE должен быть абсолютным путём.");
@@ -48,6 +48,7 @@ export function createRollappApi(origin, { session, bearer, hop } = {}) {
       throw new RollappApiError(message);
     }
 
+    if (response.status === 204) return { data: { ok: true }, headers: response.headers };
     if (response.status === 401) {
       await response.body?.cancel();
       const message = bearer ? "Токен MCP истёк или отозван." : authenticated
@@ -58,6 +59,10 @@ export function createRollappApi(origin, { session, bearer, hop } = {}) {
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();
       throw new RollappApiError("API Rollapp перенаправил запрос. Проверьте канонический адрес сервиса.");
+    }
+    if (response.status === 413) {
+      await response.body?.cancel();
+      throw new RollappApiError("Слишком большой объём данных. Сократите запись и повторите запрос.");
     }
     if (response.status >= 500 || !response.headers.get("content-type")?.includes("application/json")) {
       await response.body?.cancel();

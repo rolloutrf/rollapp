@@ -1,3 +1,4 @@
+import { saveOwnerContent } from "../runtime/owner-content.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, transaction } from "../../db.js";
@@ -58,15 +59,8 @@ export function registerIdentityRoutes(app, {
     if (Buffer.byteLength(contentJson, "utf8") > 230_000) {
       return res.status(413).json({ error: "Содержимое раздела слишком большое", code: "IDENTITY_CONTENT_TOO_LARGE" });
     }
-    const result = await query(
-      `INSERT INTO identity_content (user_id,section,content_json,updated_at)
-       VALUES ($1,$2,$3,CURRENT_TIMESTAMP)
-       ON CONFLICT (user_id,section) DO UPDATE SET
-         content_json=EXCLUDED.content_json,
-         updated_at=CURRENT_TIMESTAMP
-       RETURNING content_json,updated_at`,
-      [req.user.id, section.data, contentJson],
-    );
+    const result = await saveOwnerContent(query, "identity", req.user.id, section.data, contentJson, req.body.expectedUpdatedAt);
+    if (!result.rowCount) return res.status(409).json({ error: "Документ изменился. Откройте его заново перед сохранением." });
     res.set("Cache-Control", "private, no-store");
     return res.json({ content: JSON.parse(result.rows[0].content_json), updatedAt: result.rows[0].updated_at });
   }));

@@ -87,7 +87,7 @@ Open `http://localhost:5172` (override with `ROLLAPP_DEV_FRONTEND_PORT`). Local 
 
 ### Rollapp MCP
 
-Rollapp serves planning and wishlists through Streamable HTTP at `/mcp`. The repository also includes a local stdio server. See the [connection and token instructions](docs/mcp.md).
+Connect a client to `/mcp` over Streamable HTTP with a profile key. Planning and Wishlist are available by default. Write access and personal sections are separate choices. The local stdio adapter accepts the same key with `--token`. See the [connection and token instructions](docs/mcp.md).
 
 ### Persistent production connection
 

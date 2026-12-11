@@ -1,84 +1,102 @@
-import { useEffect, useState } from "react";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
 import { EditorDeleteAction } from "@/components/editor-delete-action";
-import { DrawerFooter } from "@/components/form-surface";
+import { DrawerBody, DrawerFooter } from "@/components/form-surface";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexDocsUrl, codexKeychainCommand, codexMacConfig, codexTerminalCommands } from "../../../shared/modules/profile/mcp-setup.js";
+import { mcpSetupBundle, rollappMcpUrl } from "../../../shared/modules/profile/mcp-setup.js";
 
 const scopeLabels = { read: "Только чтение", write: "Чтение и запись" };
+const accessLabels = { workspace: "Планирование и вишлист", all: "Все разделы" };
 const expiryFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
 
-const serverUrl = "https://роллапп.рф/mcp";
+function ConnectionSteps({ issued }) {
+  const [visible, setVisible] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const heading = useRef(null);
 
-function McpSetupGuide() {
-  const [configCopyStatus, setConfigCopyStatus] = useState("");
+  useEffect(() => {
+    heading.current.focus();
+    heading.current.scrollIntoView({ block: "nearest" });
+  }, []);
 
-  async function copyMacConfig() {
+  useEffect(() => {
+    if (!feedback || feedback.error) return;
+    const timer = setTimeout(() => setFeedback(null), 3000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  async function copy(field, value, message) {
     try {
-      await navigator.clipboard.writeText(codexMacConfig);
-      setConfigCopyStatus("Конфигурация скопирована");
+      await navigator.clipboard.writeText(value);
+      setFeedback({ field, message });
     } catch {
-      setConfigCopyStatus("Выделите и скопируйте конфигурацию из блока.");
+      setFeedback({ error: true, field, message: field === "url"
+        ? "Буфер обмена недоступен. Выделите адрес и скопируйте вручную."
+        : "Буфер обмена недоступен. Нажмите «Показать ключ» и скопируйте его вручную." });
     }
   }
 
+  function notice(field) {
+    if (feedback?.field !== field) return null;
+    return <p role="status" className={feedback.error ? "text-destructive" : field === "bundle" ? undefined : "sr-only"}>
+      {feedback.message}
+    </p>;
+  }
+  const copied = field => feedback?.field === field && !feedback.error;
+
   return <>
-    <section aria-labelledby="mcp-setup-heading" className="typeset typeset-rollapp" data-typeset-group>
-      <h3 id="mcp-setup-heading">Как подключить</h3>
-      <ol>
-        <li>Нажмите «Создать ключ». Полный ключ показывается только при создании и действует 30 дней.</li>
-        <li>Нажмите «Скопировать ключ и инструкцию» и отправьте агенту весь скопированный текст одним сообщением. В других клиентах можно добавить сервер <strong>Streamable HTTP</strong> по адресу <code className="wrap-anywhere">{serverUrl}</code> с ключом в поле <strong>Bearer token</strong>.</li>
-        <li>Если агент попросит перезапустить Codex, полностью закройте приложение, откройте новый чат и отправьте ту же инструкцию ещё раз. Агент проверит подключение, не изменяя данные.</li>
-      </ol>
-    </section>
-    <section aria-labelledby="mcp-agent-instruction-heading" className="typeset typeset-rollapp" data-typeset-group>
-      <h4 id="mcp-agent-instruction-heading">Инструкция для агента</h4>
-      <p>После создания ключа кнопка добавит его в конец этого текста. Скопированный букет содержит активный секрет: отправляйте его только доверенному агенту, который настраивает Codex на этом компьютере.</p>
-      <p className="whitespace-pre-wrap wrap-anywhere">{codexAgentMcpSetupPrompt}</p>
-    </section>
+    <div className="grid gap-1">
+      <h3 ref={heading} tabIndex={-1} className="font-medium">Ключ готов · {scopeLabels[issued.scope]}</h3>
+      <p>В настройках MCP добавьте сервер Rollapp и выберите Streamable HTTP.</p>
+    </div>
+    <Field>
+      <FieldLabel htmlFor="mcp-server">1. Адрес сервера</FieldLabel>
+      <div className="flex min-w-0 items-center gap-2">
+        <Input id="mcp-server" readOnly value={rollappMcpUrl} onFocus={event => event.currentTarget.select()} />
+        <ControlBar className="flex shrink-0 gap-2">
+          <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Скопировать адрес"
+            onClick={() => copy("url", rollappMcpUrl, "Адрес скопирован")}>{copied("url") ? <Check /> : <Copy />}</Button>
+        </ControlBar>
+      </div>
+      {notice("url")}
+    </Field>
+    <Field>
+      <FieldLabel htmlFor="mcp-issued-key">2. Ключ для поля Bearer token</FieldLabel>
+      <div className="flex min-w-0 items-center gap-2">
+        <Input id="mcp-issued-key" type={visible ? "text" : "password"} readOnly value={issued.token}
+          spellCheck={false} autoComplete="off" onFocus={event => event.currentTarget.select()} />
+        <ControlBar className="flex shrink-0 gap-2">
+          <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label={visible ? "Скрыть ключ" : "Показать ключ"}
+            onClick={() => setVisible(!visible)}>{visible ? <EyeOff /> : <Eye />}</Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Скопировать ключ"
+            onClick={() => copy("key", issued.token, "Ключ скопирован")}>{copied("key") ? <Check /> : <Copy />}</Button>
+        </ControlBar>
+      </div>
+      {notice("key")}
+      <FieldDescription>Сохраните ключ сейчас. После закрытия он будет скрыт.</FieldDescription>
+    </Field>
+    <div className="grid gap-1">
+      <p className="font-medium">3. Проверьте подключение</p>
+      <p>Спросите «Какие у меня заметки в Rollapp?»{issued.scope === "write" && " Затем попробуйте «Создай заметку „Идеи“»."}</p>
+    </div>
     <Accordion>
-      <AccordionItem value="codex-mac">
-        <AccordionTrigger headerAs="h4" className="min-h-12 items-center gap-2 text-rollapp-body! hover:no-underline">
-          Codex на Mac
-        </AccordionTrigger>
+      <AccordionItem value="agent">
+        <AccordionTrigger className="min-h-12 items-center gap-2 text-rollapp-body!">Настроить через ассистента</AccordionTrigger>
         <AccordionContent>
-          <div className="typeset typeset-rollapp" data-typeset-group>
-            <ol>
-              <li>
-                В Терминале выполните команду и вставьте ключ в скрытый запрос пароля. Подтвердите ввод, если macOS попросит повторить его.
-                <pre className="whitespace-pre-wrap wrap-anywhere"><code>{codexKeychainCommand}</code></pre>
-              </li>
-              <li>
-                Откройте <code>~/.codex/config.toml</code> и добавьте блок ниже. Если раздел <code>[mcp_servers.rollapp]</code> уже есть, замените существующий блок Rollapp.
-                <pre className="whitespace-pre-wrap wrap-anywhere"><code>{codexMacConfig}</code></pre>
-                <div data-not-typeset className="grid gap-2">
-                  <Button type="button" variant="outline" className="min-h-12 w-fit max-w-full rounded-full" onClick={copyMacConfig}>
-                    Скопировать конфигурацию
-                  </Button>
-                  {configCopyStatus && <p role="status">{configCopyStatus}</p>}
-                </div>
-              </li>
-              <li>Полностью закройте Codex через ⌘Q и откройте заново. Если macOS запросит доступ к записи Rollapp MCP в Связке ключей, разрешите её чтение.</li>
-            </ol>
-          </div>
-        </AccordionContent>
-      </AccordionItem>
-      <AccordionItem value="codex">
-        <AccordionTrigger headerAs="h4" className="min-h-12 items-center gap-2 text-rollapp-body! hover:no-underline">
-          Codex в терминале
-        </AccordionTrigger>
-        <AccordionContent>
-          <div className="typeset typeset-rollapp" data-typeset-group>
-            <p>Для текущего сеанса CLI выполните первую строку отдельно. Вставьте ключ и нажмите Enter. Затем выполните остальные строки и запустите Codex в этом же терминале.</p>
-            <pre className="whitespace-pre-wrap wrap-anywhere"><code>{codexTerminalCommands}</code></pre>
-            <p><a href={codexDocsUrl} target="_blank" rel="noreferrer">Инструкция Codex в OpenAI Docs</a></p>
+          <div className="grid min-w-0 gap-2 rollapp-body">
+            <p>Сообщение содержит ключ. Передайте его только доверенному помощнику, который умеет настраивать MCP.</p>
+            <Button type="button" variant="outline" className="h-auto min-h-12 whitespace-normal"
+              onClick={() => copy("bundle", mcpSetupBundle(issued.token), "Ключ и инструкция скопированы")}>
+              Скопировать ключ и инструкцию
+            </Button>
+            {notice("bundle")}
           </div>
         </AccordionContent>
       </AccordionItem>
@@ -92,10 +110,12 @@ export function ProfileMcpKeys({ onBusyChange }) {
   const [loadError, setLoadError] = useState("");
   const [issueError, setIssueError] = useState("");
   const [allowWrite, setAllowWrite] = useState(false);
+  const [allSections, setAllSections] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [issuedKey, setIssuedKey] = useState(null);
-  const [copyStatus, setCopyStatus] = useState("");
+  const busy = issuing || revoking;
+  const submit = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -108,16 +128,23 @@ export function ProfileMcpKeys({ onBusyChange }) {
 
   const issueKey = async (event) => {
     event.preventDefault();
-    if (!keys || issuing || revoking) return;
+    if (!keys || busy) return;
+    if (issuedKey) {
+      setIssuedKey(null);
+      submit.current.focus();
+      return;
+    }
     setIssuing(true);
     onBusyChange(true);
     setIssueError("");
     try {
-      const { token, ...summary } = await api.post("/mcp/tokens", { scope: allowWrite ? "write" : "read" });
+      const { token, ...summary } = await api.post("/mcp/tokens", {
+        scope: allowWrite ? "write" : "read", access: allSections ? "all" : "workspace",
+      });
       setKeys((current) => [summary, ...current]);
-      setIssuedKey({ id: summary.id, token });
+      setIssuedKey({ ...summary, token });
       setAllowWrite(false);
-      setCopyStatus("");
+      setAllSections(false);
     } catch (error) {
       setIssueError(error.message);
     } finally {
@@ -126,57 +153,46 @@ export function ProfileMcpKeys({ onBusyChange }) {
     }
   };
 
-  const copyKey = async () => {
-    try {
-      await navigator.clipboard.writeText(codexAgentMcpSetupBundle(issuedKey.token));
-      setCopyStatus("Ключ и инструкция скопированы");
-    } catch {
-      setCopyStatus("Не удалось скопировать. Выделите ключ из поля и добавьте его к инструкции выше.");
-    }
-  };
-
   const revokeKey = (id) => {
     setKeys((current) => current.filter((key) => key.id !== id));
-    if (issuedKey?.id === id) {
-      setIssuedKey(null);
-      setCopyStatus("");
-    }
+    if (issuedKey?.id === id) setIssuedKey(null);
   };
 
   return <form onSubmit={issueKey} className="flex min-h-0 flex-1 flex-col">
-    <ScrollArea className="mx-auto min-h-0 w-full max-w-full flex-1">
-      <section aria-label="Ключи доступа MCP" className="rollapp-body grid min-w-0 gap-4 px-4 py-4">
-        <p>MCP позволяет Codex и другим ассистентам работать с задачами и вишлистами вашего аккаунта Роллапп.</p>
-        <McpSetupGuide />
+    <DrawerBody>
+      <section aria-label="Ключи доступа MCP" className="rollapp-body grid min-w-0 gap-4">
         {!keys && (loadError
           ? <div className="grid gap-2" role="alert">
             <p className="text-destructive">{loadError}</p>
-            <Button type="button" variant="outline" className="min-h-12 w-fit rounded-full" onClick={() => { setLoadError(""); setReload(reload + 1); }}>Повторить</Button>
+            <Button type="button" variant="outline" onClick={() => { setLoadError(""); setReload(reload + 1); }}>Повторить</Button>
           </div>
           : <div className="flex items-center gap-2" role="status"><Spinner />Загружаем ключи…</div>)}
         {keys && <>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="mcp-allow-write">Разрешить запись</FieldLabel>
-              <FieldDescription id="mcp-write-description">По умолчанию ключ только для чтения. Запись позволяет менять задачи, добавлять желания и менять их статус.</FieldDescription>
-            </FieldContent>
-            <Switch id="mcp-allow-write" aria-describedby="mcp-write-description" checked={allowWrite}
-              disabled={issuing || revoking} onCheckedChange={setAllowWrite} />
-          </Field>
-          {issueError && <p role="alert" className="text-destructive">{issueError}</p>}
-          {issuedKey && <Field>
-            <FieldLabel htmlFor="mcp-issued-key">Новый ключ MCP</FieldLabel>
-            <FieldDescription>Кнопка скопирует готовое сообщение агенту: инструкцию и этот ключ одним блоком.</FieldDescription>
-            <Input id="mcp-issued-key" readOnly value={issuedKey.token} spellCheck={false} autoComplete="off" onFocus={(event) => event.currentTarget.select()} />
-            <Button type="button" variant="outline" className="min-h-12 w-fit rounded-full" onClick={copyKey}>
-              Скопировать ключ и инструкцию
-            </Button>
-            {copyStatus && <p role="status">{copyStatus}</p>}
-          </Field>}
+          {issuedKey ? <ConnectionSteps issued={issuedKey} /> : <>
+            <p>Создайте ключ на 30 дней для своего ИИ-клиента. Он сможет читать задачи, заметки, календарь и вишлист.</p>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="mcp-allow-write">Разрешить запись</FieldLabel>
+                <FieldDescription id="mcp-write-description">Клиент сможет создавать и изменять записи.</FieldDescription>
+              </FieldContent>
+              <Switch id="mcp-allow-write" aria-describedby="mcp-write-description" checked={allowWrite}
+                disabled={busy} onCheckedChange={setAllowWrite} />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="mcp-all">Все разделы</FieldLabel>
+                <FieldDescription id="mcp-all-description">Также откроет личные документы, контакты, переписку, обучение, здоровье, оповещения и просмотр финансов.</FieldDescription>
+              </FieldContent>
+              <Switch id="mcp-all" aria-describedby="mcp-all-description" checked={allSections}
+                disabled={busy} onCheckedChange={setAllSections} />
+            </Field>
+            {issueError && <p role="alert" className="text-destructive">{issueError}</p>}
+          </>}
           {keys.length ? <ul aria-label="Активные ключи" className="grid gap-2">
-            {keys.map(({ id, scope, expiresAt }) => <li key={id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border p-3">
+            {keys.map(({ id, scope, access, expiresAt }) => <li key={id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border p-3">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium">Ключ …{id.slice(-8)}</p>
+                <span className="text-xs text-muted-foreground">{accessLabels[access] ?? "Задачи и вишлист"}</span>
                 <span className="text-xs text-muted-foreground">{scopeLabels[scope] ?? "Ранее выпущенный ключ"} · до {expiryFormat.format(new Date(expiresAt))}</span>
               </div>
               <ControlBar className="shrink-0">
@@ -184,8 +200,8 @@ export function ProfileMcpKeys({ onBusyChange }) {
                   title="Отозвать ключ MCP?"
                   description={`Клиенты с ключом …${id.slice(-8)} потеряют доступ.`}
                   label={`Отозвать ключ …${id.slice(-8)}`}
-                  disabled={issuing || revoking}
-                  onBusyChange={(busy) => { setRevoking(busy); onBusyChange(busy); }}
+                  disabled={busy}
+                  onBusyChange={(value) => { setRevoking(value); onBusyChange(value); }}
                   onDelete={() => api.delete(`/mcp/tokens/${id}`)}
                   onDeleted={() => revokeKey(id)}
                 />
@@ -194,10 +210,10 @@ export function ProfileMcpKeys({ onBusyChange }) {
           </ul> : <p className="text-muted-foreground">Активных ключей пока нет.</p>}
         </>}
       </section>
-    </ScrollArea>
+    </DrawerBody>
     <DrawerFooter>
-      <Button type="submit" disabled={!keys || issuing || revoking} aria-busy={issuing || undefined}>
-        Создать ключ
+      <Button ref={submit} type="submit" disabled={!keys || busy} aria-busy={issuing || undefined}>
+        {issuedKey ? "Готово" : "Создать ключ"}
       </Button>
     </DrawerFooter>
   </form>;

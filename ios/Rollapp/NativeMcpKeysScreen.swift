@@ -13,7 +13,9 @@ struct NativeMcpKeysScreen: View {
     @State private var operation: Operation?
     @State private var confirmation: KeySummary?
     @State private var issued: IssuedKey?
-    @State private var didCopy = false
+    @State private var copied = ""
+    @State private var showToken = false
+    @State private var allSections = false
 
     private struct KeyList: Decodable { let keys: [KeySummary] }
     private struct Revocation: Decodable { let ok: Bool }
@@ -21,6 +23,15 @@ struct NativeMcpKeysScreen: View {
     private struct KeySummary: Decodable, Identifiable {
         let id: String
         let scope: String?
+        let access: String?
+
+        var accessLabel: String {
+            switch access {
+            case "all": "Все разделы"
+            case "workspace": "Планирование и вишлист"
+            default: "Задачи и вишлист"
+            }
+        }
         let expiresAt: String
 
         var shortID: String { String(id.suffix(8)) }
@@ -82,13 +93,16 @@ struct NativeMcpKeysScreen: View {
                     Text("Войдите в Rollapp ещё раз.").font(RollappStyle.font(18))
                 }
             } footer: {
-                Button(operation == .issue ? "Создаём ключ…" : "Создать ключ", action: issue)
+                Button(issued != nil ? "Готово" : operation == .issue ? "Создаём ключ…" : "Создать ключ") {
+                    if issued == nil { issue() }
+                    else { clearIssued() }
+                }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     .disabled(keys == nil || busy)
                     .accessibilityIdentifier("native-mcp-create")
             }
             .onChange(of: issued?.summary.id) { _, id in
-                if let id { scroll.scrollTo("issued-" + id, anchor: .center) }
+                if let id { scroll.scrollTo("issued-" + id, anchor: .top) }
             }
         }
         .task(id: ReadKey(attempt: attempt, hasAccess: hasAccess)) {
@@ -96,15 +110,14 @@ struct NativeMcpKeysScreen: View {
                 await reloadKeys()
             } else {
                 keys = nil
-                issued = nil
-                didCopy = false
+                clearIssued()
                 confirmation = nil
                 allowWrite = false
+                allSections = false
             }
         }
         .onDisappear {
-            issued = nil
-            didCopy = false
+            clearIssued()
         }
         .alert("Отозвать ключ MCP?", isPresented: Binding(get: { confirmation != nil }, set: {
             if !$0 { confirmation = nil }
@@ -118,12 +131,20 @@ struct NativeMcpKeysScreen: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("MCP позволяет Codex и другим ассистентам работать с задачами и вишлистами вашего аккаунта Роллапп.")
-            if let setup = NativeMcpSetup.bundled {
-                NativeMcpSetupGuide(setup: setup)
-            }
             if let keys {
-                writeScope
+                if issued == nil {
+                    Text("Создайте ключ на 30 дней для своего ИИ-клиента. Он сможет читать задачи, заметки, календарь и вишлист.")
+                    writeScope
+                    Toggle(isOn: $allSections) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Все разделы").font(RollappStyle.font(16, weight: 600))
+                            Text("Также откроет личные документы, контакты, переписку, обучение, здоровье, оповещения и просмотр финансов.")
+                                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                        }
+                    }
+                    .disabled(busy)
+                    .accessibilityIdentifier("native-mcp-all")
+                }
                 if let actionError {
                     Text(actionError).foregroundStyle(.red).accessibilityIdentifier("native-mcp-action-error")
                 }
@@ -152,7 +173,7 @@ struct NativeMcpKeysScreen: View {
         Toggle(isOn: $allowWrite) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Разрешить запись").font(RollappStyle.font(16, weight: 600))
-                Text("По умолчанию ключ только для чтения. Запись позволяет менять задачи, добавлять желания и менять их статус.")
+                Text("Клиент сможет создавать и изменять записи.")
                     .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             }
         }
@@ -162,35 +183,60 @@ struct NativeMcpKeysScreen: View {
         .accessibilityIdentifier("native-mcp-allow-write")
     }
 
+    private func clearIssued() {
+        issued = nil
+        showToken = false
+        copied = ""
+    }
+
     private func issuedField(_ key: IssuedKey) -> some View {
         VStack(alignment: .leading, spacing: RollappStyle.gap) {
-            Text("Новый ключ MCP").font(RollappStyle.font(16, weight: 600))
-            Text("Кнопка скопирует готовое сообщение агенту с инструкцией и этим ключом.")
+            Text("Ключ готов · " + key.summary.scopeLabel).font(RollappStyle.font(18, weight: 600))
+            Text("В настройках MCP добавьте сервер Rollapp и выберите Streamable HTTP.")
+            let setup = NativeMcpSetup.bundled
+            let address = setup?.rollappMcpUrl ?? "https://xn--80avakiab.xn--p1ai/mcp"
+            Text("1. Адрес сервера").font(RollappStyle.font(16, weight: 600))
+            Text(verbatim: address).textSelection(.enabled).font(RollappStyle.font(15))
+            Button("Скопировать адрес") {
+                guard hasAccess, !busy, issued?.summary.id == key.summary.id else { return }
+                UIPasteboard.general.string = address
+                copied = "Адрес скопирован"
+            }.buttonStyle(RollappPageActionStyle())
+            Text("2. Ключ для поля Bearer token").font(RollappStyle.font(16, weight: 600))
+            Text("Сохраните ключ сейчас. После закрытия он будет скрыт.")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-            Text(verbatim: key.token)
-                .font(.system(size: 15, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(RollappStyle.card, in: .rect(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
-                .accessibilityIdentifier("native-mcp-issued-value")
-            if let setup = NativeMcpSetup.bundled {
-                Button("Скопировать ключ и инструкцию") {
-                    guard hasAccess, !busy, issued?.summary.id == key.summary.id else { return }
-                    UIPasteboard.general.string = setup.codexAgentMcpSetupPrompt
-                        + setup.codexAgentMcpKeyPrefix + key.token
-                    didCopy = true
-                }
+            if showToken {
+                Text(verbatim: key.token).textSelection(.enabled).privacySensitive()
+                    .font(.system(size: 15, design: .monospaced))
+                    .accessibilityIdentifier("native-mcp-issued-value")
+            }
+            Button("Скопировать ключ") {
+                guard hasAccess, !busy, issued?.summary.id == key.summary.id else { return }
+                UIPasteboard.general.string = key.token
+                copied = "Ключ скопирован"
+            }
+            .buttonStyle(RollappPageActionStyle())
+            .accessibilityIdentifier("native-mcp-copy-key")
+            Button(showToken ? "Скрыть ключ" : "Показать ключ") { showToken.toggle() }
                 .buttonStyle(RollappPageActionStyle())
-                .disabled(busy)
-                .accessibilityIdentifier("native-mcp-copy-key")
+            Text("3. Проверьте подключение").font(RollappStyle.font(16, weight: 600))
+            Text("Спросите «Какие у меня заметки в Rollapp?»")
+            if key.summary.scope == "write" { Text("Затем попробуйте «Создай заметку „Идеи“».") }
+            if let setup {
+                DisclosureGroup("Настроить через ассистента") {
+                    Text("Сообщение содержит ключ. Передайте его только доверенному помощнику, который умеет настраивать MCP.")
+                    Button("Скопировать ключ и инструкцию") {
+                        guard hasAccess, !busy, issued?.summary.id == key.summary.id else { return }
+                        UIPasteboard.general.string = setup.agentInstruction + setup.keyPrefix + key.token
+                        copied = "Ключ и инструкция скопированы"
+                    }
+                    .buttonStyle(RollappPageActionStyle())
+                    .accessibilityIdentifier("native-mcp-copy-bundle")
+                }
             }
-            if didCopy {
-                Text("Ключ и инструкция скопированы").font(RollappStyle.font(13))
-                    .foregroundStyle(RollappStyle.muted)
-            }
+            if !copied.isEmpty { Text(copied).font(RollappStyle.font(13)) }
         }
+        .disabled(busy)
     }
 
     @ViewBuilder
@@ -203,6 +249,7 @@ struct NativeMcpKeysScreen: View {
                     HStack(spacing: RollappStyle.gap) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Ключ …" + key.shortID).font(RollappStyle.font(18, weight: 500))
+                            Text(key.accessLabel).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                             Text("\(key.scopeLabel) · до \(key.expiryLabel)")
                                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                         }
@@ -252,15 +299,16 @@ struct NativeMcpKeysScreen: View {
     private func issue() {
         guard hasAccess, keys != nil, !busy else { return }
         let scope = allowWrite ? "write" : "read"
+        let access = allSections ? "all" : "workspace"
         operation = .issue
         actionError = nil
         Task {
             defer { operation = nil }
             do {
                 let data = try await store.nativeJSON(path: "/api/mcp/tokens", method: "POST",
-                                                       object: ["scope": scope], expectedAccountID: accountID)
+                                                       object: ["scope": scope, "access": access], expectedAccountID: accountID)
                 guard let key = try? JSONDecoder().decode(IssuedKey.self, from: data),
-                      key.summary.isValidID, key.summary.scope == scope,
+                      key.summary.isValidID, key.summary.scope == scope, key.summary.access == access,
                       key.token.range(of: "^rwmcp_\(scope)_[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
                 else { throw RollappAPIError.invalidResponse }
                 guard hasAccess else { return }
@@ -268,7 +316,8 @@ struct NativeMcpKeysScreen: View {
                 keys?.insert(key.summary, at: 0)
                 issued = key
                 allowWrite = false
-                didCopy = false
+                allSections = false
+                copied = ""
             } catch {
                 guard hasAccess else { return }
                 actionError = error.localizedDescription
@@ -308,121 +357,19 @@ struct NativeMcpKeysScreen: View {
 
     private func clearIssuedIfRevoked() {
         if let issued, keys?.contains(where: { $0.id == issued.summary.id }) == false {
-            self.issued = nil
-            didCopy = false
+            clearIssued()
         }
     }
 }
 
 private struct NativeMcpSetup: Decodable {
     let rollappMcpUrl: String
-    let codexAgentMcpSetupPrompt: String
-    let codexAgentMcpKeyPrefix: String
-    let codexKeychainCommand: String
-    let codexKeychainHeaderHelper: String
-    let codexTerminalCommands: String
-    let codexDocsUrl: String
+    let agentInstruction: String
+    let keyPrefix: String
 
     static let bundled: Self? = {
         guard let url = Bundle.main.url(forResource: "mcp-setup", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }()
-
-    var macConfig: String {
-        """
-        [mcp_servers.rollapp]
-        url = "\(rollappMcpUrl)"
-        http_headers_helper = '''
-        \(codexKeychainHeaderHelper)
-        '''
-        """
-    }
-}
-
-private struct NativeMcpSetupGuide: View {
-    let setup: NativeMcpSetup
-    @State private var copiedConfig = false
-    @State private var copiedDocs = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: RollappStyle.gap) {
-                heading("Как подключить")
-                step(1, "Нажмите «Создать ключ». Полный ключ показывается только при создании и действует 30 дней.")
-                step(2, "Скопируйте ключ и инструкцию и отправьте агенту весь текст одним сообщением. В других клиентах добавьте сервер Streamable HTTP по адресу https://роллапп.рф/mcp с ключом в поле Bearer token.")
-                step(3, "Если агент попросит перезапустить Codex, полностью закройте приложение, откройте новый чат и отправьте инструкцию ещё раз. Агент проверит подключение, не изменяя данные.")
-            }
-            VStack(alignment: .leading, spacing: RollappStyle.gap) {
-                heading("Инструкция для агента")
-                Text("После создания ключа кнопка добавит его в конец текста. Отправляйте скопированное сообщение только доверенному агенту, который настраивает Codex на этом компьютере.")
-                Text(verbatim: setup.codexAgentMcpSetupPrompt).textSelection(.enabled)
-                    .accessibilityIdentifier("native-mcp-agent-instruction")
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                DisclosureGroup {
-                    VStack(alignment: .leading, spacing: 12) {
-                        step(1, "В Терминале выполните команду и вставьте ключ в скрытый запрос пароля.")
-                        code(setup.codexKeychainCommand, identifier: "native-mcp-keychain-command")
-                        step(2, "Добавьте этот блок в ~/.codex/config.toml. Если раздел [mcp_servers.rollapp] уже есть, замените его.")
-                        code(setup.macConfig, identifier: "native-mcp-mac-config")
-                        Button("Скопировать конфигурацию") {
-                            UIPasteboard.general.string = setup.macConfig
-                            copiedConfig = true
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                        .accessibilityIdentifier("native-mcp-copy-config")
-                        if copiedConfig { copyFeedback("Конфигурация скопирована") }
-                        step(3, "Полностью закройте Codex через ⌘Q и откройте заново. Если macOS запросит доступ к записи Rollapp MCP в Связке ключей, разрешите её чтение.")
-                    }
-                    .padding(.bottom, 12)
-                } label: {
-                    Text("Codex на Mac").frame(minHeight: RollappStyle.control)
-                }
-                Divider()
-                DisclosureGroup {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Выполните первую строку отдельно. Вставьте ключ и нажмите Enter. Затем выполните остальные строки и запустите Codex в том же терминале.")
-                        code(setup.codexTerminalCommands, identifier: "native-mcp-terminal-command")
-                        Button("Скопировать адрес инструкции Codex") {
-                            UIPasteboard.general.string = setup.codexDocsUrl
-                            copiedDocs = true
-                        }
-                        .buttonStyle(RollappPageActionStyle())
-                        if copiedDocs { copyFeedback("Адрес инструкции скопирован") }
-                    }
-                    .padding(.bottom, 12)
-                } label: {
-                    Text("Codex в терминале").frame(minHeight: RollappStyle.control)
-                }
-            }
-        }
-        .tint(RollappStyle.foreground)
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title).font(RollappStyle.font(20, weight: 600)).accessibilityAddTraits(.isHeader)
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: RollappStyle.gap) {
-            Text("\(number).").foregroundStyle(RollappStyle.muted)
-            Text(text).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func code(_ text: String, identifier: String) -> some View {
-        Text(verbatim: text)
-            .font(.system(size: 14, design: .monospaced))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(RollappStyle.card, in: .rect(cornerRadius: 12))
-            .accessibilityIdentifier(identifier)
-    }
-
-    private func copyFeedback(_ text: String) -> some View {
-        Text(text).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-    }
 }

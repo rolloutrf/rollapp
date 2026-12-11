@@ -1,3 +1,6 @@
+import { saveOwnerContent } from "../runtime/owner-content.js";
+import { uploadedMediaUrlPattern } from "../media-import/uploaded-media.js";
+import { contactLinkSchema, contactUpdateSchema } from "../contacts/entry-schema.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, transaction } from "../../db.js";
@@ -10,24 +13,8 @@ import { isPdfBuffer, LabPdfError } from "../health/lab-pdf.js";
 import { parsePerformanceReviewPdf } from "./performance-review-pdf.js";
 
 export function registerCareerRoutes(app, {
-  asyncRoute, contactFavoriteIds, contactForUser, contactOverrides, labPdfUploadBody, labPdfUploadRateLimit, pdfUploadFilename, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, uploadedMediaUrlPattern, withMutationLock, withSphereOwnerQuery,
+  asyncRoute, contactFavoriteIds, contactForUser, contactOverrides, labPdfUploadBody, labPdfUploadRateLimit, pdfUploadFilename, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock, withSphereOwnerQuery,
 }) {
-  const contactLinkSchema = z.object({
-    label: z.string().trim().min(1).max(40),
-    url: z.string().trim().max(2_000).url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
-  }).strict();
-
-  const contactUpdateSchema = z.object({
-    name: z.string().trim().min(1).max(120),
-    company: z.string().trim().max(160),
-    role: z.string().trim().max(240),
-    category: z.string().trim().max(80),
-    status: z.string().trim().max(80),
-    avatarUrl: z.union([z.literal(""), z.string().trim().regex(uploadedMediaUrlPattern)]).default(""),
-    links: z.array(contactLinkSchema).max(12),
-    notes: z.string().trim().max(50_000),
-  }).strict();
-
   const contactFavoriteSchema = z.object({ favorite: z.boolean() }).strict();
 
   const careerSectionSchema = z.enum(["about", "cv", "performance", "development", "domain"]);
@@ -150,24 +137,6 @@ export function registerCareerRoutes(app, {
     res.json(payload);
   }));
 
-  app.get("/api/contacts/fb-graph", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {
-    const tableCheck = await query("SELECT to_regclass('fb_graph_nodes') AS nodes, to_regclass('fb_graph_edges') AS edges, to_regclass('fb_graph_meta') AS meta");
-    if (!tableCheck.rows[0].nodes || !tableCheck.rows[0].edges) {
-      return res.status(404).json({ error: "Данные графа ещё не импортированы в базу", code: "FB_GRAPH_NOT_IMPORTED" });
-    }
-    const [nodes, edges, meta] = await Promise.all([
-      query("SELECT node_key AS id, name, url, mutual, degree, community, photo_url AS \"photoUrl\" FROM fb_graph_nodes ORDER BY degree DESC, name"),
-      query("SELECT source_key AS source, target_key AS target FROM fb_graph_edges"),
-      query("SELECT key, value FROM fb_graph_meta"),
-    ]);
-    res.set("Cache-Control", "private, no-store");
-    res.json({
-      nodes: nodes.rows,
-      links: edges.rows,
-      meta: Object.fromEntries(meta.rows.map((row) => [row.key, row.value])),
-    });
-  }));
-
   app.post("/api/contacts/avatar/resolve", requireAuth, requirePrivateSphereOwner, contactAvatarResolveRateLimit, asyncRoute(async (req, res) => {
     const parsed = z.object({ links: z.array(contactLinkSchema).min(1).max(12) }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Добавьте корректную ссылку на соцсеть" });
@@ -288,15 +257,8 @@ export function registerCareerRoutes(app, {
     if (Buffer.byteLength(contentJson, "utf8") > 230_000) {
       return res.status(413).json({ error: "Содержимое раздела слишком большое", code: "CAREER_CONTENT_TOO_LARGE" });
     }
-    const result = await query(
-      `INSERT INTO career_content (user_id,section,content_json,updated_at)
-       VALUES ($1,$2,$3,CURRENT_TIMESTAMP)
-       ON CONFLICT (user_id,section) DO UPDATE SET
-         content_json=EXCLUDED.content_json,
-         updated_at=CURRENT_TIMESTAMP
-       RETURNING content_json,updated_at`,
-      [req.user.id, section.data, contentJson],
-    );
+    const result = await saveOwnerContent(query, "career", req.user.id, section.data, contentJson, req.body.expectedUpdatedAt);
+    if (!result.rowCount) return res.status(409).json({ error: "Документ изменился. Откройте его заново перед сохранением." });
     res.set("Cache-Control", "private, no-store");
     return res.json({ content: JSON.parse(result.rows[0].content_json), updatedAt: result.rows[0].updated_at });
   }));

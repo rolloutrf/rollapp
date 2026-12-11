@@ -2,6 +2,9 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { planningPatchSchema, planningSpaceSchema, planningTaskSchema } from "../planning/planning.js";
 import { PROFILE_SPACES } from "../../../shared/modules/profile/profile-links.js";
+import { registerWorkspaceTools } from "./mcp-workspace.js";
+import { registerAccountTools } from "./mcp-account.js";
+import { allowsMcpRequest } from "./mcp-access.js";
 import { RollappApiError } from "./mcp-api.js";
 
 const id = z.string().regex(/^[a-z0-9_-]{1,100}$/i);
@@ -23,12 +26,20 @@ function matchesSearch(item, search) {
   return !search || [item.title, item.description].some((value) => value?.toLowerCase().includes(search));
 }
 
-export function createRollappMcp(api, { allowWrite = false } = {}) {
+export function createRollappMcp(api, { allowWrite = false, access = "legacy" } = {}) {
   const server = new McpServer({ name: "rollapp", version: "1.0.0" }, { maxToolInputElements: 1000 });
 
   function tool(name, description, inputSchema, handler, annotations = { readOnlyHint: true }) {
     server.registerTool(name, { description, inputSchema, annotations }, async (input, { mcpReq: { signal } }) => {
-      const call = (endpoint, options) => api.call(endpoint, { ...options, signal });
+      const call = (endpoint, options = {}) => {
+        const method = options.method ?? "GET";
+        const scope = allowWrite && !annotations.readOnlyHint ? "write" : "read";
+        const health = endpoint === "/api/healthz" && method === "GET" && options.authenticated === false;
+        if (!health && (!allowsMcpRequest(method, endpoint, scope, access) || options.query?.owner !== undefined)) {
+          throw new RollappApiError("Ключ не разрешает эту операцию.");
+        }
+        return api.call(endpoint, { ...options, signal });
+      };
       try {
         const result = await handler(input, call);
         return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
@@ -39,7 +50,7 @@ export function createRollappMcp(api, { allowWrite = false } = {}) {
     });
   }
 
-  tool("get_service_status", "Проверить доступность API Rollapp и его подключение к базе. Вход не требуется.", z.strictObject({}),
+  tool("get_service_status", "Проверить доступность API Rollapp и его подключение к базе. Через HTTP требуется ключ.", z.strictObject({}),
     async (_input, call) => {
       const { ok, service, version } = await call("/api/healthz", { authenticated: false });
       if (ok !== true || service !== "rollapp") throw new RollappApiError("Ответ проверки здоровья Rollapp некорректен.");
@@ -49,7 +60,10 @@ export function createRollappMcp(api, { allowWrite = false } = {}) {
   tool("get_account", "Узнать, к какому аккаунту Rollapp подключён MCP.", z.strictObject({}), async (_input, call) => {
     const { user } = await call("/api/me");
     if (!user) throw new RollappApiError("Сессия Rollapp истекла. Выполните mcp:auth -- logout, войдите снова и перезапустите MCP.");
-    return { username: user.username, name: user.name, accountType: user.accountType };
+    return {
+      username: user.username, name: user.name, accountType: user.accountType,
+      ...(access !== "legacy" && { access, canWrite: allowWrite, enabledSpheres: user.enabledSpheres, planning: user.enabledPlanningSections }),
+    };
   });
 
   tool("list_planning_spaces", "Получить ID To Do-листов, календарей или Kanban-досок своего аккаунта.",
@@ -87,17 +101,36 @@ export function createRollappMcp(api, { allowWrite = false } = {}) {
       return page(filtered, paging);
     });
 
-  if (!allowWrite) return server;
-
   const create = { readOnlyHint: false, destructiveHint: false, idempotentHint: false };
   const update = { readOnlyHint: false, destructiveHint: false, idempotentHint: true };
 
-  tool("create_task", "Создать задачу. Сначала получите ID пространства и колонки через list_planning_spaces и list_tasks. Для события укажите dueOn (ГГГГ-ММ-ДД) и startTime (ЧЧ:ММ).",
-    planningTaskSchema.omit({ status: true }).extend({ spaceId: id, columnId: id }).strict(),
-    ({ spaceId, ...body }, call) => call("/api/planning/tasks", { method: "POST", query: { space: spaceId }, body }), create);
+  const context = { tool, allowWrite, id, pagination, page, searchText, create, update };
+  if (access === "workspace" || access === "all") registerWorkspaceTools(context);
+  if (access === "all") registerAccountTools(context);
+  if (!allowWrite) return server;
+
+  // Sharing a meeting with other accounts is a separate action in Rollapp.
+  const taskFields = planningTaskSchema.omit({ status: true, attendeeUserIds: true });
+  const changeFields = z.object(planningPatchSchema.shape).omit({ attendeeUserIds: true }).strict()
+    .refine(value => planningPatchSchema.safeParse(value).success, "Укажите поля задачи или только occurrenceDate и completed.");
+  const taskTarget = access === "legacy" ? { spaceId: id, columnId: id } : { spaceId: id.default("main"), columnId: id.optional() };
+  tool("create_task", "Создать задачу. " + (access === "legacy"
+    ? "Получите пространство и колонку через list_planning_spaces и list_tasks."
+    : "По умолчанию используется основной список и первая незавершённая колонка.")
+    + " Для события укажите dueOn (ГГГГ-ММ-ДД) и startTime (ЧЧ:ММ).",
+    taskFields.extend(taskTarget).strict(),
+    async ({ spaceId, ...body }, call) => {
+      const query = { space: spaceId };
+      if (!body.columnId) {
+        const { columns } = await call("/api/planning/tasks", { query });
+        body.columnId = columns.find(column => !column.complete)?.id;
+        if (!body.columnId) throw new RollappApiError("Нет колонки для открытых задач. Укажите columnId из list_tasks.");
+      }
+      return call("/api/planning/tasks", { method: "POST", query, body });
+    }, create);
 
   tool("update_task", "Изменить выбранные поля задачи по ID. Для завершения отдельного повтора передайте в patch только occurrenceDate и completed. Архивирование обратимо.",
-    z.strictObject({ spaceId: id, taskId: id, patch: planningPatchSchema }),
+    z.strictObject({ spaceId: id, taskId: id, patch: changeFields }),
     ({ spaceId, taskId, patch }, call) => call(`/api/planning/tasks/${taskId}`, { method: "PATCH", query: { space: spaceId }, body: patch }), update);
 
   tool("create_wish", "Добавить желание. По умолчанию оно приватное. Передавайте privacy=inherit, только если нужна видимость по правилам списка.",

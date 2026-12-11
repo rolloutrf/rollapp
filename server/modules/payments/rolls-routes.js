@@ -67,7 +67,11 @@ export function registerRollsRoutes(app, { requireAuth, query, transaction, star
   app.get("/api/rolls", requireAuth, handle(async (req, res) => {
     const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) return res.status(400).json({ error: "Некорректная страница истории" });
-    const wallet = await transaction((client) => readRollWallet(client, req.user.id, { offset }));
+    const wallet = await transaction(async (client) => {
+      const initialize = req.query.view !== "readonly";
+      if (!initialize) await client.query("SET TRANSACTION READ ONLY");
+      return readRollWallet(client, req.user.id, { offset, initialize });
+    });
     res.json({ ...wallet, features: features() });
   }));
 

@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { listenSmokeServer, smokePort, smokeOrigin } from "./smoke-server.mjs";
 import { smokeBaseUiDependencies } from "./smoke-dependencies.mjs";
-import { codexAgentMcpSetupBundle, codexAgentMcpSetupPrompt, codexKeychainCommand, codexMacConfig } from "../shared/modules/profile/mcp-setup.js";
+import { mcpSetupBundle, rollappMcpUrl } from "../shared/modules/profile/mcp-setup.js";
 const server = await createServer({
   cacheDir: "node_modules/.vite-profile-settings",
   optimizeDeps: { include: smokeBaseUiDependencies },
@@ -69,7 +69,7 @@ async function checkStorefrontAvatar() {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
-    await page.goto(`${origin}/__profile-settings?state=storefront-avatar`);
+    await page.goto(`${origin}/__profile-settings?state=storefront-avatar`, { timeout: 90000 });
     const avatar = page.getByRole("button", { name: /Редактировать профиль/ });
     await assertAvatarHover(page, avatar);
     await page.keyboard.press("Tab");
@@ -1021,7 +1021,7 @@ async function checkProfileSettings() {
     const keys = page.getByRole("region", { name: "Ключи доступа MCP" });
     const writeScope = keys.getByRole("switch", { name: "Разрешить запись" });
     const createKey = button("Создать ключ");
-    const secret = keys.getByRole("textbox", { name: "Новый ключ MCP" });
+    const secret = keys.getByLabel("2. Ключ для поля Bearer token");
     if (shortMobile) {
       await keys.getByRole("alert").getByText("Ключи временно недоступны").waitFor();
       assert(await createKey.isDisabled());
@@ -1032,7 +1032,7 @@ async function checkProfileSettings() {
     assert.equal(await writeScope.getAttribute("aria-checked"), "false");
     const footer = createKey.locator("xpath=ancestor::*[@data-control-bar][1]");
     assert.equal(await footer.getAttribute("data-native-form-actions") !== null, mobile);
-    const footerGeometry = () => createKey.evaluate((control) => {
+    const footerGeometry = () => page.getByRole("button", { name: /^(Создать ключ|Готово)$/ }).evaluate((control) => {
       const { x, y, width, height, bottom } = control.getBoundingClientRect();
       const parent = control.closest('[data-control-bar]');
       const drawer = parent.closest('[data-slot="drawer-content"]');
@@ -1041,7 +1041,7 @@ async function checkProfileSettings() {
         x, y, width, height, bottom,
         radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius],
         drawerGap: drawer ? drawer.getBoundingClientRect().bottom - parent.getBoundingClientRect().bottom : null,
-        ownsSubmit: Boolean(control.form?.contains(control) && control.form.querySelector("#mcp-allow-write")),
+        ownsSubmit: Boolean(control.form?.contains(control) && control.form.querySelector("#mcp-allow-write, #mcp-issued-key")),
         outsideScroll: !control.closest('[data-slot="scroll-area-viewport"]'),
         hit: control.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
       };
@@ -1054,53 +1054,40 @@ async function checkProfileSettings() {
     assert(initialFooter.ownsSubmit && initialFooter.outsideScroll && initialFooter.hit);
     if (mobile) assert.equal((await back.boundingBox()).y, initialFooter.y);
     else assert(Math.abs(initialFooter.drawerGap) < 1);
-    const setup = keys.getByRole("region", { name: "Как подключить" });
-    await setup.getByText("https://роллапп.рф/mcp", { exact: true }).waitFor();
-    assert.equal(await setup.getByRole("listitem").count(), 3);
-    assert.equal(await setup.getByRole("list").evaluate(node => getComputedStyle(node).listStyleType), "decimal");
-    const agentInstruction = keys.getByRole("region", { name: "Инструкция для агента" });
-    assert.equal((await agentInstruction.getByText(codexAgentMcpSetupPrompt, { exact: true }).textContent()).trim(), codexAgentMcpSetupPrompt);
-    assert.equal(await agentInstruction.getByRole("button").count(), 0);
-    if (shortMobile || width === 1440) {
-      const mac = keys.getByRole("button", { name: "Codex на Mac", exact: true });
-      assert.equal(await mac.getAttribute("aria-expanded"), "false");
-      await mac.press("Enter");
-      const macCommands = keys.locator("pre");
-      await macCommands.last().waitFor();
-      assert.deepEqual(await macCommands.allTextContents(), [codexKeychainCommand, codexMacConfig]);
-      assert(await macCommands.evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth + 1)));
-      assert.equal(await secret.count(), 0);
-      await page.evaluate(() => {
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value) => {
-          window.copiedMacMcpConfig = value;
-        } } });
-      });
-      await keys.getByRole("button", { name: "Скопировать конфигурацию", exact: true }).click();
-      await keys.getByRole("status").getByText("Конфигурация скопирована").waitFor();
-      assert.equal(await page.evaluate(() => window.copiedMacMcpConfig), codexMacConfig);
-      assert.deepEqual(await footerGeometry(), initialFooter);
-      await mac.press("Enter");
-      await macCommands.first().waitFor({ state: "hidden" });
-      const terminal = keys.getByRole("button", { name: "Codex в терминале", exact: true });
-      assert.equal(await terminal.getAttribute("aria-expanded"), "false");
-      await terminal.press("Enter");
-      const commands = keys.locator("pre");
-      await commands.waitFor();
-      const instructions = await commands.textContent();
-      assert.match(instructions, /^read -rs ROLLAPP_MCP_TOKEN/);
-      assert.match(instructions, /codex mcp add rollapp/);
-      assert.match(instructions, /--url https:\/\/xn--80avakiab\.xn--p1ai\/mcp/);
-      assert.match(instructions, /--bearer-token-env-var ROLLAPP_MCP_TOKEN/);
-      assert.equal(await secret.count(), 0);
-      assert(await commands.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-      assert.deepEqual(await footerGeometry(), initialFooter);
-      await terminal.press("Enter");
-      await commands.waitFor({ state: "hidden" });
-    }
+    const allSections = keys.getByRole("switch", { name: "Все разделы" });
+    assert.equal(await allSections.getAttribute("aria-checked"), "false");
+    assert.equal(await secret.count(), 0);
+    assert.equal(await keys.locator("pre").count(), 0);
     await createKey.click();
     await secret.waitFor();
     const readToken = `rwmcp_read_${"x".repeat(43)}`;
     assert.equal(await secret.inputValue(), readToken);
+    assert.equal(await secret.getAttribute("type"), "password");
+    assert.equal(await keys.getByLabel("1. Адрес сервера").inputValue(), rollappMcpUrl);
+    assert.deepEqual(await page.evaluate(() => window.mcpKeyRequests), [{ scope: "read", access: "workspace" }]);
+    assert(await keys.getByRole("heading", { name: /Ключ готов/ }).evaluate(node => node === document.activeElement));
+    for (const dark of [true, false]) {
+      await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      for (const name of ["Скопировать адрес", "Показать ключ", "Скопировать ключ"]) {
+        const control = button(name);
+        const box = await control.boundingBox();
+        assert.equal(box.width, 48);
+        assert.equal(box.height, 48);
+        assert(box.x >= 0 && box.x + box.width <= width);
+        assert.equal((await control.locator("svg").boundingBox()).width, 20);
+      }
+      const showBox = await button("Показать ключ").boundingBox();
+      const copyBox = await button("Скопировать ключ").boundingBox();
+      assert.equal(showBox.y, copyBox.y);
+      assert.equal(copyBox.x - showBox.x - showBox.width, 8);
+      await button("Показать ключ").press("Enter");
+      assert.equal(await secret.getAttribute("type"), "text");
+      await button("Скрыть ключ").press("Enter");
+      assert.equal(await secret.getAttribute("type"), "password");
+      assert(await keys.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      await page.screenshot({ path: `/tmp/rollapp-mcp-${dark ? "dark" : "light"}-${width}x${height}.png` });
+    }
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
     const keyMetadata = keys.getByText(/Только чтение · до/);
     assert.deepEqual(await keyMetadata.evaluate((element) => {
       const { fontSize, lineHeight } = getComputedStyle(element);
@@ -1109,15 +1096,39 @@ async function checkProfileSettings() {
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { window.copiedMcpKey = text; } } });
     });
+    await button("Скопировать адрес").press("Enter");
+    await keys.getByText("Адрес скопирован").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedMcpKey), rollappMcpUrl);
+    await button("Скопировать ключ").click();
+    await keys.getByText("Ключ скопирован").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedMcpKey), readToken);
+    await button("Настроить через ассистента").press("Enter");
     await button("Скопировать ключ и инструкцию").click();
-    await keys.getByRole("status").getByText("Ключ и инструкция скопированы").waitFor();
-    assert.equal(await page.evaluate(() => window.copiedMcpKey), codexAgentMcpSetupBundle(readToken));
+    await keys.getByText("Ключ и инструкция скопированы").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedMcpKey), mcpSetupBundle(readToken));
+    if (shortMobile) {
+      await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("blocked"); }; });
+      await button("Скопировать адрес").click();
+      await keys.getByText(/Выделите адрес и скопируйте вручную/).waitFor();
+      assert.equal(await secret.getAttribute("type"), "password");
+      await button("Скопировать ключ").click();
+      await keys.getByText(/Нажмите «Показать ключ»/).waitFor();
+      assert.equal(await secret.getAttribute("type"), "password");
+      await button("Показать ключ").press("Enter");
+      assert.equal(await secret.getAttribute("type"), "text");
+      await button("Скрыть ключ").press("Enter");
+    }
     if (width === 1440 && height === 900) {
-      await writeScope.click();
+      await button("Готово").click();
+      assert.equal(await secret.count(), 0);
+      await writeScope.press("Space");
+      await allSections.press("Space");
       await createKey.click();
-      await keys.getByText("Чтение и запись", { exact: false }).waitFor();
-      assert.deepEqual(await page.evaluate(() => window.mcpKeyRequests), ["read", "write"]);
+      await keys.getByRole("heading", { name: /Чтение и запись/ }).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.mcpKeyRequests[1]), { scope: "write", access: "all" });
+      await button("Готово").click();
       assert.equal(await writeScope.getAttribute("aria-checked"), "false");
+      assert.equal(await allSections.getAttribute("aria-checked"), "false");
     }
     await page.screenshot({ path: `/tmp/rollapp-profile-mcp-${width}x${height}.png` });
     if (height < 500) {

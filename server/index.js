@@ -78,6 +78,8 @@ import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watc
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
 import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
 import { registerCommerceMcp } from "./modules/runtime/commerce-mcp.js";
+import { uploadedMediaUrlPattern } from "./modules/media-import/uploaded-media.js";
+import { educationListIdSchema } from "./modules/education/entry-schema.js";
 import { createRollappMcpHttp } from "./modules/runtime/mcp-http.js";
 import { registerNotesRoutes } from "./modules/planning/notes.js";
 import { registerCalendarDeviceRoutes } from "./modules/calendar/calendar-device.js";
@@ -199,7 +201,7 @@ const domainCookies = applicationSessionCookies(process.env);
 const { setAuthenticatedSession, registerAccountRoutes, promoteLegacySession, clearActiveSession } =
   createAccountSessions({ query, sessionCookieOptions, domainCookies });
 const yandexOauthCookiePrefix = "rw_yandex_oauth_";
-const uploadedMediaUrlPattern = /^\/api\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
 const avatarUrlSchema = z.union([
   z.literal(""),
   z.string().max(2000).url(),
@@ -224,7 +226,7 @@ const phoneVerifySchema = z.object({
 const telegramInitDataSchema = z.object({
   initData: z.string().min(1).max(16_384),
 }).strict();
-const educationListIdSchema = z.union([z.literal(""), z.string().uuid()]).optional().default("");
+
 const educationItemListMoveSchema = z.object({
   listId: z.union([z.literal(""), z.string().uuid()]),
 }).strict();
@@ -245,7 +247,7 @@ const educationItemGroupCreateSchema = z.object({
 const educationItemGroupAddSchema = z.object({
   itemId: z.string().trim().min(1).max(200),
 }).strict();
-const optionalEducationTimeSchema = z.union([z.literal(""), z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)]);
+
 
 async function lockCustomIdentityReport(client, userId, section) {
   if (!section.startsWith("custom-")) return null;
@@ -280,6 +282,7 @@ app.use(helmet({
 }));
 app.use(compression());
 if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
+app.post("/mcp", express.json({ limit: "2mb" }));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
 app.use(planningCanvasPath, express.json({ limit: "6mb" }));
 app.use("/api/calendar-device/snapshot", express.json({ limit: "4mb" }));
@@ -3365,13 +3368,13 @@ app.get("/api/people", asyncRoute(async (req, res) => {
 
 // In split deployments legacy HTTP clients reach sphere APIs through Caddy.
 const splitPlatform = !sphereApplication && Boolean(process.env.ROLLAPP_CADDY_APPLICATIONS);
-const servesSphere = id => sphereApplication ? applicationId === id : !splitPlatform || id === "wishlist";
+const servesSphere = id => !sphereApplication || applicationId === id;
 if (splitPlatform) {
-  // MCP invokes its authenticated Wishlist tools via loopback from this process.
+  // MCP invokes its authenticated sphere tools via loopback from this process.
   // External requests for any sphere-owned route are dispatched by the edge.
   app.use("/api", (req, res, next) => {
     const owner = sphereApiOwner(`/api${req.path}`);
-    if (!owner || (owner === "wishlist" && mcpHttp.internalSessionHashes(req))) return next();
+    if (!owner || (req.user && mcpHttp.internalSessionHashes(req))) return next();
     res.status(404).json({ error: "Маршрут API не найден" });
   });
 }
@@ -3390,7 +3393,7 @@ if (servesSphere("health")) {
     asyncRoute, educationItemListMoveSchema, educationListBelongsToUser, educationListIdSchema,
     educationListsForUser, formatEventDate, labPdfUploadBody, labPdfUploadRateLimit,
     labReportKey, labResultsPayload, lockLabResultsMutation, mapUploadedLabReport,
-    optionalEducationTimeSchema, pdfUploadFilename, requireAuth, requirePrivateSphereOwner,
+    pdfUploadFilename, requireAuth, requirePrivateSphereOwner,
     requireSphereReadAccess, uploadedLabReports, withMutationLock,
   });
 }
@@ -3399,7 +3402,7 @@ if (servesSphere("career")) {
   registerCareerRoutes(app, {
     asyncRoute, contactFavoriteIds, contactForUser, contactOverrides,
     labPdfUploadBody, labPdfUploadRateLimit, pdfUploadFilename, requireAuth,
-    requirePrivateSphereOwner, requireSphereReadAccess, uploadedMediaUrlPattern, withMutationLock,
+    requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock,
     withSphereOwnerQuery,
   });
 }
@@ -3409,8 +3412,8 @@ if (servesSphere("education")) {
     asyncRoute, courseGroupMoveSchema, courseGroupPatchSchema, detachCourseFromEducationGroup,
     detachEducationItemFromGroup, educationCourseGroupsForUser, educationItemGroupsForUser, educationItemListMoveSchema,
     educationListBelongsToUser, educationListIdSchema, educationListsForUser, formatEventDate,
-    mapEducationList, metadataRateLimit, optionalEducationTimeSchema, requireAuth,
-    requirePrivateSphereOwner, requireSphereReadAccess, uploadedMediaUrlPattern, withMutationLock,
+    mapEducationList, metadataRateLimit, requireAuth,
+    requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock,
   });
 }
 if (servesSphere("wishlist")) {

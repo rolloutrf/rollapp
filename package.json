@@ -145,6 +145,8 @@
     "test:product-suggestions": "node scripts/product-suggestions-smoke.mjs",
     "mcp": "node scripts/mcp/server.mjs",
     "mcp:auth": "node scripts/mcp/auth.mjs",
+    "test:mcp": "node --test scripts/mcp/mcp.test.js server/modules/runtime/mcp-http.test.js server/modules/runtime/mcp-tools.test.js server/modules/planning/notes.test.js",
+    "test:mcp:production": "PG_POOL_SIZE=1 ROLLAPP_TEST_MCP=1 node --test server/modules/runtime/mcp.integration.test.js",
     "storybook": "storybook dev --config-dir storybook/.storybook --host 127.0.0.1 --port 6006 --exact-port --no-open",
     "build-storybook": "storybook build --config-dir storybook/.storybook --disable-telemetry",
     "test:storybook": "node scripts/storybook-smoke.mjs",

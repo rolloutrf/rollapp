@@ -1,20 +1,9 @@
 import setup from "./mcp-setup.json" with { type: "json" };
 
-export const {
-  rollappMcpUrl,
-  codexAgentMcpSetupPrompt,
-  codexKeychainCommand,
-  codexKeychainHeaderHelper,
-  codexTerminalCommands,
-  codexDocsUrl,
-} = setup;
+export const { rollappMcpUrl, agentInstruction } = setup;
 
-export function codexAgentMcpSetupBundle(token) {
-  return codexAgentMcpSetupPrompt + setup.codexAgentMcpKeyPrefix + token;
+// Every client receives the canonical HTTPS origin, including keys issued
+// from a preview. Neither location.host nor a caller can redirect the secret.
+export function mcpSetupBundle(token) {
+  return agentInstruction + setup.keyPrefix + token;
 }
-
-export const codexMacConfig = `[mcp_servers.rollapp]
-url = "${rollappMcpUrl}"
-http_headers_helper = '''
-${codexKeychainHeaderHelper}
-'''`;

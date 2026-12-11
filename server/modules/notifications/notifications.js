@@ -7,10 +7,8 @@ import { readAssistantPlanningContext } from '../assistant/messenger-assistant.j
 import { isSphereEnabled } from '../../../shared/modules/profile/profile-spheres.js';
 import { browserPushEndpoint, deliverNotificationOutbox, notificationDeliveryConfig } from './notification-delivery.js';
 
-const timeZoneInput = z.string().min(1).max(100).refine(value => {
-  try { new Intl.DateTimeFormat('ru-RU', { timeZone: value }); return true; }
-  catch { return false; }
-});
+import { timeZoneInput, reminderInput, newReminderInput, readInput } from './reminder-input.js';
+
 const preferencesInput = z.object({
   timeZone: timeZoneInput,
   medicationReminders: z.boolean(),
@@ -18,15 +16,6 @@ const preferencesInput = z.object({
   bookingEmail: z.boolean().optional(),
   bookingPush: z.boolean().optional(),
 }).strict();
-const reminderInput = z.object({
-  title: z.string().trim().min(1).max(160),
-  startOn: z.iso.date(),
-  remindAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
-  repeatsDaily: z.boolean(),
-}).strict();
-const newReminderInput = reminderInput.extend({ id: z.uuid(), timeZone: timeZoneInput });
-const readInput = z.object({ ids: z.array(z.string().regex(/^[1-9][0-9]{0,18}$/)
-  .refine(id => id.length < 19 || id <= '9223372036854775807')).min(1).max(30) }).strict();
 const pushEndpointInput = z.string().transform((value, context) => {
   const endpoint = browserPushEndpoint(value);
   if (endpoint) return endpoint;

@@ -19,6 +19,7 @@ export const noteInputSchema = z.object({
   title: z.string().trim().max(200).transform(value => value || "Без названия"),
   content: z.string().max(200_000),
 }).strict();
+const noteUpdateSchema = noteInputSchema.extend({ expectedUpdatedAt: z.iso.datetime().optional() });
 const fields = 'id,title,content,created_at AS "createdAt",updated_at AS "updatedAt"';
 
 export function registerNotesRoutes(app, { requireAuth, query, asyncRoute }) {
@@ -51,10 +52,17 @@ export function registerNotesRoutes(app, { requireAuth, query, asyncRoute }) {
     res.json({ note: result.rows[0] });
   }));
   app.patch("/api/planning/notes/:id", requireAuth, asyncRoute(async (req, res) => {
-    const parsed = noteInputSchema.safeParse(req.body);
+    const parsed = noteUpdateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Проверьте название и текст заметки (до 200 000 символов)." });
-    const result = await query(`UPDATE planning_notes SET title=$3,content=$4,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2 RETURNING ${fields}`, [req.params.id, req.user.id, parsed.data.title, parsed.data.content]);
+    const { title, content, expectedUpdatedAt } = parsed.data;
+    // JS exposes timestamps in milliseconds. Concurrent saves must never
+    // leave the previous version valid, even within the same millisecond.
+    const result = await query(`UPDATE planning_notes SET title=$3,content=$4,
+      updated_at=GREATEST(statement_timestamp(), updated_at + interval '1 millisecond')
+      WHERE id=$1 AND user_id=$2 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds',updated_at)=$5)
+      RETURNING ${fields}`, [req.params.id, req.user.id, title, content, expectedUpdatedAt ?? null]);
     res.set("Cache-Control", "private, no-store");
+    if (!result.rowCount && expectedUpdatedAt) return res.status(409).json({ error: "Заметка изменилась или недоступна. Прочитайте её заново." });
     if (!result.rowCount) return res.status(404).json({ error: "Заметка не найдена." });
     res.json({ note: result.rows[0] });
   }));
