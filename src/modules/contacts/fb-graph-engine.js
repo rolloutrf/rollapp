@@ -13,14 +13,11 @@
 //      cloud's centroid only, so it can never collapse the layout (a
 //      per-node spring toward the canvas center does exactly that).
 //
-// The simulation runs with an alpha that decays to ALPHA_FLOOR and pauses
-// there; drags re-heat it. Early energy-based exits freeze under-relaxed
-// layouts, so callers should rely on alpha, not energy thresholds.
-
-export const ALPHA_FLOOR = 0.02;
-export const ALPHA_DECAY = 0.995;
-
-export const DEFAULT_PHYSICS = {
+// Layout runs once, before the canvas is shown. Pointer gestures change the
+// viewport or the selected node without restarting the force calculation.
+const LAYOUT_STEPS = 48;
+const COOLING_FACTOR = Math.pow(0.02, 1 / (LAYOUT_STEPS - 1));
+const DEFAULT_PHYSICS = {
   spring: 0.02,
   springLength: 46,
   repulsionRange: 30,
@@ -100,11 +97,14 @@ function scatterDirection(link) {
   return { x: Math.cos(angle) * 0.01, y: Math.sin(angle) * 0.01 };
 }
 
-export function buildGraph({ nodes, links }) {
+export function buildGraph({ nodes, links }, positions) {
   const rand = jitter(0x51eed);
-  const graphNodes = nodes.map((node) => ({
+  const graphNodes = nodes.map((node, index) => ({
     ...node,
-    x: 0, y: 0, vx: 0, vy: 0,
+    x: positions?.[2 * index] ?? 0,
+    y: positions?.[2 * index + 1] ?? 0,
+    vx: 0,
+    vy: 0,
     r: 2.4 + Math.sqrt(Math.max(1, node.degree || 1)) * 1.35,
   }));
   // byId must reference the graphNode copies, not the raw payload objects:
@@ -122,13 +122,30 @@ export function buildGraph({ nodes, links }) {
     adjacency.get(link.source)?.push(link.target);
     adjacency.get(link.target)?.push(link.source);
   }
-  seedPositions(graphNodes);
+  if (!positions) seedPositions(graphNodes);
   return { nodes: graphNodes, links: graphLinks, adjacency, byId };
 }
 
-export function runTick(graph, width, height, physics = DEFAULT_PHYSICS) {
+export function calculateGraphPositions(topology) {
+  const graph = buildGraph(topology);
+  const positions = new Float32Array(graph.nodes.length * 2);
+  if (!graph.nodes.length) return positions;
+
+  const physics = { ...DEFAULT_PHYSICS };
+  for (let step = 0; step < LAYOUT_STEPS; step += 1) {
+    runTick(graph, physics);
+    physics.alpha *= COOLING_FACTOR;
+  }
+  graph.nodes.forEach(({ x, y }, index) => {
+    positions[2 * index] = x;
+    positions[2 * index + 1] = y;
+  });
+  return positions;
+}
+
+function runTick(graph, physics) {
   const nodes = graph.nodes;
-  const alpha = physics.alpha == null ? 1 : physics.alpha;
+  const { alpha } = physics;
 
   // 1. Edge springs.
   for (const link of graph.links) {
@@ -228,14 +245,10 @@ export function runTick(graph, width, height, physics = DEFAULT_PHYSICS) {
   const corrX = -meanX * physics.centroidGain * alpha;
   const corrY = -meanY * physics.centroidGain * alpha;
 
-  let energy = 0;
   for (const node of nodes) {
     node.vx = (node.vx + corrX) * physics.damping;
     node.vy = (node.vy + corrY) * physics.damping;
     node.x += clamp(node.vx, -physics.maxStep, physics.maxStep);
     node.y += clamp(node.vy, -physics.maxStep, physics.maxStep);
-    energy += node.vx * node.vx + node.vy * node.vy;
   }
-  // Mean squared speed; callers use it to watch the layout settle.
-  return energy / Math.max(1, nodes.length);
 }

@@ -23,8 +23,12 @@ api.get = async (path) => {
     window.feedTest.graphRequests += 1;
     if (window.feedTest.failGraph) throw new Error('Не удалось прочитать сеть');
     return {
-      nodes: [{ id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 0, mutual: 24, community: 0 }],
-      links: [],
+      nodes: [
+        { id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 2, mutual: 24, community: 0 },
+        { id: 'second', name: 'Другой участник', degree: 1, community: 1 },
+        { id: 'third', name: 'Третий участник', degree: 1, community: 2 },
+      ],
+      links: [{ source: 'example', target: 'second' }, { source: 'example', target: 'third' }],
       meta: {},
     };
   }

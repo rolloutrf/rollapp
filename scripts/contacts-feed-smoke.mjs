@@ -12,6 +12,34 @@ async function openCardMenu(page, card) {
   return menu;
 }
 
+async function graphFrame(canvas, frames = 2) {
+  for (let frame = 0; frame < frames; frame += 1) await new Promise(requestAnimationFrame);
+  return canvas.toDataURL();
+}
+
+function graphNodeCentres(canvas) {
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 1;
+  const colors = probe.getContext('2d');
+  const tone = getComputedStyle(canvas).getPropertyValue('--fb-graph-node-tone');
+  const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  return [0, 1, 2].map(community => {
+    colors.fillStyle = `oklch(${tone} 0.13 ${(community * 137.508 + 230) % 360})`;
+    colors.fillRect(0, 0, 1, 1);
+    const [r, g, b] = colors.getImageData(0, 0, 1, 1).data;
+    let sumX = 0, sumY = 0, count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 210 || Math.abs(pixels[i] - r) > 5
+        || Math.abs(pixels[i + 1] - g) > 5 || Math.abs(pixels[i + 2] - b) > 5) continue;
+      sumX += (i / 4) % canvas.width;
+      sumY += Math.floor(i / 4 / canvas.width);
+      count += 1;
+    }
+    if (!count) throw new Error(`Graph node ${community} did not paint`);
+    return { x: sumX / count * canvas.clientWidth / canvas.width, y: sumY / count * canvas.clientHeight / canvas.height };
+  });
+}
+
 const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke', server: { host: '127.0.0.1', port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
   name: 'contacts-feed-fixture', enforce: 'pre',
   transform(source, id) { if (id.includes('/src/App.jsx?contacts-feed-test-export')) return `${source}\nexport { ContactsSpherePage } from \"./modules/contacts/contacts-page.jsx\";\nexport { ToastProvider } from \"./modules/shell/toast.jsx\";\nexport { SessionContext } from \"./modules/auth/session.jsx\";\nexport { ProfileEditorProvider } from \"./modules/profile/profile-editor.jsx\";\nexport { PersistentProfileHero } from \"./modules/profile/profile-hero.jsx\";\nexport { PublicProfile } from \"./modules/wishlist/public-wishlist.jsx\";\nexport { CollectionNavigationProvider } from \"./modules/categories/collection-navigation.jsx\";`; },
@@ -54,7 +82,7 @@ try {
     const network = page.getByRole('region', { name: 'Сеть друзей Facebook', exact: true });
     const canvas = page.locator('canvas[aria-label^="Интерактивный граф связей друзей Facebook"]');
     await canvas.waitFor();
-    await network.getByText('1 участник · 0 связей', { exact: true }).waitFor();
+    await network.getByText('3 участника · 2 связи', { exact: true }).waitFor();
     const bounds = await canvas.boundingBox();
     assert(bounds.width > 0 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
     const controls = network.getByRole('group', { name: 'Масштаб графа' });
@@ -63,9 +91,28 @@ try {
       assert.deepEqual([size.width, size.height], [48, 48]);
       assert(size.x >= bounds.x && size.x + size.width <= bounds.x + bounds.width);
     }
+    const still = await canvas.evaluate(graphFrame);
+    assert.equal(await canvas.evaluate(graphFrame, 12), still, 'Graph positions and fit changed at rest');
     await controls.getByRole('button', { name: 'Увеличить масштаб' }).press('Enter');
+    assert.notEqual(await canvas.evaluate(graphFrame), still, 'Zoom must repaint the canvas');
     await controls.getByRole('button', { name: 'Уменьшить масштаб' }).click();
     await controls.getByRole('button', { name: 'Показать весь граф' }).click();
+    if (width === 1440 && height === 844) {
+      const before = await canvas.evaluate(graphNodeCentres);
+      const box = await canvas.boundingBox();
+      await page.mouse.move(box.x + before[0].x, box.y + before[0].y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + before[0].x + 34, box.y + before[0].y + 20, { steps: 4 });
+      await page.mouse.up();
+      await network.getByRole('heading').hover();
+      const draggedFrame = await canvas.evaluate(graphFrame);
+      assert.equal(await canvas.evaluate(graphFrame, 12), draggedFrame, 'Drag restarted layout');
+      const after = await canvas.evaluate(graphNodeCentres);
+      assert(Math.hypot(after[0].x - before[0].x, after[0].y - before[0].y) > 20, 'Dragged node must move');
+      for (const index of [1, 2]) {
+        assert(Math.hypot(after[index].x - before[index].x, after[index].y - before[index].y) <= 1.5, 'Drag must leave other nodes in place');
+      }
+    }
     const search = network.getByRole('searchbox');
     assert.equal((await search.boundingBox()).height, 48);
     await search.fill('нет совпадения');

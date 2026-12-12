@@ -14,11 +14,8 @@ import {
 import { cn } from "@/lib/utils";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import "./contact-fb-graph.css";
-import { buildGraph, runTick, DEFAULT_PHYSICS, ALPHA_FLOOR, ALPHA_DECAY } from "./fb-graph-engine.js";
+import { buildGraph } from "./fb-graph-engine.js";
 
-// The simulation always runs with alpha decaying to ALPHA_FLOOR and pauses
-// there; drags re-heat it. Early energy-based exits freeze under-relaxed layouts.
-const REHEAT_TICKS = 150;
 const number = new Intl.NumberFormat("ru-RU");
 const plural = new Intl.PluralRules("ru-RU");
 const participantWords = { one: "участник", few: "участника", many: "участников" };
@@ -64,17 +61,22 @@ function zoomViewport(view, factor, x = 0, y = 0) {
 function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const paintRef = useRef(null);
   const [hover, setHover] = useState(null);
   const stateRef = useRef({ drag: null, pan: null, pressed: null, offset: { x: 0, y: 0 }, scale: 1, hover: null, autoFit: true });
   const highlightRef = useRef(highlight);
   highlightRef.current = highlight;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
-  const alphaRef = useRef(1);
   const resetViewport = () => {
     const { clientWidth, clientHeight } = wrapRef.current;
     stateRef.current.autoFit = true;
     fitViewport(stateRef.current, graph.nodes, clientWidth, clientHeight);
+    paintRef.current?.();
+  };
+  const zoom = (factor) => {
+    zoomViewport(stateRef.current, factor);
+    paintRef.current?.();
   };
 
   useEffect(() => {
@@ -92,21 +94,13 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       canvas.height = Math.max(1, Math.round(height * ratio));
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       if (stateRef.current.autoFit) fitViewport(stateRef.current, graph.nodes, width, height);
+      layerStale = true;
+      scheduleDraw();
     };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(wrap);
 
     const cssVar = (name) => getComputedStyle(wrap).getPropertyValue(name).trim();
 
-    let reheatTicks = 0;
-    const physics = { ...DEFAULT_PHYSICS };
-    let lastFrame = performance.now();
-
-    // Static layer: edges and nodes render once into an offscreen bitmap at
-    // graph resolution; frames then blit it. Re-stroking 7.7k edges and
-    // re-filling 5.3k nodes every rAF frame kept the main thread busy
-    // permanently — the blit costs ~1 ms, so idle pan/zoom is now cheap.
+    // Reuse the offscreen graph layer when the user pans or hovers.
     const layer = document.createElement("canvas");
     const layerCtx = layer.getContext("2d");
     let layerScale = 1; // device px per graph unit in the layer
@@ -117,8 +111,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     let paintedHighlight;
     let paintedTone;
 
-    // Images arrive after the first layer
-    // paint, so each load marks the layer dirty and the next frame repaints.
+    // Photos can arrive after the first paint, without changing node positions.
     const photoImages = new Map();
     const photoImageFor = (url) => {
       let image = photoImages.get(url);
@@ -126,7 +119,10 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         image = new Image();
         image.referrerPolicy = "no-referrer";
         image.crossOrigin = "anonymous";
-        image.onload = () => { layerStale = true; };
+        image.onload = () => {
+          layerStale = true;
+          scheduleDraw();
+        };
         image.src = url;
         photoImages.set(url, image);
       }
@@ -210,29 +206,14 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     };
 
     const draw = () => {
+      frame = 0;
       if (disposed) return;
-      const now = performance.now();
-      const elapsed = Math.min(120, now - lastFrame);
-      lastFrame = now;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const state = stateRef.current;
-      let ticking = false;
-      if (state.drag || reheatTicks > 0 || alphaRef.current > ALPHA_FLOOR) {
-        const ticks = state.drag ? 1 : Math.min(2, Math.max(1, Math.round(elapsed / 16)));
-        for (let i = 0; i < ticks; i += 1) {
-          if (reheatTicks <= 0 && alphaRef.current <= ALPHA_FLOOR) break;
-          physics.alpha = alphaRef.current;
-          runTick(graph, width, height, physics);
-          alphaRef.current = Math.max(ALPHA_FLOOR, alphaRef.current * ALPHA_DECAY);
-          if (reheatTicks > 0) reheatTicks -= 1;
-          ticking = true;
-          if (performance.now() - now > 8) break;
-        }
-      }
-      if (ticking && state.autoFit) fitViewport(state, graph.nodes, width, height);
-      if (ticking || state.scale > layerDetail * 1.6) layerStale = true;
-      if (layerStale || paintedHighlight !== highlightRef.current || paintedTone !== cssVar("--fb-graph-node-tone")) renderLayer(graph);
+      if (!width || !height) return;
+      if (layerStale || state.scale > layerDetail * 1.6
+        || paintedHighlight !== highlightRef.current || paintedTone !== cssVar("--fb-graph-node-tone")) renderLayer(graph);
 
       const { offset, scale, hover: hoverNode } = state;
       context.clearRect(0, 0, width, height);
@@ -259,9 +240,16 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         }
       }
       context.restore();
-      frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
+    const scheduleDraw = () => {
+      if (!disposed && !frame) frame = requestAnimationFrame(draw);
+    };
+    paintRef.current = scheduleDraw;
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+    const themeObserver = new MutationObserver(scheduleDraw);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    resize();
 
     const toGraph = (event) => {
       const rect = canvas.getBoundingClientRect();
@@ -290,7 +278,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       stateRef.current.pressed = { x: event.clientX, y: event.clientY, node };
       if (node) {
         const pos = toGraph(event);
-        stateRef.current.drag = { node, dx: node.x - pos.x, dy: node.y - pos.y };
+        stateRef.current.drag = { node, x: node.x, y: node.y, dx: node.x - pos.x, dy: node.y - pos.y };
       } else {
         stateRef.current.pan = { x: event.clientX - stateRef.current.offset.x, y: event.clientY - stateRef.current.offset.y };
       }
@@ -303,15 +291,18 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         const pos = toGraph(event);
         state.drag.node.x = pos.x + state.drag.dx;
         state.drag.node.y = pos.y + state.drag.dy;
-        state.drag.node.vx = 0; state.drag.node.vy = 0;
+        layerStale = true;
+        scheduleDraw();
       } else if (state.pan) {
         state.offset.x = event.clientX - state.pan.x;
         state.offset.y = event.clientY - state.pan.y;
+        scheduleDraw();
       } else {
         const node = nodeAt(event);
         if (node !== state.hover) {
           state.hover = node;
-          setHover(node ? { id: node.id, name: node.name, degree: node.degree, url: node.url } : null);
+          setHover(node);
+          scheduleDraw();
         }
       }
     };
@@ -319,10 +310,12 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       if (!event.isPrimary) return;
       const state = stateRef.current;
       const pressed = state.pressed;
-      if (state.drag) {
-        // Let the neighbourhood relax around the dropped node.
-        reheatTicks = REHEAT_TICKS;
-        alphaRef.current = 1;
+      if (cancelled && state.drag) {
+        const { node, x, y } = state.drag;
+        node.x = x;
+        node.y = y;
+        layerStale = true;
+        scheduleDraw();
       }
       if (
         !cancelled && pressed?.node
@@ -341,12 +334,14 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     const clearHover = () => {
       stateRef.current.hover = null;
       setHover(null);
+      scheduleDraw();
     };
     const onWheel = (event) => {
       event.preventDefault();
       const state = stateRef.current;
       const rect = canvas.getBoundingClientRect();
       zoomViewport(state, Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
+      scheduleDraw();
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -359,7 +354,9 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
+      paintRef.current = null;
       observer.disconnect();
+      themeObserver.disconnect();
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
@@ -372,6 +369,10 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       stateRef.current.pressed = null;
     };
   }, [active, graph]);
+
+  useEffect(() => {
+    paintRef.current?.();
+  }, [highlight]);
 
   return (
     <div ref={wrapRef} className="fb-graph__canvas-wrap">
@@ -390,10 +391,10 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         </Card>
       )}
       <ControlBar aria-label="Масштаб графа" className="fb-graph__zoom">
-        <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Уменьшить масштаб" title="Уменьшить масштаб" onClick={() => zoomViewport(stateRef.current, 1 / 1.3)}>
+        <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Уменьшить масштаб" title="Уменьшить масштаб" onClick={() => zoom(1 / 1.3)}>
           <Minus aria-hidden="true" />
         </Button>
-        <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Увеличить масштаб" title="Увеличить масштаб" onClick={() => zoomViewport(stateRef.current, 1.3)}>
+        <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Увеличить масштаб" title="Увеличить масштаб" onClick={() => zoom(1.3)}>
           <Plus aria-hidden="true" />
         </Button>
         <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Показать весь граф" title="Показать весь граф" onClick={resetViewport}>
@@ -473,11 +474,37 @@ export function ContactFbGraph({ active = true }) {
 
   useEffect(() => {
     if (!active || data || error) return undefined;
-    let cancelled = false;
-    api.get("/contacts/fb-graph")
-      .then((payload) => { if (!cancelled) setData(buildGraph(payload)); })
-      .catch((loadError) => { if (!cancelled) setError(loadError.message || "Не удалось загрузить граф"); });
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    const { signal } = controller;
+    let worker;
+
+    api.get("/contacts/fb-graph", { signal })
+      .then((payload) => {
+        if (signal.aborted) return;
+        if (!payload.nodes.length) {
+          setData(buildGraph(payload));
+          return;
+        }
+        worker = new Worker(new URL("./fb-graph-layout-worker.js", import.meta.url), { type: "module" });
+        worker.onmessage = ({ data: positions }) => {
+          if (!signal.aborted) setData(buildGraph(payload, positions));
+        };
+        worker.onerror = (event) => {
+          event.preventDefault();
+          if (!signal.aborted) setError("Не удалось построить граф");
+        };
+        worker.postMessage({
+          nodes: payload.nodes.map(({ id, degree, community }) => ({ id, degree, community })),
+          links: payload.links,
+        });
+      })
+      .catch((loadError) => {
+        if (!signal.aborted) setError(loadError.message || "Не удалось загрузить граф");
+      });
+    return () => {
+      controller.abort();
+      worker?.terminate();
+    };
   }, [active, data, error]);
 
   const query = search.trim().toLocaleLowerCase("ru");
