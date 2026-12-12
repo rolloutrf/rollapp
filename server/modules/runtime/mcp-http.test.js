@@ -9,6 +9,13 @@ import { allowsMcpRequest } from "./mcp-access.js";
 import { mcpHopHeader } from "./mcp-api.js";
 import { createRollappMcpHttp } from "./mcp-http.js";
 import { hashToken } from "../auth/security.js";
+import { SPHERE_APPLICATIONS } from "../../../shared/modules/shell/applications.js";
+
+test("standalone spheres with an empty public host do not initialize platform MCP OAuth", () => {
+  for (const applicationId of Object.keys(SPHERE_APPLICATIONS)) {
+    assert.equal(createRollappMcpHttp({ applicationId, publicHost: "" }), null);
+  }
+});
 
 test("HTTP MCP verifies scoped grants, preserves REST auth and rejects revoked tokens", async (t) => {
   const sessions = new Map();

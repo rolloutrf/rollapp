@@ -196,7 +196,7 @@ let diskSyncWorker;
 const wakeDiskSync = () => diskSyncWorker?.wake();
 const moodColumns = () => profileMoodAvailable ? ",u.account_type,u.mood_level,u.mood_public" : "";
 const trustedAppOrigins = configuredTrustedOrigins(process.env.APP_ORIGIN);
-const mcpHttp = createRollappMcpHttp({ query, trustedOrigins: trustedAppOrigins, publicHost: process.env.PUBLIC_HOST });
+const mcpHttp = createRollappMcpHttp({ applicationId, query, trustedOrigins: trustedAppOrigins, publicHost: process.env.PUBLIC_HOST });
 let memberAnchor = { kick() {} };
 const domainCookies = applicationSessionCookies(process.env);
 const { setAuthenticatedSession, registerAccountRoutes, promoteLegacySession, clearActiveSession } =
@@ -599,7 +599,7 @@ function asyncRoute(handler) {
 
 async function optionalAuth(req, _res, next) {
   const token = req.cookies[sessionCookie];
-  const mcpHashes = mcpHttp.internalSessionHashes(req);
+  const mcpHashes = mcpHttp?.internalSessionHashes(req);
   if (!token && !mcpHashes) return next();
   const result = await query(
     `SELECT u.*,
@@ -752,7 +752,7 @@ function requireTrustedSessionMutation(req, res, next) {
 
 app.use("/api", requireTrustedSessionMutation);
 app.use("/api", requireExpectedAccount);
-if (!sphereApplication) mcpHttp.registerRoutes(app, { asyncRoute, requireAuth, transaction });
+mcpHttp?.registerRoutes(app, { asyncRoute, requireAuth, transaction });
 
 if (!sphereApplication) registerCommerceMcp(app, { query, transaction, asyncRoute, requireAuth });
 registerRollsRoutes(app, { requireAuth, query, transaction });

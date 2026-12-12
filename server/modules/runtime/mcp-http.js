@@ -49,7 +49,8 @@ function unauthorized(res, challenge) {
     .status(401).json({ error: "Требуется действующий токен Rollapp MCP" });
 }
 
-export function createRollappMcpHttp({ query, trustedOrigins, publicHost = "xn--80avakiab.xn--p1ai", oauthSecret }) {
+export function createRollappMcpHttp({ applicationId = "platform", query, trustedOrigins, publicHost = "xn--80avakiab.xn--p1ai", oauthSecret }) {
+  if (applicationId !== "platform") return null;
   const oauth = createPersonalOAuth({ query, publicHost, secret: oauthSecret });
   const challenge = oauth.configured ? oauth.challenge : 'Bearer realm="Rollapp MCP"';
   // The private hop is unique to this process. Only the MCP handler can make
