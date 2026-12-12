@@ -72,23 +72,25 @@ async function checkBusinessDirectory(page, width) {
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
   assert.equal(await cardCount(page), 0);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const selector = page.getByRole('combobox', { name: 'Бизнес-аккаунты' });
+  const selector = page.getByRole('combobox', { name: 'Разделы каталога бизнес-аккаунтов', exact: true });
   assert.equal((await selector.boundingBox()).height, 48);
-  await selector.click();
-  const option = page.getByRole('option', { name: 'Аккаунт продавца' });
-  await option.waitFor();
-  assert.equal(await page.getByRole('option', { name: 'Рекомендации' }).count(), 0);
-  if ((width === 390 && page.viewportSize().height > 400) || width === 1440) await page.screenshot({ path: `/tmp/rollapp-business-directory-${width}.png` });
-  await option.click();
-  await page.getByRole('heading', { name: 'Профиль продавца' }).waitFor();
-  await page.goBack();
   await seller.click();
   await page.getByRole('heading', { name: 'Профиль продавца' }).waitFor();
+  await page.goBack();
 
-  await page.goto(`${directoryUrl}&tab=events`);
+  await selector.click();
+  const events = page.getByRole('option', { name: 'События', exact: true });
+  await events.waitFor();
+  assert.equal(await page.getByRole('option', { name: 'Аккаунт продавца' }).count(), 0);
+  assert.equal(await page.getByRole('option', { name: 'Рекомендации' }).count(), 0);
+  if ((width === 390 && page.viewportSize().height > 400) || width === 1440) await page.screenshot({ path: `/tmp/rollapp-business-directory-${width}.png` });
+  await events.click();
+  await page.waitForURL(`${directoryUrl}&tab=events`);
   await page.getByText('В этом разделе пока нет бизнес-аккаунтов').waitFor();
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
-  await page.goto(`${directoryUrl}&tab=food`);
+  await selector.click();
+  await page.getByRole('option', { name: 'Еда', exact: true }).click();
+  await page.waitForURL(`${directoryUrl}&tab=food`);
   await page.getByRole('alert').getByText('Не удалось загрузить бизнес-аккаунты').waitFor();
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
 }
