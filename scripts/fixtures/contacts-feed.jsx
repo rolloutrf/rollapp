@@ -22,6 +22,24 @@ api.get = async (path) => {
   if (path === '/contacts/fb-graph') {
     window.feedTest.graphRequests += 1;
     if (window.feedTest.failGraph) throw new Error('Не удалось прочитать сеть');
+    if (window.feedTest.largeGraph) {
+      const friends = Array.from({ length: 72 }, (_, index) => ({
+        id: `friend-${index + 1}`,
+        name: index === 71 ? `Яна ${'Ж'.repeat(130)}` : `Связь ${index + 1}`,
+        degree: 1,
+      }));
+      return {
+        nodes: [
+          { id: 'hub', name: 'Участник с длинным списком', degree: friends.length },
+          { id: 'isolated', name: 'Участник без связей', degree: 0 },
+          ...friends,
+        ],
+        links: [
+          ...friends.map(({ id }) => ({ source: id, target: 'hub' })),
+          { source: 'hub', target: 'friend-1' },
+        ],
+      };
+    }
     return {
       nodes: [
         { id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 2, mutual: 24, community: 0 },

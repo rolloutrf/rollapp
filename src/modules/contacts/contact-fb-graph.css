@@ -68,6 +68,14 @@
   border-color: var(--border);
 }
 
+[data-fb-graph-drawer] .app-drawer-body > [data-slot="scroll-area-viewport"] {
+  flex-shrink: 1;
+}
+
+[data-fb-graph-drawer][data-swipe-axis="y"] .fb-graph-drawer__body--without-footer {
+  padding-block-end: max(var(--layout-item-gap), env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+
 @media (min-width: 768px) {
   .fb-graph__header:has(.fb-graph__search-wrap) {
     grid-template-columns: minmax(0, 1fr) minmax(16rem, 23rem);

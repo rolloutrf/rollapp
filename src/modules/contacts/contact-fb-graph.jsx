@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Item } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader,
@@ -18,8 +19,10 @@ import { buildGraph } from "./fb-graph-engine.js";
 
 const number = new Intl.NumberFormat("ru-RU");
 const plural = new Intl.PluralRules("ru-RU");
+const byName = new Intl.Collator("ru", { sensitivity: "base", numeric: true });
 const participantWords = { one: "участник", few: "участника", many: "участников" };
 const linkWords = { one: "связь", few: "связи", many: "связей" };
+const friendWords = { one: "друг", few: "друга", many: "друзей" };
 const viewportInset = 24;
 const maxScale = 8;
 
@@ -238,7 +241,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       layer.width = Math.max(1, Math.ceil(spanX * layerScale));
       layer.height = Math.max(1, Math.ceil(spanY * layerScale));
       const edgeColor = cssVar("--muted-foreground");
-      const highlightSet = highlightRef.current;
+      const currentHighlight = highlightRef.current;
       layerCtx.setTransform(layerScale, 0, 0, layerScale, 0, 0);
       layerCtx.translate(-layerOriginX, -layerOriginY);
       layerCtx.lineWidth = 1 / layerScale;
@@ -247,7 +250,9 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         const a = current.byId.get(link.source);
         const b = current.byId.get(link.target);
         if (!a || !b) continue;
-        const dimmed = highlightSet && !highlightSet.has(a.id) && !highlightSet.has(b.id);
+        const dimmed = currentHighlight && (currentHighlight.source != null
+          ? a.id !== currentHighlight.source && b.id !== currentHighlight.source
+          : !currentHighlight.nodes.has(a.id) && !currentHighlight.nodes.has(b.id));
         layerCtx.globalAlpha = dimmed ? 0.035 : 0.29;
         layerCtx.beginPath();
         layerCtx.moveTo(a.x, a.y);
@@ -256,7 +261,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       }
       layerCtx.fillStyle = cssVar("--foreground");
       for (const node of current.nodes) {
-        const dimmed = highlightSet && !highlightSet.has(node.id);
+        const dimmed = currentHighlight && !currentHighlight.nodes.has(node.id);
         if (node.photoUrl) {
           const image = photoImageFor(node.photoUrl);
           if (image.complete && image.naturalWidth > 0) {
@@ -290,7 +295,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       }
       layerCtx.globalAlpha = 1;
       layerStale = false;
-      paintedHighlight = highlightSet;
+      paintedHighlight = currentHighlight;
     };
 
     const draw = () => {
@@ -549,7 +554,8 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   );
 }
 
-function ContactFbGraphDrawer({ participant, open, onOpenChange, onAfterClose, returnFocus }) {
+function ContactFbGraphDrawer({ participant, friends, open, onOpenChange, onAfterClose, returnFocus }) {
+  const friendsHeadingId = useId();
   if (!participant) return null;
   const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const mutualWords = { one: "общий друг", few: "общих друга", many: "общих друзей" };
@@ -568,16 +574,23 @@ function ContactFbGraphDrawer({ participant, open, onOpenChange, onAfterClose, r
             <X aria-hidden="true" />
           </DrawerClose>}
         />
-        <DrawerBody className="grid gap-4">
+        <DrawerBody className={cn("grid gap-4", !participant.url && "fb-graph-drawer__body--without-footer")}>
           {participant.mutual != null && <p className="text-muted-foreground">{countLabel(participant.mutual, mutualWords)}</p>}
-          <Card size="sm">
-            <CardContent>
-              <dl className="grid min-w-0 gap-1">
-                <dt className="text-caption text-muted-foreground">Связей в графе</dt>
-                <dd className="text-rollapp-body font-medium tabular-nums">{number.format(participant.degree ?? 0)}</dd>
-              </dl>
-            </CardContent>
-          </Card>
+          <section className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 id={friendsHeadingId} className="font-heading text-xl font-semibold">Друзья в графе</h3>
+              <span className="text-caption text-muted-foreground tabular-nums">{countLabel(friends.length, friendWords)}</span>
+            </div>
+            {friends.length ? (
+              <ul aria-labelledby={friendsHeadingId} role="list" className="grid min-w-0 gap-2">
+                {friends.map((friend) => (
+                  <Item key={friend.id} render={<li />} size="xs" variant="muted">
+                    <span className="min-w-0 wrap-anywhere text-rollapp-body">{friend.name}</span>
+                  </Item>
+                ))}
+              </ul>
+            ) : <p className="text-muted-foreground">У этого участника нет связей в графе.</p>}
+          </section>
         </DrawerBody>
         {participant.url && (
           <DrawerFooter>
@@ -646,15 +659,25 @@ export function ContactFbGraph({ active = true }) {
   const matches = useMemo(() => (
     data && query ? data.nodes.filter((node) => node.name.toLocaleLowerCase("ru").includes(query)) : []
   ), [data, query]);
+  const friends = useMemo(() => {
+    if (!data || !participant) return [];
+    const ids = new Set(data.adjacency.get(participant.id));
+    ids.delete(participant.id);
+    return Array.from(ids, (id) => data.byId.get(id)).sort((a, b) => byName.compare(a.name, b.name));
+  }, [data, participant]);
+  const selectedId = active && drawerOpen ? participant?.id : null;
   const highlight = useMemo(() => {
+    if (selectedId != null) {
+      return { source: selectedId, nodes: new Set([selectedId, ...friends.map((friend) => friend.id)]) };
+    }
     if (!data || !query) return null;
     const ids = new Set();
     for (const node of matches) {
       ids.add(node.id);
       for (const id of data.adjacency.get(node.id) || []) ids.add(id);
     }
-    return ids;
-  }, [data, matches, query]);
+    return { nodes: ids };
+  }, [data, friends, matches, query, selectedId]);
   const openParticipant = (node, opener) => {
     drawerOpener.current = opener;
     setParticipant(node);
@@ -725,6 +748,7 @@ export function ContactFbGraph({ active = true }) {
       </Card>
       <ContactFbGraphDrawer
         participant={participant}
+        friends={friends}
         open={active && drawerOpen}
         onOpenChange={setDrawerOpen}
         onAfterClose={() => setParticipant(null)}

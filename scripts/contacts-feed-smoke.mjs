@@ -182,15 +182,48 @@ try {
       assert.notEqual(await canvas.evaluate(graphFrame), edge, 'Pan must reverse immediately at its limit');
       await controls.getByRole('button', { name: 'Показать весь граф' }).click();
     }
+    const isNodeClickCheck = (width === 1440 && height === 844) || (width === 390 && height === 400);
+    if (isNodeClickCheck) {
+      await canvas.evaluate(graphFrame);
+      const centers = await canvas.evaluate(graphNodeCentres);
+      assert.equal(centers.length, 3);
+      await canvas.click({ position: centers[2] });
+      const selected = page.getByRole('dialog', { name: 'Друг из примера', exact: true });
+      const friends = selected.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
+      await friends.first().waitFor();
+      assert.deepEqual(await friends.allTextContents(), ['Другой участник', 'Третий участник']);
+      await selected.getByRole('button', { name: 'Закрыть карточку' }).click();
+      await selected.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.activeElement?.matches('canvas[aria-description]'));
+    }
     const search = network.getByRole('searchbox');
     assert.equal((await search.boundingBox()).height, 48);
     await search.fill('нет совпадения');
     await network.getByRole('status').getByText('Ничего не найдено').waitFor();
+    if (isNodeClickCheck) {
+      await search.fill('третий');
+      await network.getByRole('status').getByText('Найдено 1 · Enter открывает карточку').waitFor();
+      const searchFrame = await canvas.evaluate(graphFrame);
+      await search.press('Enter');
+      const leaf = page.getByRole('dialog', { name: 'Третий участник', exact: true });
+      const friends = leaf.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
+      await friends.first().waitFor();
+      assert.deepEqual(await friends.allTextContents(), ['Друг из примера'], 'An incoming edge must appear without second-hop friends');
+      assert(await canvas.evaluate(graphFrame) !== searchFrame, 'Opening the drawer must highlight only direct edges');
+      await leaf.getByRole('button', { name: 'Закрыть карточку' }).click();
+      await leaf.waitFor({ state: 'hidden' });
+      assert(await canvas.evaluate(graphFrame) === searchFrame, 'Closing the drawer must restore search highlighting');
+    }
     await search.fill('из примера');
     await network.getByRole('status').getByText('Найдено 1 · Enter открывает карточку').waitFor();
     await search.press('Enter');
     const drawer = page.getByRole('dialog', { name: 'Друг из примера', exact: true });
     await drawer.getByText('24 общих друга').waitFor();
+    await drawer.getByText('2 друга', { exact: true }).waitFor();
+    assert.deepEqual(
+      await drawer.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem').allTextContents(),
+      ['Другой участник', 'Третий участник'],
+    );
     assert.equal(await drawer.getByText('Сообщество', { exact: true }).count(), 0);
     const close = drawer.getByRole('button', { name: 'Закрыть карточку' });
     const profileLink = drawer.getByRole('link', { name: 'Профиль в Facebook' });
@@ -211,9 +244,45 @@ try {
     await friendNetwork.waitFor({ state: 'detached' });
     await canvas.waitFor({ state: 'detached' });
     await page.locator('.contact-card').first().waitFor();
+    if (isNodeClickCheck) {
+      await page.evaluate(() => {
+        window.feedTest.largeGraph = true;
+        window.feedTest.setGraphAccess(true);
+      });
+      await friendNetwork.click();
+      await search.fill('с длинным списком');
+      await network.getByRole('status').getByText('Найдено 1 · Enter открывает карточку').waitFor();
+      await search.press('Enter');
+      const longDrawer = page.getByRole('dialog', { name: 'Участник с длинным списком', exact: true });
+      await longDrawer.getByText('72 друга', { exact: true }).waitFor();
+      const friendRows = longDrawer.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
+      assert.equal(await friendRows.count(), 72, 'Every distinct friend must appear, including reverse edges');
+      const scrollBody = longDrawer.locator('[data-slot="scroll-area-viewport"]');
+      if (width < 768) {
+        await page.evaluate(() => document.documentElement.style.setProperty('--tg-content-safe-area-inset-bottom', '34px'));
+        const body = longDrawer.locator('.fb-graph-drawer__body--without-footer');
+        assert.equal(await body.evaluate(element => getComputedStyle(element).paddingBlockEnd), '34px');
+      }
+      const close = longDrawer.getByRole('button', { name: 'Закрыть карточку' });
+      await close.click({ trial: true });
+      const closeBefore = await close.boundingBox();
+      const pageScroll = await page.evaluate(() => window.scrollY);
+      await friendRows.last().scrollIntoViewIfNeeded();
+      assert.match(await friendRows.last().textContent(), /^Яна /u);
+      assert(await scrollBody.evaluate(element => element.scrollTop > 0 && element.scrollWidth === element.clientWidth));
+      assert.equal((await close.boundingBox()).y, closeBefore.y, 'Scrolling friends must leave the drawer header in place');
+      assert.equal(await page.evaluate(() => window.scrollY), pageScroll, 'Only the drawer body should scroll');
+      await close.click();
+      await longDrawer.waitFor({ state: 'hidden' });
+      await search.fill('без связей');
+      await search.press('Enter');
+      const emptyDrawer = page.getByRole('dialog', { name: 'Участник без связей', exact: true });
+      await emptyDrawer.getByText('У этого участника нет связей в графе.').waitFor();
+      assert.equal(await emptyDrawer.getByRole('list').count(), 0);
+    }
     assert.deepEqual(apiRequests, []);
     await page.close();
-    console.log(`PASS ${width}×${height}: private Facebook network, bounded pan, page scroll, zoom, search, drawer focus and access revocation`);
+    console.log(`PASS ${width}×${height}: private Facebook network, bounded pan, zoom, direct friends, drawer focus and access revocation`);
   }
   for (const [width, height] of viewports) {
     const errors = [];
