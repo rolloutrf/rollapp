@@ -35,24 +35,68 @@ try {
     });
     await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.locator('.contact-card').first().waitFor();
+    if ([320, 768, 1024, 1440].includes(width)) {
+      await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    }
     const friendNetwork = page.getByRole('button', { name: 'Сеть друзей', exact: true });
     assert.equal(await friendNetwork.count(), 0);
     assert.equal(await page.evaluate(() => window.feedTest.graphRequests), 0);
     await page.evaluate(() => window.feedTest.setGraphAccess(true));
+    await friendNetwork.waitFor();
+    assert.equal(await page.evaluate(() => window.feedTest.graphRequests), 0);
+    if (width === 320) await page.evaluate(() => { window.feedTest.failGraph = true; });
     await friendNetwork.click();
+    if (width === 320) {
+      await page.getByRole('alert').getByText('Не удалось прочитать сеть').waitFor();
+      await page.evaluate(() => { window.feedTest.failGraph = false; });
+      await page.getByRole('button', { name: 'Попробовать снова', exact: true }).click();
+    }
+    const network = page.getByRole('region', { name: 'Сеть друзей Facebook', exact: true });
     const canvas = page.locator('canvas[aria-label^="Интерактивный граф связей друзей Facebook"]');
     await canvas.waitFor();
-    await page.getByText('1 человек · 0 связей', { exact: true }).waitFor();
+    await network.getByText('1 участник · 0 связей', { exact: true }).waitFor();
     const bounds = await canvas.boundingBox();
     assert(bounds.width > 0 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
-    assert.equal(await page.evaluate(() => window.feedTest.graphRequests), 1);
+    const controls = network.getByRole('group', { name: 'Масштаб графа' });
+    for (const button of await controls.getByRole('button').all()) {
+      const size = await button.boundingBox();
+      assert.deepEqual([size.width, size.height], [48, 48]);
+      assert(size.x >= bounds.x && size.x + size.width <= bounds.x + bounds.width);
+    }
+    await controls.getByRole('button', { name: 'Увеличить масштаб' }).press('Enter');
+    await controls.getByRole('button', { name: 'Уменьшить масштаб' }).click();
+    await controls.getByRole('button', { name: 'Показать весь граф' }).click();
+    const search = network.getByRole('searchbox');
+    assert.equal((await search.boundingBox()).height, 48);
+    await search.fill('нет совпадения');
+    await network.getByRole('status').getByText('Ничего не найдено').waitFor();
+    await search.fill('из примера');
+    await network.getByRole('status').getByText('Найдено 1 · Enter открывает карточку').waitFor();
+    await search.press('Enter');
+    const drawer = page.getByRole('dialog', { name: 'Друг из примера', exact: true });
+    await drawer.getByText('24 общих друга').waitFor();
+    const close = drawer.getByRole('button', { name: 'Закрыть карточку' });
+    const profileLink = drawer.getByRole('link', { name: 'Профиль в Facebook' });
+    assert.equal((await close.boundingBox()).height, 48);
+    assert.equal((await profileLink.boundingBox()).height, 48);
+    assert.equal(await profileLink.getAttribute('href'), 'https://www.facebook.com/example');
+    await close.click();
+    await drawer.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Найти друга в графе');
+    await page.getByRole('button', { name: 'Список', exact: true }).click();
+    await friendNetwork.click();
+    assert.equal(await search.inputValue(), 'из примера');
+    assert.equal(await page.evaluate(() => window.feedTest.graphRequests), width === 320 ? 2 : 1);
+    await search.press('Enter');
+    await drawer.waitFor();
     await page.evaluate(() => window.feedTest.setGraphAccess(false));
+    await drawer.waitFor({ state: 'detached' });
     await friendNetwork.waitFor({ state: 'detached' });
     await canvas.waitFor({ state: 'detached' });
     await page.locator('.contact-card').first().waitFor();
     assert.deepEqual(apiRequests, []);
     await page.close();
-    console.log(`PASS ${width}×${height}: private Facebook network, owner permission and access revocation`);
+    console.log(`PASS ${width}×${height}: private Facebook network, retry, zoom, search, drawer focus and access revocation`);
   }
   for (const [width, height] of viewports) {
     const errors = [];

@@ -675,7 +675,7 @@ export function ContactsSpherePage() {
           {canShowFriendNetwork && <ToggleGroupItem value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>}
         </ControlBar>}
         {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
-        {canShowFriendNetwork && <div hidden={!showFriendNetwork}><ContactFbGraph /></div>}
+        {canShowFriendNetwork && <div hidden={!showFriendNetwork}><ContactFbGraph key={user.id} active={showFriendNetwork} /></div>}
         {!showGraph && !showFriendNetwork && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">

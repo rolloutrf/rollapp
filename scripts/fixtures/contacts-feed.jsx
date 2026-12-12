@@ -21,8 +21,9 @@ let locationSharing = true;
 api.get = async (path) => {
   if (path === '/contacts/fb-graph') {
     window.feedTest.graphRequests += 1;
+    if (window.feedTest.failGraph) throw new Error('Не удалось прочитать сеть');
     return {
-      nodes: [{ id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 0, community: 0 }],
+      nodes: [{ id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 0, mutual: 24, community: 0 }],
       links: [],
       meta: {},
     };
