@@ -200,6 +200,9 @@ test("the private REST hop enforces method, grant and route independently", () =
     assert(!allowsMcpRequest("DELETE", path, "write", access));
   }
   assert(!allowsMcpRequest("GET", "/api/contacts", "write", "workspace"));
+  assert(allowsMcpRequest("GET", "/api/contacts/contact-id", "read", "all"));
+  assert(!allowsMcpRequest("GET", "/api/contacts/fb-graph", "read", "all"));
+  assert(!allowsMcpRequest("GET", "/api/contacts/FB-GRAPH", "write", "all"));
   assert(!allowsMcpRequest("GET", "/api/planning/notes", "write", "legacy"));
   for (const path of ["/api/mcp/tokens", "/api/rolls/transfers", "/api/me/openrouter", "/api/planning/notes/../tasks",
     "/api/health/workouts/reorder", "/api/planning/notes/layout", "/api/contacts/someone/avatar"]) {

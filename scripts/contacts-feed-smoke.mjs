@@ -24,8 +24,37 @@ const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke
 await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
+const viewports = [[320,844],[390,844],[768,844],[820,844],[1024,844],[1440,844],[1920,844],[1440,400],[390,400]];
 try {
-  for (const [width, height] of [[320,844],[390,844],[768,844],[820,844],[1024,844],[1440,844],[1920,844],[1440,400],[390,400]]) {
+  for (const [width, height] of viewports) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    const apiRequests = [];
+    await page.route('**/api/**', route => {
+      apiRequests.push(new URL(route.request().url()).pathname);
+      return route.abort();
+    });
+    await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.locator('.contact-card').first().waitFor();
+    const friendNetwork = page.getByRole('button', { name: 'Сеть друзей', exact: true });
+    assert.equal(await friendNetwork.count(), 0);
+    assert.equal(await page.evaluate(() => window.feedTest.graphRequests), 0);
+    await page.evaluate(() => window.feedTest.setGraphAccess(true));
+    await friendNetwork.click();
+    const canvas = page.locator('canvas[aria-label^="Интерактивный граф связей друзей Facebook"]');
+    await canvas.waitFor();
+    await page.getByText('1 человек · 0 связей', { exact: true }).waitFor();
+    const bounds = await canvas.boundingBox();
+    assert(bounds.width > 0 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    assert.equal(await page.evaluate(() => window.feedTest.graphRequests), 1);
+    await page.evaluate(() => window.feedTest.setGraphAccess(false));
+    await friendNetwork.waitFor({ state: 'detached' });
+    await canvas.waitFor({ state: 'detached' });
+    await page.locator('.contact-card').first().waitFor();
+    assert.deepEqual(apiRequests, []);
+    await page.close();
+    console.log(`PASS ${width}×${height}: private Facebook network, owner permission and access revocation`);
+  }
+  for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -263,8 +292,9 @@ try {
     await menu.waitFor();
     await page.getByRole('button', { name: mobile ? 'Назад' : 'Закрыть', exact: true }).click();
     await menu.waitFor({ state: 'detached' });
-    await page.evaluate(() => scrollTo({top:0,behavior:'instant'}));
     console.log(`PASS ${width}×${height}: card integration, local QR, private-field isolation, real downloads, clipboard retry, share/cancel, focus, 48px controls`);
+    await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelectorAll('.contact-card').length === 48);
     await page.evaluate(() => { window.firstCard = document.querySelector('.contact-card'); window.feedTest.failNext = true; scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}); });
     await page.getByRole('button', { name: 'Попробовать снова', exact: true }).waitFor();
     assert.equal(await page.locator('.contact-card').count(), 48, 'Failed append must retain cards');

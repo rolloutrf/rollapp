@@ -28,6 +28,7 @@ import { initializeRuntimeDatabase } from "./modules/runtime/database-startup.js
 import { publicMood, registerProfileMoodRoutes, verifyProfileMoodAvailability } from "./modules/profile/profile-mood.js";
 import { normalizeWaitlistTelegram, TELEGRAM_WAITLIST_ENABLED } from "../shared/modules/identification/telegram-waitlist.js";
 import { canViewTelegramWaitlist, registerTelegramWaitlistReader, TELEGRAM_WAITLIST_KEY_PREFIX } from "./modules/auth/telegram-waitlist.js";
+import { canViewFacebookContactGraph } from "./modules/contacts/facebook-graph.js";
 import { registerPrivateFiles } from "./private-files.js";
 import { createYandexBackupJobs, uploadYandexBackup } from "./modules/profile/yandex-disk-backup.js";
 import { registerYouTubeThumbnailRoutes } from "./modules/media-import/youtube-thumbnails.js";
@@ -518,6 +519,7 @@ async function cleanAuthenticatedUser(row) {
     ...((notificationsConfigured || previewSubscriptionNotifications) && { notificationsEnabled: true }),
     ...(previewSubscriptionNotifications && { previewSubscriptionNotifications: true }),
     ...(friendMapAvailable && { friendMapLocationEnabled: true }),
+    ...(canViewFacebookContactGraph(row) && { canViewFacebookContactGraph: true }),
   };
   const waitlistCapability = canViewTelegramWaitlist(row) ? { canViewTelegramWaitlist: true } : {};
   const hasCapabilities = Object.prototype.hasOwnProperty.call(row, "has_yandex");

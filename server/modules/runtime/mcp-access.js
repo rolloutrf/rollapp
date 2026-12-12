@@ -41,6 +41,7 @@ const matchers = accessLevels.map(level => Object.fromEntries(
 export function allowsMcpRequest(method, path, scope, access = "legacy") {
   if (method !== "GET" && scope !== "write") return false;
   // Do not match named sibling operations as record IDs.
+  if (/^\/api\/contacts\/fb-graph$/i.test(path)) return false;
   if (method === "PATCH" && /\/(?:layout|reorder)$/.test(path)) return false;
   return matchers.some((matcher, i) => i <= accessLevels.indexOf(access) && matcher[method]?.test(path));
 }

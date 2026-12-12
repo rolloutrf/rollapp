@@ -1,6 +1,7 @@
 import { saveOwnerContent } from "../runtime/owner-content.js";
 import { uploadedMediaUrlPattern } from "../media-import/uploaded-media.js";
 import { contactLinkSchema, contactUpdateSchema } from "../contacts/entry-schema.js";
+import { registerFacebookContactGraph } from "../contacts/facebook-graph.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, transaction } from "../../db.js";
@@ -136,6 +137,8 @@ export function registerCareerRoutes(app, {
     }
     res.json(payload);
   }));
+
+  registerFacebookContactGraph(app, { asyncRoute, requireAuth, requirePrivateSphereOwner, transaction });
 
   app.post("/api/contacts/avatar/resolve", requireAuth, requirePrivateSphereOwner, contactAvatarResolveRateLimit, asyncRoute(async (req, res) => {
     const parsed = z.object({ links: z.array(contactLinkSchema).min(1).max(12) }).strict().safeParse(req.body);

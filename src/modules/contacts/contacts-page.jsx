@@ -578,10 +578,12 @@ export function ContactsSpherePage() {
   const access = useSphereSharing();
   const { user } = useSession();
   const globalShareRef = useGlobalShareHandler();
-  const [view, setView] = useState("list");
+  const [selectedView, setView] = useState("list");
   const canShowGraph = Boolean(user?.id && access.isOwner && !access.readOnly);
+  const canShowFriendNetwork = canShowGraph && user.canViewFacebookContactGraph === true;
+  const view = selectedView === "network" && !canShowFriendNetwork ? "list" : selectedView;
   const showGraph = canShowGraph && view === "graph";
-  const showFriendNetwork = canShowGraph && view === "network";
+  const showFriendNetwork = canShowFriendNetwork && view === "network";
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [company, setCompany] = useState("");
@@ -670,10 +672,10 @@ export function ContactsSpherePage() {
         {canShowGraph && <ControlBar as={ToggleGroup} role="group" className="flex-wrap gap-1 rounded-xl border bg-card p-1" aria-label="Вид контактов" value={[view]} onValueChange={([next]) => { if (next) setView(next); }}>
           <ToggleGroupItem value="list" className="h-(--layout-control-size) px-3">Список</ToggleGroupItem>
           <ToggleGroupItem value="graph" className="h-(--layout-control-size) px-3">Граф</ToggleGroupItem>
-          <ToggleGroupItem value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>
+          {canShowFriendNetwork && <ToggleGroupItem value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>}
         </ControlBar>}
         {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
-        {canShowGraph && <div hidden={!showFriendNetwork}><ContactFbGraph /></div>}
+        {canShowFriendNetwork && <div hidden={!showFriendNetwork}><ContactFbGraph /></div>}
         {!showGraph && !showFriendNetwork && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">

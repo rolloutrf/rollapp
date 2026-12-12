@@ -16,9 +16,17 @@ contacts[135].company = 'северная  звезда';
 contacts[136].company = 'Группа Север';
 contacts[137].company = 'Не отсортированные';
 contacts[138].company = 'Зелёный город';
-window.feedTest = { requests: [], failNext: false, delay: 0 };
+window.feedTest = { requests: [], graphRequests: 0, failNext: false, delay: 0 };
 let locationSharing = true;
 api.get = async (path) => {
+  if (path === '/contacts/fb-graph') {
+    window.feedTest.graphRequests += 1;
+    return {
+      nodes: [{ id: 'example', name: 'Друг из примера', url: 'https://www.facebook.com/example', degree: 0, community: 0 }],
+      links: [],
+      meta: {},
+    };
+  }
   if (path === '/auth/yandex/config') return { enabled: false };
   if (path.startsWith('/profile/')) return { profile, lists: [], wishes: [], groups: [], isOwner: false, isFollowing: false, followersCount: 0, followingCount: 0 };
   if (/^\/contacts\/\d+$/.test(path)) return { contact: contacts.find(contact => contact.id === path.split('/').at(-1)) };
@@ -56,8 +64,11 @@ api.patch = async (path, body) => {
 const profile = { name: 'Тестовый Пользователь', username: 'synthetic-user', email: 'private@example.org', bio: 'PRIVATE-BIO', id: 'PRIVATE-ID', notes: 'PRIVATE-NOTES' };
 function Fixture() {
   useVisualViewport();
+  const [canViewFacebookContactGraph, setGraphAccess] = React.useState(false);
+  window.feedTest.setGraphAccess = setGraphAccess;
   const publicView = location.pathname.includes('/public/');
-  return <BrowserRouter><SessionContext.Provider value={{ user: publicView ? null : profile, loading: false }}><ToastProvider><MobileFormPages><ProfileEditorProvider><CollectionNavigationProvider>
+  const user = canViewFacebookContactGraph ? { ...profile, canViewFacebookContactGraph } : profile;
+  return <BrowserRouter><SessionContext.Provider value={{ user: publicView ? null : user, loading: false }}><ToastProvider><MobileFormPages><ProfileEditorProvider><CollectionNavigationProvider>
     <Routes><Route path="/__contacts-feed/public/:username" element={<PublicProfile />} /><Route path="*" element={<><PersistentProfileHero user={profile} /><ContactsSpherePage /></>} /></Routes>
   </CollectionNavigationProvider></ProfileEditorProvider></MobileFormPages></ToastProvider></SessionContext.Provider></BrowserRouter>;
 }
