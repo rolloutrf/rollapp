@@ -21,7 +21,7 @@ export function registerFacebookContactGraph(app, { asyncRoute, requireAuth, req
       if (!tables.nodes || !tables.edges || !tables.meta) return null;
 
       const nodes = await client.query(
-        `SELECT node_key AS id, name, url, mutual, degree, community, to_jsonb(node)->>'photo_url' AS "photoUrl"
+        `SELECT node_key AS id, name, url, mutual, degree, to_jsonb(node)->>'photo_url' AS "photoUrl"
            FROM fb_graph_nodes AS node
           ORDER BY degree DESC, name, node_key`,
       );

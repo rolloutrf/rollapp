@@ -21,23 +21,41 @@ function graphNodeCentres(canvas) {
   const probe = document.createElement('canvas');
   probe.width = probe.height = 1;
   const colors = probe.getContext('2d');
-  const tone = getComputedStyle(canvas).getPropertyValue('--fb-graph-node-tone');
-  const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-  return [0, 1, 2].map(community => {
-    colors.fillStyle = `oklch(${tone} 0.13 ${(community * 137.508 + 230) % 360})`;
-    colors.fillRect(0, 0, 1, 1);
-    const [r, g, b] = colors.getImageData(0, 0, 1, 1).data;
-    let sumX = 0, sumY = 0, count = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i + 3] < 210 || Math.abs(pixels[i] - r) > 5
-        || Math.abs(pixels[i + 1] - g) > 5 || Math.abs(pixels[i + 2] - b) > 5) continue;
-      sumX += (i / 4) % canvas.width;
-      sumY += Math.floor(i / 4 / canvas.width);
+  colors.fillStyle = getComputedStyle(canvas).getPropertyValue('--foreground').trim();
+  colors.fillRect(0, 0, 1, 1);
+  const [r, g, b] = colors.getImageData(0, 0, 1, 1).data;
+  const { width, height } = canvas;
+  const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  // The three fixture nodes have disjoint horizontal bounds at fit scale.
+  // Their solid fill is more opaque than the connecting lines.
+  const nodes = [];
+  let current;
+  for (let x = 0; x < width; x += 1) {
+    let count = 0, sumY = 0;
+    for (let y = 0; y < height; y += 1) {
+      const i = (y * width + x) * 4;
+      if (pixels[i + 3] < 210) continue;
+      if (Math.abs(pixels[i] - r) > 5 || Math.abs(pixels[i + 1] - g) > 5
+        || Math.abs(pixels[i + 2] - b) > 5) throw new Error('Graph nodes must share the foreground color');
       count += 1;
+      sumY += y;
     }
-    if (!count) throw new Error(`Graph node ${community} did not paint`);
-    return { x: sumX / count * canvas.clientWidth / canvas.width, y: sumY / count * canvas.clientHeight / canvas.height };
-  });
+    if (!count) {
+      current = null;
+      continue;
+    }
+    if (!current) {
+      current = { sumX: 0, sumY: 0, count: 0 };
+      nodes.push(current);
+    }
+    current.sumX += x * count;
+    current.sumY += sumY;
+    current.count += count;
+  }
+  return nodes.map(({ sumX, sumY, count }) => ({
+    x: sumX / count * canvas.clientWidth / width,
+    y: sumY / count * canvas.clientHeight / height,
+  }));
 }
 
 const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke', server: { host: '127.0.0.1', port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
@@ -92,6 +110,7 @@ try {
       assert(size.x >= bounds.x && size.x + size.width <= bounds.x + bounds.width);
     }
     const still = await canvas.evaluate(graphFrame);
+    assert.equal((await canvas.evaluate(graphNodeCentres)).length, 3, 'All nodes must paint with a shared color');
     assert.equal(await canvas.evaluate(graphFrame, 12), still, 'Graph positions and fit changed at rest');
     await controls.getByRole('button', { name: 'Увеличить масштаб' }).press('Enter');
     assert.notEqual(await canvas.evaluate(graphFrame), still, 'Zoom must repaint the canvas');
@@ -100,16 +119,17 @@ try {
     if (width === 1440 && height === 844) {
       const before = await canvas.evaluate(graphNodeCentres);
       const box = await canvas.boundingBox();
-      await page.mouse.move(box.x + before[0].x, box.y + before[0].y);
+      const dragged = before[2];
+      await page.mouse.move(box.x + dragged.x, box.y + dragged.y);
       await page.mouse.down();
-      await page.mouse.move(box.x + before[0].x + 34, box.y + before[0].y + 20, { steps: 4 });
+      await page.mouse.move(box.x + dragged.x + 34, box.y + dragged.y + 20, { steps: 4 });
       await page.mouse.up();
       await network.getByRole('heading').hover();
       const draggedFrame = await canvas.evaluate(graphFrame);
       assert.equal(await canvas.evaluate(graphFrame, 12), draggedFrame, 'Drag restarted layout');
       const after = await canvas.evaluate(graphNodeCentres);
-      assert(Math.hypot(after[0].x - before[0].x, after[0].y - before[0].y) > 20, 'Dragged node must move');
-      for (const index of [1, 2]) {
+      assert(Math.hypot(after[2].x - dragged.x, after[2].y - dragged.y) > 20, 'Dragged node must move');
+      for (const index of [0, 1]) {
         assert(Math.hypot(after[index].x - before[index].x, after[index].y - before[index].y) <= 1.5, 'Drag must leave other nodes in place');
       }
     }
@@ -122,6 +142,7 @@ try {
     await search.press('Enter');
     const drawer = page.getByRole('dialog', { name: 'Друг из примера', exact: true });
     await drawer.getByText('24 общих друга').waitFor();
+    assert.equal(await drawer.getByText('Сообщество', { exact: true }).count(), 0);
     const close = drawer.getByRole('button', { name: 'Закрыть карточку' });
     const profileLink = drawer.getByRole('link', { name: 'Профиль в Facebook' });
     assert.equal((await close.boundingBox()).height, 48);

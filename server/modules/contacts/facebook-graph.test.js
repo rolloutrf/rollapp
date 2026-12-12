@@ -57,6 +57,7 @@ test("the imported snapshot can only be read by its original account", async (t)
   assert.deepEqual(await allowed.json(), { nodes, links, meta });
   assert.equal(queries[0], "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
   assert.match(queries[2], /to_jsonb\(node\)->>'photo_url' AS "photoUrl"/u);
+  assert.doesNotMatch(queries[2], /\bcommunity\b/u);
   assert.equal(queries.length, 5);
 
   snapshotPresent = false;

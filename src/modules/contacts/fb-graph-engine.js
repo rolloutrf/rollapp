@@ -45,46 +45,14 @@ function jitter(seed) {
 }
 
 function seedPositions(graphNodes) {
-  // Community-aware seeding: each detected community gets its own disc on a
-  // sunflower spiral sized by membership. Springs then tighten the local
-  // structure and bridge edges pull genuinely connected communities together,
-  // while unrelated communities never intermix (pure force separation cannot
-  // un-mix 490 overlapping communities once the simulation starts).
-  const rand = jitter(0x5eed);
-  const groups = new Map();
-  for (const node of graphNodes) {
-    const key = node.community == null ? `solo:${node.id}` : `c:${node.community}`;
-    let members = groups.get(key);
-    if (!members) {
-      members = [];
-      groups.set(key, members);
-    }
-    members.push(node);
-  }
-  const ordered = [...groups.values()].sort(
-    (a, b) => b.length - a.length || (a[0].id < b[0].id ? -1 : 1),
-  );
-  const GOLDEN_ANGLE = 2.399963229728653;
-  let previousRadius = 0;
-  ordered.forEach((members, index) => {
-    const groupRadius = 30 * Math.sqrt(members.length);
-    // Seed discs overlap heavily on a compact sunflower; the spring/repulsion
-    // pass relaxes overlaps into separated organic blobs (verified visually).
-    // A sqrt(index) or cumulative spiral either empties the centre into a ring
-    // or marches the discs ~100k px apart, which fit-to-view renders invisible.
-    const spiralRadius = index === 0 ? 0 : previousRadius + groupRadius + 34;
-    previousRadius = groupRadius;
-    const angle = index * GOLDEN_ANGLE;
-    const cx = Math.cos(angle) * spiralRadius;
-    const cy = Math.sin(angle) * spiralRadius;
-    for (const node of members) {
-      const localAngle = rand() * Math.PI * 2;
-      const localRadius = Math.sqrt(rand()) * groupRadius * 0.8;
-      node.x = cx + Math.cos(localAngle) * localRadius;
-      node.y = cy + Math.sin(localAngle) * localRadius;
-      node.vx = 0;
-      node.vy = 0;
-    }
+  // Spread the degree-ordered nodes in one even disc. Edge springs and
+  // repulsion then determine where each node sits in the finished graph.
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  graphNodes.forEach((node, index) => {
+    const radius = 17 * Math.sqrt(index);
+    const angle = index * goldenAngle;
+    node.x = Math.cos(angle) * radius;
+    node.y = Math.sin(angle) * radius;
   });
 }
 

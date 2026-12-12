@@ -15,7 +15,6 @@
 }
 
 .fb-graph__canvas-wrap {
-  --fb-graph-node-tone: 50%;
   position: relative;
   min-width: 0;
   block-size: clamp(17rem, 58svh, 44rem);
@@ -25,10 +24,6 @@
   background-color: var(--background);
   background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
   background-size: 1.25rem 1.25rem;
-}
-
-.dark .fb-graph__canvas-wrap {
-  --fb-graph-node-tone: 73%;
 }
 
 .fb-graph__canvas {

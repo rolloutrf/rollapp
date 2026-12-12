@@ -109,7 +109,6 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     let layerDetail = 1; // zoom level the layer was rendered at
     let layerStale = true;
     let paintedHighlight;
-    let paintedTone;
 
     // Photos can arrive after the first paint, without changing node positions.
     const photoImages = new Map();
@@ -145,9 +144,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       layer.width = Math.max(1, Math.ceil(spanX * layerScale));
       layer.height = Math.max(1, Math.ceil(spanY * layerScale));
       const edgeColor = cssVar("--muted-foreground");
-      const defaultNodeColor = cssVar("--foreground");
       const highlightSet = highlightRef.current;
-      const tone = cssVar("--fb-graph-node-tone");
       layerCtx.setTransform(layerScale, 0, 0, layerScale, 0, 0);
       layerCtx.translate(-layerOriginX, -layerOriginY);
       layerCtx.lineWidth = 1 / layerScale;
@@ -163,6 +160,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         layerCtx.lineTo(b.x, b.y);
         layerCtx.stroke();
       }
+      layerCtx.fillStyle = cssVar("--foreground");
       for (const node of current.nodes) {
         const dimmed = highlightSet && !highlightSet.has(node.id);
         if (node.photoUrl) {
@@ -192,9 +190,6 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
           }
         }
         layerCtx.globalAlpha = dimmed ? 0.18 : 0.88;
-        layerCtx.fillStyle = node.community == null
-          ? defaultNodeColor
-          : `oklch(${tone} 0.13 ${(node.community * 137.508 + 230) % 360})`;
         layerCtx.beginPath();
         layerCtx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
         layerCtx.fill();
@@ -202,7 +197,6 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       layerCtx.globalAlpha = 1;
       layerStale = false;
       paintedHighlight = highlightSet;
-      paintedTone = tone;
     };
 
     const draw = () => {
@@ -213,7 +207,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       const state = stateRef.current;
       if (!width || !height) return;
       if (layerStale || state.scale > layerDetail * 1.6
-        || paintedHighlight !== highlightRef.current || paintedTone !== cssVar("--fb-graph-node-tone")) renderLayer(graph);
+        || paintedHighlight !== highlightRef.current) renderLayer(graph);
 
       const { offset, scale, hover: hoverNode } = state;
       context.clearRect(0, 0, width, height);
@@ -247,7 +241,10 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     paintRef.current = scheduleDraw;
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
-    const themeObserver = new MutationObserver(scheduleDraw);
+    const themeObserver = new MutationObserver(() => {
+      layerStale = true;
+      scheduleDraw();
+    });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     resize();
 
@@ -405,7 +402,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   );
 }
 
-function ContactFbGraphDrawer({ participant, communitySize, open, onOpenChange, onAfterClose, returnFocus }) {
+function ContactFbGraphDrawer({ participant, open, onOpenChange, onAfterClose, returnFocus }) {
   if (!participant) return null;
   const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const mutualWords = { one: "общий друг", few: "общих друга", many: "общих друзей" };
@@ -428,18 +425,9 @@ function ContactFbGraphDrawer({ participant, communitySize, open, onOpenChange, 
           {participant.mutual != null && <p className="text-muted-foreground">{countLabel(participant.mutual, mutualWords)}</p>}
           <Card size="sm">
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3">
-                <div className="grid min-w-0 gap-1">
-                  <dt className="text-caption text-muted-foreground">Связей в графе</dt>
-                  <dd className="text-rollapp-body font-medium tabular-nums">{number.format(participant.degree ?? 0)}</dd>
-                </div>
-                <div className="grid min-w-0 gap-1">
-                  <dt className="text-caption text-muted-foreground">Сообщество</dt>
-                  <dd className="grid min-w-0 gap-1 tabular-nums">
-                    <span className="text-rollapp-body font-medium">{participant.community != null ? `№${number.format(participant.community)}` : "—"}</span>
-                    {communitySize > 0 && <span className="text-caption text-muted-foreground">{countLabel(communitySize, participantWords)}</span>}
-                  </dd>
-                </div>
+              <dl className="grid min-w-0 gap-1">
+                <dt className="text-caption text-muted-foreground">Связей в графе</dt>
+                <dd className="text-rollapp-body font-medium tabular-nums">{number.format(participant.degree ?? 0)}</dd>
               </dl>
             </CardContent>
           </Card>
@@ -494,7 +482,7 @@ export function ContactFbGraph({ active = true }) {
           if (!signal.aborted) setError("Не удалось построить граф");
         };
         worker.postMessage({
-          nodes: payload.nodes.map(({ id, degree, community }) => ({ id, degree, community })),
+          nodes: payload.nodes.map(({ id }) => ({ id })),
           links: payload.links,
         });
       })
@@ -520,14 +508,6 @@ export function ContactFbGraph({ active = true }) {
     }
     return ids;
   }, [data, matches, query]);
-  const communitySizes = useMemo(() => {
-    const sizes = new Map();
-    for (const node of data?.nodes || []) {
-      if (node.community != null) sizes.set(node.community, (sizes.get(node.community) || 0) + 1);
-    }
-    return sizes;
-  }, [data]);
-
   const openParticipant = (node, opener) => {
     drawerOpener.current = opener;
     setParticipant(node);
@@ -598,7 +578,6 @@ export function ContactFbGraph({ active = true }) {
       </Card>
       <ContactFbGraphDrawer
         participant={participant}
-        communitySize={communitySizes.get(participant?.community)}
         open={active && drawerOpen}
         onOpenChange={setDrawerOpen}
         onAfterClose={() => setParticipant(null)}
