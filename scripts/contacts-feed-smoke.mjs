@@ -55,23 +55,27 @@ try {
     console.log(`PASS ${width}×${height}: private Facebook network, owner permission and access revocation`);
   }
   for (const [width, height] of viewports) {
-    const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('request', (request) => { if (!request.url().startsWith(origin) && !request.url().startsWith('data:')) errors.push('Unexpected external request'); });
-    await page.addInitScript(() => {
-      window.cardTest = { copied: '', failCopy: false, shareMode: 'success', shares: [] };
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { async writeText(value) { if (window.cardTest.failCopy) throw Error('Denied'); window.cardTest.copied = value; } } });
-      Object.defineProperty(navigator, 'share', { configurable: true, value: async (value) => { window.cardTest.shares.push(value); if (window.cardTest.shareMode === 'cancel') throw new DOMException('Cancelled', 'AbortError'); } });
-      const encodeCanvas = HTMLCanvasElement.prototype.toDataURL;
-      HTMLCanvasElement.prototype.toDataURL = function (...args) {
-        if (window.cardTest.failQr) throw new Error('QR encoding failed');
-        return encodeCanvas.apply(this, args);
-      };
-    });
-    await page.route('**/api/**', (route) => { errors.push(`Unexpected API request: ${route.request().method()} ${new URL(route.request().url()).pathname}`); return route.abort(); });
-    await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.waitForFunction(() => document.querySelectorAll('.contact-card').length === 48);
+    const newContactsPage = async () => {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('request', (request) => { if (!request.url().startsWith(origin) && !request.url().startsWith('data:')) errors.push('Unexpected external request'); });
+      await page.addInitScript(() => {
+        window.cardTest = { copied: '', failCopy: false, shareMode: 'success', shares: [] };
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { async writeText(value) { if (window.cardTest.failCopy) throw Error('Denied'); window.cardTest.copied = value; } } });
+        Object.defineProperty(navigator, 'share', { configurable: true, value: async (value) => { window.cardTest.shares.push(value); if (window.cardTest.shareMode === 'cancel') throw new DOMException('Cancelled', 'AbortError'); } });
+        const encodeCanvas = HTMLCanvasElement.prototype.toDataURL;
+        HTMLCanvasElement.prototype.toDataURL = function (...args) {
+          if (window.cardTest.failQr) throw new Error('QR encoding failed');
+          return encodeCanvas.apply(this, args);
+        };
+      });
+      await page.route('**/api/**', (route) => { errors.push(`Unexpected API request: ${route.request().method()} ${new URL(route.request().url()).pathname}`); return route.abort(); });
+      await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await page.waitForFunction(() => document.querySelectorAll('.contact-card').length === 48);
+      return page;
+    };
+    let page = await newContactsPage();
     await page.getByText('Рядом · около 600 м', { exact: true }).waitFor();
     assert.equal(await page.locator('.contact-card').nth(1).getByText('Сейчас недоступно', { exact: true }).count(), 1);
     assert.equal(await page.getByRole('switch', { name: /^Определять мою геопозицию/ }).isChecked(), true);
@@ -293,8 +297,8 @@ try {
     await page.getByRole('button', { name: mobile ? 'Назад' : 'Закрыть', exact: true }).click();
     await menu.waitFor({ state: 'detached' });
     console.log(`PASS ${width}×${height}: card integration, local QR, private-field isolation, real downloads, clipboard retry, share/cancel, focus, 48px controls`);
-    await page.goto(`${origin}/__contacts-feed`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => document.querySelectorAll('.contact-card').length === 48);
+    await page.close();
+    page = await newContactsPage();
     await page.evaluate(() => { window.firstCard = document.querySelector('.contact-card'); window.feedTest.failNext = true; scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}); });
     await page.getByRole('button', { name: 'Попробовать снова', exact: true }).waitFor();
     assert.equal(await page.locator('.contact-card').count(), 48, 'Failed append must retain cards');
