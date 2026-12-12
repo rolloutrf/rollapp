@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Maximize, Minus, Plus, Search, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronRight, Maximize, Minus, Plus, Search, X } from "lucide-react";
 import { api } from "../runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button";
@@ -7,7 +7,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Item } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader,
@@ -554,8 +553,23 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   );
 }
 
-function ContactFbGraphDrawer({ participant, friends, open, onOpenChange, onAfterClose, returnFocus }) {
+function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, onOpenChange, onAfterClose, returnFocus }) {
   const friendsHeadingId = useId();
+  const headingRef = useRef(null);
+  const friendsRef = useRef(null);
+  const canGoBack = Boolean(onBack);
+  useLayoutEffect(() => {
+    const friendsSection = friendsRef.current;
+    if (!open || !entry || (!canGoBack && entry.returnTo == null)) return;
+    const viewport = friendsSection?.closest('[data-slot="scroll-area-viewport"]');
+    const previousRow = entry.returnTo == null ? null : friendsSection?.querySelector(
+      `[data-fb-friend-id="${CSS.escape(String(entry.returnTo))}"]`,
+    );
+    viewport?.scrollTo({ top: entry.scrollTop ?? 0, behavior: "instant" });
+    (previousRow || headingRef.current)?.focus({ preventScroll: true });
+  }, [open, entry, canGoBack]);
+
+  const participant = entry?.node;
   if (!participant) return null;
   const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const mutualWords = { one: "общий друг", few: "общих друга", many: "общих друзей" };
@@ -563,20 +577,26 @@ function ContactFbGraphDrawer({ participant, friends, open, onOpenChange, onAfte
     <Drawer mobileDrawer open={open} onOpenChange={onOpenChange} onAfterClose={onAfterClose}>
       <DrawerContent className="rollapp-body" finalFocus={returnFocus} data-fb-graph-drawer="">
         <DrawerSectionHeader
+          titleRef={headingRef}
           title={<span className="flex min-w-0 items-center gap-3">
             <Avatar size="lg" aria-hidden="true">
               {participant.photoUrl && <AvatarImage src={participant.photoUrl} alt="" referrerPolicy="no-referrer" />}
               <AvatarFallback>{initials}</AvatarFallback>
             </Avatar>
-            <span className="min-w-0 wrap-anywhere">{participant.name}</span>
+            <span className="line-clamp-2 min-w-0 wrap-anywhere" title={participant.name}>{participant.name}</span>
           </span>}
+          startAction={onBack && (
+            <Button type="button" variant="outline" size="icon" data-control-icon="" onClick={onBack} aria-label="Назад к предыдущему участнику" title="Назад">
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+          )}
           endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" />} aria-label="Закрыть карточку">
             <X aria-hidden="true" />
           </DrawerClose>}
         />
         <DrawerBody className={cn("grid gap-4", !participant.url && "fb-graph-drawer__body--without-footer")}>
           {participant.mutual != null && <p className="text-muted-foreground">{countLabel(participant.mutual, mutualWords)}</p>}
-          <section className="grid min-w-0 gap-2">
+          <section ref={friendsRef} className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 id={friendsHeadingId} className="font-heading text-xl font-semibold">Друзья в графе</h3>
               <span className="text-caption text-muted-foreground tabular-nums">{countLabel(friends.length, friendWords)}</span>
@@ -584,9 +604,23 @@ function ContactFbGraphDrawer({ participant, friends, open, onOpenChange, onAfte
             {friends.length ? (
               <ul aria-labelledby={friendsHeadingId} role="list" className="grid min-w-0 gap-2">
                 {friends.map((friend) => (
-                  <Item key={friend.id} render={<li />} size="xs" variant="muted">
-                    <span className="min-w-0 wrap-anywhere text-rollapp-body">{friend.name}</span>
-                  </Item>
+                  <li key={friend.id} className="min-w-0">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      className="h-auto min-h-12 w-full justify-between gap-2 px-3 py-2 text-left whitespace-normal"
+                      data-content-control=""
+                      data-fb-friend-id={friend.id}
+                      onClick={() => {
+                        const viewport = friendsRef.current?.closest('[data-slot="scroll-area-viewport"]');
+                        onSelectFriend(friend, viewport?.scrollTop ?? 0);
+                      }}
+                    >
+                      <span className="min-w-0 wrap-anywhere text-rollapp-body font-normal">{friend.name}</span>
+                      <ChevronRight aria-hidden="true" className="text-muted-foreground" />
+                    </Button>
+                  </li>
                 ))}
               </ul>
             ) : <p className="text-muted-foreground">У этого участника нет связей в графе.</p>}
@@ -617,8 +651,10 @@ export function ContactFbGraph({ active = true }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [participant, setParticipant] = useState(null);
+  const [trail, setTrail] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const entry = trail.at(-1);
+  const participant = entry?.node;
 
   useEffect(() => {
     if (!active || data || error) return undefined;
@@ -680,9 +716,18 @@ export function ContactFbGraph({ active = true }) {
   }, [data, friends, matches, query, selectedId]);
   const openParticipant = (node, opener) => {
     drawerOpener.current = opener;
-    setParticipant(node);
+    setTrail([{ node }]);
     setDrawerOpen(true);
   };
+
+  const selectFriend = (node, scrollTop) => {
+    setTrail((current) => [
+      ...current.slice(0, -1),
+      { ...current.at(-1), returnTo: node.id, scrollTop },
+      { node },
+    ]);
+  };
+  const returnToParticipant = () => setTrail((current) => current.slice(0, -1));
 
   return (
     <section aria-labelledby={titleId} data-not-typeset="">
@@ -747,11 +792,13 @@ export function ContactFbGraph({ active = true }) {
         </CardContent>
       </Card>
       <ContactFbGraphDrawer
-        participant={participant}
+        entry={entry}
         friends={friends}
+        onSelectFriend={selectFriend}
+        onBack={trail.length > 1 ? returnToParticipant : undefined}
         open={active && drawerOpen}
         onOpenChange={setDrawerOpen}
-        onAfterClose={() => setParticipant(null)}
+        onAfterClose={() => setTrail([])}
         returnFocus={drawerOpener}
       />
     </section>

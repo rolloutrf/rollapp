@@ -225,6 +225,38 @@ try {
       ['Другой участник', 'Третий участник'],
     );
     assert.equal(await drawer.getByText('Сообщество', { exact: true }).count(), 0);
+    const backName = 'Назад к предыдущему участнику';
+    assert.equal(await drawer.getByRole('button', { name: backName }).count(), 0);
+    const shell = page.locator('[data-fb-graph-drawer]');
+    const sourceUrl = page.url();
+    await shell.evaluate(element => { element.dataset.sameDrawer = 'true'; });
+    const friendRow = drawer.getByRole('button', { name: 'Другой участник', exact: true });
+    assert((await friendRow.boundingBox()).height >= 48, 'Friend rows need a 48px target');
+    if (width < 768) await friendRow.press('Enter');
+    else await friendRow.click();
+    const friendDrawer = page.getByRole('dialog', { name: 'Другой участник', exact: true });
+    const reverse = friendDrawer.getByRole('button', { name: 'Друг из примера', exact: true });
+    await reverse.waitFor();
+    assert.equal(await shell.getAttribute('data-same-drawer'), 'true');
+    assert.equal(page.url(), sourceUrl);
+    await page.waitForFunction(() => document.activeElement?.matches('[data-slot="drawer-title"]'));
+    assert.equal(await friendDrawer.getByRole('link', { name: 'Профиль в Facebook' }).count(), 0);
+    const back = friendDrawer.getByRole('button', { name: backName });
+    assert.deepEqual(await back.evaluate(element => {
+      const { width, height } = element.getBoundingClientRect();
+      const css = getComputedStyle(element);
+      return [width, height, css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius];
+    }), [48, 48, '24px', '24px', '24px', '24px']);
+    if (isNodeClickCheck) {
+      await reverse.click();
+      await drawer.getByRole('button', { name: backName }).click();
+      await reverse.waitFor();
+      assert(await reverse.evaluate(element => element === document.activeElement), 'Back must restore the previously selected row');
+    }
+    await back.click();
+    await friendRow.waitFor();
+    assert(await friendRow.evaluate(element => element === document.activeElement), 'Back must restore focus to the original friend');
+    assert.equal(await drawer.getByRole('button', { name: backName }).count(), 0);
     const close = drawer.getByRole('button', { name: 'Закрыть карточку' });
     const profileLink = drawer.getByRole('link', { name: 'Профиль в Facebook' });
     assert.equal((await close.boundingBox()).height, 48);
@@ -239,7 +271,10 @@ try {
     assert.equal(await page.evaluate(() => window.feedTest.graphRequests), width === 320 ? 2 : 1);
     await search.press('Enter');
     await drawer.waitFor();
+    await friendRow.click();
+    await friendDrawer.waitFor();
     await page.evaluate(() => window.feedTest.setGraphAccess(false));
+    await friendDrawer.waitFor({ state: 'detached' });
     await drawer.waitFor({ state: 'detached' });
     await friendNetwork.waitFor({ state: 'detached' });
     await canvas.waitFor({ state: 'detached' });
@@ -272,6 +307,19 @@ try {
       assert(await scrollBody.evaluate(element => element.scrollTop > 0 && element.scrollWidth === element.clientWidth));
       assert.equal((await close.boundingBox()).y, closeBefore.y, 'Scrolling friends must leave the drawer header in place');
       assert.equal(await page.evaluate(() => window.scrollY), pageScroll, 'Only the drawer body should scroll');
+      const lastFriend = friendRows.last().getByRole('button');
+      const lastFriendName = await lastFriend.textContent();
+      const previousScroll = await scrollBody.evaluate(element => element.scrollTop);
+      await lastFriend.press('Enter');
+      const lastFriendDrawer = page.getByRole('dialog', { name: lastFriendName, exact: true });
+      await lastFriendDrawer.getByRole('button', { name: 'Участник с длинным списком', exact: true }).waitFor();
+      const nextBody = lastFriendDrawer.locator('[data-slot="scroll-area-viewport"]');
+      assert.equal(await nextBody.evaluate(element => element.scrollTop), 0);
+      assert(await nextBody.evaluate(element => element.clientHeight >= 48), 'Long participant names must leave room for navigation');
+      await lastFriendDrawer.getByRole('button', { name: backName }).click();
+      await lastFriend.waitFor();
+      assert(Math.abs(await scrollBody.evaluate(element => element.scrollTop) - previousScroll) <= 1, 'Back must restore a deep position in the friend list');
+      assert(await lastFriend.evaluate(element => element === document.activeElement), 'Back must focus the last opened friend');
       await close.click();
       await longDrawer.waitFor({ state: 'hidden' });
       await search.fill('без связей');
@@ -282,7 +330,7 @@ try {
     }
     assert.deepEqual(apiRequests, []);
     await page.close();
-    console.log(`PASS ${width}×${height}: private Facebook network, bounded pan, zoom, direct friends, drawer focus and access revocation`);
+    console.log(`PASS ${width}×${height}: private Facebook network, bounded pan, zoom, friend navigation, drawer focus and access revocation`);
   }
   for (const [width, height] of viewports) {
     const errors = [];
