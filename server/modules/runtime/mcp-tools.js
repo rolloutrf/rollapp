@@ -50,7 +50,7 @@ export function createRollappMcp(api, { allowWrite = false, access = "legacy" } 
     });
   }
 
-  tool("get_service_status", "Проверить доступность API Rollapp и его подключение к базе. Через HTTP требуется ключ.", z.strictObject({}),
+  tool("get_service_status", "Проверить доступность API Rollapp и его подключение к базе. Через HTTP требуется авторизация.", z.strictObject({}),
     async (_input, call) => {
       const { ok, service, version } = await call("/api/healthz", { authenticated: false });
       if (ok !== true || service !== "rollapp") throw new RollappApiError("Ответ проверки здоровья Rollapp некорректен.");

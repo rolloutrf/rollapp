@@ -5,6 +5,9 @@ struct NativeMcpKeysScreen: View {
     let accountID: String
     @EnvironmentObject private var store: RollappStore
 
+    @State private var useLink = true
+    private var serverURL: String { NativeMcpSetup.bundled?.rollappMcpUrl ?? "https://xn--80avakiab.xn--p1ai/mcp" }
+
     @State private var keys: [KeySummary]?
     @State private var loadError: String?
     @State private var actionError: String?
@@ -24,6 +27,8 @@ struct NativeMcpKeysScreen: View {
         let id: String
         let scope: String?
         let access: String?
+        let clientHost: String?
+        var revokeLabel: String { clientHost.map { "Отключить " + $0 } ?? "Отозвать ключ …" + shortID }
 
         var accessLabel: String {
             switch access {
@@ -85,7 +90,7 @@ struct NativeMcpKeysScreen: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            NativeProfileSectionSurface(title: "Ключи MCP", identifier: "native-profile-mcp",
+            NativeProfileSectionSurface(title: "Подключения MCP", identifier: "native-profile-mcp",
                                         busy: operation != nil, showsFooter: hasAccess) {
                 if hasAccess {
                     content
@@ -93,13 +98,16 @@ struct NativeMcpKeysScreen: View {
                     Text("Войдите в Rollapp ещё раз.").font(RollappStyle.font(18))
                 }
             } footer: {
-                Button(issued != nil ? "Готово" : operation == .issue ? "Создаём ключ…" : "Создать ключ") {
-                    if issued == nil { issue() }
+                Button(useLink ? "Скопировать ссылку" : issued != nil ? "Готово" : operation == .issue ? "Создаём ключ…" : "Создать ключ") {
+                    if useLink {
+                        UIPasteboard.general.string = serverURL
+                        copied = "Ссылка скопирована"
+                    } else if issued == nil { issue() }
                     else { clearIssued() }
                 }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     .disabled(keys == nil || busy)
-                    .accessibilityIdentifier("native-mcp-create")
+                    .accessibilityIdentifier(useLink ? "native-mcp-copy-url" : "native-mcp-create")
             }
             .onChange(of: issued?.summary.id) { _, id in
                 if let id { scroll.scrollTo("issued-" + id, anchor: .top) }
@@ -119,13 +127,13 @@ struct NativeMcpKeysScreen: View {
         .onDisappear {
             clearIssued()
         }
-        .alert("Отозвать ключ MCP?", isPresented: Binding(get: { confirmation != nil }, set: {
+        .alert(confirmation?.clientHost == nil ? "Отозвать ключ MCP?" : "Отключить приложение?", isPresented: Binding(get: { confirmation != nil }, set: {
             if !$0 { confirmation = nil }
         }), presenting: confirmation) { key in
             Button("Отмена", role: .cancel) {}
-            Button("Отозвать ключ …" + key.shortID, role: .destructive) { revoke(key) }
+            Button(key.revokeLabel, role: .destructive) { revoke(key) }
         } message: { key in
-            Text("Клиенты с ключом …\(key.shortID) потеряют доступ.")
+            Text(key.clientHost.map { $0 + " потеряет доступ к Rollapp." } ?? "Клиенты с ключом …\(key.shortID) потеряют доступ.")
         }
     }
 
@@ -133,17 +141,33 @@ struct NativeMcpKeysScreen: View {
         VStack(alignment: .leading, spacing: 16) {
             if let keys {
                 if issued == nil {
-                    Text("Создайте ключ на 30 дней для своего ИИ-клиента. Он сможет читать задачи, заметки, календарь и вишлист.")
-                    writeScope
-                    Toggle(isOn: $allSections) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Все разделы").font(RollappStyle.font(16, weight: 600))
-                            Text("Также откроет личные документы, контакты, переписку, обучение, здоровье, оповещения и просмотр финансов.")
-                                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                        }
+                    Picker("Способ подключения", selection: $useLink) {
+                        Text("По ссылке").tag(true)
+                        Text("По ключу").tag(false)
                     }
+                    .pickerStyle(.segmented)
                     .disabled(busy)
-                    .accessibilityIdentifier("native-mcp-all")
+                    .onChange(of: useLink) { _, _ in
+                        copied = ""
+                        actionError = nil
+                    }
+                    if useLink {
+                        Text(verbatim: serverURL).textSelection(.enabled).font(RollappStyle.font(15))
+                        Text("Добавьте сервер MCP в клиенте, вставьте ссылку и выберите OAuth. Войдите в Rollapp и подтвердите доступ.")
+                        if !copied.isEmpty { Text(copied).foregroundStyle(RollappStyle.muted) }
+                    } else {
+                        Text("Создайте ключ на 30 дней для своего ИИ-клиента. Он сможет читать задачи, заметки, календарь и вишлист.")
+                        writeScope
+                        Toggle(isOn: $allSections) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Все разделы").font(RollappStyle.font(16, weight: 600))
+                                Text("Также откроет личные документы, контакты, переписку, обучение, здоровье, оповещения и просмотр финансов.")
+                                    .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                            }
+                        }
+                        .disabled(busy)
+                        .accessibilityIdentifier("native-mcp-all")
+                    }
                 }
                 if let actionError {
                     Text(actionError).foregroundStyle(.red).accessibilityIdentifier("native-mcp-action-error")
@@ -161,7 +185,7 @@ struct NativeMcpKeysScreen: View {
                 .buttonStyle(RollappPageActionStyle())
                 .accessibilityIdentifier("native-mcp-retry")
             } else {
-                ProgressView("Загружаем ключи…")
+                ProgressView("Загружаем подключения…")
             }
         }
         .font(RollappStyle.font(18))
@@ -194,7 +218,7 @@ struct NativeMcpKeysScreen: View {
             Text("Ключ готов · " + key.summary.scopeLabel).font(RollappStyle.font(18, weight: 600))
             Text("В настройках MCP добавьте сервер Rollapp и выберите Streamable HTTP.")
             let setup = NativeMcpSetup.bundled
-            let address = setup?.rollappMcpUrl ?? "https://xn--80avakiab.xn--p1ai/mcp"
+            let address = serverURL
             Text("1. Адрес сервера").font(RollappStyle.font(16, weight: 600))
             Text(verbatim: address).textSelection(.enabled).font(RollappStyle.font(15))
             Button("Скопировать адрес") {
@@ -242,13 +266,13 @@ struct NativeMcpKeysScreen: View {
     @ViewBuilder
     private func keyList(_ keys: [KeySummary]) -> some View {
         if keys.isEmpty {
-            Text("Активных ключей пока нет.").foregroundStyle(RollappStyle.muted)
+            Text("Активных подключений пока нет.").foregroundStyle(RollappStyle.muted)
         } else {
             VStack(alignment: .leading, spacing: RollappStyle.gap) {
                 ForEach(keys) { key in
                     HStack(spacing: RollappStyle.gap) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Ключ …" + key.shortID).font(RollappStyle.font(18, weight: 500))
+                            Text(key.clientHost.map { $0 + " · OAuth" } ?? "Ключ …" + key.shortID).font(RollappStyle.font(18, weight: 500))
                             Text(key.accessLabel).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                             Text("\(key.scopeLabel) · до \(key.expiryLabel)")
                                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
@@ -264,7 +288,7 @@ struct NativeMcpKeysScreen: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(busy)
-                            .accessibilityLabel("Отозвать ключ …" + key.shortID)
+                            .accessibilityLabel(key.revokeLabel)
                             .accessibilityIdentifier("native-mcp-revoke-" + key.shortID)
                         }
                     }
@@ -274,7 +298,7 @@ struct NativeMcpKeysScreen: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Активные ключи")
+            .accessibilityLabel("Активные подключения")
         }
     }
 

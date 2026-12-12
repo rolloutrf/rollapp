@@ -1321,7 +1321,7 @@ struct NativeProfileSettingsPresentation: View {
                         } label: { settingsRow("OpenRouter") }
                         NavigationLink {
                             NativeMcpKeysScreen(accountID: account.id)
-                        } label: { settingsRow("Ключи MCP") }
+                        } label: { settingsRow("Подключения MCP") }
                         NavigationLink {
                             NativeYandexSettings(accountID: account.id, profileChanged: personalDraft?.changed == true)
                         } label: { settingsRow("Yandex ID") }

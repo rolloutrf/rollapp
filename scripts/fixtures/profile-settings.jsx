@@ -57,6 +57,9 @@ invites.push({
   createdAt: "2026-11-02T12:00:00.000Z", expiresAt: "2026-11-12T12:00:00.000Z",
 });
 let mcpKeys = [];
+window.addMcpOAuthConnection = () => {
+  mcpKeys.unshift({ id: "c".repeat(64), clientHost: "chatgpt.com", scope: "read", access: "workspace", expiresAt: "2030-01-01T00:00:00Z" });
+};
 let diskSync = { connected: true, hasNotes: true, enabled: false, pending: false, running: false, lastCompletedAt: null, error: null };
 window.completeDiskSync = () => {
   diskSync = { ...diskSync, pending: false, running: false, lastCompletedAt: "2026-11-13T22:00:00Z" };

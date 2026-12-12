@@ -95,7 +95,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "^/(mcp(/commerce)?|\\.well-known/oauth-(protected-resource/mcp/commerce|authorization-server)|oauth/commerce/(token|revoke))($|[?])": {
+      "^/(mcp(/commerce)?|\\.well-known/oauth-(protected-resource(/mcp(/commerce)?)?|authorization-server(/oauth/mcp)?)|oauth/commerce/(token|revoke)|oauth/mcp/(register|token|revoke|\\.well-known/oauth-authorization-server))($|[?])": {
         target: `http://127.0.0.1:${backendPort}`,
         changeOrigin: false,
       },

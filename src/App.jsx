@@ -15,6 +15,7 @@ import { AppShell } from "./modules/shell/app-shell.jsx";
 import { useState, useEffect } from "react";
 import { WishesPage } from "./modules/wishlist/wishes-page.jsx";
 import { WishModal } from "./modules/wishlist/wish-editor.jsx";
+import { McpConsent } from "./modules/auth/mcp-consent.jsx";
 import { CommerceConsent } from "./modules/auth/commerce-consent.jsx";
 import { StorePage } from "./modules/checkout/store-page.jsx";
 import { BusinessMarketplacePage } from "@/modules/catalog-marketplace/business-marketplace-page.jsx";
@@ -262,7 +263,7 @@ export default function App({ application = null }) {
     telegram: Boolean(window.Telegram?.WebApp?.initData),
   });
   const linkingResult = pathname === "/login" && new URLSearchParams(search).get("auth_success") === "YANDEX_LINKED";
-  const standaloneAuth = linkingResult || matchPath("/oauth/commerce/authorize", pathname);
+  const standaloneAuth = linkingResult || matchPath("/oauth/commerce/authorize", pathname) || matchPath("/oauth/mcp/authorize", pathname);
   if (redirect) return <ApplicationRedirect to={redirect} />;
   return (
     <ToastProvider>
@@ -278,6 +279,7 @@ export default function App({ application = null }) {
             {!application && <>
               <Route path="/" element={<RootRoute />} />
               <Route path="/login" element={<AuthPage />} />
+              <Route path="/oauth/mcp/authorize" element={<McpConsent />} />
               <Route path="/oauth/commerce/authorize" element={<CommerceConsent />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<AuthPage recovery="forgot" />} />

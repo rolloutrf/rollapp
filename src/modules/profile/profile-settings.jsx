@@ -190,7 +190,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     ...(user.canInvite ? [{ id: "invites", title: "Инвайты" }] : []),
     ...(user.canViewTelegramWaitlist ? [{ id: "telegram-waitlist", title: "Заявки из Telegram" }] : []),
     { id: "openrouter", title: "OpenRouter" },
-    { id: "mcp", title: "Ключи MCP" },
+    { id: "mcp", title: "Подключения MCP" },
     { id: "yandex", title: "Yandex ID" },
     ...(isCommerceFeatureEnabled(user, "finance") ? [{ id: "rolls", title: "Финансы" }] : []),
     ...(isCommerceFeatureEnabled(user, "certificates") ? [{ id: "gift-cards", title: "Подарочные карты" }] : []),

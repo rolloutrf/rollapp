@@ -246,7 +246,7 @@ async function checkProfileSettings() {
     const mobile = width < 768;
     await menu.waitFor();
     assert.deepEqual((await menu.getByRole("button").allTextContents()).map(text => text.trim()), [
-      "Аккаунты", "Приложение iPhone", "Персональная информация", "Разделы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Ключи MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
+      "Аккаунты", "Приложение iPhone", "Персональная информация", "Разделы", "Настроение", "Визитка и QR-код", "Внешние вишлисты", "Инвайты", "OpenRouter", "Подключения MCP", "Yandex ID", "Финансы", "Подарочные карты", "Заказы",
     ]);
     assert.equal(await menu.locator("[aria-expanded]").count(), 0);
     const photoBox = await photo.boundingBox();
@@ -1017,18 +1017,30 @@ async function checkProfileSettings() {
     await page.goto(`${origin}/__profile-settings?state=mcp`);
     const shortMobile = width === 390 && height === 400;
     if (shortMobile) await page.evaluate(() => { window.rejectMcpKeyList = true; });
-    await button("Ключи MCP").click();
-    const keys = page.getByRole("region", { name: "Ключи доступа MCP" });
+    await button("Подключения MCP").click();
+    const keys = page.getByRole("region", { name: "Подключения MCP" });
     const writeScope = keys.getByRole("switch", { name: "Разрешить запись" });
+    const copyLink = button("Скопировать ссылку");
     const createKey = button("Создать ключ");
     const secret = keys.getByLabel("2. Ключ для поля Bearer token");
     if (shortMobile) {
       await keys.getByRole("alert").getByText("Ключи временно недоступны").waitFor();
-      assert(await createKey.isDisabled());
+      assert(await copyLink.isDisabled());
       await button("Повторить").click();
     }
+    await keys.getByText("Активных подключений пока нет.").waitFor();
+    assert.equal(await keys.getByRole("tab", { name: "По ссылке" }).getAttribute("aria-selected"), "true");
+    assert.equal(await keys.getByLabel("Ссылка для ChatGPT и других клиентов").inputValue(), rollappMcpUrl);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.copiedMcpKey = text; } } });
+    });
+    await copyLink.press("Enter");
+    await keys.getByText("Ссылка скопирована").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedMcpKey), rollappMcpUrl);
+    assert.deepEqual(await page.evaluate(() => window.mcpKeyRequests), []);
+    await page.screenshot({ path: `/tmp/rollapp-profile-oauth-${width}x${height}.png` });
+    await keys.getByRole("tab", { name: "По ключу" }).press("Space");
     await createKey.waitFor();
-    await keys.getByText("Активных ключей пока нет.").waitFor();
     assert.equal(await writeScope.getAttribute("aria-checked"), "false");
     const footer = createKey.locator("xpath=ancestor::*[@data-control-bar][1]");
     assert.equal(await footer.getAttribute("data-native-form-actions") !== null, mobile);
@@ -1147,7 +1159,12 @@ async function checkProfileSettings() {
     }
     await back.click();
     await menu.waitFor();
-    await button("Ключи MCP").click();
+    await page.evaluate(() => { window.addMcpOAuthConnection(); });
+    await button("Подключения MCP").click();
+    const disconnect = button("Отключить chatgpt.com");
+    await disconnect.click();
+    await page.getByRole("alertdialog", { name: "Отключить приложение?" }).getByRole("button", { name: "Отключить chatgpt.com" }).click();
+    await disconnect.waitFor({ state: "detached" });
     const revoke = button("Отозвать ключ …00000001");
     await revoke.waitFor();
     assert.equal(await secret.count(), 0);

@@ -13,7 +13,7 @@ const needOfferParticipant = `(t.business_id=$1 OR EXISTS (SELECT 1 FROM reward_
 
 // A reviewed inventory: never infer ownership from table names or automatically
 // follow references into another account. Credentials and operational caches
-// are intentionally absent, including sessions and MCP key hashes with their access levels.
+// are intentionally absent, including browser sessions, MCP key hashes, one-use OAuth codes and MCP OAuth grants (client host, rights and token hashes).
 // Each relationship checks its owning endpoint(s).
 const sources = [
   // enabled_spheres also contains the owner's commerce visibility preferences.

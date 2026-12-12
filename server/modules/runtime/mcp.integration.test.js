@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import express from "express";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { auth, Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { productionRollsDatabase } from "../../../scripts/rolls-database.mjs";
 import { initializeRuntimeDatabase } from "./database-startup.js";
 import { createRollappMcpHttp } from "./mcp-http.js";
@@ -45,7 +45,7 @@ test("production MCP grants, data round trips, owner isolation, revocation and r
     }
     const app = express();
     app.use(express.json({ limit: "256kb" }));
-    const mcp = createRollappMcpHttp({ query, trustedOrigins: new Set() });
+    const mcp = createRollappMcpHttp({ query, trustedOrigins: new Set(), oauthSecret: randomUUID() });
     app.use("/api", async (req, res, next) => {
       const hashes = mcp.internalSessionHashes(req);
       const id = hashes ? (await query("SELECT user_id FROM sessions WHERE token_hash=ANY($1::text[]) AND expires_at>now()", [hashes])).rows[0]?.user_id
@@ -90,6 +90,7 @@ test("production MCP grants, data round trips, owner isolation, revocation and r
         },
       };
     }
+    await exerciseOAuth(origin, accounts, clients);
     const owner = await connect(accounts[0], "write");
     const viewer = await connect(accounts[1], "read");
     const { note } = await owner.call("create_note", { title: "Тест MCP", content: "Текст **заметки**" });
@@ -173,3 +174,115 @@ test("production MCP grants, data round trips, owner isolation, revocation and r
     }
   }
 });
+
+async function exerciseOAuth(origin, [owner, other], clients) {
+  const resource = "https://xn--80avakiab.xn--p1ai/mcp";
+  const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const unauthenticated = await fetch(origin + "/mcp");
+  assert.equal(unauthenticated.status, 401);
+  const metadata = new URL(unauthenticated.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1]);
+  assert.equal(metadata.pathname, "/.well-known/oauth-protected-resource/mcp");
+  // Exercise the real SDK's issuer, registration, PKCE and token exchange
+  // against the server bound to the rollback-only PostgreSQL connection.
+  const fetchFn = (url, init) => {
+    const target = new URL(url);
+    assert.equal(target.origin, metadata.origin);
+    return fetch(origin + target.pathname + target.search, init);
+  };
+  const submit = (search, allow, userId = owner, write = true) => fetch(origin + "/api/mcp/oauth/authorize", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Test-Owner": userId },
+    body: JSON.stringify({ accountId: owner, search, allow, write, all: false }),
+  });
+  const form = async (endpoint, fields) => fetch(origin + "/oauth/mcp/" + endpoint, {
+    method: "POST", body: new URLSearchParams(fields),
+  });
+  const context = {};
+  const provider = {
+    redirectUrl: redirect, state: () => "sample-state",
+    clientMetadata: { redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"], token_endpoint_auth_method: "none", client_name: "Rollapp SDK verification" },
+    clientInformation: () => context.client, saveClientInformation: data => { context.client = data; },
+    tokens: () => context.tokens, saveTokens: data => { context.tokens = data; },
+    codeVerifier: () => context.verifier, saveCodeVerifier: value => { context.verifier = value; },
+    redirectToAuthorization: url => { context.redirect = url; },
+    discoveryState: () => context.discovery, saveDiscoveryState: data => { context.discovery = data; },
+  };
+  const options = { serverUrl: resource, fetchFn, resourceMetadataUrl: metadata };
+  assert.equal(await auth(provider, options), "REDIRECT");
+  const { search } = context.redirect;
+  assert.equal(context.redirect.pathname, "/oauth/mcp/authorize");
+  assert.equal(context.redirect.searchParams.get("resource"), resource);
+  assert.equal((await submit(search, true, other)).status, 400);
+  const deny = new URL((await (await submit(search, false)).json()).redirect);
+  assert.equal(deny.searchParams.get("error"), "access_denied");
+  assert(!deny.searchParams.has("code"));
+  assert.equal(deny.searchParams.get("state"), "sample-state");
+  const callback = new URL((await (await submit(search, true)).json()).redirect);
+  assert.equal(callback.origin + callback.pathname, redirect);
+  assert.equal(callback.searchParams.get("state"), "sample-state");
+  const authorizationCode = callback.searchParams.get("code");
+  const iss = callback.searchParams.get("iss");
+  assert.equal(iss, metadata.origin + "/oauth/mcp");
+  const base = { resource, client_id: context.client.client_id };
+  const exchange = { ...base, redirect_uri: redirect, code: authorizationCode, grant_type: "authorization_code", code_verifier: context.verifier };
+  assert.equal((await form("token", { ...exchange, code_verifier: "v".repeat(43) })).status, 400);
+  assert.equal((await form("token", { ...exchange, resource: resource + "/commerce" })).status, 400);
+  assert.equal(await auth(provider, { ...options, authorizationCode, iss }), "AUTHORIZED");
+  assert.equal((await form("token", exchange)).status, 400);
+  const headers = token => ({ Authorization: "Bearer " + token });
+  const status = async token => (await fetch(origin + "/mcp", { headers: headers(token) })).status;
+  const { access_token: first, refresh_token: refresh } = context.tokens;
+  assert(first && refresh);
+  assert.equal(await status(refresh), 401);
+  assert.equal(await status(first.replace(".workspace.", ".all.")), 401);
+  assert.equal((await fetch(origin + "/mcp", { headers: { "X-API-Key": first } })).status, 401);
+  assert.equal((await fetch(origin + "/api/mcp/tokens", { headers: headers(first) })).status, 401);
+  const list = async user => (await (await fetch(origin + "/api/mcp/tokens", { headers: { "X-Test-Owner": user } })).json()).keys;
+  const [connection] = await list(owner);
+  assert.equal(connection.clientHost, "chatgpt.com");
+  assert.equal(connection.scope, "write");
+  assert.deepEqual(await list(other), []);
+  const revoke = user => fetch(origin + "/api/mcp/tokens/" + connection.id, { method: "DELETE", headers: { "X-Test-Owner": user } });
+  await revoke(other);
+  const sdk = async token => {
+    const client = new Client({ name: "connected-oauth", version: "1" });
+    clients.push(client);
+    await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp"), { requestInit: { headers: headers(token) } }));
+    return client;
+  };
+  const writer = await sdk(first);
+  const tools = (await writer.listTools()).tools.map(tool => tool.name);
+  assert(tools.includes("create_note") && !tools.includes("get_wallet"));
+  const created = await writer.callTool({ name: "create_note", arguments: { title: "OAuth", content: "Только в транзакции" } });
+  assert(!created.isError);
+  const rotate = token => form("token", { ...base, grant_type: "refresh_token", refresh_token: token });
+  const updated = await (await rotate(refresh)).json();
+  assert(updated.access_token && updated.refresh_token && updated.refresh_token !== refresh);
+  assert.equal(await status(first), 401);
+  const reader = await sdk(updated.access_token);
+  const read = await reader.callTool({ name: "get_note", arguments: { noteId: created.structuredContent.note.id } });
+  assert.equal(read.structuredContent.note.content, "Только в транзакции");
+  assert.equal((await list(owner))[0].id, connection.id);
+  await revoke(owner);
+  assert.equal(await status(updated.access_token), 401);
+  assert.equal((await rotate(updated.refresh_token)).status, 400);
+  const next = new URL((await (await submit(search, true)).json()).redirect);
+  const another = await (await form("token", { ...exchange, code: next.searchParams.get("code") })).json();
+  const rotated = await (await rotate(another.refresh_token)).json();
+  assert(rotated.access_token);
+  assert.equal((await rotate(another.refresh_token)).status, 400);
+  assert.equal(await status(rotated.access_token), 401);
+
+  const readOnly = new URL((await (await submit(search, true, owner, false)).json()).redirect);
+  const grant = await (await form("token", { ...exchange, code: readOnly.searchParams.get("code") })).json();
+  const readClient = await sdk(grant.access_token);
+  const names = (await readClient.listTools()).tools.map(tool => tool.name);
+  assert(names.includes("get_note") && !names.includes("create_note"));
+  const stranger = await (await fetch(origin + "/oauth/mcp/register", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redirect_uris: [redirect] }) })).json();
+  assert.equal((await form("revoke", { client_id: stranger.client_id, token: grant.access_token })).status, 200);
+  assert.equal((await list(owner)).length, 1);
+  assert.equal((await form("revoke", { ...base, token: grant.refresh_token })).status, 200);
+  assert.equal(await status(grant.access_token), 401);
+  assert.deepEqual(await list(owner), []);
+}

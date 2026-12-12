@@ -13,6 +13,7 @@
 | `/:username`, `/:username/:space`, `/:username/lists/:listId`, `/:username/wishes/:wishId` | 03 профиль, 15 вишлист, 04 категории, 05 карточка и детали, 14 доступ, 17 подписки |
 | `/s/:token`, `/s/:token/wishes/:wishId` | 14 доступ, 03 профиль, 15 вишлист, 05 детали |
 | `/app/wishes/catalog`, `/app/wishes/catalog/item/:itemId` | 16 каталог и бренды, 05 детали, 13 предложения, 15 добавление, 12 награды |
+| `/oauth/mcp/authorize` | 01 вход, подтверждение личного доступа MCP и возврат в клиент |
 | `/oauth/commerce/authorize` | 01 согласие на доступ Алисы к магазину |
 | `/app/store`, `/app/store?checkout=…` | 16 магазин, 05 карточка, 09 чекаут, 06 ПВЗ, 08 платежи |
 | `/app/orders` | 03 вход из профиля, 10 история заказов, 09 возвраты и действия |
@@ -50,6 +51,7 @@
 | `/api/catalog/**`, `/api/vehicle-catalog/**`, `GET /api/business-marketplace/:sphere/:kind` | 16 каталог, транспорт и бизнес-выдача. 15 и 12 участвуют в добавлении желания |
 | `POST /api/metadata`, `/api/uploads/images/**`, `GET /api/media/:id` | 28 импорт, хранение и выдача медиа |
 | `/api/delivery/cdek/**` | 06 поиск и выбранный ПВЗ |
+| `/mcp`, `/oauth/mcp/**`, `/api/mcp/**` | 30 [личный MCP](../mcp.md), 01 выдача и обновление доступа, 03 управление подключениями |
 | `/mcp/commerce`, `/oauth/commerce/token`, `/oauth/commerce/revoke`, `/api/commerce/**` | 30 транспорт [MCP Commerce](../mcp-commerce.md), 01 права, 16 товары, 09 оформление, статус и отмена |
 | `GET /api/rolls`, `/api/rolls/recipients/**`, `/api/rolls/transfers/**` | 08 баланс и перевод. 10 лента операций в ответе кошелька |
 | `/api/rolls/stars/**`, `/api/rolls/ton/**`, `/api/ton-connect/**`, `GET /tonconnect-manifest.json`, `/api/telegram/star-invoices/**` | 08 внешние платёжные адаптеры, подтверждение и worker |

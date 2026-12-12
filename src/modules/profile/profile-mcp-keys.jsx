@@ -6,10 +6,12 @@ import { EditorDeleteAction } from "@/components/editor-delete-action";
 import { DrawerBody, DrawerFooter } from "@/components/form-surface";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { McpPermissions } from "../auth/mcp-permissions.jsx";
 import { mcpSetupBundle, rollappMcpUrl } from "../../../shared/modules/profile/mcp-setup.js";
 
 const scopeLabels = { read: "Только чтение", write: "Чтение и запись" };
@@ -105,6 +107,8 @@ function ConnectionSteps({ issued }) {
 }
 
 export function ProfileMcpKeys({ onBusyChange }) {
+  const [mode, setMode] = useState("oauth");
+  const [linkFeedback, setLinkFeedback] = useState("");
   const [keys, setKeys] = useState(null);
   const [reload, setReload] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -129,6 +133,15 @@ export function ProfileMcpKeys({ onBusyChange }) {
   const issueKey = async (event) => {
     event.preventDefault();
     if (!keys || busy) return;
+    if (mode === "oauth") {
+      try {
+        await navigator.clipboard.writeText(rollappMcpUrl);
+        setLinkFeedback("Ссылка скопирована");
+      } catch {
+        setLinkFeedback("Выделите ссылку и скопируйте вручную.");
+      }
+      return;
+    }
     if (issuedKey) {
       setIssuedKey(null);
       submit.current.focus();
@@ -160,46 +173,49 @@ export function ProfileMcpKeys({ onBusyChange }) {
 
   return <form onSubmit={issueKey} className="flex min-h-0 flex-1 flex-col">
     <DrawerBody>
-      <section aria-label="Ключи доступа MCP" className="rollapp-body grid min-w-0 gap-4">
+      <section aria-label="Подключения MCP" className="rollapp-body grid min-w-0 gap-4">
         {!keys && (loadError
           ? <div className="grid gap-2" role="alert">
             <p className="text-destructive">{loadError}</p>
             <Button type="button" variant="outline" onClick={() => { setLoadError(""); setReload(reload + 1); }}>Повторить</Button>
           </div>
-          : <div className="flex items-center gap-2" role="status"><Spinner />Загружаем ключи…</div>)}
+          : <div className="flex items-center gap-2" role="status"><Spinner />Загружаем подключения…</div>)}
         {keys && <>
-          {issuedKey ? <ConnectionSteps issued={issuedKey} /> : <>
-            <p>Создайте ключ на 30 дней для своего ИИ-клиента. Он сможет читать задачи, заметки, календарь и вишлист.</p>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="mcp-allow-write">Разрешить запись</FieldLabel>
-                <FieldDescription id="mcp-write-description">Клиент сможет создавать и изменять записи.</FieldDescription>
-              </FieldContent>
-              <Switch id="mcp-allow-write" aria-describedby="mcp-write-description" checked={allowWrite}
-                disabled={busy} onCheckedChange={setAllowWrite} />
-            </Field>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="mcp-all">Все разделы</FieldLabel>
-                <FieldDescription id="mcp-all-description">Также откроет личные документы, контакты, переписку, обучение, здоровье, оповещения и просмотр финансов.</FieldDescription>
-              </FieldContent>
-              <Switch id="mcp-all" aria-describedby="mcp-all-description" checked={allSections}
-                disabled={busy} onCheckedChange={setAllSections} />
-            </Field>
-            {issueError && <p role="alert" className="text-destructive">{issueError}</p>}
-          </>}
-          {keys.length ? <ul aria-label="Активные ключи" className="grid gap-2">
-            {keys.map(({ id, scope, access, expiresAt }) => <li key={id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border p-3">
+          {issuedKey ? <ConnectionSteps issued={issuedKey} /> : <Tabs className="min-w-0 gap-4" value={mode}
+            onValueChange={value => { setMode(value); setLinkFeedback(""); }}>
+            <ControlBar>
+              <TabsList variant="line" aria-label="Способ подключения" className="w-full">
+                <TabsTrigger value="oauth" disabled={busy}>По ссылке</TabsTrigger>
+                <TabsTrigger value="key" disabled={busy}>По ключу</TabsTrigger>
+              </TabsList>
+            </ControlBar>
+            <TabsContent value="oauth" className="grid min-w-0 gap-3">
+              <Field>
+                <FieldLabel htmlFor="mcp-url">Ссылка для ChatGPT и других клиентов</FieldLabel>
+                <Textarea id="mcp-url" rows={2} className="resize-none wrap-anywhere" readOnly value={rollappMcpUrl} onFocus={event => event.currentTarget.select()} />
+                {linkFeedback && <FieldDescription role="status">{linkFeedback}</FieldDescription>}
+              </Field>
+              <p>Добавьте сервер MCP в клиенте, вставьте ссылку и выберите OAuth. Войдите в Rollapp и подтвердите доступ.</p>
+            </TabsContent>
+            <TabsContent value="key" className="grid min-w-0 gap-4">
+              <p>Ключ на 30 дней откроет задачи, заметки, календарь и вишлист.</p>
+              <McpPermissions allowWrite={allowWrite} setAllowWrite={setAllowWrite} allSections={allSections}
+                setAllSections={setAllSections} busy={busy} />
+              {issueError && <p role="alert" className="text-destructive">{issueError}</p>}
+            </TabsContent>
+          </Tabs>}
+          {keys.length ? <ul aria-label="Активные подключения" className="grid gap-2">
+            {keys.map(({ id, scope, access, expiresAt, clientHost }) => <li key={id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border p-3">
               <div className="grid min-w-0 gap-1">
-                <p className="font-medium">Ключ …{id.slice(-8)}</p>
+                <p className="font-medium wrap-anywhere">{clientHost ? `${clientHost} · OAuth` : `Ключ …${id.slice(-8)}`}</p>
                 <span className="text-xs text-muted-foreground">{accessLabels[access] ?? "Задачи и вишлист"}</span>
                 <span className="text-xs text-muted-foreground">{scopeLabels[scope] ?? "Ранее выпущенный ключ"} · до {expiryFormat.format(new Date(expiresAt))}</span>
               </div>
               <ControlBar className="shrink-0">
                 <EditorDeleteAction
-                  title="Отозвать ключ MCP?"
-                  description={`Клиенты с ключом …${id.slice(-8)} потеряют доступ.`}
-                  label={`Отозвать ключ …${id.slice(-8)}`}
+                  title={clientHost ? "Отключить приложение?" : "Отозвать ключ MCP?"}
+                  description={clientHost ? `${clientHost} потеряет доступ к Rollapp.` : `Клиенты с ключом …${id.slice(-8)} потеряют доступ.`}
+                  label={clientHost ? `Отключить ${clientHost}` : `Отозвать ключ …${id.slice(-8)}`}
                   disabled={busy}
                   onBusyChange={(value) => { setRevoking(value); onBusyChange(value); }}
                   onDelete={() => api.delete(`/mcp/tokens/${id}`)}
@@ -207,13 +223,13 @@ export function ProfileMcpKeys({ onBusyChange }) {
                 />
               </ControlBar>
             </li>)}
-          </ul> : <p className="text-muted-foreground">Активных ключей пока нет.</p>}
+          </ul> : <p className="text-muted-foreground">Активных подключений пока нет.</p>}
         </>}
       </section>
     </DrawerBody>
     <DrawerFooter>
       <Button ref={submit} type="submit" disabled={!keys || busy} aria-busy={issuing || undefined}>
-        {issuedKey ? "Готово" : "Создать ключ"}
+        {mode === "oauth" ? "Скопировать ссылку" : issuedKey ? "Готово" : "Создать ключ"}
       </Button>
     </DrawerFooter>
   </form>;

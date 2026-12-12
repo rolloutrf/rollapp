@@ -750,7 +750,7 @@ function requireTrustedSessionMutation(req, res, next) {
 
 app.use("/api", requireTrustedSessionMutation);
 app.use("/api", requireExpectedAccount);
-mcpHttp.registerRoutes(app, { asyncRoute, requireAuth });
+if (!sphereApplication) mcpHttp.registerRoutes(app, { asyncRoute, requireAuth, transaction });
 
 if (!sphereApplication) registerCommerceMcp(app, { query, transaction, asyncRoute, requireAuth });
 registerRollsRoutes(app, { requireAuth, query, transaction });
