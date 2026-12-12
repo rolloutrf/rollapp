@@ -23,14 +23,16 @@ api.get = async (path) => {
     window.feedTest.graphRequests += 1;
     if (window.feedTest.failGraph) throw new Error('Не удалось прочитать сеть');
     if (window.feedTest.largeGraph) {
+      const photoUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGO4E+z2aosgg1LFvYQ93gArnwYE5LsQDwAAAABJRU5ErkJggg==';
       const friends = Array.from({ length: 72 }, (_, index) => ({
         id: `friend-${index + 1}`,
         name: index === 71 ? `Яна ${'Ж'.repeat(130)}` : `Связь ${index + 1}`,
         degree: 1,
+        photoUrl: index === 71 ? photoUrl : index === 0 ? 'data:image/png;base64,AA==' : undefined,
       }));
       return {
         nodes: [
-          { id: 'hub', name: 'Участник с длинным списком', degree: friends.length },
+          { id: 'hub', name: 'Участник с длинным списком', degree: friends.length, photoUrl },
           { id: 'isolated', name: 'Участник без связей', degree: 0 },
           ...friends,
         ],

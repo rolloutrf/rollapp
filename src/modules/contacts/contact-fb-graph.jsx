@@ -553,6 +553,16 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   );
 }
 
+function FriendGraphAvatar({ participant, size }) {
+  const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  return (
+    <Avatar size={size} aria-hidden="true">
+      {participant.photoUrl && <AvatarImage src={participant.photoUrl} alt="" referrerPolicy="no-referrer" />}
+      <AvatarFallback>{initials}</AvatarFallback>
+    </Avatar>
+  );
+}
+
 function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, onOpenChange, onAfterClose, returnFocus }) {
   const friendsHeadingId = useId();
   const headingRef = useRef(null);
@@ -571,7 +581,6 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
 
   const participant = entry?.node;
   if (!participant) return null;
-  const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const mutualWords = { one: "общий друг", few: "общих друга", many: "общих друзей" };
   return (
     <Drawer mobileDrawer open={open} onOpenChange={onOpenChange} onAfterClose={onAfterClose}>
@@ -579,10 +588,7 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
         <DrawerSectionHeader
           titleRef={headingRef}
           title={<span className="flex min-w-0 items-center gap-3">
-            <Avatar size="lg" aria-hidden="true">
-              {participant.photoUrl && <AvatarImage src={participant.photoUrl} alt="" referrerPolicy="no-referrer" />}
-              <AvatarFallback>{initials}</AvatarFallback>
-            </Avatar>
+            <FriendGraphAvatar key={participant.id} participant={participant} size="lg" />
             <span className="line-clamp-2 min-w-0 wrap-anywhere" title={participant.name}>{participant.name}</span>
           </span>}
           startAction={onBack && (
@@ -617,7 +623,10 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
                         onSelectFriend(friend, viewport?.scrollTop ?? 0);
                       }}
                     >
-                      <span className="min-w-0 wrap-anywhere text-rollapp-body font-normal">{friend.name}</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <FriendGraphAvatar participant={friend} />
+                        <span className="min-w-0 wrap-anywhere text-rollapp-body font-normal">{friend.name}</span>
+                      </span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />
                     </Button>
                   </li>

@@ -191,7 +191,7 @@ try {
       const selected = page.getByRole('dialog', { name: 'Друг из примера', exact: true });
       const friends = selected.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
       await friends.first().waitFor();
-      assert.deepEqual(await friends.allTextContents(), ['Другой участник', 'Третий участник']);
+      assert.deepEqual(await friends.locator('.text-rollapp-body').allTextContents(), ['Другой участник', 'Третий участник']);
       await selected.getByRole('button', { name: 'Закрыть карточку' }).click();
       await selected.waitFor({ state: 'hidden' });
       await page.waitForFunction(() => document.activeElement?.matches('canvas[aria-description]'));
@@ -208,7 +208,7 @@ try {
       const leaf = page.getByRole('dialog', { name: 'Третий участник', exact: true });
       const friends = leaf.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
       await friends.first().waitFor();
-      assert.deepEqual(await friends.allTextContents(), ['Друг из примера'], 'An incoming edge must appear without second-hop friends');
+      assert.deepEqual(await friends.locator('.text-rollapp-body').allTextContents(), ['Друг из примера'], 'An incoming edge must appear without second-hop friends');
       assert(await canvas.evaluate(graphFrame) !== searchFrame, 'Opening the drawer must highlight only direct edges');
       await leaf.getByRole('button', { name: 'Закрыть карточку' }).click();
       await leaf.waitFor({ state: 'hidden' });
@@ -221,7 +221,7 @@ try {
     await drawer.getByText('24 общих друга').waitFor();
     await drawer.getByText('2 друга', { exact: true }).waitFor();
     assert.deepEqual(
-      await drawer.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem').allTextContents(),
+      await drawer.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem').locator('.text-rollapp-body').allTextContents(),
       ['Другой участник', 'Третий участник'],
     );
     assert.equal(await drawer.getByText('Сообщество', { exact: true }).count(), 0);
@@ -292,6 +292,11 @@ try {
       await longDrawer.getByText('72 друга', { exact: true }).waitFor();
       const friendRows = longDrawer.getByRole('list', { name: 'Друзья в графе' }).getByRole('listitem');
       assert.equal(await friendRows.count(), 72, 'Every distinct friend must appear, including reverse edges');
+      const headerPhoto = longDrawer.locator('[data-slot="drawer-title"] [data-slot="avatar-image"]');
+      await headerPhoto.waitFor();
+      assert(await headerPhoto.evaluate(image => image.naturalWidth > 0), 'Participant photo must display');
+      await friendRows.first().locator('[data-slot="avatar-fallback"]').waitFor();
+      assert.equal(await friendRows.first().getByRole('button', { name: 'Связь 1', exact: true }).count(), 1);
       const scrollBody = longDrawer.locator('[data-slot="scroll-area-viewport"]');
       if (width < 768) {
         await page.evaluate(() => document.documentElement.style.setProperty('--tg-content-safe-area-inset-bottom', '34px'));
@@ -303,16 +308,20 @@ try {
       const closeBefore = await close.boundingBox();
       const pageScroll = await page.evaluate(() => window.scrollY);
       await friendRows.last().scrollIntoViewIfNeeded();
-      assert.match(await friendRows.last().textContent(), /^Яна /u);
+      const lastFriendPhoto = friendRows.last().locator('[data-slot="avatar-image"]');
+      await lastFriendPhoto.waitFor();
+      assert(await lastFriendPhoto.evaluate(image => image.naturalWidth > 0), 'Friend photo must display');
       assert(await scrollBody.evaluate(element => element.scrollTop > 0 && element.scrollWidth === element.clientWidth));
       assert.equal((await close.boundingBox()).y, closeBefore.y, 'Scrolling friends must leave the drawer header in place');
       assert.equal(await page.evaluate(() => window.scrollY), pageScroll, 'Only the drawer body should scroll');
       const lastFriend = friendRows.last().getByRole('button');
-      const lastFriendName = await lastFriend.textContent();
+      const lastFriendName = await lastFriend.locator('.text-rollapp-body').textContent();
+      assert.match(lastFriendName, /^Яна /u);
       const previousScroll = await scrollBody.evaluate(element => element.scrollTop);
       await lastFriend.press('Enter');
       const lastFriendDrawer = page.getByRole('dialog', { name: lastFriendName, exact: true });
       await lastFriendDrawer.getByRole('button', { name: 'Участник с длинным списком', exact: true }).waitFor();
+      await lastFriendDrawer.locator('[data-slot="drawer-title"] [data-slot="avatar-image"]').waitFor();
       const nextBody = lastFriendDrawer.locator('[data-slot="scroll-area-viewport"]');
       assert.equal(await nextBody.evaluate(element => element.scrollTop), 0);
       assert(await nextBody.evaluate(element => element.clientHeight >= 48), 'Long participant names must leave room for navigation');
