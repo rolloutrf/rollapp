@@ -17,6 +17,18 @@ async function graphFrame(canvas, frames = 2) {
   return canvas.toDataURL();
 }
 
+async function graphHasNodeInsideViewport(canvas) {
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+  const left = Math.ceil(23 * canvas.width / canvas.clientWidth);
+  const top = Math.ceil(23 * canvas.height / canvas.clientHeight);
+  const pixels = canvas.getContext('2d').getImageData(left, top, canvas.width - left * 2, canvas.height - top * 2).data;
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] > 210) return true;
+  }
+  return false;
+}
+
 function graphNodeCentres(canvas) {
   const probe = document.createElement('canvas');
   probe.width = probe.height = 1;
@@ -116,8 +128,27 @@ try {
     assert.notEqual(await canvas.evaluate(graphFrame), still, 'Zoom must repaint the canvas');
     await controls.getByRole('button', { name: 'Уменьшить масштаб' }).click();
     await controls.getByRole('button', { name: 'Показать весь граф' }).click();
+    await canvas.scrollIntoViewIfNeeded();
+    await canvas.evaluate(element => element.addEventListener('wheel', event => {
+      element.dataset.pageWheelAllowed = String(!event.defaultPrevented);
+    }, { once: true }));
+    const wheelBox = await canvas.boundingBox();
+    await page.mouse.move(wheelBox.x + 16, Math.max(12, wheelBox.y + 16));
+    await page.mouse.wheel(0, 90);
+    await page.waitForFunction(() => document.querySelector('canvas[data-page-wheel-allowed]'));
+    assert.equal(await canvas.getAttribute('data-page-wheel-allowed'), 'true', 'The graph must allow normal vertical page scroll');
+    for (let i = 0; i < 6; i += 1) await controls.getByRole('button', { name: 'Увеличить масштаб' }).press('Enter');
+    for (const keys of [['ArrowRight', 'ArrowDown'], ['ArrowLeft', 'ArrowUp']]) {
+      for (const key of keys) {
+        for (let i = 0; i < 7; i += 1) await canvas.press('Shift+' + key);
+      }
+      assert(await canvas.evaluate(graphHasNodeInsideViewport), 'Panning must keep a node inside the inset');
+    }
+    await controls.getByRole('button', { name: 'Показать весь граф' }).click();
     if (width === 1440 && height === 844) {
+      await canvas.evaluate(graphFrame);
       const before = await canvas.evaluate(graphNodeCentres);
+      assert.equal(before.length, 3, 'Fit must bring all three nodes back into view');
       const box = await canvas.boundingBox();
       const dragged = before[2];
       await page.mouse.move(box.x + dragged.x, box.y + dragged.y);
@@ -132,6 +163,24 @@ try {
       for (const index of [0, 1]) {
         assert(Math.hypot(after[index].x - before[index].x, after[index].y - before[index].y) <= 1.5, 'Drag must leave other nodes in place');
       }
+      await controls.getByRole('button', { name: 'Показать весь граф' }).click();
+      await page.mouse.move(box.x + 18, box.y + 18);
+      const fit = await canvas.evaluate(graphFrame);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, -1400);
+      await page.keyboard.up('Control');
+      assert.notEqual(await canvas.evaluate(graphFrame), fit, 'Modified wheel must zoom');
+      assert(await canvas.evaluate(graphHasNodeInsideViewport), 'Zoom around the corner must keep the graph reachable');
+      const zoomed = await canvas.evaluate(graphFrame);
+      await page.mouse.wheel(6000, 0);
+      const edge = await canvas.evaluate(graphFrame);
+      assert.notEqual(edge, zoomed, 'Horizontal scroll must pan over the plane');
+      assert(await canvas.evaluate(graphHasNodeInsideViewport), 'Fast wheel pan must keep the graph reachable');
+      await page.mouse.wheel(6000, 0);
+      assert(await canvas.evaluate(graphFrame) === edge, 'Repeated wheel at the limit must not drift');
+      await page.mouse.wheel(-35, 0);
+      assert.notEqual(await canvas.evaluate(graphFrame), edge, 'Pan must reverse immediately at its limit');
+      await controls.getByRole('button', { name: 'Показать весь граф' }).click();
     }
     const search = network.getByRole('searchbox');
     assert.equal((await search.boundingBox()).height, 48);
@@ -164,7 +213,7 @@ try {
     await page.locator('.contact-card').first().waitFor();
     assert.deepEqual(apiRequests, []);
     await page.close();
-    console.log(`PASS ${width}×${height}: private Facebook network, retry, zoom, search, drawer focus and access revocation`);
+    console.log(`PASS ${width}×${height}: private Facebook network, bounded pan, page scroll, zoom, search, drawer focus and access revocation`);
   }
   for (const [width, height] of viewports) {
     const errors = [];
