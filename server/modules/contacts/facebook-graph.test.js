@@ -84,6 +84,7 @@ test("the imported snapshot can only be read by its original account", async (t)
   });
   assert.equal(queries[0], "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
   assert.match(queries[2], /to_jsonb\(node\)->>'photo_url' AS "photoUrl"/u);
+  assert.match(queries[4], /key NOT LIKE 'contact:%'/u);
   assert.doesNotMatch(queries[2], /\bcommunity\b/u);
   assert.equal(queries.length, 6);
 
@@ -105,6 +106,96 @@ test("the imported snapshot can only be read by its original account", async (t)
   assert.equal(missing.headers.get("cache-control"), "private, no-store");
   assert.equal((await missing.json()).code, "FB_GRAPH_NOT_IMPORTED");
   assert.equal(queries.length, 2);
+});
+
+test("graph cards resolve a contact exactly and keep the association across edits", async (t) => {
+  const app = express();
+  app.use(express.json());
+  const owner = { id: "bbd4e87d-520b-44c7-8091-d453c771bdbb" };
+  const nodes = new Map([
+    ["existing", { id: "existing", name: "Imported", url: "https://facebook.com/profile.php?id=123" }],
+    ["new", { id: "new", name: "Yet unsaved", url: "https://facebook.com/example" }],
+    ["group", { id: "group", name: "Photo Club", url: "https://facebook.com/groups/photo" }],
+  ]);
+  const contacts = new Map([
+    ["same-name", { contact_id: "same-name", name: "Imported", links_json: '[]' }],
+    ["matched", { contact_id: "matched", name: "Personal name", links_json: '[{"url":"https://m.facebook.com/people/sample/123/"}]' }],
+  ]);
+  const associations = new Map();
+  const routeQueries = [];
+  registerFacebookContactGraph(app, {
+    requireAuth(req, res, next) {
+      if (!req.get("Authorization")) return res.sendStatus(401);
+      req.user = req.get("Authorization") === "owner" ? owner : { id: "other" };
+      next();
+    },
+    requirePrivateSphereOwner: (_req, _res, next) => next(),
+    asyncRoute: (handler) => handler,
+    loadContact: async (_ownerId, id) => {
+      const contact = contacts.get(id);
+      return contact && { id, name: contact.name, links: JSON.parse(contact.links_json) };
+    },
+    transaction: (work) => work({
+      async query(sql, args) {
+        routeQueries.push(sql);
+        if (sql.includes("to_regclass")) return { rows: [{ nodes: "fb_graph_nodes" }] };
+        if (sql.includes("FROM fb_graph_nodes")) return { rows: [nodes.get(args[0])].filter(Boolean) };
+        if (sql.includes("FROM fb_graph_meta")) {
+          assert.equal(args[0], owner.id);
+          const linked = contacts.get(associations.get(args[1]));
+          return { rows: linked ? [linked] : [] };
+        }
+        if (sql.includes("FROM contact_overrides")) {
+          assert.deepEqual(args, [owner.id]);
+          return { rows: [...contacts.values()] };
+        }
+        if (sql.includes("INSERT INTO contact_overrides")) {
+          assert.equal(args[0], owner.id);
+          const contact = { contact_id: args[1], name: args[2], links_json: args[8] };
+          contacts.set(args[1], contact);
+          return { rowCount: 1, rows: [contact] };
+        }
+        if (sql.includes("INSERT INTO fb_graph_meta")) associations.set(args[0], args[1]);
+        return { rows: [] };
+      },
+    }),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await new Promise((resolve) => server.once("listening", resolve));
+  const endpoint = `http://127.0.0.1:${server.address().port}/api/contacts/fb-graph`;
+  const get = (id, account = "owner") => fetch(`${endpoint}/${id}/contact`, { headers: { Authorization: account } });
+  const save = (id, contactId, name, account = "owner") => fetch(`${endpoint}/${id}/contact`, {
+    method: "POST",
+    headers: { Authorization: account, "Content-Type": "application/json" },
+    body: JSON.stringify({ contactId, name, avatarUrl: "", company: "", role: "", category: "", status: "", links: [], notes: "" }),
+  });
+
+  assert.equal((await get("existing", "other")).status, 403);
+  assert.equal((await save("new", null, "Forbidden", "other")).status, 403);
+  assert.equal(routeQueries.length, 0);
+  assert.equal((await get("group")).status, 404);
+  assert.equal((await get("absent")).status, 404);
+  assert.equal((await get("existing").then((res) => res.json())).contact.id, "matched");
+  contacts.set("duplicate", { contact_id: "duplicate", links_json: '[{"url":"https://facebook.com/profile.php?id=123"}]' });
+  assert.equal((await get("existing")).status, 409);
+  contacts.delete("duplicate");
+  assert.equal((await save("existing", "same-name", "Wrong record")).status, 409);
+  assert.equal((await save("existing", "matched", "Changed")).status, 200);
+  assert.equal((await get("existing").then((res) => res.json())).contact.name, "Changed");
+  assert.equal(contacts.get("same-name").name, "Imported");
+  const before = await get("new");
+  assert.equal(before.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await before.json(), { contact: null, draft: { name: "Yet unsaved", links: [{ label: "Facebook", url: "https://facebook.com/example" }] } });
+  const created = await save("new", null, "Saved new");
+  assert.equal(created.status, 201);
+  const { id } = (await created.json()).contact;
+  assert.equal((await get("new").then((res) => res.json())).contact.id, id);
+  assert.equal((await save("new", null, "Stale create")).status, 409);
+  assert.equal(contacts.size, 3);
+  assert.equal((await save("new", id, "Updated new")).status, 200);
+  assert.equal((await get("new").then((res) => res.json())).contact.name, "Updated new");
+  assert(routeQueries.some((sql) => sql.includes("pg_advisory_xact_lock")));
 });
 
 test("saved contact media matches the Facebook identity rather than the displayed name", () => {

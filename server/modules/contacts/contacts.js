@@ -26,6 +26,25 @@ export function contactAvatarPath(contact) {
   return contact.updatedAt ? `${url}?v=${encodeURIComponent(new Date(contact.updatedAt).getTime())}` : url;
 }
 
+export function contactWithAvatar(contact) {
+  return { ...contact, avatarSourceUrl: contact.avatarUrl, avatarUrl: contactAvatarPath(contact) };
+}
+
+export function saveContactFields(client, userId, contactId, data) {
+  return client.query(
+    `INSERT INTO contact_overrides (
+       user_id,contact_id,name,company,role,category,status,avatar_url,links_json,notes,updated_at
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)
+     ON CONFLICT (user_id,contact_id) DO UPDATE SET
+       name=EXCLUDED.name, company=EXCLUDED.company, role=EXCLUDED.role,
+       category=EXCLUDED.category, status=EXCLUDED.status, avatar_url=EXCLUDED.avatar_url,
+       links_json=EXCLUDED.links_json, notes=EXCLUDED.notes, updated_at=CURRENT_TIMESTAMP
+     WHERE contact_overrides.deleted_at IS NULL
+     RETURNING contact_id,name,company,role,category,status,avatar_url,links_json,notes,updated_at`,
+    [userId, contactId, data.name, data.company, data.role, data.category, data.status, data.avatarUrl, JSON.stringify(data.links), data.notes],
+  );
+}
+
 function facetCounts(contacts, field) {
   const counts = new Map();
   for (const contact of contacts) {

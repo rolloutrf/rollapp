@@ -18,6 +18,7 @@ contacts[137].company = 'Не отсортированные';
 contacts[138].company = 'Зелёный город';
 window.feedTest = { requests: [], graphRequests: 0, failNext: false, delay: 0 };
 let locationSharing = true;
+const graphContacts = new Map([["example", "0"]]);
 api.get = async (path) => {
   if (path === '/contacts/fb-graph') {
     window.feedTest.graphRequests += 1;
@@ -52,6 +53,12 @@ api.get = async (path) => {
       meta: {},
     };
   }
+  const graphContact = /^\/contacts\/fb-graph\/([^/]+)\/contact$/.exec(path);
+  if (graphContact) {
+    const id = graphContact[1];
+    const contact = contacts.find(item => item.id === graphContacts.get(id));
+    return { contact: contact ? { ...contact } : null, draft: { name: id === 'second' ? 'Другой участник' : 'Участник графа', links: [] } };
+  }
   if (path === '/auth/yandex/config') return { enabled: false };
   if (path.startsWith('/profile/')) return { profile, lists: [], wishes: [], groups: [], isOwner: false, isFollowing: false, followersCount: 0, followingCount: 0 };
   if (/^\/contacts\/\d+$/.test(path)) return { contact: contacts.find(contact => contact.id === path.split('/').at(-1)) };
@@ -66,6 +73,21 @@ api.get = async (path) => {
 };
 api.resolveContactAvatar = async () => { throw new Error('В браузерном стенде нет фото из соцсети'); };
 api.post = async (path, body) => {
+  const graphContact = /^\/contacts\/fb-graph\/([^/]+)\/contact$/.exec(path);
+  if (graphContact) {
+    if (window.feedTest.failGraphSave) throw new Error('Не удалось сохранить контакт из графа');
+    const id = graphContact[1];
+    const { contactId, ...fields } = body;
+    let contact = contacts.find(item => item.id === graphContacts.get(id));
+    if ((contact?.id ?? null) !== contactId) throw new Error('Связь изменилась');
+    if (contact) Object.assign(contact, fields);
+    else {
+      contact = { ...fields, id: String(contacts.length), favorite: false };
+      contacts.push(contact);
+      graphContacts.set(id, contact.id);
+    }
+    return { contact: { ...contact } };
+  }
   if (path === '/friend-map/contact-proximities') return {
     preferences: { shareLocation: locationSharing, nearbyNotifications: false },
     selfLocationAvailable: locationSharing,

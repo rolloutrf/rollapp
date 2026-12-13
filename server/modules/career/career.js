@@ -9,7 +9,7 @@ import { contactMeetingNotes } from "../planning/planning-contacts.js";
 import { MetadataFetchError } from "../media-import/metadata-fetch.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
 import { loadContactAvatar, resolveContactSocialAvatar } from "../contacts/contact-avatars.js";
-import { contactAvatarPath, contactFromOverride, listContacts } from "../contacts/contacts.js";
+import { contactAvatarPath, contactFromOverride, contactWithAvatar, listContacts, saveContactFields } from "../contacts/contacts.js";
 import { isPdfBuffer, LabPdfError } from "../health/lab-pdf.js";
 import { parsePerformanceReviewPdf } from "./performance-review-pdf.js";
 
@@ -138,7 +138,13 @@ export function registerCareerRoutes(app, {
     res.json(payload);
   }));
 
-  registerFacebookContactGraph(app, { asyncRoute, requireAuth, requirePrivateSphereOwner, transaction });
+  registerFacebookContactGraph(app, {
+    asyncRoute, requireAuth, requirePrivateSphereOwner, transaction,
+    loadContact: async (userId, contactId) => {
+      const contact = await contactForUser(userId, contactId);
+      return contact && { ...contactWithAvatar(contact), meetingNotes: await contactMeetingNotes(query, userId, contactId) };
+    },
+  });
 
   app.post("/api/contacts/avatar/resolve", requireAuth, requirePrivateSphereOwner, contactAvatarResolveRateLimit, asyncRoute(async (req, res) => {
     const parsed = z.object({ links: z.array(contactLinkSchema).min(1).max(12) }).strict().safeParse(req.body);
@@ -165,17 +171,10 @@ export function registerCareerRoutes(app, {
     if (!parsed.success) return res.status(400).json({ error: "Не удалось добавить контакт: проверьте заполнение полей и адреса ссылок" });
     const data = parsed.data;
     const contactId = randomUUID();
-    const result = await query(
-      `INSERT INTO contact_overrides (
-         user_id,contact_id,name,company,role,category,status,avatar_url,links_json,notes,updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)
-       RETURNING contact_id AS "contactId",name,company,role,category,status,
-                 avatar_url AS "avatarUrl",links_json AS "linksJson",notes,updated_at AS "updatedAt"`,
-      [req.user.id, contactId, data.name, data.company, data.role, data.category, data.status, data.avatarUrl, JSON.stringify(data.links), data.notes],
-    );
+    const result = await saveContactFields({ query }, req.user.id, contactId, data);
     const contact = { ...contactFromOverride(result.rows[0]), favorite: false };
     res.set("Cache-Control", "private, no-store");
-    return res.status(201).json({ contact: { ...contact, avatarSourceUrl: contact.avatarUrl, avatarUrl: contactAvatarPath(contact) } });
+    return res.status(201).json({ contact: contactWithAvatar(contact) });
   }));
 
   app.get("/api/career/content/:section", requireAuth, requireSphereReadAccess("career", (req) => (
@@ -342,28 +341,12 @@ export function registerCareerRoutes(app, {
     if (!source) return res.status(404).json({ error: "Контакт не найден" });
     const parsed = contactUpdateSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте заполнение полей и адреса ссылок" });
-    const data = parsed.data;
-    const result = await query(
-      `INSERT INTO contact_overrides (
-         user_id,contact_id,name,company,role,category,status,avatar_url,links_json,notes,updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CURRENT_TIMESTAMP)
-       ON CONFLICT (user_id,contact_id) DO UPDATE SET
-         name=EXCLUDED.name,
-         company=EXCLUDED.company,
-         role=EXCLUDED.role,
-         category=EXCLUDED.category,
-         status=EXCLUDED.status,
-         avatar_url=EXCLUDED.avatar_url,
-         links_json=EXCLUDED.links_json,
-         notes=EXCLUDED.notes,
-         updated_at=CURRENT_TIMESTAMP
-       RETURNING contact_id AS "contactId",name,company,role,category,status,
-                 avatar_url AS "avatarUrl",links_json AS "linksJson",notes,updated_at AS "updatedAt"`,
-      [req.user.id, source.id, data.name, data.company, data.role, data.category, data.status, data.avatarUrl, JSON.stringify(data.links), data.notes],
-    );
+    const result = await saveContactFields({ query }, req.user.id, source.id, parsed.data);
+    if (!result.rowCount) return res.status(404).json({ error: "Контакт не найден" });
     const contact = await contactForUser(req.user.id, source.id);
+    if (!contact) return res.status(404).json({ error: "Контакт не найден" });
     res.set("Cache-Control", "private, no-store");
-    return res.json({ contact: { ...contact, meetingNotes: await contactMeetingNotes(query, req.user.id, contact.id), avatarSourceUrl: contact.avatarUrl || "", avatarUrl: contactAvatarPath(contact) } });
+    return res.json({ contact: { ...contactWithAvatar(contact), meetingNotes: await contactMeetingNotes(query, req.user.id, contact.id) } });
   }));
 
   app.delete("/api/contacts/:contactId", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {

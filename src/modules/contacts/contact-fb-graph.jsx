@@ -10,9 +10,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader,
+  Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader, DrawerTitle,
 } from "@/components/form-surface";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import "./contact-fb-graph.css";
 import { buildGraph } from "./fb-graph-engine.js";
@@ -543,44 +544,65 @@ function FriendGraphAvatar({ participant, size, allowLookup = false }) {
   );
 }
 
-function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, onOpenChange, onAfterClose, returnFocus }) {
+function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, onOpenChange, onAfterClose, returnFocus, renderContact, panel, setPanel }) {
   const friendsHeadingId = useId();
   const headingRef = useRef(null);
   const friendsRef = useRef(null);
   const canGoBack = Boolean(onBack);
+  const showingFriends = !renderContact || panel === "friends";
+  const isMobile = useIsMobile();
+  const nativePage = Boolean(renderContact) && isMobile;
   useLayoutEffect(() => {
     const friendsSection = friendsRef.current;
-    if (!open || !entry || (!canGoBack && entry.returnTo == null)) return;
-    const viewport = friendsSection?.closest('[data-slot="scroll-area-viewport"]');
-    const previousRow = entry.returnTo == null ? null : friendsSection?.querySelector(
+    if (!open || !entry) return;
+    const scrollOwner = nativePage ? window : friendsSection?.closest('[data-slot="scroll-area-viewport"]');
+    if (nativePage || showingFriends) scrollOwner?.scrollTo({ top: showingFriends ? entry.scrollTop ?? 0 : 0, behavior: "instant" });
+    if (!canGoBack && entry.returnTo == null) return;
+    const previousRow = !showingFriends || entry.returnTo == null ? null : friendsSection?.querySelector(
       `[data-fb-friend-id="${CSS.escape(String(entry.returnTo))}"]`,
     );
-    viewport?.scrollTo({ top: entry.scrollTop ?? 0, behavior: "instant" });
     (previousRow || headingRef.current)?.focus({ preventScroll: true });
-  }, [open, entry, canGoBack]);
+  }, [open, entry, canGoBack, showingFriends, nativePage]);
 
   const participant = entry?.node;
   if (!participant) return null;
   const mutualWords = { one: "общий друг", few: "общих друга", many: "общих друзей" };
+  const back = onBack && (
+    <Button type="button" variant="outline" size="icon" data-control-icon="" onClick={onBack} aria-label="Назад к предыдущему участнику" title="Назад">
+      <ArrowLeft aria-hidden="true" />
+    </Button>
+  );
+  const close = <DrawerClose render={<Button type="button" variant="outline" size="icon" />} aria-label="Закрыть карточку">
+    <X aria-hidden="true" />
+  </DrawerClose>;
+  const views = renderContact && <>
+    <Button type="button" variant={showingFriends ? "outline" : "secondary"} aria-pressed={!showingFriends} onClick={() => setPanel("contact")}>Контакт</Button>
+    <Button type="button" variant={showingFriends ? "secondary" : "outline"} aria-pressed={showingFriends} onClick={() => setPanel("friends")}>Друзья · {number.format(friends.length)}</Button>
+  </>;
   return (
-    <Drawer mobileDrawer open={open} onOpenChange={onOpenChange} onAfterClose={onAfterClose}>
-      <DrawerContent className="rollapp-body" finalFocus={returnFocus} data-fb-graph-drawer="">
-        <DrawerSectionHeader
-          titleRef={headingRef}
-          title={<span className="flex min-w-0 items-center gap-3">
-            <FriendGraphAvatar key={participant.id} participant={participant} size="lg" allowLookup />
-            <span className="line-clamp-2 min-w-0 wrap-anywhere" title={participant.name}>{participant.name}</span>
-          </span>}
-          startAction={onBack && (
-            <Button type="button" variant="outline" size="icon" data-control-icon="" onClick={onBack} aria-label="Назад к предыдущему участнику" title="Назад">
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-          )}
-          endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" />} aria-label="Закрыть карточку">
-            <X aria-hidden="true" />
-          </DrawerClose>}
-        />
-        <DrawerBody className={cn("grid gap-4", !participant.url && "fb-graph-drawer__body--without-footer")}>
+    <Drawer mobileDrawer={!renderContact} open={open} onOpenChange={onOpenChange} onAfterClose={onAfterClose}>
+      <DrawerContent className={cn("rollapp-body", renderContact && "contact-detail-drawer app-drawer--form")} finalFocus={returnFocus} aria-label={participant.name} data-fb-graph-drawer="">
+        {showingFriends ? <div className={cn("shrink-0", nativePage && "sticky top-0 z-10 bg-background")}>
+          <DrawerSectionHeader
+            titleRef={headingRef}
+            title={<span className="flex min-w-0 items-center gap-3">
+              <FriendGraphAvatar key={participant.id} participant={participant} size="lg" allowLookup />
+              <span className="line-clamp-2 min-w-0 wrap-anywhere" title={participant.name}>{participant.name}</span>
+            </span>}
+            startAction={back}
+            endAction={close}
+          />
+          {views && <ControlBar className="flex flex-wrap gap-2 px-4 py-2" role="group" aria-label="Карточка участника">{views}</ControlBar>}
+        </div> : <ControlBar className="flex shrink-0 flex-wrap gap-2 px-4 pt-4 pb-2" role="group" aria-label="Карточка участника">
+          <DrawerTitle className="sr-only" ref={headingRef} tabIndex={-1}>{participant.name}</DrawerTitle>
+          {back}
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">{views}</div>
+          {close}
+        </ControlBar>}
+        {renderContact && <div className={showingFriends ? "hidden" : "contents"}>
+          {renderContact(participant, () => onOpenChange(false), !showingFriends)}
+        </div>}
+        {showingFriends && <DrawerBody className={cn("grid gap-4", !participant.url && "fb-graph-drawer__body--without-footer")}>
           {participant.mutual != null && <p className="text-muted-foreground">{countLabel(participant.mutual, mutualWords)}</p>}
           <section ref={friendsRef} className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -600,7 +622,7 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
                       data-fb-friend-id={friend.id}
                       onClick={() => {
                         const viewport = friendsRef.current?.closest('[data-slot="scroll-area-viewport"]');
-                        onSelectFriend(friend, viewport?.scrollTop ?? 0);
+                        onSelectFriend(friend, nativePage ? window.scrollY : viewport?.scrollTop ?? 0);
                       }}
                     >
                       <span className="flex min-w-0 items-center gap-3">
@@ -614,8 +636,8 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
               </ul>
             ) : <p className="text-muted-foreground">У этого участника нет связей в графе.</p>}
           </section>
-        </DrawerBody>
-        {participant.url && (
+        </DrawerBody>}
+        {showingFriends && participant.url && (
           <DrawerFooter>
             <a
               data-slot="button"
@@ -633,7 +655,7 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
   );
 }
 
-export function ContactFbGraph({ active = true, onExit, exitFocus }) {
+export function ContactFbGraph({ active = true, onExit, exitFocus, renderContact }) {
   const titleId = useId();
   const searchRef = useRef(null);
   const drawerOpener = useRef(null);
@@ -644,6 +666,7 @@ export function ContactFbGraph({ active = true, onExit, exitFocus }) {
   const [search, setSearch] = useState("");
   const [trail, setTrail] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [panel, setPanel] = useState("contact");
   const entry = trail.at(-1);
   const participant = entry?.node;
 
@@ -708,17 +731,22 @@ export function ContactFbGraph({ active = true, onExit, exitFocus }) {
   const openParticipant = (node, opener) => {
     drawerOpener.current = opener;
     setTrail([{ node }]);
+    setPanel("contact");
     setDrawerOpen(true);
   };
 
   const selectFriend = (node, scrollTop) => {
+    setPanel("contact");
     setTrail((current) => [
       ...current.slice(0, -1),
       { ...current.at(-1), returnTo: node.id, scrollTop },
       { node },
     ]);
   };
-  const returnToParticipant = () => setTrail((current) => current.slice(0, -1));
+  const returnToParticipant = () => {
+    setPanel("friends");
+    setTrail((current) => current.slice(0, -1));
+  };
 
   if (!active) return null;
   const workspace = (
@@ -806,6 +834,9 @@ export function ContactFbGraph({ active = true, onExit, exitFocus }) {
         onOpenChange={setDrawerOpen}
         onAfterClose={() => setTrail([])}
         returnFocus={drawerOpener}
+        renderContact={renderContact}
+        panel={panel}
+        setPanel={setPanel}
       />
     </>
   );

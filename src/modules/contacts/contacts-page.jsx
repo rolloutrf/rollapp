@@ -178,7 +178,7 @@ function ContactIdentity({ avatar, name, company }) {
   );
 }
 
-export function ContactEditForm({ contact = null, companies = [], favoriteSaving = false, onFavoriteToggle, onSaved, onDeleted }) {
+export function ContactEditForm({ contact = null, companies = [], favoriteSaving = false, onFavoriteToggle, onSaved, onDeleted, saveContact, previewPhoto, previewOnly = false, autoFocus = true, showActions = true }) {
   const toast = useToast();
   const contactFieldId = useId();
   const creating = !contact?.id;
@@ -194,7 +194,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
   const avatarFileRef = useRef(null);
   const uploadedImageIdsRef = useRef(new Set());
   const initialAvatarSourceUrl = contact?.avatarSourceUrl || "";
-  const previewAvatarUrl = form.avatarUrl || contact?.avatarUrl || "";
+  const previewAvatarUrl = form.avatarUrl || contact?.avatarUrl || previewPhoto || "";
   const busy = saving || deleting || imageUploading || avatarResolving;
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const setLinkUrl = (index, url) => setForm((current) => ({
@@ -267,7 +267,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
   }));
   useEffect(() => {
     // Keep existing or manually chosen photos. Only resolve complete social URLs.
-    if (form.avatarUrl || previewAvatarUrl || imageUploading || saving || deleting || socialLinksKey === "[]") return;
+    if (saveContact || previewOnly || form.avatarUrl || previewAvatarUrl || imageUploading || saving || deleting || socialLinksKey === "[]") return;
     let active = true;
     const timer = setTimeout(async () => {
       setAvatarResolving(true);
@@ -295,10 +295,10 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
       setAvatarResolving(false);
       setAvatarStatus((current) => current === "Получаем фото из соцсети…" ? "" : current);
     };
-  }, [socialLinksKey, form.avatarUrl, previewAvatarUrl, imageUploading, saving, deleting]);
+  }, [socialLinksKey, form.avatarUrl, previewAvatarUrl, imageUploading, saving, deleting, saveContact, previewOnly]);
   const save = async (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || previewOnly) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -306,7 +306,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
         ...form,
         links: form.links.map(contactLinkPayload),
       };
-      const result = creating
+      const result = saveContact ? await saveContact(payload, contact?.id ?? null) : creating
         ? await api.post("/contacts", payload)
         : await api.patch(`/contacts/${encodeURIComponent(contact.id)}`, payload);
       const savedUploadId = uploadedImageIdFromUrl(result.contact?.avatarSourceUrl);
@@ -361,7 +361,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
                   aria-label={`${previewAvatarUrl ? "Сменить фото контакта" : "Добавить фото контакта"} · ${avatarInitials({ name: form.name || contact?.name })}`}
                   title={previewAvatarUrl ? "Сменить фото" : "Добавить фото"}
                   aria-busy={imageUploading || avatarResolving || undefined}
-                  disabled={saving || deleting || imageUploading}
+                  disabled={previewOnly || saving || deleting || imageUploading}
                   onClick={() => avatarFileRef.current?.click()}
                 >
                   <Avatar user={{ name: form.name || contact?.name, avatarUrl: previewAvatarUrl }} size="xl" className="contact-detail__avatar" aria-hidden="true" />
@@ -381,7 +381,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
           <div className="contact-detail__edit-fields">
             <Field className="contact-detail__edit-field--wide">
               <FieldLabel htmlFor={`${contactFieldId}-name`}>Имя</FieldLabel>
-              <Input id={`${contactFieldId}-name`} value={form.name} maxLength={120} required autoFocus={canAutofocusForm()} onChange={(event) => setField("name", event.target.value)} />
+              <Input id={`${contactFieldId}-name`} value={form.name} maxLength={120} required autoFocus={autoFocus && canAutofocusForm()} onChange={(event) => setField("name", event.target.value)} />
             </Field>
             <Field className="contact-detail__edit-field--wide">
               <FieldLabel htmlFor={`${contactFieldId}-company`}>Компания</FieldLabel>
@@ -428,7 +428,7 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
           {saveError && <p className="contact-detail__edit-error" role="alert">{saveError}</p>}
         </div>
       </ScrollArea>
-      <MobileFormFooter className="contact-detail__edit-actions">
+      {showActions && <MobileFormFooter className="contact-detail__edit-actions">
         {!creating && <ShadcnButton
           data-control-icon
           type="button"
@@ -439,14 +439,14 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
           aria-pressed={Boolean(contact.favorite)}
           aria-label={contact.favorite ? `Убрать ${contact.name} из избранного` : `Добавить ${contact.name} в избранное`}
           title={contact.favorite ? "Убрать из избранного" : "Добавить в избранное"}
-          disabled={favoriteSaving}
+          disabled={previewOnly || favoriteSaving}
           onClick={onFavoriteToggle}
         >
           {favoriteSaving ? <Spinner /> : <Star fill={contact.favorite ? "currentColor" : "none"} aria-hidden="true" />}
         </ShadcnButton>}
-        <ShadcnButton type="submit" disabled={busy}>{saving ? "Сохраняем" : creating ? "Добавить контакт" : "Сохранить"}</ShadcnButton>
-        {!creating && <ShadcnButton data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить контакт" title="Удалить контакт" disabled={busy} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></ShadcnButton>}
-      </MobileFormFooter>
+        <ShadcnButton type="submit" disabled={previewOnly || busy}>{saving ? "Сохраняем" : creating ? "Добавить контакт" : "Сохранить"}</ShadcnButton>
+        {!creating && <ShadcnButton data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить контакт" title="Удалить контакт" disabled={previewOnly || busy} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></ShadcnButton>}
+      </MobileFormFooter>}
       {!creating && <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (!deleting) setDeleteOpen(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -491,13 +491,14 @@ function ContactReadView({ contact }) {
   );
 }
 
-export function ContactDetailDrawer({ contactId, companies, onClose, onUpdated, onDeleted, readOnly = false }) {
-  const isMobile = useIsMobile();
+export function ContactDetailContent({ contactId, participant, companies, onUpdated, onDeleted, onLoaded, readOnly = false, previewOnly = false, showActions = true }) {
   const toast = useToast();
   const [favoriteSaving, setFavoriteSaving] = useState(false);
-  const { data, loading, error, reload, updateData } = useAsync(() => api.get(`/contacts/${encodeURIComponent(contactId)}`), [contactId]);
+  const graphPath = participant ? `/contacts/fb-graph/${encodeURIComponent(participant.id)}/contact` : null;
+  const path = graphPath || `/contacts/${encodeURIComponent(contactId)}`;
+  const { data, loading, error, reload, updateData } = useAsync(() => api.get(path), [path]);
   const contact = data?.contact;
-  const accent = profileCardAccent(contact?.company);
+  useEffect(() => { if (!loading && contact) onLoaded?.(contact); }, [contact, loading, onLoaded]);
   const toggleFavorite = async () => {
     if (!contact || favoriteSaving) return;
     const favorite = !contact.favorite;
@@ -514,9 +515,41 @@ export function ContactDetailDrawer({ contactId, companies, onClose, onUpdated, 
       setFavoriteSaving(false);
     }
   };
+  if (loading) return <LoadingScreen compact />;
+  if (error) return (
+    <div className="contacts-sphere__empty" role="alert">
+      <strong>Не удалось открыть контакт</strong>
+      <span>{error.message}</span>
+      <Button variant="outline" onClick={() => reload().catch(() => {})}>Попробовать снова</Button>
+    </div>
+  );
+  if (readOnly && contact) return <ScrollArea className="contact-detail__scroll"><ContactReadView contact={contact} /></ScrollArea>;
+  if (!contact && !data?.draft) return null;
+  return <ContactEditForm
+    contact={contact || data.draft}
+    companies={companies}
+    favoriteSaving={favoriteSaving}
+    onFavoriteToggle={toggleFavorite}
+    saveContact={graphPath ? (fields, id) => api.post(graphPath, { ...fields, contactId: id }) : undefined}
+    previewPhoto={participant?.photoUrl || participant?.avatarPath}
+    previewOnly={previewOnly}
+    showActions={showActions}
+    autoFocus={!participant}
+    onSaved={(savedContact) => {
+      updateData((current) => ({ ...current, contact: savedContact }));
+      onUpdated?.(savedContact);
+    }}
+    onDeleted={onDeleted}
+  />;
+}
+
+export function ContactDetailDrawer({ contactId, companies, onClose, onUpdated, onDeleted, readOnly = false }) {
+  const isMobile = useIsMobile();
+  const [identity, setIdentity] = useState(null);
+  const contact = identity?.id === contactId ? identity : null;
   return (
     <Drawer open showSwipeHandle={isMobile} swipeDirection={isMobile ? "down" : "right"} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DrawerContent className="contact-detail-drawer rollapp-body app-drawer--form" style={{ "--contact-accent": accent }}>
+      <DrawerContent className="contact-detail-drawer rollapp-body app-drawer--form" style={{ "--contact-accent": profileCardAccent(contact?.company) }}>
         <DrawerTitle className="sr-only">{contact?.name || "Карточка контакта"}</DrawerTitle>
         <div className="contact-detail__toolbar flex shrink-0 justify-end px-4 pt-4 pb-2">
           <DrawerClose
@@ -524,25 +557,8 @@ export function ContactDetailDrawer({ contactId, companies, onClose, onUpdated, 
             aria-label="Закрыть карточку контакта"
           ><X /></DrawerClose>
         </div>
-        {loading ? <LoadingScreen compact /> : error ? (
-          <div className="contacts-sphere__empty" role="alert">
-            <strong>Не удалось открыть контакт</strong>
-            <span>{error.message}</span>
-            <Button variant="outline" onClick={() => reload().catch(() => {})}>Попробовать снова</Button>
-          </div>
-        ) : contact ? (
-          readOnly ? <ScrollArea className="contact-detail__scroll"><ContactReadView contact={contact} /></ScrollArea> : <ContactEditForm
-              contact={contact}
-              companies={companies}
-              favoriteSaving={favoriteSaving}
-              onFavoriteToggle={toggleFavorite}
-              onSaved={(savedContact) => {
-                updateData((current) => ({ ...current, contact: savedContact }));
-                onUpdated?.(savedContact);
-              }}
-              onDeleted={onDeleted}
-            />
-        ) : null}
+        <ContactDetailContent contactId={contactId} companies={companies} readOnly={readOnly} onLoaded={setIdentity}
+          onUpdated={(saved) => { setIdentity(saved); onUpdated?.(saved); }} onDeleted={onDeleted} />
       </DrawerContent>
     </Drawer>
   );
@@ -679,7 +695,16 @@ export function ContactsSpherePage() {
           {canShowFriendNetwork && <ToggleGroupItem ref={networkTrigger} value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>}
         </ControlBar>}
         {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
-        {canShowFriendNetwork && <ContactFbGraph key={user.id} active={showFriendNetwork} onExit={() => setView("list")} exitFocus={networkTrigger} />}
+        {canShowFriendNetwork && <ContactFbGraph key={user.id} active={showFriendNetwork} onExit={() => setView("list")} exitFocus={networkTrigger}
+          renderContact={(participant, close, showing) => <ContactDetailContent
+            key={participant.id}
+            participant={participant}
+            showActions={showing}
+            companies={companies}
+            onUpdated={() => reload({ background: true }).catch(() => {})}
+            onDeleted={() => { close(); setContactsVersion((value) => value + 1); }}
+          />}
+        />}
         {!showGraph && !showFriendNetwork && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">
