@@ -8,6 +8,7 @@ import {
   loadContactAvatar,
   socialAvatarUrlFromHtml,
   socialProfileUrl,
+  verifiedFacebookGraphAvatarUrl,
 } from "./contact-avatars.js";
 
 const contact = {
@@ -27,6 +28,17 @@ test("Facebook avatar parser accepts only encoded HTTPS fbcdn images", () => {
     "https://scontent.example.fbcdn.net/avatar.jpg?a=1&b=2",
   );
   assert.equal(facebookAvatarUrlFromHtml('<meta property="og:image" content="https://example.com/avatar.jpg">'), "");
+});
+
+test("graph avatars reject public previews for a different Facebook identity", () => {
+  const profile = "https://www.facebook.com/profile.php?id=123";
+  const image = "https://scontent.example.fbcdn.net/avatar.jpg";
+  const html = `<meta content="Иван Петров | Facebook" property="og:title">
+    <meta property="og:url" content="https://m.facebook.com/people/ivan-petrov/123/">
+    <meta property="og:image" content="${image}">`;
+  assert.equal(verifiedFacebookGraphAvatarUrl(html, profile, "Иван Петров"), image);
+  assert.equal(verifiedFacebookGraphAvatarUrl(html, profile, "Другой Иван"), "");
+  assert.equal(verifiedFacebookGraphAvatarUrl(html, profile.replace("123", "456"), "Иван Петров"), "");
 });
 
 test("supported social profile links and their public preview images are validated", () => {

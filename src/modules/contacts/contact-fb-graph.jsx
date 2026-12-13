@@ -522,11 +522,22 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, onSelect 
   );
 }
 
-function FriendGraphAvatar({ participant, size }) {
+function FriendGraphAvatar({ participant, size, allowLookup = false }) {
+  const [savedPhotoFailed, setSavedPhotoFailed] = useState(false);
   const initials = participant.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  const saved = savedPhotoFailed ? null : participant.photoUrl;
+  const src = saved || (allowLookup ? participant.avatarPath : null);
   return (
     <Avatar size={size} aria-hidden="true">
-      {participant.photoUrl && <AvatarImage src={participant.photoUrl} alt="" referrerPolicy="no-referrer" />}
+      {src && <AvatarImage
+        key={src}
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        onLoadingStatusChange={status => {
+          if (status === "error" && saved && allowLookup) setSavedPhotoFailed(true);
+        }}
+      />}
       <AvatarFallback>{initials}</AvatarFallback>
     </Avatar>
   );
@@ -557,7 +568,7 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
         <DrawerSectionHeader
           titleRef={headingRef}
           title={<span className="flex min-w-0 items-center gap-3">
-            <FriendGraphAvatar key={participant.id} participant={participant} size="lg" />
+            <FriendGraphAvatar key={participant.id} participant={participant} size="lg" allowLookup />
             <span className="line-clamp-2 min-w-0 wrap-anywhere" title={participant.name}>{participant.name}</span>
           </span>}
           startAction={onBack && (
