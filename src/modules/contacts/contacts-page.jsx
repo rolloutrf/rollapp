@@ -579,6 +579,7 @@ export function ContactsSpherePage() {
   const { user } = useSession();
   const globalShareRef = useGlobalShareHandler();
   const [selectedView, setView] = useState("list");
+  const networkTrigger = useRef(null);
   const canShowGraph = Boolean(user?.id && access.isOwner && !access.readOnly);
   const canShowFriendNetwork = canShowGraph && user.canViewFacebookContactGraph === true;
   const view = selectedView === "network" && !canShowFriendNetwork ? "list" : selectedView;
@@ -595,6 +596,9 @@ export function ContactsSpherePage() {
   const [selectedContactId, setSelectedContactId] = useState("");
   const [creatingContact, setCreatingContact] = useState(false);
   const [contactsVersion, setContactsVersion] = useState(0);
+  useEffect(() => {
+    if (selectedView === "network" && !canShowFriendNetwork) setView("list");
+  }, [canShowFriendNetwork, selectedView]);
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -672,10 +676,10 @@ export function ContactsSpherePage() {
         {canShowGraph && <ControlBar as={ToggleGroup} role="group" className="flex-wrap gap-1 rounded-xl border bg-card p-1" aria-label="Вид контактов" value={[view]} onValueChange={([next]) => { if (next) setView(next); }}>
           <ToggleGroupItem value="list" className="h-(--layout-control-size) px-3">Список</ToggleGroupItem>
           <ToggleGroupItem value="graph" className="h-(--layout-control-size) px-3">Граф</ToggleGroupItem>
-          {canShowFriendNetwork && <ToggleGroupItem value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>}
+          {canShowFriendNetwork && <ToggleGroupItem ref={networkTrigger} value="network" className="h-(--layout-control-size) px-3">Сеть друзей</ToggleGroupItem>}
         </ControlBar>}
         {canShowGraph && <div hidden={!showGraph}><ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} /></div>}
-        {canShowFriendNetwork && <div hidden={!showFriendNetwork}><ContactFbGraph key={user.id} active={showFriendNetwork} /></div>}
+        {canShowFriendNetwork && <ContactFbGraph key={user.id} active={showFriendNetwork} onExit={() => setView("list")} exitFocus={networkTrigger} />}
         {!showGraph && !showFriendNetwork && <>
         {!access.readOnly && <ContactProximityControls proximity={proximity} />}
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">

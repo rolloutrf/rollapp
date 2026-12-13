@@ -2,10 +2,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { ArrowLeft, ChevronRight, Maximize, Minus, Plus, Search, X } from "lucide-react";
 import { api } from "../runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
+import { FullscreenDialog } from "@/components/fullscreen-dialog";
 import { PageActionButton } from "@/components/page-action-button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -49,11 +50,11 @@ function graphBounds(nodes) {
   return { minX, maxX, minY, maxY };
 }
 
-function fittedScale({ bounds: { minX, maxX, minY, maxY }, width, height }) {
+function fittedScale({ bounds: { minX, maxX, minY, maxY }, width, height, insets }) {
   return Math.min(
     2,
     Math.max(1, width - 2 * viewportInset) / Math.max(1, maxX - minX),
-    Math.max(1, height - 2 * viewportInset) / Math.max(1, maxY - minY),
+    Math.max(1, height - insets.top - insets.bottom - 2 * viewportInset) / Math.max(1, maxY - minY),
   );
 }
 
@@ -61,78 +62,13 @@ function fitViewport(view) {
   const { minX, maxX, minY, maxY } = view.bounds;
   view.scale = fittedScale(view);
   view.offset.x = -(minX + maxX) / 2 * view.scale;
-  view.offset.y = -(minY + maxY) / 2 * view.scale;
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function constrainAxis(offset, min, max, extent) {
-  const start = -extent - min;
-  const end = extent - max;
-  // Keep the whole graph inside an axis it fits, and allow reaching both ends
-  // along an axis it overflows.
-  return clamp(offset, Math.min(start, end), Math.max(start, end));
-}
-
-function constrainViewport(view, nodes, pan) {
-  const { bounds: { minX, maxX, minY, maxY }, width, height, offset, scale } = view;
-  const halfWidth = Math.max(0, width / 2 - viewportInset);
-  const halfHeight = Math.max(0, height / 2 - viewportInset);
-  const requested = pan && offset[pan.axis];
-  offset.x = constrainAxis(offset.x, minX * scale, maxX * scale, halfWidth);
-  offset.y = constrainAxis(offset.y, minY * scale, maxY * scale, halfHeight);
-
-  // A sparse graph can have empty corners even inside its bounds. Bring the
-  // nearest node into view. If that would pin a pan to the same isolated
-  // node, look for a reachable node in the direction of travel.
-  const movement = (point) => pan ? (point[pan.axis] - pan.start) * pan.direction : 0;
-  const moving = movement(offset) > 0.01;
-  const atLimit = pan && Math.abs(requested - offset[pan.axis]) > 0.01;
-  let nearest;
-  let forward;
-  let bestDistance = Infinity;
-  let forwardDistance = Infinity;
-  for (const node of nodes) {
-    const x = node.x * scale + offset.x;
-    const y = node.y * scale + offset.y;
-    const radius = nodeRadius(node) * scale;
-    const nodeHalfWidth = Math.max(0, halfWidth - radius);
-    const nodeHalfHeight = Math.max(0, halfHeight - radius);
-    const dx = clamp(x, -nodeHalfWidth, nodeHalfWidth) - x;
-    const dy = clamp(y, -nodeHalfHeight, nodeHalfHeight) - y;
-    const distance = dx * dx + dy * dy;
-    if (distance === 0) return;
-    // At the limit, settle along the other axis so repeated input cannot
-    // advance the view through a series of sparsely spaced outer nodes.
-    if (atLimit && Math.abs(pan.axis === "x" ? dx : dy) > 0.01) continue;
-    const target = { x: offset.x + dx, y: offset.y + dy };
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      nearest = target;
-    }
-    if (moving && distance < forwardDistance && movement(target) > 0.01) {
-      forwardDistance = distance;
-      forward = target;
-    }
-  }
-  if (nearest) {
-    const target = forward && movement(nearest) <= 0.01 ? forward : nearest;
-    offset.x = target.x;
-    offset.y = target.y;
-  }
+  view.offset.y = (view.insets.top - view.insets.bottom) / 2 - (minY + maxY) / 2 * view.scale;
 }
 
 function zoomViewport(view, factor, x = 0, y = 0) {
-  const minScale = fittedScale(view);
-  const next = clamp(view.scale * factor, minScale, maxScale);
+  const minScale = Math.min(0.02, fittedScale(view));
+  const next = Math.max(minScale, Math.min(maxScale, view.scale * factor));
   if (view.scale === next) return false;
-  if (next === minScale) {
-    view.autoFit = true;
-    fitViewport(view);
-    return true;
-  }
   const ratio = next / view.scale;
   view.offset.x = x - (x - view.offset.x) * ratio;
   view.offset.y = y - (y - view.offset.y) * ratio;
@@ -141,12 +77,12 @@ function zoomViewport(view, factor, x = 0, y = 0) {
   return true;
 }
 
-function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
+function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, onSelect }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const zoomRef = useRef(null);
   const paintRef = useRef(null);
   const [hover, setHover] = useState(null);
-  const stateRef = useRef({ drag: null, pan: null, pressed: null, offset: { x: 0, y: 0 }, scale: 1, hover: null, autoFit: true });
   const highlightRef = useRef(highlight);
   highlightRef.current = highlight;
   const selectRef = useRef(onSelect);
@@ -161,14 +97,14 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
   const zoom = (factor) => {
     const state = stateRef.current;
     if (!state.width || !state.height || !zoomViewport(state, factor)) return;
-    constrainViewport(state, graph.nodes);
     paintRef.current?.();
   };
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
-    if (!active || !canvas || !wrap) return undefined;
+    const controls = zoomRef.current;
+    if (!canvas || !wrap || !controls) return undefined;
     const context = canvas.getContext("2d");
     let frame = 0;
     let disposed = false;
@@ -180,21 +116,19 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       state.width = width;
       state.height = height;
       if (!width || !height) return;
+      const wrapBottom = wrap.getBoundingClientRect().bottom;
+      state.insets = { top: headerRef.current?.offsetHeight ?? 0, bottom: wrapBottom - controls.getBoundingClientRect().top };
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      if (state.autoFit) {
-        fitViewport(state);
-      } else {
-        zoomViewport(state, 1);
-        constrainViewport(state, graph.nodes);
-      }
+      if (state.autoFit) fitViewport(state);
       layerStale = true;
       scheduleDraw();
     };
 
     const cssVar = (name) => getComputedStyle(wrap).getPropertyValue(name).trim();
+    const gridSize = Number.parseFloat(getComputedStyle(wrap).backgroundSize) || 20;
 
     // Reuse the offscreen graph layer when the user pans or hovers.
     const layer = document.createElement("canvas");
@@ -308,7 +242,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         || paintedHighlight !== highlightRef.current) renderLayer(graph);
 
       const { offset, scale, hover: hoverNode } = state;
-      wrap.style.backgroundPosition = `${offset.x}px ${offset.y}px`;
+      wrap.style.backgroundPosition = `${offset.x % gridSize}px ${offset.y % gridSize}px`;
       context.clearRect(0, 0, width, height);
       context.save();
       context.translate(width / 2 + offset.x, height / 2 + offset.y);
@@ -340,6 +274,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
     paintRef.current = scheduleDraw;
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
+    if (headerRef.current) observer.observe(headerRef.current);
     const themeObserver = new MutationObserver(() => {
       layerStale = true;
       scheduleDraw();
@@ -369,21 +304,46 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
 
     const panViewport = (dx, dy) => {
       const state = stateRef.current;
-      const { x, y } = state.offset;
-      const pan = Math.abs(dx) >= Math.abs(dy)
-        ? { axis: "x", start: x, direction: Math.sign(dx) }
-        : { axis: "y", start: y, direction: Math.sign(dy) };
+      if (!dx && !dy) return;
       state.offset.x += dx;
       state.offset.y += dy;
-      constrainViewport(state, graph.nodes, pan);
-      if (x === state.offset.x && y === state.offset.y) return;
       state.autoFit = false;
       clearHover();
     };
 
+    const touches = new Map();
+    let pinch = null;
+    const touchGeometry = () => {
+      const [a, b] = touches.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    };
+    const cancelDrag = () => {
+      const state = stateRef.current;
+      if (!state.drag) return;
+      const { node, x, y } = state.drag;
+      node.x = x;
+      node.y = y;
+      state.drag = null;
+      state.bounds = graphBounds(graph.nodes);
+      layerStale = true;
+      scheduleDraw();
+    };
     const onPointerDown = (event) => {
+      if (event.pointerType === "touch") {
+        if (touches.size === 2) return;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        canvas.setPointerCapture(event.pointerId);
+        if (touches.size === 2) {
+          cancelDrag();
+          stateRef.current.pressed = null;
+          stateRef.current.pan = null;
+          pinch = touchGeometry();
+          clearHover();
+          return;
+        }
+      }
       if (!event.isPrimary || event.button !== 0) return;
-      const node = nodeAt(event);
+      const node = event.shiftKey ? null : nodeAt(event);
       stateRef.current.pressed = { x: event.clientX, y: event.clientY, node };
       if (node) {
         const pos = toGraph(event);
@@ -394,17 +354,29 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       canvas.setPointerCapture(event.pointerId);
     };
     const onPointerMove = (event) => {
+      if (touches.has(event.pointerId)) {
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pinch) {
+          if (touches.size === 2) {
+            const next = touchGeometry();
+            const rect = canvas.getBoundingClientRect();
+            const changed = zoomViewport(
+              stateRef.current, next.distance / pinch.distance,
+              pinch.x - rect.left - rect.width / 2, pinch.y - rect.top - rect.height / 2,
+            );
+            panViewport(next.x - pinch.x, next.y - pinch.y);
+            if (changed) scheduleDraw();
+            pinch = next;
+          }
+          return;
+        }
+      }
       if (!event.isPrimary) return;
       const state = stateRef.current;
       if (state.drag) {
         const pos = toGraph(event);
-        const inset = viewportInset + nodeRadius(state.drag.node) * state.scale;
-        const halfWidth = Math.max(0, state.width / 2 - inset);
-        const halfHeight = Math.max(0, state.height / 2 - inset);
-        const x = clamp((pos.x + state.drag.dx) * state.scale + state.offset.x, -halfWidth, halfWidth);
-        const y = clamp((pos.y + state.drag.dy) * state.scale + state.offset.y, -halfHeight, halfHeight);
-        const nextX = (x - state.offset.x) / state.scale;
-        const nextY = (y - state.offset.y) / state.scale;
+        const nextX = pos.x + state.drag.dx;
+        const nextY = pos.y + state.drag.dy;
         if (state.drag.node.x === nextX && state.drag.node.y === nextY) return;
         state.drag.node.x = nextX;
         state.drag.node.y = nextY;
@@ -425,17 +397,15 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       }
     };
     const finishPointer = (event, cancelled = false) => {
+      if (touches.delete(event.pointerId) && pinch) {
+        if (!touches.size) pinch = null;
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+        return;
+      }
       if (!event.isPrimary) return;
       const state = stateRef.current;
       const pressed = state.pressed;
-      if (cancelled && state.drag) {
-        const { node, x, y } = state.drag;
-        node.x = x;
-        node.y = y;
-        state.bounds = graphBounds(graph.nodes);
-        layerStale = true;
-        scheduleDraw();
-      }
+      if (cancelled) cancelDrag();
       if (
         !cancelled && pressed?.node
         && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 6
@@ -464,15 +434,13 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? state.height : 1;
       const { deltaX, deltaY } = event;
       if (!event.ctrlKey && !event.metaKey) {
-        if (!event.shiftKey && Math.abs(deltaX) <= Math.abs(deltaY)) return;
         event.preventDefault();
-        panViewport(-(deltaX || deltaY) * unit, event.shiftKey ? 0 : -deltaY * unit);
+        panViewport(-(event.shiftKey ? deltaX || deltaY : deltaX) * unit, event.shiftKey ? 0 : -deltaY * unit);
         return;
       }
       event.preventDefault();
       const rect = canvas.getBoundingClientRect();
       if (zoomViewport(state, Math.exp(-deltaY * unit * 0.0015), event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2)) {
-        constrainViewport(state, graph.nodes);
         clearHover();
       }
     };
@@ -511,11 +479,12 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
       canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("pointerleave", clearHover);
       canvas.removeEventListener("lostpointercapture", onPointerCancel);
-      stateRef.current.drag = null;
+      cancelDrag();
       stateRef.current.pan = null;
       stateRef.current.pressed = null;
+      stateRef.current.hover = null;
     };
-  }, [active, graph]);
+  }, [graph, headerRef, stateRef]);
 
   useEffect(() => {
     paintRef.current?.();
@@ -528,7 +497,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
         className="fb-graph__canvas"
         tabIndex={0}
         aria-label="Интерактивный граф связей друзей Facebook"
-        aria-description="Перемещайте граф стрелками или перетаскиванием. Чтобы изменить масштаб, используйте кнопки или прокрутку с Ctrl."
+        aria-description="Перемещайте граф перетаскиванием, прокруткой или стрелками. Ctrl и прокрутка меняют масштаб."
       />
       {hover && (
         <Card size="sm" className="fb-graph__tooltip" role="status">
@@ -538,7 +507,7 @@ function ContactFbGraphCanvas({ graph, active, highlight, onSelect }) {
           </CardContent>
         </Card>
       )}
-      <ControlBar aria-label="Масштаб графа" className="fb-graph__zoom">
+      <ControlBar ref={zoomRef} aria-label="Масштаб графа" className="fb-graph__zoom">
         <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Уменьшить масштаб" title="Уменьшить масштаб" onClick={() => zoom(1 / 1.3)}>
           <Minus aria-hidden="true" />
         </Button>
@@ -653,10 +622,12 @@ function ContactFbGraphDrawer({ entry, friends, onSelectFriend, onBack, open, on
   );
 }
 
-export function ContactFbGraph({ active = true }) {
+export function ContactFbGraph({ active = true, onExit, exitFocus }) {
   const titleId = useId();
   const searchRef = useRef(null);
   const drawerOpener = useRef(null);
+  const headerRef = useRef(null);
+  const cameraRef = useRef({ drag: null, pan: null, pressed: null, offset: { x: 0, y: 0 }, scale: 1, hover: null, autoFit: true });
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -738,68 +709,83 @@ export function ContactFbGraph({ active = true }) {
   };
   const returnToParticipant = () => setTrail((current) => current.slice(0, -1));
 
-  return (
-    <section aria-labelledby={titleId} data-not-typeset="">
-      <Card className="min-w-0">
-        <CardHeader className="fb-graph__header">
-          <div className="grid min-w-0 gap-1">
-            <h2 id={titleId} data-slot="card-title" className="font-heading text-xl font-semibold">Сеть друзей Facebook</h2>
+  if (!active) return null;
+  const workspace = (
+    <section aria-labelledby={titleId} className="fb-graph" data-fb-graph-workspace="" data-not-typeset="">
+      <header ref={headerRef} className="fb-graph__header">
+        <div className="fb-graph__header-main">
+          {onExit && (
+            <ControlBar>
+              <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Вернуться к контактам" title="Вернуться к контактам" onClick={onExit}>
+                <ArrowLeft aria-hidden="true" />
+              </Button>
+            </ControlBar>
+          )}
+          <div className="fb-graph__summary">
+            <h2 id={titleId} className="font-heading text-xl font-semibold">Сеть друзей Facebook</h2>
             {data?.nodes.length > 0 && (
               <p className="text-caption text-muted-foreground tabular-nums">
                 {countLabel(data.nodes.length, participantWords)} · {countLabel(data.links.length, linkWords)}
               </p>
             )}
           </div>
-          {data?.nodes.length > 0 && (
-            <div className="fb-graph__search-wrap">
-              <InputGroup className="fb-graph__search">
-                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-                <InputGroupInput
-                  ref={searchRef}
-                  type="search"
-                  aria-label="Найти друга в графе"
-                  placeholder="Поиск по имени"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing && matches.length === 1) openParticipant(matches[0], searchRef.current);
-                  }}
-                />
-                {search && <InputGroupAddon align="inline-end">
-                  <InputGroupButton size="icon-sm" className="rounded-full" aria-label="Очистить поиск" onClick={() => { setSearch(""); searchRef.current?.focus(); }}>
-                    <X aria-hidden="true" />
-                  </InputGroupButton>
-                </InputGroupAddon>}
-              </InputGroup>
-              {query && <p role="status" className="text-caption text-muted-foreground">
-                {matches.length ? `Найдено ${number.format(matches.length)}${matches.length === 1 ? " · Enter открывает карточку" : ""}` : "Ничего не найдено"}
-              </p>}
-            </div>
-          )}
-        </CardHeader>
-        <CardContent>
-          {error ? (
-            <Empty className="fb-graph__state">
-              <EmptyHeader role="alert">
-                <EmptyTitle>Не удалось загрузить сеть друзей</EmptyTitle>
-                <EmptyDescription>{error}</EmptyDescription>
-              </EmptyHeader>
-              <PageActionButton type="button" variant="outline" onClick={() => setError("")}>Попробовать снова</PageActionButton>
-            </Empty>
-          ) : !data ? (
-            <Empty className="fb-graph__state" role="status">
-              <Spinner aria-hidden="true" />
-              <EmptyDescription>Загружаем сеть друзей…</EmptyDescription>
-            </Empty>
-          ) : data.nodes.length === 0 ? (
-            <Empty className="fb-graph__state">
-              <EmptyHeader><EmptyTitle>Пока нет участников</EmptyTitle></EmptyHeader>
-            </Empty>
-          ) : (
-            <ContactFbGraphCanvas graph={data} active={active} highlight={highlight} onSelect={openParticipant} />
-          )}
-        </CardContent>
-      </Card>
+        </div>
+        {data?.nodes.length > 0 && (
+          <div className="fb-graph__search-wrap">
+            <InputGroup className="fb-graph__search">
+              <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+              <InputGroupInput
+                ref={searchRef}
+                type="search"
+                aria-label="Найти друга в графе"
+                placeholder="Поиск по имени"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && matches.length === 1) openParticipant(matches[0], searchRef.current);
+                }}
+              />
+              {search && <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-sm" className="rounded-full" aria-label="Очистить поиск" onClick={() => { setSearch(""); searchRef.current?.focus(); }}>
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>}
+            </InputGroup>
+            {query && <p role="status" className="text-caption text-muted-foreground">
+              {matches.length ? `Найдено ${number.format(matches.length)}${matches.length === 1 ? " · Enter открывает карточку" : ""}` : "Ничего не найдено"}
+            </p>}
+          </div>
+        )}
+      </header>
+      {error ? (
+        <Empty className="fb-graph__state">
+          <EmptyHeader role="alert">
+            <EmptyTitle>Не удалось загрузить сеть друзей</EmptyTitle>
+            <EmptyDescription>{error}</EmptyDescription>
+          </EmptyHeader>
+          <PageActionButton type="button" variant="outline" onClick={() => setError("")}>Попробовать снова</PageActionButton>
+        </Empty>
+      ) : !data ? (
+        <Empty className="fb-graph__state" role="status">
+          <Spinner aria-hidden="true" />
+          <EmptyDescription>Загружаем сеть друзей…</EmptyDescription>
+        </Empty>
+      ) : data.nodes.length === 0 ? (
+        <Empty className="fb-graph__state">
+          <EmptyHeader><EmptyTitle>Пока нет участников</EmptyTitle></EmptyHeader>
+        </Empty>
+      ) : (
+        <ContactFbGraphCanvas graph={data} stateRef={cameraRef} headerRef={headerRef} highlight={highlight} onSelect={openParticipant} />
+      )}
+    </section>
+  );
+  return (
+    <>
+      {onExit ? (
+        <FullscreenDialog forceDark={false} suspended={drawerOpen} onClose={onExit} finalFocus={exitFocus} aria-label="Сеть друзей Facebook">
+          {workspace}
+        </FullscreenDialog>
+      ) : <div className="fb-graph__standalone">{workspace}</div>}
       <ContactFbGraphDrawer
         entry={entry}
         friends={friends}
@@ -810,7 +796,7 @@ export function ContactFbGraph({ active = true }) {
         onAfterClose={() => setTrail([])}
         returnFocus={drawerOpener}
       />
-    </section>
+    </>
   );
 }
 
