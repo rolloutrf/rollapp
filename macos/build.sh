@@ -10,7 +10,11 @@ if [[ "$(uname -s)" != Darwin ]]; then
   exit 1
 fi
 
-bash "$root/macos/test.sh"
+if [[ "${ROLLAPP_RELEASE_VERIFICATION:-full}" == "none" ]]; then
+  echo 'Skipping macOS tests for the requested no-test release.'
+else
+  bash "$root/macos/test.sh"
+fi
 
 mkdir -p "$output"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/rollapp-macos.XXXXXXXX")"

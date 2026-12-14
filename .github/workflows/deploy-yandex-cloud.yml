@@ -41,6 +41,8 @@ jobs:
           persist-credentials: false
 
       - name: Build universal app and disk image
+        env:
+          ROLLAPP_RELEASE_VERIFICATION: ${{ inputs.verification || 'full' }}
         run: bash macos/build.sh
 
       - name: Verify application and disk image
