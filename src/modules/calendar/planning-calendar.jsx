@@ -42,7 +42,7 @@ function CalendarTaskButton({ task, children, className, onMove, ...props }) {
     onDragEnd: endDrag,
   };
   if (task.external || task.shared) return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button variant="ghost" className={className} {...props} />} {...interaction}>{children}</PopoverTrigger>
+    <PopoverTrigger render={<Button variant="ghost" className={className} data-calendar-readonly={task.external || undefined} {...props} />} {...interaction}>{children}</PopoverTrigger>
     <PopoverContent className="rollapp-body schedule-preview" side="right" align="start">
       <PopoverTitle className="text-xl font-semibold">{task.title}</PopoverTitle>
       <p className="schedule-caption">{task.external ? "Apple Calendar" : `Организатор: ${task.organizer?.name || "пользователь"}`} · {label(task.dueOn)} · {taskTimeLabel(task)}</p>
