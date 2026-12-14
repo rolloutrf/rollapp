@@ -384,7 +384,8 @@ async function checkOfferMenuTap() {
 }
 
 try {
-  const targetedOnly = process.argv.includes("--targeted-only");
+  const swipeOnly = process.argv.includes("--swipe-only");
+  const targetedOnly = swipeOnly || process.argv.includes("--targeted-only");
   if (!targetedOnly) await checkRecordedOperations();
   if (!process.argv.includes("--recovery-only")) {
     for (const [width, height] of [[320, 844], [390, 400]]) {
@@ -393,7 +394,7 @@ try {
     }
     await checkOfferMenuTap();
   }
-  for (const [width, height] of (process.argv.includes("--recovery-only") ? [] : viewports)) {
+  for (const [width, height] of (swipeOnly || process.argv.includes("--recovery-only") ? [] : viewports)) {
     const page = await browser.newPage({ viewport: { width, height } });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
