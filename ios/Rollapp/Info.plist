@@ -21,13 +21,13 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Rollapp читает события выбранных вами календарей, чтобы показывать их в расписании Rollapp.</string>
+	<string>Для синхронизации расписания Rollapp отправляет на сервер события выбранных календарей, включая названия, время, места и заметки.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Камера нужна для записи сторис по нажатию «Записать».</string>
+	<string>Камера нужна для записи видео для сторис. Вы сможете посмотреть запись перед публикацией.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Микрофон нужен для записи звука в сторис и диктовки в Ассистенте после нажатия соответствующей кнопки.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Распознавание речи превращает диктовку на русском в черновик сообщения для Ассистента.</string>
+	<string>Для диктовки сообщения Ассистенту аудио может передаваться Apple. Распознанный текст появится в черновике.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rollapp обновляет вашу геопозицию для взаимных друзей, пока приложение открыто и передача включена в настройках карты.</string>
 	<key>UTExportedTypeDeclarations</key>

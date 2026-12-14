@@ -13,7 +13,7 @@ export function HealthDayNavigation({ selected, today, onDateChange, label, addL
   const mobile = useIsMobile();
   if (!mobile) return <PlanningDayRibbon selected={selected} today={today} onChange={onDateChange} dayStatus={dayStatus} />;
 
-  return <ControlBar role="group" className={`daily-todo__toolbar${onAdd ? "" : " health-day-navigation--readonly"}`} aria-label={label}>
+  return <ControlBar role="group" className="daily-todo__toolbar health-day-navigation" data-with-add={Boolean(onAdd) || undefined} aria-label={label}>
     <Button data-control-icon variant="outline" size="icon" aria-label="Предыдущий день" onClick={() => onDateChange(addCalendarDays(selected, -1))}><ChevronLeft /></Button>
     <PlanningDatePicker appearance="navigation" value={selected} onChange={onDateChange} label={label} className="min-w-0 w-full"><span className="truncate">{compactDate.format(dateFromKey(selected))}</span></PlanningDatePicker>
     <Button data-control-icon variant="outline" size="icon" aria-label="Следующий день" onClick={() => onDateChange(addCalendarDays(selected, 1))}><ChevronRight /></Button>

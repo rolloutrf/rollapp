@@ -4,7 +4,7 @@ import { createRateLimit } from "../runtime/rate-limit.js";
 import { purchaseWithRolls, readCatPurchaseStatus, refundRollPurchase } from "../checkout/roll-purchases.js";
 import { readRollOrders } from "../history/order-history.js";
 import { readRollReceipt, rollReceiptParams } from "../history/roll-receipts.js";
-import { readRollWallet } from "../history/wallet-history.js";
+import { readFundraiserRollHistory, readRollWallet } from "../history/wallet-history.js";
 import { readRollTransferStatus, RollsError, transferRolls } from "./rolls.js";
 import { createStarInvoice, createStarOrder, getStarsConfig, publicStarOrder, readStarOrderByRequest } from "./roll-stars.js";
 import { ROLL_STAR_PACKAGES, ROLL_STAR_TERMS, ROLL_STAR_TERMS_VERSION } from "../../../shared/modules/payments/roll-stars.js";
@@ -75,6 +75,17 @@ export function registerRollsRoutes(app, { requireAuth, query, transaction, star
     res.json({ ...wallet, features: features() });
   }));
 
+  app.get("/api/rolls/fundraiser-accounts/:id/history", requireAuth, handle(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) return res.status(400).json({ error: "Некорректная страница истории" });
+    const history = await transaction(async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+      return readFundraiserRollHistory(client, req.user.id, req.params.id, { offset });
+    });
+    res.json(history);
+  }));
+
   app.get("/api/rolls/recipients", requireAuth, searchLimit, handle(async (req, res) => {
     const search = typeof req.query.q === "string" ? req.query.q.trim().replace(/^@/, "") : "";
     if (search.length < 2 || search.length > 80) return res.json({ people: [] });
@@ -126,7 +137,7 @@ export function registerRollsRoutes(app, { requireAuth, query, transaction, star
     if (!parsed.success) throw new RollsError("Проверьте номер операции", "INVALID_ROLL_RECEIPT");
     const receipt = await transaction(async (client) => {
       await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
-      return readRollReceipt(client, req.user.id, parsed.data);
+      return readRollReceipt(client, req.user.id, parsed.data, { fundraiserAccount: req.query.view === "fundraiser" });
     });
     if (!receipt) throw new RollsError("Квитанция не найдена", "ROLL_RECEIPT_NOT_FOUND", 404);
     res.json({ receipt });

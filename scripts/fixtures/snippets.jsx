@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { CourseCard, COURSE_STATUS } from '@/modules/education/courses.jsx?snippet-audit';
@@ -10,6 +11,8 @@ import { WishlistSnippet } from '@/modules/card/wishlist-snippet.jsx';
 import { CollectionSnippetGraphic } from '@/modules/card/collection-snippet-media.jsx';
 import { useCardReorder } from '@/hooks/use-card-reorder';
 import { CardDragHandle } from '@/components/card-drag-handle';
+import { BusinessCatalogContext } from '@/modules/catalog-marketplace/catalog-brands.jsx';
+import { PlaceListingsList } from '@/modules/catalog-marketplace/place-listings.jsx';
 import { SphereSharingContext } from '@/modules/access/sphere-sharing.jsx';
 import { Waves } from 'lucide-react';
 import '../../src/styles.css';
@@ -26,8 +29,8 @@ const long = 'ОченьДлинноеНазваниеБезПробелов'.re
 const calls = [];
 const call = (action, id) => calls.push({action,id});
 window.snippetAudit = { calls };
-function Fixture() {
- const params = new URLSearchParams(location.search), kind = params.get('kind') || 'courses';
+function Fixture({ params }) {
+ const kind = params.get('kind') || 'courses';
  const {Card,prop,statuses} = kinds[kind], readOnly = params.has('readonly'), busy=params.has('busy');
  const [overrides,setOverrides] = useState({});
  const [order,setOrder] = useState(null);
@@ -64,6 +67,12 @@ function Fixture() {
      contact={{kind:'telegram',description:'Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',emptyDescription:'Описание канала пока не добавлено',url:'/snippet-destination',actionLabel:'Перейти в канал'}}
      openButton={{'aria-label':'Открыть Telegram-канал',onClick:()=>call('open-channel','telegram-channel')}}
     />
+    <WishlistSnippet title="Обычный сниппет в ленте медиа" data-media-neighbor="" />
+   </div>
+   <div className="mt-6" data-business-card-reference>
+    <BusinessCatalogContext.Provider value={{ space: "products" }}>
+     <PlaceListingsList listings={{ result: { space: "products", places: [{ slug: "reference", name: "Каталог брендов", subcategory: "Книги", isWaiting: false }] } }} />
+    </BusinessCatalogContext.Provider>
    </div>
    <div className="mt-6 w-40" data-media-runtime>
     <WishlistSnippet title="Проверка загрузки" mediaClassName="collection-snippet__media" mediaContent={<CollectionSnippetGraphic sources={sources} icon={Waves} />} />
@@ -71,4 +80,11 @@ function Fixture() {
   </div></main></div>
  </SphereSharingContext.Provider></MemoryRouter>;
 }
-createRoot(document.getElementById('root')).render(<Fixture />);
+const root = createRoot(document.getElementById('root'));
+let revision = 0;
+window.snippetAudit.load = (search) => {
+ calls.length = 0;
+ const params = new URLSearchParams(search);
+ flushSync(() => root.render(<Fixture key={++revision} params={params} />));
+};
+window.snippetAudit.load(location.search);

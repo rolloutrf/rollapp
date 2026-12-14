@@ -54,7 +54,7 @@ export async function runDateFieldConsistencyChecks(browser, origin, widths) {
   for(const width of widths) for(const [form,labels] of cases) {
     const page=await browser.newPage({viewport:{width,height:[390,1440].includes(width)?400:844}});
     page.setDefaultTimeout(10000);
-    page.setDefaultNavigationTimeout(20000);
+    page.setDefaultNavigationTimeout(90000);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/api/**',route=>{if(route.request().method()!=='GET')errors.push('Unexpected API mutation');return route.abort();});

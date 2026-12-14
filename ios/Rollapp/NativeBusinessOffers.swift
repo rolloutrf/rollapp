@@ -232,10 +232,10 @@ struct NativeBusinessOfferSendForm: View {
                 }
             }
             if recipient != nil {
-                Section("Активные потребности покупателя") {
+                Section("Запросы из плана покупок") {
                     switch needs {
                     case let .success(needs):
-                        if needs.isEmpty { Text("Активных потребностей пока нет") }
+                        if needs.isEmpty { Text("Активных запросов пока нет") }
                         ForEach(needs) { need in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(need.title).fontWeight(.semibold)
@@ -248,7 +248,7 @@ struct NativeBusinessOfferSendForm: View {
                     case let .failure(error):
                         Text(error.localizedDescription)
                         Button("Повторить") { needsRevision += 1 }
-                    case nil: ProgressView("Загружаем потребности…")
+                    case nil: ProgressView("Загружаем запросы…")
                     }
                 }
             }

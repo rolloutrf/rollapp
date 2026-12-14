@@ -10,6 +10,7 @@ struct NativeGuestWishRoute: Identifiable {
     var viewerID: String? = nil
     var onUnavailable: (() -> Void)? = nil
     var sourceGroupID: String? = nil
+    var canSendWishlistOffer = false
 
     var id: String { wish.id }
 
@@ -278,6 +279,12 @@ struct NativeGuestWishDetails: View {
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(RollappStyle.secondary, in: Capsule())
                     .accessibilityLabel(membership.fullLabel)
+                if canInteract, route.canSendWishlistOffer, route.sharedToken == nil, !needsRefresh,
+                   wish.status == "active", wish.sharedBy == nil, case let .signedIn(seller) = store.session,
+                   seller.id == route.viewerID, seller.manages(scope) {
+                    NativeWishOfferButton(scope: .init(accountID: seller.id, space: scope), target: route) { notice = $0 }
+                        .disabled(busy)
+                }
                 offers
                 if ![.products, .food].contains(scope), let url = RollappURL.link(wish.url, allowHTTP: true) {
                     linkButton("Скопировать ссылку желания", url)

@@ -560,10 +560,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
   ) : section === "sections" ? (
     <form id="profile-sections-form" className="grid gap-6 p-4" aria-label="Разделы" onSubmit={submitSections}>
       {user.accountType !== "business" && <section className="grid gap-4" aria-labelledby="settings-spheres-heading">
-        <header className="grid gap-1">
-          <h3 id="settings-spheres-heading">Сферы</h3>
-          <p className="text-muted-foreground">Выберите сферы, которые хотите видеть в переключателе приложений.</p>
-        </header>
+        <h3 id="settings-spheres-heading">Сферы</h3>
         <ProfileSectionSwitches settings={PROFILE_SPHERE_SETTINGS} prefix="sphere" disabled={busy} lockedId="wishlist"
           isEnabled={(id) => enabledSpheres.includes(id)}
           onChange={(id, enabled) => setEnabledSpheres((current) => normalizeEnabledSpheres(
@@ -579,10 +576,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
         ))} />
       </section>
       <section className="grid gap-4" aria-labelledby="settings-commerce-heading">
-        <header className="grid gap-1">
-          <h3 id="settings-commerce-heading">Финансы и маркетплейс</h3>
-          <p className="text-muted-foreground">По умолчанию эти функции выключены. Включите те, которыми хотите пользоваться.</p>
-        </header>
+        <h3 id="settings-commerce-heading">Финансы и маркетплейс</h3>
         <ProfileSectionSwitches settings={PROFILE_COMMERCE_SETTINGS} prefix="commerce" disabled={busy}
           isEnabled={(id) => commerceDraft[id] ?? isCommerceFeatureEnabled(user, id)}
           onChange={(id, enabled) => setCommerceDraft((current) => ({ ...current, [id]: enabled }))} />

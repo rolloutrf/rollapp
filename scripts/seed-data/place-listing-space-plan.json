@@ -4,6 +4,18 @@
   "targetSpace": "products",
   "expectedCount": 63,
   "sourceCategories": ["brand", "shop", "market"],
+  "food": [
+    { "slug": "shozhu-0056", "reason": "Пекарня и сыроварня с лавкой.", "evidence": "https://lavkabrod.ru/" },
+    { "slug": "shozhu-0136", "reason": "В кофейне продаются напитки и десерты.", "evidence": "https://nuzhnonezhno.ru/" },
+    { "slug": "shozhu-0137", "reason": "Книжная кофейня со своим меню.", "evidence": "https://wolmagazine.com/journal/wheretogo/paradox-books" },
+    { "slug": "shozhu-0188", "reason": "Книжное кафе с полноценным меню.", "evidence": "https://daily.afisha.ru/culture/25790-kak-ustroen-bukinisticheskiy-magazin-i-kafe-akademiya-ot-podpisnyh-izdaniy-v-peterburge/" },
+    { "slug": "shozhu-0202", "reason": "Гастролавка по описанию исходной карточки.", "evidence": "places-spb.json#shozhu-0202" },
+    { "slug": "shozhu-0212", "reason": "Гастрономический рынок с продуктовым отделом.", "evidence": "https://www.vo-market.ru/" },
+    { "slug": "shozhu-0215", "reason": "Фудхолл и рынок фермерских продуктов.", "evidence": "https://msk-market.com/" },
+    { "slug": "shozhu-0216", "reason": "Ярмарка выпечки и авторских десертов.", "evidence": "https://tchannels.org/c/theylovtoeat/316" },
+    { "slug": "shozhu-0221", "reason": "Обжарщик и продавец кофе и чая.", "evidence": "https://bolshecoffee.ru/roasting" },
+    { "slug": "shozhu-0237", "reason": "Производитель сидра с розничной дистрибуцией.", "evidence": "https://onthebones.ru/" }
+  ],
   "additional": [
     {
       "slug": "shozhu-0056",

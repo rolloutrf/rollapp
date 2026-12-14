@@ -75,7 +75,9 @@ struct NativeBrandDirectory: View {
         } else {
             VStack(alignment: .leading, spacing: 24) {
                 if accounts.contains(where: { $0.offerConsent != nil }) {
-                    Text("Откройте активные потребности выбранному бренду, чтобы он мог присылать вам предложения.")
+                    Text(privateSphere
+                         ? "Выберите, кому открыть доступ к запросам из плана покупок и разрешить присылать предложения."
+                         : "Выберите, кому открыть доступ к вашим желаниям. Продавец сможет присылать предложения. Скрытые желания и списки останутся закрытыми.")
                         .font(RollappStyle.font(18)).lineSpacing(6)
                 }
                 NativeCatalogDirectoryGrid(width: width, label: "Бизнес-аккаунты") {
@@ -93,7 +95,7 @@ struct NativeBrandDirectory: View {
             EmptyView()
         } footer: {
             if let granted = account.offerConsent {
-                let title = granted ? "Закрыть потребности" : "Открыть потребности"
+                let title = granted ? "Закрыть доступ" : "Открыть доступ"
                 Button { changeConsent(account, !granted) } label: {
                     Text(title).font(RollappStyle.font(16))
                         .multilineTextAlignment(.center)
@@ -137,7 +139,7 @@ struct NativeCatalogDirectoryGrid<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let count = width <= 350 ? 1 : width <= 760 ? 2 : width <= 1080 ? 3 : 4
+        let count = width < 768 ? 1 : width <= 1080 ? 3 : 4
         let gap: CGFloat = width <= 560 ? 10 : 12
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: gap), count: count),
                   alignment: .leading, spacing: gap, content: content)
@@ -426,6 +428,8 @@ struct NativeBusinessItem: Decodable, Identifiable {
     }
 
     struct Invoice: Decodable { let id: String }
+    struct OfferConfiguration: Decodable { let itemType: String }
+    let offerConfiguration: OfferConfiguration?
 
     let id: String?
     let space: String?

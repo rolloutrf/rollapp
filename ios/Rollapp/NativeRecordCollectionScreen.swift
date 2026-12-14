@@ -594,7 +594,8 @@ struct NativeRecordCollectionScreen: View {
     private func groupedCollection(_ board: NativeCollectionBoard, records: [NativeCollectionRecord], width: CGFloat) -> some View {
         let groups = board.groups.filter { $0.listKey == selectedList && !board.members(of: $0).isEmpty }
         let groupedIDs = Set(groups.flatMap(\.memberIDs))
-        return LazyVGrid(columns: RollappStyle.wishColumns(width), alignment: .center, spacing: 24) {
+        let columns = section == .courses ? RollappStyle.contactSnippetColumns(width) : RollappStyle.wishColumns(width)
+        return LazyVGrid(columns: columns, alignment: .center, spacing: 24) {
             ForEach(groups) { group in groupTile(group, members: board.members(of: group), lists: board.lists) }
             ForEach(records.filter { !groupedIDs.contains($0.id) }) { record in
                 recordCard(record, board: board, group: nil, width: width)
@@ -666,14 +667,13 @@ struct NativeRecordCollectionScreen: View {
 
     private func courseSnippet(_ record: NativeCollectionRecord, status: String?, identifier: String,
                                width: CGFloat, canDrag: Bool, open: @escaping () -> Void) -> some View {
-        let accent = Color(red: 245.0 / 255, green: 158.0 / 255, blue: 11.0 / 255)
         return RollappContactSnippet(title: record.title,
             description: record.string("description") ?? "Описание курса пока не добавлено",
-            width: width, accent: accent, status: status, badgeSymbol: record.badgeSymbol,
+            width: width, accent: nil, status: status, badgeSymbol: record.badgeSymbol,
             reservesDragRow: canDrag, recordIdentifier: identifier, open: open) { size in
-            logo(record, size: size, accent: accent)
+            logo(record, size: size)
         } details: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: 4) {
                 if let provider = record.string("provider") { fact(provider) }
                 fact(courseSchedule(record), symbol: "calendar")
             }
@@ -771,13 +771,12 @@ struct NativeRecordCollectionScreen: View {
               provider: record.string("provider"), title: record.title)
     }
 
-    private func logo(_ record: NativeCollectionRecord, size: CGFloat, accent: Color) -> some View {
+    private func logo(_ record: NativeCollectionRecord, size: CGFloat) -> some View {
         NativeEducationLogo(sources: logoSources(record), symbol: "graduationcap", iconSize: 24)
             .padding(5)
             .frame(width: size, height: size)
             .background {
                 Circle().fill(RollappStyle.secondary)
-                    .overlay(Circle().fill(accent.opacity(0.18)))
                     .overlay(Circle().strokeBorder(RollappStyle.foreground.opacity(0.14)))
             }
             .clipShape(Circle())
@@ -873,9 +872,11 @@ struct NativeRecordCollectionScreen: View {
                 ScrollView {
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                         Section {
-                            LazyVGrid(columns: RollappStyle.wishColumns(geometry.size.width), spacing: 24) {
+                            let width = geometry.size.width
+                            let columns = section == .courses ? RollappStyle.contactSnippetColumns(width) : RollappStyle.wishColumns(width)
+                            LazyVGrid(columns: columns, spacing: 24) {
                                 ForEach(members) { record in
-                                    recordCard(record, board: board, group: group, width: geometry.size.width)
+                                    recordCard(record, board: board, group: group, width: width)
                                 }
                             }
                             .frame(maxWidth: RollappStyle.collectionWidth)

@@ -60,6 +60,10 @@ enum RollappStyle {
               count: width <= 640 ? 2 : width < 1024 ? 3 : 4)
     }
 
+    static func contactSnippetColumns(_ width: CGFloat) -> [GridItem] {
+        width < 768 ? [GridItem(.flexible(minimum: 0))] : wishColumns(width)
+    }
+
     static func inset(_ width: CGFloat) -> CGFloat {
         width <= 640 ? 16 : width <= 1180 ? 24 : 32
     }
@@ -430,6 +434,8 @@ struct WishlistScreen: View {
                                 NativeBusinessClients(account: account, refresh: refreshSection,
                                     creatingItem: $creatingBusinessOfferItem, canCreateItem: $canCreateBusinessOfferItem) { grant in
                                     path.append(.businessGrant(grant))
+                                } openBuyer: { username, space in
+                                    path.append(.profile(username, space))
                                 } showOffers: {
                                     showingClients = false
                                     section = .offers
@@ -856,7 +862,7 @@ struct WishlistScreen: View {
             managingGroups && items.count > 1
                 ? NativeWishOrderScope(space: space, selectedID: tile.id, groupID: group?.id, items: items) : nil
         }
-        return RollappWishGrid(entries: entries, width: width, scope: scope, enabled: canDragWishes,
+        return RollappWishGrid(entries: entries, width: width, space: space, scope: scope, enabled: canDragWishes,
                                groupsOnHold: group == nil && selectedGroupingListID != nil, drop: dropWish) { entry, dragSource in
                 switch entry {
                 case let .wish(wish):

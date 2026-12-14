@@ -214,8 +214,7 @@ struct NativeSharedWishlistScreen: View {
     }
 
     private func grid(_ entries: [WishBoardSelection.Entry], data: NativeSharedWishlist, width: CGFloat) -> some View {
-        LazyVGrid(columns: RollappStyle.wishColumns(width), spacing: width <= 640 ? 32 : 48) {
-            ForEach(entries) { entry in
+        RollappSnippetGrid(items: entries, width: width, fullRow: { $0.isContactSnippet(in: data.list.category) }) { entry in
                 switch entry {
                 case let .wish(wish):
                     WishCard(wish: wish, width: width, open: { openDetails(wish, data: data) },
@@ -229,7 +228,6 @@ struct NativeSharedWishlistScreen: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
         }
     }
 

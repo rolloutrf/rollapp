@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  Check, Download, FileUp, Focus, Hand, Link2, Maximize2, MoreHorizontal, MousePointer2,
-  Network, Pencil, Plus, Redo2, RotateCcw, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+  Check, Download, FileUp, Focus, Hand, Link2, Map as MapIcon, Maximize2, MoreHorizontal, MousePointer2,
+  Network, Palette, Pencil, Plus, Redo2, RotateCcw, SquarePen, StickyNote, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/modules/auth/session.jsx";
@@ -23,9 +23,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { CANVAS_EDGE_LIMIT } from "../../../shared/modules/planning/planning-canvas-document.js";
 import {
   CANVAS_COLORS, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, canvasBounds, canvasEdgePath, canvasNodeSize,
   childCanvasPosition, createCanvasId, createCanvasNode, emptyCanvasDocument, fitCanvasViewport,
@@ -39,6 +41,7 @@ const COLOR_LABELS = {
   violet: "Фиолетовый", blue: "Синий", mint: "Мятный", amber: "Жёлтый", rose: "Розовый", slate: "Серый",
 };
 const HISTORY_LIMIT = 100;
+const GRID_STEP = 20;
 const canvasDateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
 const menuClass = "w-(--layout-menu-width) max-w-(--available-width) rounded-2xl p-2";
 const menuItemClass = "min-h-12 gap-2 rounded-xl px-3 text-rollapp-body whitespace-normal";
@@ -72,8 +75,11 @@ function MiniMap({ nodes, viewport, size, onCenter }) {
   };
   return <Button type="button" variant="outline" data-content-control className="planning-canvas__minimap" aria-label="Переместиться по миникарте"
     onClick={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      onCenter(x + event.nativeEvent.offsetX / rect.width * width, y + event.nativeEvent.offsetY / rect.height * height);
+      if (!event.detail) { onCenter(x + width / 2, y + height / 2); return; }
+      const matrix = event.currentTarget.querySelector("svg").getScreenCTM();
+      if (!matrix) return;
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      onCenter(point.x, point.y);
     }}>
     <svg viewBox={`${x} ${y} ${width} ${height}`} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
       {nodes.map((node) => {
@@ -86,9 +92,9 @@ function MiniMap({ nodes, viewport, size, onCenter }) {
 }
 
 function CanvasNode({ node, zoom, selected, editing, connecting, onPointerDown, onPointerMove, onPointerUp, onSelect,
-  onEdit, onTextChange, onFinishEdit, onCancelEdit, onAddChild }) {
-  return <article className="planning-canvas-node" data-kind={node.kind} data-color={node.color}
-    data-selected={selected || undefined} data-connecting={connecting || undefined}
+  onEdit, onTextChange, onFinishEdit, onCancelEdit, onAddChild, onBranchPointerDown, linkTarget }) {
+  return <article className="planning-canvas-node" data-node-id={node.id} data-kind={node.kind} data-color={node.color}
+    data-selected={selected || undefined} data-connecting={connecting || undefined} data-link-target={linkTarget || undefined}
     style={{
       transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
       "--canvas-inverse-zoom": 1 / zoom,
@@ -103,7 +109,6 @@ function CanvasNode({ node, zoom, selected, editing, connecting, onPointerDown, 
       if (event.key === "Enter") { event.preventDefault(); onEdit(); }
       if (event.key === " " && !editing) { event.preventDefault(); onSelect(event); }
     }}>
-    <div className="planning-canvas-node__accent" aria-hidden="true" />
     {editing ? <Textarea className="planning-canvas-node__editor" autoFocus value={node.text} maxLength={500}
       aria-label="Текст узла" onPointerDown={(event) => event.stopPropagation()}
       onFocus={(event) => { event.currentTarget.select(); }}
@@ -114,13 +119,14 @@ function CanvasNode({ node, zoom, selected, editing, connecting, onPointerDown, 
         if (event.key === "Escape") { event.preventDefault(); onCancelEdit(); }
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); onFinishEdit(); }
       }} /> : <div className="planning-canvas-node__text">{node.text || "Без текста"}</div>}
-    {selected && !editing && <>
+    {selected && !editing && !connecting && <>
       {[
         ["left", "Добавить ветвь слева"], ["right", "Добавить ветвь справа"],
         ["up", "Добавить ветвь сверху"], ["down", "Добавить ветвь снизу"],
       ].map(([direction, label]) => <Button key={direction} type="button" variant="outline" size="icon" className="planning-canvas-node__branch"
-        data-direction={direction} aria-label={label} title={label}
-        onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onAddChild(direction); }}>
+        data-direction={direction} aria-label={label} title={`${label} · перетащите на карточку для связи`}
+        onPointerDown={(event) => onBranchPointerDown(event, direction)}
+        onClick={(event) => { event.stopPropagation(); onAddChild(event, direction); }}>
         <Plus aria-hidden="true" />
       </Button>)}
     </>}
@@ -302,6 +308,8 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const [editingId, setEditingId] = useState(null);
   const [tool, setTool] = useState("select");
   const [connectingFrom, setConnectingFrom] = useState(null);
+  const [connectionPreview, setConnectionPreview] = useState(null);
+  const [showMiniMap, setShowMiniMap] = useState(false);
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
@@ -312,10 +320,12 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const [clearConfirm, setClearConfirm] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const surfaceRef = useRef(null);
+  const viewRef = useRef(null);
   const importRef = useRef(null);
   const pastRef = useRef([]);
   const futureRef = useRef([]);
   const gestureRef = useRef(null);
+  const suppressBranchClick = useRef(false);
   const editingSnapshotRef = useRef(null);
   const textSaveTimer = useRef(null);
   const initializedViewportRef = useRef(false);
@@ -386,9 +396,11 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   }, []);
 
   const fitView = (nodes = canvasRef.current.nodes) => {
-    if (!surfaceSize.width || !surfaceSize.height) return;
-    const padding = surfaceSize.height < 520 ? 54 : surfaceSize.width < 640 ? 48 : 112;
-    setViewport(fitCanvasViewport(nodes, surfaceSize, padding));
+    const surface = surfaceRef.current.getBoundingClientRect();
+    const view = viewRef.current.getBoundingClientRect();
+    if (!view.width || !view.height) return;
+    const next = fitCanvasViewport(nodes, view, 16);
+    setViewport({ ...next, x: next.x + view.left - surface.left, y: next.y + view.top - surface.top });
   };
   useLayoutEffect(() => {
     if (appliedEpoch.current === sync.epoch) return;
@@ -430,9 +442,24 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
     });
   };
   const zoomFromCenter = (factor) => {
-    const rect = surfaceRef.current.getBoundingClientRect();
+    const rect = viewRef.current.getBoundingClientRect();
     zoomAt(viewportRef.current.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
   };
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    const onWheel = event => {
+      if (event.target.closest("textarea")) return;
+      event.preventDefault();
+      if (gestureRef.current) return;
+      if (event.ctrlKey || event.metaKey) {
+        zoomAt(viewportRef.current.zoom * Math.exp(-event.deltaY * 0.006), event.clientX, event.clientY);
+      } else {
+        setViewport(current => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
+      }
+    };
+    surface.addEventListener("wheel", onWheel, { passive: false });
+    return () => surface.removeEventListener("wheel", onWheel);
+  }, []);
 
   const startEditing = (id) => {
     if (editingId) return;
@@ -468,13 +495,11 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   };
 
   const addNode = (kind = "idea", position) => {
-    const center = position || clientToWorld(
-      surfaceRef.current.getBoundingClientRect().left + surfaceSize.width / 2,
-      surfaceRef.current.getBoundingClientRect().top + surfaceSize.height / 2,
-    );
+    const view = viewRef.current.getBoundingClientRect();
+    const center = position || clientToWorld(view.left + view.width / 2, view.top + view.height / 2);
     const size = canvasNodeSize({ kind });
-    let node = createCanvasNode({ kind, x: Math.round((center.x - size.width / 2) / 20) * 20,
-      y: Math.round((center.y - size.height / 2) / 20) * 20,
+    let node = createCanvasNode({ kind, x: Math.round((center.x - size.width / 2) / GRID_STEP) * GRID_STEP,
+      y: Math.round((center.y - size.height / 2) / GRID_STEP) * GRID_STEP,
       text: kind === "sticky" ? "Заметка" : kind === "text" ? "Текст" : "Новая идея",
       color: kind === "sticky" ? "amber" : kind === "text" ? "slate" : "violet" });
     node = { ...node, ...freeCanvasPosition(node, canvasRef.current.nodes) };
@@ -515,18 +540,41 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
     replaceCanvas((current) => ({ ...current, nodes: [...current.nodes, ...nodes], edges: [...current.edges, ...edges] }));
     setSelectedNodes(nodes.map(({ id }) => id)); setSelectedEdge(null);
   };
+  const addConnection = (from, to) => {
+    if (from === to || canvasRef.current.edges.length >= CANVAS_EDGE_LIMIT || canvasRef.current.edges.some(edge =>
+      (edge.from === from && edge.to === to) || (edge.to === from && edge.from === to))) return;
+    replaceCanvas(current => ({ ...current, edges: [...current.edges, { id: createCanvasId("edge"), from, to }] }));
+  };
   const connectNode = (id) => {
-    if (!connectingFrom || connectingFrom === "pick") { setConnectingFrom(id); setSelectedNodes([id]); return; }
-    if (connectingFrom === id) { setConnectingFrom(null); return; }
-    const exists = canvasRef.current.edges.some((edge) => (edge.from === connectingFrom && edge.to === id) || (edge.from === id && edge.to === connectingFrom));
-    if (!exists) replaceCanvas((current) => ({ ...current, edges: [...current.edges, { id: createCanvasId("edge"), from: connectingFrom, to: id }] }));
+    if (connectingFrom === "pick") { setConnectingFrom(id); setSelectedNodes([id]); return; }
+    addConnection(connectingFrom, id);
     setConnectingFrom(null); setSelectedNodes([id]);
   };
 
-  const onNodePointerDown = (event, node) => {
-    if (event.button !== 0 || editingId) return;
+  const connectionTarget = (event, sourceId) => {
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-node-id]");
+    return surfaceRef.current.contains(target) && target.dataset.nodeId !== sourceId ? target.dataset.nodeId : null;
+  };
+  const onBranchPointerDown = (event, node, direction) => {
     event.stopPropagation();
-    if (connectingFrom) { event.preventDefault(); connectNode(node.id); return; }
+    if (event.button !== 0 || !event.isPrimary || gestureRef.current) return;
+    suppressBranchClick.current = false;
+    const { width, height } = canvasNodeSize(node);
+    const start = {
+      x: node.x + (direction === "left" ? 0 : direction === "right" ? width : width / 2),
+      y: node.y + (direction === "up" ? 0 : direction === "down" ? height : height / 2),
+    };
+    const owner = event.currentTarget;
+    gestureRef.current = { type: "connection", pointerId: event.pointerId, owner, sourceId: node.id, start,
+      clientX: event.clientX, clientY: event.clientY, moved: false };
+    interaction.current.active = true;
+    owner.setPointerCapture(event.pointerId);
+  };
+
+  const onNodePointerDown = (event, node) => {
+    if (event.button !== 0 || !event.isPrimary || editingId || gestureRef.current) return;
+    event.stopPropagation();
+    if (connectingFrom) return;
     const currentSelection = event.shiftKey
       ? selectedNodes.includes(node.id) ? selectedNodes.filter((id) => id !== node.id) : [...selectedNodes, node.id]
       : selectedNodes.includes(node.id) ? selectedNodes : [node.id];
@@ -548,8 +596,8 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
     setCanvasTransient((current) => ({ ...current, nodes: current.nodes.map((node) => {
       const start = gesture.positions.get(node.id);
       if (!start) return node;
-      return { ...node, x: event.altKey ? start.x + dx : Math.round((start.x + dx) / 20) * 20,
-        y: event.altKey ? start.y + dy : Math.round((start.y + dy) / 20) * 20 };
+      return { ...node, x: event.altKey ? start.x + dx : Math.round((start.x + dx) / GRID_STEP) * GRID_STEP,
+        y: event.altKey ? start.y + dy : Math.round((start.y + dy) / GRID_STEP) * GRID_STEP };
     }) }));
   };
   const onNodePointerUp = (event) => {
@@ -566,14 +614,27 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const cancelGesture = (pointerId) => {
     const gesture = gestureRef.current;
     if (!gesture || pointerId !== gesture.pointerId) return;
-    if (gesture.type === "nodes") setCanvasTransient(gesture.snapshot);
-    setLasso(null);
     gestureRef.current = null;
+    if (gesture.type === "nodes") setCanvasTransient(gesture.snapshot);
+    if (gesture.type === "connection") {
+      suppressBranchClick.current = true;
+      setConnectionPreview(null);
+      if (gesture.owner.hasPointerCapture(pointerId)) gesture.owner.releasePointerCapture(pointerId);
+    }
+    setLasso(null);
     interaction.current.active = false;
   };
+  useEffect(() => {
+    const onBlur = () => {
+      spacePressedRef.current = false;
+      cancelGesture(gestureRef.current?.pointerId);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, []);
 
   const onSurfacePointerDown = (event) => {
-    if (event.button !== 0 && event.button !== 1) return;
+    if (!event.isPrimary || gestureRef.current || (event.button !== 0 && event.button !== 1)) return;
     if (editingId) finishEditing();
     interaction.current.active = true;
     setConnectingFrom(null);
@@ -591,7 +652,13 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const onSurfacePointerMove = (event) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
-    if (gesture.type === "pan") {
+    if (gesture.type === "connection") {
+      if (!gesture.moved && Math.hypot(event.clientX - gesture.clientX, event.clientY - gesture.clientY) < 6) return;
+      gesture.moved = true;
+      suppressBranchClick.current = true;
+      setConnectionPreview({ sourceId: gesture.sourceId, start: gesture.start,
+        end: clientToWorld(event.clientX, event.clientY), targetId: connectionTarget(event, gesture.sourceId) });
+    } else if (gesture.type === "pan") {
       setViewport({ ...gesture.viewport, x: gesture.viewport.x + event.clientX - gesture.x, y: gesture.viewport.y + event.clientY - gesture.y });
     } else if (gesture.type === "lasso") {
       const point = clientToWorld(event.clientX, event.clientY);
@@ -601,7 +668,11 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   const onSurfacePointerUp = (event) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
-    if (gesture.type === "lasso" && lasso) {
+    if (gesture.type === "connection") {
+      const targetId = gesture.moved && connectionTarget(event, gesture.sourceId);
+      if (targetId) addConnection(gesture.sourceId, targetId);
+      setConnectionPreview(null);
+    } else if (gesture.type === "lasso" && lasso) {
       const ids = nodesInCanvasRect(canvasRef.current.nodes, lasso);
       setSelectedNodes((current) => event.shiftKey ? [...new Set([...current, ...ids])] : ids);
     }
@@ -613,9 +684,10 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   useEffect(() => {
     const keyDown = (event) => {
       const target = event.target;
-      if (event.defaultPrevented || clearConfirm || conflictOpen || target?.closest?.('[data-slot="dropdown-menu-content"],[data-slot="dialog-content"],[data-slot="alert-dialog-content"]')) return;
+      if (event.defaultPrevented || clearConfirm || conflictOpen || target?.closest?.('[data-slot="dropdown-menu-content"],[data-slot="popover-content"],[data-slot="dialog-content"],[data-slot="alert-dialog-content"]')) return;
       const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable;
       const control = target?.closest?.("button, a");
+      if (gestureRef.current?.type === "connection" && event.key !== "Escape") return;
       if (control && (event.code === "Space" || event.key === "Enter")) return;
       if (event.code === "Space" && !typing) { spacePressedRef.current = true; event.preventDefault(); }
       if (typing) return;
@@ -628,7 +700,7 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
       if (event.key === "Enter" && selectedNodes.length === 1) { event.preventDefault(); startEditing(selectedNodes[0]); return; }
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) && selectedNodes.length) {
         event.preventDefault();
-        const step = event.shiftKey ? 20 : 4;
+        const step = event.shiftKey ? GRID_STEP : 4;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
         const selected = new Set(selectedNodes);
@@ -679,6 +751,13 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
   };
   const selectedSet = new Set(selectedNodes);
   const nodesById = new Map(canvas.nodes.map((node) => [node.id, node]));
+  const gridStep = GRID_STEP * viewport.zoom;
+  const gridSize = gridStep * 2 ** Math.max(0, Math.ceil(Math.log2(12 / gridStep)));
+  const previewSource = nodesById.get(connectionPreview?.sourceId);
+  const previewTarget = nodesById.get(connectionPreview?.targetId);
+  const previewPath = previewSource && (previewTarget
+    ? canvasEdgePath(previewSource, previewTarget)
+    : `M ${connectionPreview.start.x} ${connectionPreview.start.y} L ${connectionPreview.end.x} ${connectionPreview.end.y}`);
   const saveLabel = {
     saving: "Сохраняем в аккаунте…",
     error: sync.pending ? "Изменения ждут синхронизации" : "Не удалось обновить холст",
@@ -693,33 +772,37 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
 
   return <>
     <div className="planning-canvas" data-tool={tool} data-connecting={Boolean(connectingFrom) || undefined}>
-      <div className="planning-canvas__identity" aria-live="polite">
-        <span className="planning-canvas__identity-mark"><Network aria-hidden="true" /></span>
-        <span><strong title={title}>{title}</strong><small data-error={syncProblem || undefined}>{saveLabel}</small></span>
-      </div>
-
-      <ControlBar className="planning-canvas__toolbar" aria-label="Инструменты холста">
-        <div className="planning-canvas__tool-group">
-          <Button type="button" variant={tool === "select" ? "secondary" : "outline"} size="icon" data-control-icon
-            aria-pressed={tool === "select"} aria-label="Выделение" title="Выделение (V)" onClick={() => { setTool("select"); setConnectingFrom(null); }}><MousePointer2 aria-hidden="true" /></Button>
-          <Button type="button" variant={tool === "pan" ? "secondary" : "outline"} size="icon" data-control-icon
-            aria-pressed={tool === "pan"} aria-label="Перемещение холста" title="Рука (H)" onClick={() => { setTool("pan"); setConnectingFrom(null); }}><Hand aria-hidden="true" /></Button>
+      <ControlBar as="header" className="planning-canvas__header" aria-label="Открытый холст">
+        <div className="planning-canvas__identity">
+          <h1 title={title}>{title}</h1>
+          <small role="status" data-error={syncProblem || undefined}>{saveLabel}</small>
         </div>
-        <div className="planning-canvas__tool-group">
-          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить идею" title="Идея (N)" onClick={() => addNode("idea")}><Network aria-hidden="true" /></Button>
-          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить стикер" title="Стикер (S)" onClick={() => addNode("sticky")}><StickyNote aria-hidden="true" /></Button>
-          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить текст" title="Текст (T)" onClick={() => addNode("text")}><Type aria-hidden="true" /></Button>
-          <Button type="button" variant={connectingFrom ? "secondary" : "outline"} size="icon" data-control-icon aria-pressed={Boolean(connectingFrom)}
-            aria-label="Соединить узлы" title="Связь (L)" onClick={() => setConnectingFrom((current) => current ? null : selectedNodes[0] || "pick")}><Link2 aria-hidden="true" /></Button>
-        </div>
-        <div className="planning-canvas__tool-group planning-canvas__history">
-          <Button type="button" variant="outline" size="icon" data-control-icon disabled={!pastCount} aria-label="Отменить" title="Отменить (⌘Z)" onClick={undo}><Undo2 aria-hidden="true" /></Button>
-          <Button type="button" variant="outline" size="icon" data-control-icon disabled={!futureCount} aria-label="Повторить" title="Повторить (⇧⌘Z)" onClick={redo}><Redo2 aria-hidden="true" /></Button>
-        </div>
+        {selectedNodes.length > 0 && !editingId && <Popover>
+          <PopoverTrigger render={<Button type="button" variant="outline" size="icon" data-control-icon aria-label="Оформление выделения" title="Оформление выделения" />}><Palette aria-hidden="true" /></PopoverTrigger>
+          <PopoverContent className="planning-canvas__selection" aria-label="Оформление выделения" align="end" sideOffset={8}>
+            <ControlBar className="planning-canvas__swatches" aria-label="Цвет карточки">
+              {CANVAS_COLORS.map((color) => {
+                const active = selectedNodes.every(id => nodesById.get(id)?.color === color);
+                return <Button key={color} type="button" variant="outline" size="icon" data-control-icon aria-label={COLOR_LABELS[color]} aria-pressed={active}
+                  onClick={() => {
+                    if (active) return;
+                    replaceCanvas(current => ({ ...current, nodes: current.nodes.map(node => selectedSet.has(node.id) ? { ...node, color } : node) }));
+                  }}><span className="planning-canvas__swatch-dot" data-color={color}>{active && <Check aria-hidden="true" />}</span></Button>;
+              })}
+            </ControlBar>
+          </PopoverContent>
+        </Popover>}
+        {(selectedNodes.length > 0 || selectedEdge) && !editingId && <Button type="button" variant="destructive" size="icon" data-control-icon
+          aria-label="Удалить выделение" title="Удалить выделение" onClick={deleteSelection}><Trash2 aria-hidden="true" /></Button>}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button ref={menuRef} type="button" variant="outline" size="icon" data-control-icon aria-label="Другие действия" title="Другие действия" />}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
           <DropdownMenuContent className="rollapp-body min-w-56" align="end">
-            <DropdownMenuLabel>{saveLabel}</DropdownMenuLabel>
+            <DropdownMenuItem className="planning-canvas__compact-action" disabled={!pastCount} onClick={undo}><Undo2 aria-hidden="true" />Отменить</DropdownMenuItem>
+            <DropdownMenuItem className="planning-canvas__compact-action" disabled={!futureCount} onClick={redo}><Redo2 aria-hidden="true" />Повторить</DropdownMenuItem>
+            <DropdownMenuItem className="planning-canvas__compact-action" onClick={() => zoomFromCenter(1.25)}><ZoomIn aria-hidden="true" />Увеличить</DropdownMenuItem>
+            <DropdownMenuItem className="planning-canvas__compact-action" onClick={() => zoomFromCenter(0.8)}><ZoomOut aria-hidden="true" />Уменьшить</DropdownMenuItem>
+            <DropdownMenuSeparator className="planning-canvas__compact-action" />
+            <DropdownMenuCheckboxItem className="planning-canvas__minimap-action" closeOnClick checked={showMiniMap} onCheckedChange={setShowMiniMap}><MapIcon aria-hidden="true" />Миникарта</DropdownMenuCheckboxItem>
             <DropdownMenuItem onClick={() => downloadCanvas(canvas)}><Download aria-hidden="true" />Экспортировать JSON</DropdownMenuItem>
             <DropdownMenuItem onClick={() => importRef.current?.click()}><FileUp aria-hidden="true" />Импортировать JSON</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -730,88 +813,102 @@ function CanvasEditor({ syncedCanvas, title, sync, interaction }) {
         <Input ref={importRef} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => importCanvas(event.target.files?.[0])} />
       </ControlBar>
 
-      {selectedNodes.length > 0 && <ControlBar className="planning-canvas__selection-bar" aria-label="Оформление выделения">
-        <span>{selectedNodes.length === 1 ? "Цвет" : `Выбрано: ${selectedNodes.length}`}</span>
-        {CANVAS_COLORS.map((color) => <Button key={color} type="button" variant="ghost" size="icon" data-control-icon className="planning-canvas__swatch"
-          aria-label={COLOR_LABELS[color]} title={COLOR_LABELS[color]}
-          aria-pressed={selectedNodes.every((id) => nodesById.get(id)?.color === color)}
-          onClick={() => {
-            const ids = new Set(selectedNodes);
-            replaceCanvas((current) => ({ ...current, nodes: current.nodes.map((node) => ids.has(node.id) ? { ...node, color } : node) }));
-          }}><span className="planning-canvas__swatch-dot" data-color={color}>{selectedNodes.every((id) => nodesById.get(id)?.color === color) && <Check aria-hidden="true" />}</span></Button>)}
-        <Button type="button" variant="ghost" size="icon" data-control-icon aria-label="Удалить выделение" title="Удалить" onClick={deleteSelection}><Trash2 aria-hidden="true" /></Button>
-      </ControlBar>}
-
-      {connectingFrom && <div className="planning-canvas__hint" role="status">
-        <Link2 aria-hidden="true" /><span>{connectingFrom === "pick" ? "Выберите первый узел" : "Теперь выберите второй узел"}</span><Button type="button" variant="ghost" onClick={() => setConnectingFrom(null)}>Отмена</Button>
-      </div>}
-
-      <div ref={surfaceRef} className="planning-canvas__surface" role="application" aria-label="Рабочая область холста"
-        style={{ "--canvas-grid-size": `${20 * viewport.zoom}px`, "--canvas-grid-x": `${viewport.x}px`, "--canvas-grid-y": `${viewport.y}px` }}
-        onPointerDown={onSurfacePointerDown} onPointerMove={onSurfacePointerMove} onPointerUp={onSurfacePointerUp}
-        onPointerCancel={(event) => cancelGesture(event.pointerId)}
-        onLostPointerCapture={(event) => cancelGesture(event.pointerId)}
-        onWheel={(event) => {
-          event.preventDefault();
-          if (event.ctrlKey || event.metaKey) zoomAt(viewportRef.current.zoom * Math.exp(-event.deltaY * 0.006), event.clientX, event.clientY);
-          else setViewport((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
-        }}>
-        <div className="planning-canvas__world" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})` }}>
-          <svg className="planning-canvas__edges" aria-hidden="true">
-            <defs><marker id="planning-canvas-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
-            {canvas.edges.map((edge) => {
-              const from = nodesById.get(edge.from); const to = nodesById.get(edge.to);
-              if (!from || !to) return null;
-              const path = canvasEdgePath(from, to);
-              return <g key={edge.id} data-selected={selectedEdge === edge.id || undefined}
-                onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setSelectedEdge(edge.id); setSelectedNodes([]); }}>
-                <path className="planning-canvas__edge-hit" d={path} />
-                <path className="planning-canvas__edge" d={path} markerEnd="url(#planning-canvas-arrow)" />
-              </g>;
-            })}
-          </svg>
-          {canvas.nodes.map((node) => <CanvasNode key={node.id} node={node} zoom={viewport.zoom} selected={selectedSet.has(node.id)} editing={editingId === node.id}
-            connecting={Boolean(connectingFrom)}
-            onPointerDown={(event) => onNodePointerDown(event, node)} onPointerMove={onNodePointerMove} onPointerUp={onNodePointerUp}
-            onSelect={(event) => {
-              if (connectingFrom) { connectNode(node.id); return; }
-              setSelectedEdge(null);
-              setSelectedNodes((current) => event.shiftKey ? current.includes(node.id) ? current.filter((id) => id !== node.id) : [...current, node.id] : [node.id]);
-            }}
-            onEdit={() => startEditing(node.id)}
-            onTextChange={(text) => changeText(node.id, text)}
-            onFinishEdit={finishEditing} onCancelEdit={cancelEditing} onAddChild={(direction) => addChild(node, direction)} />)}
-          {lasso && <div className="planning-canvas__lasso" style={{ left: Math.min(lasso.x1, lasso.x2), top: Math.min(lasso.y1, lasso.y2),
-            width: Math.abs(lasso.x2 - lasso.x1), height: Math.abs(lasso.y2 - lasso.y1) }} />}
-        </div>
-
-        {!canvas.nodes.length && <div className="planning-canvas__welcome" onPointerDown={(event) => event.stopPropagation()}>
-          <span className="planning-canvas__welcome-icon"><Network aria-hidden="true" /></span>
-          <div><h1>Разложите идею по полочкам</h1><p>Создайте майндмэп, соединяйте мысли и свободно двигайтесь по бесконечному холсту.</p></div>
-          <div className="planning-canvas__welcome-actions">
-            <PageActionButton type="button" onClick={startTemplate}>Начать с майндмэпа</PageActionButton>
-            <PageActionButton type="button" variant="outline" onClick={() => addNode("idea")}>Пустая идея</PageActionButton>
+      <div className="planning-canvas__workspace">
+        <div ref={surfaceRef} className="planning-canvas__surface" role="application" aria-label="Рабочая область холста"
+          style={{ "--canvas-grid-size": `${gridSize}px`, "--canvas-grid-x": `${viewport.x}px`, "--canvas-grid-y": `${viewport.y}px` }}
+          onPointerDown={onSurfacePointerDown} onPointerMove={onSurfacePointerMove} onPointerUp={onSurfacePointerUp}
+          onPointerCancel={(event) => cancelGesture(event.pointerId)}
+          onLostPointerCapture={(event) => cancelGesture(event.pointerId)}
+          onDoubleClick={(event) => {
+            if (tool === "select" && !connectingFrom && !event.target.closest(".planning-canvas__edge-hit")) {
+              addNode("idea", clientToWorld(event.clientX, event.clientY));
+            }
+          }}>
+          <div className="planning-canvas__world" style={{ transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})` }}>
+            <svg className="planning-canvas__edges" aria-hidden="true">
+              <defs><marker id="planning-canvas-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+              {canvas.edges.map((edge) => {
+                const from = nodesById.get(edge.from); const to = nodesById.get(edge.to);
+                if (!from || !to) return null;
+                const path = canvasEdgePath(from, to);
+                return <g key={edge.id} data-selected={selectedEdge === edge.id || undefined}
+                  onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setSelectedEdge(edge.id); setSelectedNodes([]); }}>
+                  <path className="planning-canvas__edge-hit" d={path} />
+                  <path className="planning-canvas__edge" d={path} markerEnd="url(#planning-canvas-arrow)" />
+                </g>;
+              })}
+              {previewPath && <path className="planning-canvas__edge planning-canvas__edge--preview" d={previewPath} />}
+            </svg>
+            {canvas.nodes.map((node) => <CanvasNode key={node.id} node={node} zoom={viewport.zoom} selected={selectedSet.has(node.id)} editing={editingId === node.id}
+              connecting={Boolean(connectingFrom)} linkTarget={previewTarget?.id === node.id}
+              onPointerDown={(event) => onNodePointerDown(event, node)} onPointerMove={onNodePointerMove} onPointerUp={onNodePointerUp}
+              onSelect={(event) => {
+                if (connectingFrom) { connectNode(node.id); return; }
+                setSelectedEdge(null);
+                setSelectedNodes((current) => event.shiftKey ? current.includes(node.id) ? current.filter((id) => id !== node.id) : [...current, node.id] : [node.id]);
+              }}
+              onEdit={() => startEditing(node.id)}
+              onTextChange={(text) => changeText(node.id, text)}
+              onFinishEdit={finishEditing} onCancelEdit={cancelEditing}
+              onBranchPointerDown={(event, direction) => onBranchPointerDown(event, node, direction)}
+              onAddChild={(event, direction) => {
+                if (!event.detail || !suppressBranchClick.current) addChild(node, direction);
+              }} />)}
+            {lasso && <div className="planning-canvas__lasso" style={{ left: Math.min(lasso.x1, lasso.x2), top: Math.min(lasso.y1, lasso.y2),
+              width: Math.abs(lasso.x2 - lasso.x1), height: Math.abs(lasso.y2 - lasso.y1) }} />}
           </div>
-          <small>Колесо — перемещение · Ctrl/⌘ + колесо — масштаб · двойной клик — текст</small>
-        </div>}
-      </div>
 
-      <MiniMap nodes={canvas.nodes} viewport={viewport} size={surfaceSize} onCenter={centerOn} />
-      {syncProblem && <Alert variant={sync.status === "error" ? "destructive" : "default"} className="planning-canvas__sync" data-canvas-sync-state={sync.status}>
-        <AlertTitle>{saveLabel}</AlertTitle>
-        <AlertDescription>{sync.status === "conflict" ? "Выберите, какую версию сохранить." : sync.message}</AlertDescription>
-        <div className="planning-canvas__sync-actions">
-          <PageActionButton ref={resolveButtonRef} type="button" variant="outline" onClick={sync.status === "conflict" ? () => setConflictOpen(true) : sync.retry}>
-            {sync.status === "conflict" ? "Выбрать версию" : "Повторить синхронизацию"}
-          </PageActionButton>
         </div>
-      </Alert>}
-      <ControlBar className="planning-canvas__zoom" aria-label="Масштаб холста">
-        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Уменьшить" title="Уменьшить" onClick={() => zoomFromCenter(0.8)}><ZoomOut aria-hidden="true" /></Button>
-        <Button type="button" variant="outline" className="planning-canvas__zoom-value" onClick={() => setViewport((current) => ({ ...current, zoom: 1 }))} aria-label={`Масштаб ${Math.round(viewport.zoom * 100)} процентов. Установить 100 процентов`}>{Math.round(viewport.zoom * 100)}%</Button>
-        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Увеличить" title="Увеличить" onClick={() => zoomFromCenter(1.25)}><ZoomIn aria-hidden="true" /></Button>
-        <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Показать всё" title="Показать всё (1)" onClick={() => fitView()}>{canvas.nodes.length ? <Focus aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</Button>
-      </ControlBar>
+
+        <ControlBar className="planning-canvas__modes" aria-label="Режим холста">
+          <Button type="button" variant={tool === "select" ? "default" : "outline"} size="icon" data-control-icon
+            aria-pressed={tool === "select"} aria-label="Выделение" title="Выделение (V)" onClick={() => { setTool("select"); setConnectingFrom(null); }}><MousePointer2 aria-hidden="true" /></Button>
+          <Button type="button" variant={tool === "pan" ? "default" : "outline"} size="icon" data-control-icon
+            aria-pressed={tool === "pan"} aria-label="Перемещение холста" title="Рука (H)" onClick={() => { setTool("pan"); setConnectingFrom(null); }}><Hand aria-hidden="true" /></Button>
+        </ControlBar>
+
+        <div className="planning-canvas__view" ref={viewRef}>
+          {!canvas.nodes.length && <div className="planning-canvas__welcome">
+            <h2>Пустой холст</h2>
+            <p>Добавьте карточку двойным нажатием на поле или с панели внизу.</p>
+            <PageActionButton type="button" variant="outline" onClick={startTemplate}>Начать с майндмэпа</PageActionButton>
+          </div>}
+        </div>
+
+        <div className="planning-canvas__side">
+          <ControlBar className="planning-canvas__zoom" aria-label="Масштаб холста">
+            <Button type="button" variant="outline" size="icon" data-control-icon className="planning-canvas__zoom-step" aria-label="Увеличить" title="Увеличить" onClick={() => zoomFromCenter(1.25)}><ZoomIn aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" className="planning-canvas__zoom-value" onClick={() => zoomFromCenter(1 / viewport.zoom)} aria-label={`Масштаб ${Math.round(viewport.zoom * 100)} процентов. Установить 100 процентов`}>{Math.round(viewport.zoom * 100)}%</Button>
+            <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Показать всё" title="Показать всё (1)" onClick={() => fitView()}>{canvas.nodes.length ? <Focus aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</Button>
+            <Button type="button" variant="outline" size="icon" data-control-icon className="planning-canvas__zoom-step" aria-label="Уменьшить" title="Уменьшить" onClick={() => zoomFromCenter(0.8)}><ZoomOut aria-hidden="true" /></Button>
+          </ControlBar>
+          <ControlBar className="planning-canvas__history" aria-label="История изменений">
+            <Button type="button" variant="outline" size="icon" data-control-icon disabled={!pastCount} aria-label="Отменить" title="Отменить (⌘Z)" onClick={undo}><Undo2 aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" size="icon" data-control-icon disabled={!futureCount} aria-label="Повторить" title="Повторить (⇧⌘Z)" onClick={redo}><Redo2 aria-hidden="true" /></Button>
+          </ControlBar>
+        </div>
+
+        {showMiniMap && <MiniMap nodes={canvas.nodes} viewport={viewport} size={surfaceSize} onCenter={centerOn} />}
+        {syncProblem && <Alert variant={sync.status === "error" ? "destructive" : "default"} className="planning-canvas__sync" data-canvas-sync-state={sync.status}>
+          <AlertTitle>{saveLabel}</AlertTitle>
+          <AlertDescription>{sync.status === "conflict" ? "Выберите, какую версию сохранить." : sync.message}</AlertDescription>
+          <div className="planning-canvas__sync-actions">
+            <PageActionButton ref={resolveButtonRef} type="button" variant="outline" onClick={sync.status === "conflict" ? () => setConflictOpen(true) : sync.retry}>
+              {sync.status === "conflict" ? "Выбрать версию" : "Повторить синхронизацию"}
+            </PageActionButton>
+          </div>
+        </Alert>}
+        {connectingFrom && <p className="planning-canvas__hint" role="status">
+          {connectingFrom === "pick" ? "Выберите первую карточку" : "Выберите вторую карточку"}
+        </p>}
+        <ControlBar className="planning-canvas__create" aria-label="Добавление на холст">
+          <Button type="button" variant="default" size="icon" data-control-icon aria-label="Добавить идею" title="Карточка (N)" onClick={() => addNode("idea")}><SquarePen aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить стикер" title="Стикер (S)" onClick={() => addNode("sticky")}><StickyNote aria-hidden="true" /></Button>
+          <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Добавить текст" title="Текст (T)" onClick={() => addNode("text")}><Type aria-hidden="true" /></Button>
+          <Button type="button" variant={connectingFrom ? "default" : "outline"} size="icon" data-control-icon aria-pressed={Boolean(connectingFrom)}
+            aria-label="Соединить узлы" title="Связь (L)" onClick={() => setConnectingFrom(current => current ? null : selectedNodes[0] || "pick")}><Link2 aria-hidden="true" /></Button>
+        </ControlBar>
+      </div>
     </div>
     <AlertDialog open={clearConfirm} onOpenChange={setClearConfirm}>
       <AlertDialogContent className="rollapp-body">

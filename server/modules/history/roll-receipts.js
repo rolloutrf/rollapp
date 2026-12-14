@@ -3,6 +3,7 @@ import { ROLL_RECEIPT_KINDS } from "../../../shared/modules/history/roll-receipt
 import { formatTon } from "../../../shared/modules/payments/ton.js";
 import { readRollAccountingSources, rollInvoiceJoins, rollWalletEntries } from "../payments/roll-accounting.js";
 import { readRollOrders } from "./order-history.js";
+import { fundraiserAccountDirections } from "./wallet-history.js";
 
 export const rollReceiptParams = z.object({
   kind: z.enum(Object.keys(ROLL_RECEIPT_KINDS)),
@@ -26,7 +27,7 @@ const orderPrefixes = {
   market_refund: "market-refund:", market_sale: "market-sale:",
 };
 
-export async function readRollReceipt(client, userId, { kind, id }) {
+export async function readRollReceipt(client, userId, { kind, id }, { fundraiserAccount = false } = {}) {
   if (kind === "order") return readOrderReceipt(client, userId, id);
   const sources = await readRollAccountingSources(client);
   const { rows: [entry] } = await client.query(`
@@ -40,9 +41,10 @@ export async function readRollReceipt(client, userId, { kind, id }) {
     WHERE e.account_id=$1 AND e.kind=$2 AND e.id=$3`, [userId, kind, id]);
   if (!entry) return null;
   const orderPrefix = orderPrefixes[kind];
+  const direction = fundraiserAccount ? fundraiserAccountDirections[entry.kind] ?? entry.direction : entry.direction;
   return {
     version: 1, id: entry.id, kind: entry.kind, currency: "rolls", status: "recorded",
-    amount: entry.amount, direction: entry.direction, createdAt: entry.created_at, subject: entry.subject,
+    amount: entry.amount, direction, createdAt: entry.created_at, subject: entry.subject,
     orderId: entry.purchase_id ?? (orderPrefix && entry.id.startsWith(orderPrefix) ? entry.id.slice(orderPrefix.length) : null),
     purpose: entry.purchase_id ? (entry.reversal_of ? "personal_offer_refund" : "personal_offer_payment") : null,
     ...(entry.provider_amount && { paidWith: entry.kind === "ton_topup" ? `${formatTon(entry.provider_amount)} TON` : entry.provider_amount }),

@@ -291,7 +291,7 @@ export function PlanningCalendar({ tasks: sourceTasks, columns, onEdit, onCreate
             </div>;
           })}</div></div>{mobile && <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={false} />}</TabsContent>
           <TabsContent value="day" className={dateOnly ? "schedule-list-panel" : "schedule-timeline-panel"}>{view === "day" && (dateOnly
-            ? <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={!subscriptions} />
+            ? <Agenda date={selected} tasks={dayTasks} {...agendaProps} heading={false} />
             : <Timeline dates={[selected]} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />)}</TabsContent>
           {!dateOnly && <TabsContent value="week" className="schedule-timeline-panel">{view === "week" && <Timeline dates={calendarWeek(selected)} selected={selected} today={today} tasks={visible} onSelect={navigate} onCreate={onCreate} canCreateSchedule={canCreateSchedule} booking={booking} />}</TabsContent>}
           <TabsContent value="year" className="schedule-year-panel"><div className="schedule-year">{Array.from({ length: 12 }, (_, index) => <MiniMonth key={index} month={`${selected.slice(0, 4)}-${String(index + 1).padStart(2, "0")}-01`} selected={selected} today={today} tasks={visible} onSelect={(date) => navigate(date, "day")} onOpenMonth={(date) => navigate(date, "month")} />)}</div></TabsContent>

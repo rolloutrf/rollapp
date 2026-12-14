@@ -68,7 +68,7 @@ if (params.has("owner-catalog")) {
     }
     const account = accounts.find(candidate => path === `/brand-offer-consents/${candidate.username}`);
     if (!account) throw new Error(`Unexpected request: ${path}`);
-    if (failSave) { failSave = false; throw new Error("Повторите изменение подписки"); }
+    if (failSave) { failSave = false; throw new Error("Повторите изменение доступа"); }
     account.offerConsent = body.granted;
     return { granted: body.granted };
   };
@@ -78,7 +78,7 @@ if (params.has("owner-catalog")) {
   root.render(<BrowserRouter><App /></BrowserRouter>);
 } else if (params.has("clients")) {
   const seller = { id: "seller-account", name: "Мой магазин", username: "seller-profile", accountType: "business",
-    businessCategory: "seller", sellerSpace: "products", commercePreferences: { marketplace: true } };
+    businessCategory: "seller", sellerSpace: "products", commercePreferences: { marketplace: false } };
   const shared = { id: "shared-client", name: "Александр Соколов", username: "shared-client" };
   const consented = { id: "consented-client", name: "Михаил Орлов", username: "mikhail", accountType: "personal" };
   const shares = ["products", "wishlist"].map(section => ({ owner: shared, sphere: "wishlist", section }));

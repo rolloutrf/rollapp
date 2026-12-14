@@ -957,7 +957,7 @@ struct PublicWishlistScreen: View {
             listOwner(data) != nil && items.count > 1 && items.count == entries.count && !items.contains(where: \.isGroup)
                 ? NativeWishOrderScope(space: space, selectedID: id, groupID: nil, items: items) : nil
         }
-        return RollappWishGrid(entries: entries, width: width, scope: scope, enabled: canDragPublicWishes,
+        return RollappWishGrid(entries: entries, width: width, space: space, scope: scope, enabled: canDragPublicWishes,
                                drop: reorderPublicWishes) { entry, dragSource in
                 switch entry {
                 case let .wish(wish):
@@ -1029,7 +1029,7 @@ struct PublicWishlistScreen: View {
     private func guestRoute(_ wish: RollappWish, data: RollappPublicProfile) -> NativeGuestWishRoute {
         .init(wish: wish, profile: data.profile, lists: data.board.lists,
               canInteract: grant == nil && grantedSpace == nil, viewerID: loadedProfileViewer,
-              onUnavailable: { revision += 1 })
+              onUnavailable: { revision += 1 }, canSendWishlistOffer: data.canSendWishlistOffer)
     }
 
     private func updateWish(_ wish: RollappWish, profileID: String) {
@@ -1133,8 +1133,7 @@ struct PublicWishGroupScreen: View {
                 wish.listIds?.contains(group.listId) != false)
         }
         NativeWishGroupSurface(group: group, count: visible.count, shareToken: shareToken, readOnly: fundraisingReadOnly) { width in
-            LazyVGrid(columns: RollappStyle.wishColumns(width), spacing: width <= 640 ? 32 : 48) {
-                ForEach(visible) { current in
+            RollappSnippetGrid(items: visible, width: width, fullRow: { $0.contactSnippetChannel(in: space) != nil }) { current in
                     WishCard(wish: current, width: width, open: {
                         if canEdit { detail = current }
                         else { guestDetail = guestRoute(current) }
@@ -1149,7 +1148,6 @@ struct PublicWishGroupScreen: View {
                            onChanged(updated)
                            onGuestSaved()
                        }))
-                }
             }
         }
         .fullScreenCover(item: $detail) { wish in

@@ -31,7 +31,7 @@ function downloadReceipt(receipt) {
 const receiptTitle = "Квитанция Rollapp";
 
 function ReceiptContent({ intent, titleId, titleRef, onClose }) {
-  const { kind, recordId, surface } = intent;
+  const { kind, recordId, surface, fundraiserAccount } = intent;
   const native = surface === "native";
   const drawer = surface === "drawer";
   const mobile = useIsMobile();
@@ -42,13 +42,14 @@ function ReceiptContent({ intent, titleId, titleRef, onClose }) {
 
   useEffect(() => {
     let active = true;
-    api.get(`/rolls/receipts/${encodeURIComponent(kind)}/${encodeURIComponent(recordId)}`).then(({ receipt: data }) => {
+    const view = fundraiserAccount ? "?view=fundraiser" : "";
+    api.get(`/rolls/receipts/${encodeURIComponent(kind)}/${encodeURIComponent(recordId)}${view}`).then(({ receipt: data }) => {
       if (active) setReceipt(data);
     }).catch((failure) => {
       if (active) setError(failure.message || "Не удалось загрузить квитанцию.");
     });
     return () => { active = false; };
-  }, [kind, recordId, request]);
+  }, [kind, recordId, request, fundraiserAccount]);
 
   const titleClass = "min-w-0 flex-1 wrap-anywhere font-heading text-2xl leading-8 font-semibold outline-none";
   const back = <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Назад" onClick={onClose}>
@@ -124,11 +125,11 @@ export function useRollReceiptScreen({ inDrawer = false } = {}) {
   const surface = inDrawer ? "drawer" : nativePage ? "native" : "fullscreen";
   const [intent, setIntent] = useState(null);
   const active = Boolean(intent && (intent.surface === "native" || location.state?.rollReceiptScreen === intent.marker));
-  function openReceipt(event, kind, recordId) {
+  function openReceipt(event, kind, recordId, { fundraiserAccount = false } = {}) {
     const opener = event.currentTarget;
     opener.focus({ preventScroll: true });
     const marker = crypto.randomUUID();
-    setIntent({ kind, recordId, surface, opener, marker });
+    setIntent({ kind, recordId, surface, opener, marker, fundraiserAccount });
     if (surface !== "native") {
       navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
         state: { ...location.state, rollReceiptScreen: marker },

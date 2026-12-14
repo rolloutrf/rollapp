@@ -28,7 +28,7 @@ api.post = async (path, body) => {
   if (path !== "/brand-offer-consents/example-studio") throw Error(`Unexpected POST ${path}`);
   calls.push(body.granted);
   await new Promise(resolve => { window.completeBusinessFollow = resolve; });
-  if (calls.length === 1) throw Error("Не удалось изменить подписку. Попробуйте ещё раз.");
+  if (calls.length === 1) throw Error("Не удалось изменить доступ. Попробуйте ещё раз.");
   return { granted: body.granted };
 };
 const places = [

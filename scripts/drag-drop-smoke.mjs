@@ -404,7 +404,10 @@ try {
       await page.mouse.down();
       const x = intent === 'edge-jitter' ? targetBox.x + (sourceFirst ? targetBox.width - 3 : 3) : targetBox.x + targetBox.width / 2;
       const y = targetBox.y + targetBox.height / 2;
-      await page.mouse.move(x, y, { steps: intent === 'quick-center' ? 1 : 24 });
+      // Playwright paces each step by a browser frame. Keep the approach to
+      // the center short so a slow run cannot turn it into a sustained edge hover.
+      const steps = { 'quick-center': 1, 'edge-jitter': 24, group: 6 }[intent];
+      await page.mouse.move(x, y, { steps });
       if (intent === 'edge-jitter') {
         for (let step = 0; step < 16; step++) {
           await page.mouse.move(x, y + step % 2);

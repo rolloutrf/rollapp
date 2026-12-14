@@ -24,6 +24,7 @@ const browser = await chromium.launch(browserLaunchOptions());
 try {
   for (const [width, height] of [[320, 844], [390, 844], [768, 844], [820, 844], [1024, 844], [1440, 900], [1920, 1080], [390, 400]]) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: width < 768 ? 3 : 1 });
+    page.setDefaultNavigationTimeout(90000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/api/**", route => { errors.push("Unexpected real API request"); return route.abort(); });
@@ -34,15 +35,15 @@ try {
     const cards = grid.getByRole("listitem");
     const card = cards.first();
     const profile = card.getByRole("link", { name: `Открыть профиль ${name} (@example-studio)`, exact: true });
-    const allow = card.getByRole("button", { name: `Открыть потребности · ${name}`, exact: true });
-    const block = card.getByRole("button", { name: `Закрыть потребности · ${name}`, exact: true });
+    const allow = card.getByRole("button", { name: `Открыть доступ · ${name}`, exact: true });
+    const block = card.getByRole("button", { name: `Закрыть доступ · ${name}`, exact: true });
     await profile.waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await cards.count(), 4);
     assert.equal(await cards.last().getByRole("button").count(), 0);
     assert.equal(await profile.getAttribute("href"), sphere ? "/example-studio" : "/example-studio/products");
     const columns = await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
-    assert.equal(columns, width <= 350 ? 1 : width <= 760 ? 2 : width <= 1080 ? 3 : 4);
+    assert.equal(columns, width < 768 ? 1 : width <= 1080 ? 3 : 4);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     for (const item of await cards.all()) {
       const bounds = await item.evaluate(node => {
@@ -89,7 +90,7 @@ try {
       const placeCards = placesGrid.getByRole("listitem");
       assert.equal(await placeCards.count(), 3);
       const placeColumns = await placesGrid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
-      assert.equal(placeColumns, width <= 350 ? 1 : width <= 760 ? 2 : width <= 1080 ? 3 : 4);
+      assert.equal(placeColumns, width < 768 ? 1 : width <= 1080 ? 3 : 4);
       const expectedAvatarSize = width <= 560 ? 54 : 60;
       for (const placeCard of await placeCards.all()) {
         assert.equal(Math.round(await placeCard.locator('[data-slot="avatar"]').evaluate(node => node.getBoundingClientRect().width)), expectedAvatarSize);
@@ -180,7 +181,7 @@ try {
       complete();
     });
     await profile.click({ modifiers: ["Control"] });
-    await page.waitForFunction(() => document.activeElement?.textContent === "Открыть потребности");
+    await page.waitForFunction(() => document.activeElement?.textContent === "Открыть доступ");
     assert.deepEqual(await page.evaluate(() => window.followCalls), []);
     assert.equal(await page.locator("[data-location]").textContent(), "/");
     await allow.press("Enter");

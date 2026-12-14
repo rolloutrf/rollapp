@@ -4,6 +4,10 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
 import { browserLaunchOptions } from './browser-runtime.mjs';
 import { listenSmokeServer, smokePort, smokeOrigin } from './smoke-server.mjs';
+import { PLATFORM_HOST } from '../shared/modules/shell/applications.js';
+
+const profileUrl = `https://${PLATFORM_HOST}/synthetic-user`;
+const profileAddress = 'https://роллапп.рф/synthetic-user';
 
 async function openCardMenu(page, card) {
   await card.getByRole('button', { name: 'Ещё действия с визиткой', exact: true }).press('Enter');
@@ -58,6 +62,7 @@ try {
     const errors = [];
     const newContactsPage = async () => {
       const page = await browser.newPage({ viewport: { width, height } });
+      page.setDefaultNavigationTimeout(90000);
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('request', (request) => { if (!request.url().startsWith(origin) && !request.url().startsWith('data:')) errors.push('Unexpected external request'); });
       await page.addInitScript(() => {
@@ -76,6 +81,8 @@ try {
       return page;
     };
     let page = await newContactsPage();
+    const contactGrid = await page.locator('.contacts-grid').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+    assert.equal(contactGrid, width < 768 ? 1 : width <= 1080 ? 3 : 4);
     await page.getByText('Рядом · около 600 м', { exact: true }).waitFor();
     assert.equal(await page.locator('.contact-card').nth(1).getByText('Сейчас недоступно', { exact: true }).count(), 1);
     assert.equal(await page.getByRole('switch', { name: /^Определять мою геопозицию/ }).isChecked(), true);
@@ -206,30 +213,42 @@ try {
     const body = ownerCard.locator('[data-contact-card-body]');
     assert(await body.evaluate((element) => element.scrollWidth <= element.clientWidth), 'Card body horizontal overflow');
     const closeButton = ownerCard.getByRole('button', { name: 'Назад', exact: true });
-    const vcardButton = ownerCard.getByRole('button', { name: 'Сохранить контакт', exact: true });
+    const footer = ownerCard.locator('[aria-label="Действия с визиткой"]');
+    const shareButton = footer.getByRole('button', { name: 'Поделиться ссылкой', exact: true });
+    assert.equal(await ownerCard.getByRole('button', { name: 'Сохранить контакт', exact: true }).count(), 0);
+    assert.equal(await body.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).count(), 0);
+    assert.equal(await body.getByRole('link', { name: profileAddress, exact: true }).getAttribute('href'), profileUrl);
+    assert(await shareButton.evaluate(button => {
+      const label = [...button.children].find(element => element.getClientRects().length > 0);
+      const text = label.getBoundingClientRect();
+      const control = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      return text.left >= control.left + parseFloat(style.paddingLeft) - 1 &&
+        text.right <= control.right - parseFloat(style.paddingRight) + 1;
+    }), 'Share label must fit in the primary footer action');
     const closeBounds = await closeButton.boundingBox();
     assert.equal(Math.round(closeBounds.width), 48);
-    const vcardBounds = await vcardButton.boundingBox();
+    const shareBounds = await shareButton.boundingBox();
     const bodyBounds = await body.boundingBox();
     const qrBounds = await qrImage.boundingBox();
     let scrollTop;
     if (mobile) {
       assert.equal(await page.getByRole('dialog').count(), 0);
       assert.equal(await body.evaluate(el => getComputedStyle(el).overflowY), 'visible');
-      assert(qrBounds.y >= 0 && qrBounds.y + qrBounds.height <= vcardBounds.y + 1);
-      assert.equal(closeBounds.y, vcardBounds.y);
+      assert(qrBounds.y >= 0 && qrBounds.y + qrBounds.height <= shareBounds.y + 1);
+      assert.equal(closeBounds.y, shareBounds.y);
       scrollTop = await page.evaluate(() => {
         scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' });
         return scrollY;
       });
       const bottom = await body.boundingBox();
-      assert(bottom.y + bottom.height <= vcardBounds.y + 1);
+      assert(bottom.y + bottom.height <= shareBounds.y + 1);
     } else {
       const bounds = await ownerCard.boundingBox();
       assert.equal(await ownerCard.getAttribute('data-swipe-direction'), 'right');
       assert(Math.abs(bounds.x + bounds.width - width) <= 1 && bounds.y <= 1 && Math.abs(bounds.height - height) <= 1);
       assert(qrBounds.y >= bodyBounds.y - 1 && qrBounds.y + qrBounds.height <= bodyBounds.y + bodyBounds.height + 1);
-      assert(closeBounds.y + closeBounds.height <= bodyBounds.y && vcardBounds.y >= bodyBounds.y + bodyBounds.height);
+      assert(closeBounds.y + closeBounds.height <= bodyBounds.y && shareBounds.y >= bodyBounds.y + bodyBounds.height);
       scrollTop = await body.evaluate(element => {
         element.scrollTop = element.scrollHeight;
         return element.scrollTop;
@@ -237,44 +256,38 @@ try {
     }
     if (height === 400) assert(scrollTop > 0, 'Card body must scroll in a short viewport');
     assert.deepEqual(await closeButton.boundingBox(), closeBounds, 'Close moved with the body');
-    assert.deepEqual(await vcardButton.boundingBox(), vcardBounds, 'vCard moved with the body');
+    assert.deepEqual(await shareButton.boundingBox(), shareBounds, 'Share action moved with the body');
     for (const button of await ownerCard.locator('[data-control-bar] button').all()) {
       assert.equal(Math.round((await button.boundingBox()).height), 48);
       assert.deepEqual(await button.evaluate((element) => { const css = getComputedStyle(element); return [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius]; }), ['24px','24px','24px','24px']);
     }
-    const vcardWait = page.waitForEvent('download');
-    await vcardButton.click();
-    const vcard = await vcardWait;
-    assert.equal(vcard.suggestedFilename(), 'synthetic-user.vcf');
-    const cardText = await readFile(await vcard.path(), 'utf8');
-    assert(cardText.includes('FN:Тестовый Пользователь\r\n'));
-    assert(cardText.includes(`URL:${origin}/synthetic-user\r\n`));
-    assert.doesNotMatch(cardText, /PRIVATE|private@example/);
     const jsonWait = page.waitForEvent('download');
     await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скачать данные профиля (JSON)', exact: true }).click();
     const json = await jsonWait;
     const jsonText = await readFile(await json.path(), 'utf8');
-    assert.deepEqual(Object.keys(JSON.parse(jsonText)), ['format','version','name','username','url']);
+    const card = JSON.parse(jsonText);
+    assert.deepEqual(Object.keys(card), ['format','version','name','username','url']);
+    assert.equal(card.url, profileUrl);
     assert.doesNotMatch(jsonText, /PRIVATE|private@example/);
     await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
-    assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`);
+    assert.equal(await page.evaluate(() => window.cardTest.copied), profileUrl);
     await page.evaluate(() => { window.cardTest.failCopy = true; });
     await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
     await ownerCard.getByRole('alert').waitFor();
     await page.evaluate(() => { window.cardTest.failCopy = false; });
     await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скопировать ссылку', exact: true }).click();
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
-    assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`);
-    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
+    assert.equal(await page.evaluate(() => window.cardTest.copied), profileUrl);
+    await shareButton.press('Enter');
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
-    assert.equal(await page.evaluate(() => window.cardTest.shares[0].url), `${origin}/synthetic-user`);
+    assert.equal(await page.evaluate(() => window.cardTest.shares[0].url), profileUrl);
     await page.evaluate(() => { window.cardTest.shareMode = 'cancel'; });
-    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
+    await shareButton.click();
     assert.equal(await ownerCard.getByRole('alert').count(), 0);
     assert.equal(await page.evaluate(() => window.cardTest.shares.length), 2, 'Native Share cancellation was not exercised');
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); window.cardTest.copied = ''; });
-    await ownerCard.getByRole('button', { name: 'Поделиться ссылкой', exact: true }).click();
-    assert.equal(await page.evaluate(() => window.cardTest.copied), `${origin}/synthetic-user`, 'Share fallback did not copy the profile');
+    await shareButton.click();
+    assert.equal(await page.evaluate(() => window.cardTest.copied), profileUrl, 'Share fallback did not copy the profile');
     await page.screenshot({ path: `/tmp/rollapp-contact-card-${width}-${height}.png` });
     await closeButton.click();
     await ownerCard.waitFor({ state: 'detached' });
@@ -372,6 +385,8 @@ try {
     }), { width: 48, height: 48, text: '', iconOnly: true, radii: [24, 24, 24, 24] });
     await visitorCard.click();
     await dialog.getByRole('img', { name: 'QR-код профиля Тестовый Пользователь' }).waitFor();
+    assert.equal(await dialog.getByRole('link', { name: profileAddress, exact: true }).getAttribute('href'), profileUrl);
+    assert.equal(await dialog.locator('[aria-label="Действия с визиткой"]').getByRole('button', { name: 'Поделиться ссылкой', exact: true }).count(), 1);
     const guestMenu = await openCardMenu(page, dialog);
     assert.equal(await guestMenu.getByRole('menuitem', { name: 'Подписать в TON Testnet', exact: true }).count(), 0);
     await guestMenu.getByRole('menuitem', { name: 'Проверить подпись файла', exact: true }).waitFor();

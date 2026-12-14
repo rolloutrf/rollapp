@@ -5768,27 +5768,30 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   list-style: none;
 }
 .contact-card,
 .business-access-card,
-.business-catalog-card {
+.business-catalog-card,
+.wish-card--neutral-contact {
+  --contact-card-radius: 24px;
+  --contact-card-padding: 12px;
   min-width: 0;
   min-height: 268px;
-  padding: 12px;
+  padding: var(--contact-card-padding);
   position: relative;
   display: flex;
   flex-direction: column;
   border: 1px solid color-mix(in oklch, var(--foreground) 9%, transparent);
-  border-radius: 24px;
+  border-radius: var(--contact-card-radius);
   background: var(--card);
   overflow: hidden;
   transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
 }
 .contact-card:hover,
-.business-catalog-card:hover {
+.business-catalog-card:hover,
+.wish-card--neutral-contact:hover {
   border-color: var(--input);
   transform: translateY(-2px);
 }
@@ -6002,7 +6005,8 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
 }
 .contact-card__footer,
 .business-access-card__footer,
-.business-catalog-card__footer {
+.business-catalog-card__footer,
+.wish-card--neutral-contact .wish-card__contact-footer {
   margin-top: auto;
   padding: 9px 8px 4px;
   position: relative;
@@ -6016,6 +6020,7 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
 }
 .contact-card__footer :is(button, a),
 .business-catalog-card__footer button,
+.wish-card--neutral-contact .wish-card__contact-footer :is(button, a),
 .business-access-card__footer { pointer-events: auto; }
 .business-access-card__footer,
 .business-catalog-card__footer {
@@ -6324,12 +6329,8 @@ form.contact-detail__edit-form { display: flex; flex-direction: column; flex: 1;
 .contact-detail__edit-error { margin: 14px 0 0; color: var(--destructive); font-size: 13px; line-height: 19px; }
 .contact-detail__edit-body > :is(.contact-detail__edit-fields, .contact-detail__edit-section, .contact-detail__edit-notes, .contact-detail__edit-error) { margin: 0; }
 @media (max-width: 1080px) {
-  .contacts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .contacts-sphere__toolbar { grid-template-columns: minmax(240px, 1fr); }
   .contacts-sphere__filters { width: 100%; }
-}
-@media (max-width: 760px) {
-  .contacts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .sphere-page--contacts { padding-top: 28px; padding-bottom: 46px; }
@@ -6343,7 +6344,11 @@ form.contact-detail__edit-form { display: flex; flex-direction: column; flex: 1;
   .contacts-proximity__hint,
   .contacts-proximity__error { padding-left: 0; }
   .contacts-grid { gap: 10px; }
-  .contact-card, .business-access-card, .business-catalog-card { min-height: 238px; padding: 8px; border-radius: 21px; }
+  .contact-card, .business-access-card, .business-catalog-card, .wish-card--neutral-contact {
+    --contact-card-radius: 21px;
+    --contact-card-padding: 8px;
+    min-height: 238px;
+  }
   .contact-card__body, .business-access-card__body, .business-catalog-card__profile { padding: 7px; }
   .contact-card__top { min-height: 54px; grid-template-columns: 54px minmax(0, 1fr); gap: 9px; }
   .contact-card__avatar-wrap { --contact-avatar-size: 54px; }
@@ -6352,7 +6357,8 @@ form.contact-detail__edit-form { display: flex; flex-direction: column; flex: 1;
   .contact-card__identity, .business-access-card__identity, .business-catalog-card__identity { margin-top: 13px; }
   .contact-card__identity strong, .business-access-card__identity strong, .business-catalog-card__identity strong { font-size: 16px; line-height: 21px; }
   .contact-card__bio { min-height: 36px; margin: 9px 0 12px; font-size: 13px; line-height: 18px; }
-  .contact-card__footer, .business-access-card__footer, .business-catalog-card__footer { padding-inline: 6px; }
+  .contact-card__footer, .business-access-card__footer, .business-catalog-card__footer,
+  .wish-card--neutral-contact .wish-card__contact-footer { padding-inline: 6px; }
   .contact-card__footer .contact-card__details { font-size: 13px; }
   .contact-social-link { width: 30px; padding: 0; justify-content: center; }
   .contact-social-link__label { display: none; }
@@ -6363,9 +6369,6 @@ form.contact-detail__edit-form { display: flex; flex-direction: column; flex: 1;
   .contact-detail__links { grid-template-columns: 1fr; }
   .contact-detail__edit-fields { grid-template-columns: 1fr; }
   .contact-detail__edit-field--wide { grid-column: auto; }
-}
-@media (max-width: 350px) {
-  .contacts-grid { grid-template-columns: 1fr; }
 }
 
 /* CliftonStrengths profile visualisation. */

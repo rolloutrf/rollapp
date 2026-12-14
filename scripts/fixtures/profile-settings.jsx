@@ -132,6 +132,14 @@ api.get = async (path) => {
       })),
     };
   }
+  if (path === "/rolls/fundraiser-accounts/funded/history?offset=0") return {
+    transactions: [{ id: "fundraiser:latest", kind: "fundraiser_reserve", direction: "incoming", fundraiserTitle: "Карта сбора", amount: 100, createdAt: "2026-09-23T10:07:00Z" }],
+    nextOffset: 1,
+  };
+  if (path === "/rolls/fundraiser-accounts/funded/history?offset=1") return {
+    transactions: [{ id: "fundraiser:older", kind: "fundraiser_reserve", direction: "incoming", fundraiserTitle: "Карта сбора", amount: 50, createdAt: "2026-09-23T09:00:00Z" }],
+    nextOffset: null,
+  };
   if (path.startsWith("/personal-offers")) {
     window.personalOfferReads = (window.personalOfferReads || 0) + 1;
     return { offers: [] };

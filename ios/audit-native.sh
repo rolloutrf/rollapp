@@ -24,6 +24,7 @@ grep -Fq 'willPerformHTTPRedirection' "$root/ios/Rollapp/NativeMapCanvas.swift"
 grep -Fq 'completionHandler(nil)' "$root/ios/Rollapp/NativeMapCanvas.swift"
 grep -Fq 'override func showAttribution' "$root/ios/Rollapp/NativeMapCanvas.swift"
 plutil -lint "$root/ios/Rollapp/Info.plist" "$root/ios/Rollapp.xcodeproj/project.pbxproj"
+python3 "$root/ios/check-store.py" "$@"
 grep -Eq '^LD_RUNPATH_SEARCH_PATHS[[:space:]]*=.*@executable_path/Frameworks' "$root/ios/Rollapp.xcconfig"
 if [[ $# -gt 0 ]]; then
   app="$1"

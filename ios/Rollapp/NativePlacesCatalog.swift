@@ -213,12 +213,11 @@ struct NativePlaceCatalog<Directory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            directory()
             if let places = model.places, !places.isEmpty {
                 NativeCatalogDirectoryGrid(width: width, label: "Места рядом") {
                     ForEach(places) { place in card(place) }
                 }
-            } else {
-                directory()
             }
             if model.error != nil {
                 Button("Повторить загрузку мест") { retry += 1 }

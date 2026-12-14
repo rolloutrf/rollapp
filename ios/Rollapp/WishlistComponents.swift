@@ -558,6 +558,76 @@ private extension View {
     }
 }
 
+extension RollappWish {
+    func contactSnippetChannel(in space: WishSpace?) -> URL? {
+        guard (category ?? space) == .media else { return nil }
+        return NativeWishMediaLink.telegramChannel(url)
+    }
+}
+
+extension WishBoardSelection.Entry {
+    func isContactSnippet(in space: WishSpace?) -> Bool {
+        guard case let .wish(wish) = self else { return false }
+        return wish.contactSnippetChannel(in: space) != nil
+    }
+}
+
+struct RollappSnippetGrid<Item: Identifiable, Card: View>: View {
+    let items: [Item]
+    let width: CGFloat
+    let fullRow: (Item) -> Bool
+    @ViewBuilder let card: (Item) -> Card
+
+    private struct Row: Identifiable {
+        let id: Item.ID
+        let items: [Item]
+        let fullWidth: Bool
+    }
+
+    var body: some View {
+        let columns = RollappStyle.wishColumns(width)
+        let gap: CGFloat = width <= 640 ? 32 : 48
+        if width < 768 && items.contains(where: fullRow) {
+            LazyVStack(alignment: .leading, spacing: gap) {
+                ForEach(rows(trackCount: columns.count)) { row in
+                    if row.fullWidth {
+                        ForEach(row.items, content: card)
+                    } else {
+                        LazyVGrid(columns: columns, alignment: .center, spacing: gap) {
+                            ForEach(row.items, content: card)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVGrid(columns: columns, alignment: .center, spacing: gap) {
+                ForEach(items, content: card)
+            }
+        }
+    }
+
+    private func rows(trackCount: Int) -> [Row] {
+        var rows: [Row] = []
+        var pending: [Item] = []
+        func flush() {
+            guard let first = pending.first else { return }
+            rows.append(.init(id: first.id, items: pending, fullWidth: false))
+            pending.removeAll(keepingCapacity: true)
+        }
+        for item in items {
+            if fullRow(item) {
+                flush()
+                rows.append(.init(id: item.id, items: [item], fullWidth: true))
+            } else {
+                pending.append(item)
+                if pending.count == trackCount { flush() }
+            }
+        }
+        flush()
+        return rows
+    }
+}
+
 struct RollappWishGrid<Card: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var gridSpace
@@ -568,6 +638,7 @@ struct RollappWishGrid<Card: View>: View {
     @State private var gridSize = CGSize.zero
     let entries: [WishBoardSelection.Entry]
     let width: CGFloat
+    let space: WishSpace
     let scope: NativeWishOrderScope?
     var enabled = true
     var groupsOnHold = false
@@ -576,24 +647,22 @@ struct RollappWishGrid<Card: View>: View {
 
     var body: some View {
         let eligible = Set(scope?.items.map(\.id) ?? [])
-        LazyVGrid(columns: RollappStyle.wishColumns(width), alignment: .center, spacing: width <= 640 ? 32 : 48) {
-            ForEach(entries) { entry in
-                let model = enabled && eligible.contains(entry.id) ? entry.orderItem : nil
-                let source = model.map {
-                    RollappWishGridDragSource(drag: drag, item: .init(id: $0.id, kind: $0.isGroup ? .group : .record),
-                                              interactionRevision: drag.interactionRevisions[$0.id])
-                }
-                card(entry, source)
-                    .background {
-                        if scope != nil {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: RollappWishGridFrames.self,
-                                                       value: [entry.id: geometry.frame(in: .named(gridSpace))])
-                            }
+        RollappSnippetGrid(items: entries, width: width, fullRow: { $0.isContactSnippet(in: space) }) { entry in
+            let model = enabled && eligible.contains(entry.id) ? entry.orderItem : nil
+            let source = model.map {
+                RollappWishGridDragSource(drag: drag, item: .init(id: $0.id, kind: $0.isGroup ? .group : .record),
+                                          interactionRevision: drag.interactionRevisions[$0.id])
+            }
+            card(entry, source)
+                .background {
+                    if scope != nil {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: RollappWishGridFrames.self,
+                                                   value: [entry.id: geometry.frame(in: .named(gridSpace))])
                         }
                     }
-                    .overlay { dropIndicator(for: entry.id).allowsHitTesting(false) }
-            }
+                }
+                .overlay { dropIndicator(for: entry.id).allowsHitTesting(false) }
         }
         .coordinateSpace(name: gridSpace)
         .contentShape(Rectangle())
@@ -782,7 +851,7 @@ struct WishCard: View {
         let metadata = [wish.priceText, wish.snippetDate].compactMap { $0 }.joined(separator: " · ").nonempty
         let description = [metadata, address, status?.title, people].compactMap { $0 }.joined(separator: ", ")
         Group {
-            if category == .media, let channel = NativeWishMediaLink.telegramChannel(wish.url) {
+            if let channel = wish.contactSnippetChannel(in: space) {
                 let accent = Color(red: 42.0 / 255, green: 171.0 / 255, blue: 238.0 / 255)
                 RollappContactSnippet(title: wish.title,
                     description: wish.description?.nonempty ?? "Описание канала пока не добавлено",
@@ -1248,7 +1317,7 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
     let title: String
     let description: String
     let width: CGFloat
-    let accent: Color
+    let accent: Color?
     var status: String? = nil
     var badgeSymbol: String? = nil
     var reservesDragRow = false
@@ -1266,7 +1335,7 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
         let compact = width <= 820
         VStack(alignment: .leading, spacing: 9) {
             let button = Button(action: open) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: accent == nil ? .center : .leading, spacing: 0) {
                     avatar(compact ? 54 : 60)
                         .opacity(dimmed ? 0.68 : 1)
                         .padding(.top, reservesDragRow ? 52 : 0)
@@ -1282,8 +1351,8 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
                         .padding(.top, 9).padding(.bottom, 12)
                     details()
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(accent == nil ? .center : .leading)
+                .frame(maxWidth: .infinity, alignment: accent == nil ? .center : .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1300,15 +1369,17 @@ struct RollappContactSnippet<Avatar: View, Details: View, Footer: View>: View {
 }
 
 extension View {
-    func rollappContactCardFrame(compact: Bool, accent: Color) -> some View {
+    func rollappContactCardFrame(compact: Bool, accent: Color?) -> some View {
         let frame = RoundedRectangle(cornerRadius: compact ? 21 : 24)
         return padding(compact ? 8 : 12)
             .frame(maxWidth: .infinity, minHeight: compact ? 238 : 268, alignment: .topLeading)
             .background {
                 frame.fill(RollappStyle.card)
                     .overlay {
-                        frame.fill(RadialGradient(colors: [accent.opacity(0.13), .clear],
-                                                  center: .init(x: 0.12, y: 0.02), startRadius: 0, endRadius: 140))
+                        if let accent {
+                            frame.fill(RadialGradient(colors: [accent.opacity(0.13), .clear],
+                                                      center: .init(x: 0.12, y: 0.02), startRadius: 0, endRadius: 140))
+                        }
                     }
                     .overlay(frame.strokeBorder(RollappStyle.foreground.opacity(0.09)))
             }

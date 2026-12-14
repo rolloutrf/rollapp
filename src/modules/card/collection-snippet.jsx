@@ -3,7 +3,7 @@ import { CollectionSnippetGraphic } from "./collection-snippet-media.jsx";
 import { WishlistSnippet } from "./wishlist-snippet.jsx";
 
 // Education and health supply their own metadata and actions to the Wishlist item.
-export function CollectionSnippet({ title, media, openButton, status, menu, contact, children }) {
+export function CollectionSnippet({ title, media, openButton, status, menu, contact, footerAction, children }) {
   return <WishlistSnippet
     className={cn("collection-snippet h-full", contact && "collection-snippet--contact")}
     title={title}
@@ -11,6 +11,7 @@ export function CollectionSnippet({ title, media, openButton, status, menu, cont
     mediaContent={<CollectionSnippetGraphic {...media} />}
     mediaBadge={status}
     contact={contact}
+    footerAction={footerAction}
     openButton={openButton && {
       ...openButton,
       className: cn("collection-snippet__open touch-pan-y", openButton.className),

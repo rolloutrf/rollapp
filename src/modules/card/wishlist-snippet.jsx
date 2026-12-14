@@ -52,6 +52,7 @@ export function WishlistSnippet({
   address,
   details,
   contact,
+  footerAction,
   className,
   ...props
 }) {
@@ -63,10 +64,11 @@ export function WishlistSnippet({
       className={cn(
         "wish-card gap-0 py-0 shadow-none ring-0",
         contact
-          ? "wish-card--contact overflow-hidden rounded-3xl border bg-card p-3"
+          ? "wish-card--contact overflow-hidden border bg-card"
           : "overflow-visible rounded-none border-0 bg-transparent",
-        contact?.kind === "telegram" && "wish-card--telegram-channel",
-        contact?.kind === "course" && "wish-card--course-contact",
+        contact && (contact.kind === "telegram"
+          ? "wish-card--telegram-channel rounded-3xl p-3"
+          : "wish-card--neutral-contact rounded-(--contact-card-radius) p-(--contact-card-padding)"),
         video && "wish-card--video",
         className,
       )}
@@ -99,23 +101,24 @@ export function WishlistSnippet({
         <div className="wish-card__contact-body">
           {mediaBadge && <div className="wish-card__contact-status">{mediaBadge}</div>}
           <h3 className="wish-card__contact-title" title={title}>{title}</h3>
-          <p className="wish-card__contact-description">{contact.description || contact.emptyDescription}</p>
+          {(contact.description || contact.emptyDescription) && <p className="wish-card__contact-description">{contact.description || contact.emptyDescription}</p>}
           {details && <div className="wish-card__details">{details}</div>}
         </div>
-        <footer className="wish-card__contact-footer">
-          {contact.url ? <Button
+        {(footerAction || contact.actionLabel) && <footer className="wish-card__contact-footer">
+          {footerAction || (contact.url ? <Button
             nativeButton={false}
             role="link"
             variant="outline"
+            data-content-control=""
             render={<a href={contact.url} target="_blank" rel="noopener noreferrer" />}
-            className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2"
+            className="wish-card__contact-link h-auto min-h-12 w-full rounded-(--contact-action-radius) whitespace-normal px-2"
             onClick={(event) => event.stopPropagation()}
           >
             {contact.actionLabel}
-          </Button> : <Button variant="outline" className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2" disabled>
+          </Button> : <Button variant="outline" data-content-control="" className="wish-card__contact-link h-auto min-h-12 w-full rounded-(--contact-action-radius) whitespace-normal px-2" disabled>
             {contact.missingActionLabel}
-          </Button>}
-        </footer>
+          </Button>)}
+        </footer>}
       </div> : <>
       <div className={cn("wish-card__image", mediaClassName)}>
         {mediaContent ?? <WishlistSnippetImage

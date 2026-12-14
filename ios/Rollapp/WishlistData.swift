@@ -812,6 +812,7 @@ struct RollappPublicProfile: Decodable {
     var board: WishBoard
     let isOwner: Bool
     let isFollowing: Bool
+    let canSendWishlistOffer: Bool
     let followersCount: Int?
     let followingCount: Int?
 
@@ -822,8 +823,9 @@ struct RollappPublicProfile: Decodable {
         isFollowing = try values.decode(Bool.self, forKey: .isFollowing)
         followersCount = try values.decodeIfPresent(Int.self, forKey: .followersCount)
         followingCount = try values.decodeIfPresent(Int.self, forKey: .followingCount)
+        canSendWishlistOffer = try values.decodeIfPresent(Bool.self, forKey: .canSendWishlistOffer) ?? false
         board = try WishBoard(from: decoder)
     }
 
-    private enum CodingKeys: String, CodingKey { case profile, isOwner, isFollowing, followersCount, followingCount }
+    private enum CodingKeys: String, CodingKey { case profile, isOwner, isFollowing, followersCount, followingCount, canSendWishlistOffer }
 }

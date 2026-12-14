@@ -9,6 +9,8 @@ import "../../src/index.css";
 import "../../src/spacing.css";
 import "../../src/modules/planning/planning-space.css";
 
+document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
+
 const user = { id: "canvas-smoke-user", username: "canvas", name: "Холст" };
 
 function Layout() {

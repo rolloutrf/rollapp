@@ -49,6 +49,9 @@
 		A4100000000000000000000A /* Geist.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000C /* Geist.ttf */; };
 		A41000000000000000000053 /* assistant-presets.json in Resources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000055 /* assistant-presets.json */; };
 		A410000000000000000000B3 /* profile-name-rules.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B3 /* profile-name-rules.json */; };
+		A410000000000000000000BB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BB /* PrivacyInfo.xcprivacy */; };
+		A410000000000000000000BC /* ios-information.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BC /* ios-information.json */; };
+		A410000000000000000000BD /* NativeAppInformation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BD /* NativeAppInformation.swift */; };
 		A410000000000000000000B6 /* mcp-setup.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B6 /* mcp-setup.json */; };
 		A4100000000000000000000B /* Geist-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000D /* Geist-OFL.txt */; };
 		A4100000000000000000001A /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000001D /* Lucide-LICENSE.txt */; };
@@ -159,7 +162,18 @@
 		A41000000000000000000089 /* NativeProseColumnsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008B /* NativeProseColumnsView.swift */; };
 		A4100000000000000000008A /* NativeProseList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008C /* NativeProseList.swift */; };
 		A4100000000000000000008B /* NativeProseListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008D /* NativeProseListView.swift */; };
+		A410000000000000000000BE /* AppInformationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BE /* AppInformationUITests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A49000000000000000000001 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A45000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A45000000000000000000001;
+			remoteInfo = Rollapp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A42000000000000000000001 /* RollappApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RollappApp.swift; sourceTree = "<group>"; };
@@ -205,6 +219,9 @@
 		A4200000000000000000000C /* Geist.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Resources/Geist.ttf"; sourceTree = "<group>"; };
 		A42000000000000000000055 /* assistant-presets.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/assistant/assistant-presets.json"; sourceTree = SOURCE_ROOT; };
 		A420000000000000000000B3 /* profile-name-rules.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/profile/profile-name-rules.json"; sourceTree = SOURCE_ROOT; };
+		A420000000000000000000BB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+		A420000000000000000000BC /* ios-information.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/runtime/ios-information.json"; sourceTree = SOURCE_ROOT; };
+		A420000000000000000000BD /* NativeAppInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeAppInformation.swift"; sourceTree = "<group>"; };
 		A420000000000000000000B6 /* mcp-setup.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/profile/mcp-setup.json"; sourceTree = SOURCE_ROOT; };
 		A4200000000000000000000D /* Geist-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Geist-OFL.txt"; sourceTree = "<group>"; };
 		A4200000000000000000001D /* Lucide-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Lucide-LICENSE.txt"; sourceTree = "<group>"; };
@@ -315,6 +332,8 @@
 		A4200000000000000000008B /* NativeProseColumnsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseColumnsView.swift"; sourceTree = "<group>"; };
 		A4200000000000000000008C /* NativeProseList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseList.swift"; sourceTree = "<group>"; };
 		A4200000000000000000008D /* NativeProseListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeProseListView.swift"; sourceTree = "<group>"; };
+		A420000000000000000000BE /* AppInformationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tests/AppInformationUITests.swift"; sourceTree = SOURCE_ROOT; };
+		A420000000000000000000BF /* RollappUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RollappUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -334,6 +353,7 @@
 			children = (
 				A43000000000000000000002 /* Rollapp */,
 				A42000000000000000000006 /* Rollapp.xcconfig */,
+				A420000000000000000000BE /* AppInformationUITests.swift */,
 				A43000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -488,6 +508,9 @@
 				A4200000000000000000000C /* Geist.ttf */,
 				A42000000000000000000055 /* assistant-presets.json */,
 				A420000000000000000000B3 /* profile-name-rules.json */,
+				A420000000000000000000BB /* PrivacyInfo.xcprivacy */,
+				A420000000000000000000BC /* ios-information.json */,
+				A420000000000000000000BD /* NativeAppInformation.swift */,
 				A420000000000000000000B6 /* mcp-setup.json */,
 				A4200000000000000000000D /* Geist-OFL.txt */,
 				A4200000000000000000001D /* Lucide-LICENSE.txt */,
@@ -499,6 +522,7 @@
 		A43000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				A420000000000000000000BF /* RollappUITests.xctest */,
 				A42000000000000000000005 /* Rollapp.app */,
 			);
 			name = Products;
@@ -527,6 +551,17 @@
 			productReference = A42000000000000000000005 /* Rollapp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A45000000000000000000003 /* RollappUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A47000000000000000000003;
+			buildPhases = (A44000000000000000000004 /* UI test sources */);
+			buildRules = ();
+			dependencies = (A49000000000000000000002 /* Rollapp */);
+			name = RollappUITests;
+			productName = RollappUITests;
+			productReference = A420000000000000000000BF /* RollappUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -551,6 +586,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				A45000000000000000000003 /* RollappUITests */,
 				A45000000000000000000001 /* Rollapp */,
 			);
 		};
@@ -565,6 +601,8 @@
 				A4100000000000000000000A /* Geist.ttf in Resources */,
 				A41000000000000000000053 /* assistant-presets.json in Resources */,
 				A410000000000000000000B3 /* profile-name-rules.json in Resources */,
+				A410000000000000000000BB /* PrivacyInfo.xcprivacy in Resources */,
+				A410000000000000000000BC /* ios-information.json in Resources */,
 				A410000000000000000000B6 /* mcp-setup.json in Resources */,
 				A4100000000000000000000B /* Geist-OFL.txt in Resources */,
 				A4100000000000000000001A /* Lucide-LICENSE.txt in Resources */,
@@ -638,6 +676,7 @@
 				A410000000000000000000B7 /* NativeSessionVault.swift in Sources */,
 				A410000000000000000000B8 /* NativeProfileAccountsScreen.swift in Sources */,
 				A410000000000000000000B9 /* NativeYandexSettings.swift in Sources */,
+				A410000000000000000000BD /* NativeAppInformation.swift in Sources */,
 				A410000000000000000000BA /* NativeDiskNoteScreen.swift in Sources */,
 				A41000000000000000000040 /* NativeContactCard.swift in Sources */,
 				A41000000000000000000041 /* NativeContactCardScreen.swift in Sources */,
@@ -725,7 +764,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A44000000000000000000004 /* UI test sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A410000000000000000000BE /* AppInformationUITests.swift in Sources */);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A49000000000000000000002 /* Rollapp */ = {
+			isa = PBXTargetDependency;
+			target = A45000000000000000000001 /* Rollapp */;
+			targetProxy = A49000000000000000000001;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCRemoteSwiftPackageReference section */
 		A48000000000000000000001 /* MapLibre Native distribution */ = {
@@ -778,6 +831,36 @@
 			};
 			name = Release;
 		};
+		A46000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = rf.rollapp.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Rollapp;
+			};
+			name = Debug;
+		};
+		A46000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = rf.rollapp.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Rollapp;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -795,6 +878,15 @@
 			buildConfigurations = (
 				A46000000000000000000001 /* Debug */,
 				A46000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A47000000000000000000003 /* RollappUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A46000000000000000000005 /* Debug */,
+				A46000000000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

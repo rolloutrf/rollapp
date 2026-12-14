@@ -588,26 +588,79 @@ private struct NativeStorefrontEditor: View {
     }
 }
 
+struct NativeWishOfferButton: View {
+    @EnvironmentObject private var store: RollappStore
+    let scope: NativeStorefrontScope
+    let target: NativeGuestWishRoute
+    let sent: (String) -> Void
+    @State private var items: [NativeBusinessItem] = []
+    @State private var chosen: NativeBusinessItem?
+    @State private var choosing = false
+    @State private var loading = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(loading ? "Загружаем витрину…" : "Сделать предложение") { Task { await loadItems() } }
+                .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                .disabled(loading || !scope.canManage(store.session))
+            if let error { Text(error).font(RollappStyle.font(16)).foregroundStyle(.red) }
+        }
+        .confirmationDialog("Позиция с вашей витрины", isPresented: $choosing, titleVisibility: .visible) {
+            ForEach(items) { item in Button(item.title) { chosen = item } }
+            Button("Отмена", role: .cancel) {}
+        }
+        .fullScreenCover(item: $chosen) { item in
+            NativeStorefrontDetails(scope: scope, item: item, target: target, sent: { message in
+                chosen = nil
+                sent(message)
+            })
+        }
+    }
+
+    private func loadItems() async {
+        guard !loading, scope.canManage(store.session) else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            let data = try await store.nativeData(path: scope.endpoint + "/page", expectedAccountID: scope.accountID)
+            guard scope.canManage(store.session), !Task.isCancelled else { return }
+            items = try JSONDecoder().decode(NativeBusinessItemsResponse.self, from: data).items.filter {
+                $0.id?.nonempty != nil && $0.active == true && $0.sold != true
+            }
+            if items.isEmpty {
+                error = "Сначала опубликуйте позицию на витрине."
+            } else {
+                choosing = true
+            }
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+}
+
 private struct NativeStorefrontDetails: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: RollappStore
     let scope: NativeStorefrontScope
     let item: NativeBusinessItem
-    let edit: () -> Void
-    let seller: () -> Void
+    var target: NativeGuestWishRoute? = nil
+    var edit: (() -> Void)? = nil
+    var seller: (() -> Void)? = nil
     let sent: (String) -> Void
 
-    private struct Buyer: Decodable, Identifiable { let id: String; let name: String; let username: String }
-    private struct BuyersResponse: Decodable { let buyers: [Buyer] }
-    private struct NeedsRequest: Equatable { let buyer: String; let revision: Int }
+    private struct BuyerWish: Decodable, Identifiable { let id: String; let title: String; let description: String? }
+    private struct WishesResponse: Decodable { let wishes: [BuyerWish] }
+    private struct WishesRequest: Equatable { let buyer: String; let revision: Int }
     private struct Recommendation: Decodable { let sent: Bool; let alreadySent: Bool? }
 
-    @State private var buyers: Result<[Buyer], Error>?
+    @State private var buyers: Result<[NativeOfferBuyer], Error>?
     @State private var buyer = ""
-    @State private var needID = ""
+    @State private var wishID = ""
     @State private var buyerRetry = 0
-    @State private var needs: Result<[NativeOfferRecipientNeed], Error>?
-    @State private var needsRetry = 0
+    @State private var wishes: Result<[BuyerWish], Error>?
+    @State private var wishesRetry = 0
     @State private var price = ""
     @State private var delivery = ""
     @State private var duration = 24
@@ -616,9 +669,14 @@ private struct NativeStorefrontDetails: View {
     @State private var copied = false
     @State private var error: String?
 
+    private var isProduct: Bool {
+        item.offerConfiguration.map { $0.itemType == "product" } ?? scope.isProduct
+    }
+
     private var canSend: Bool {
         scope.canManage(store.session) && !working && !store.isSaving && !store.isRefreshing && item.active == true &&
-            ((try? buyers?.get().contains { $0.id == buyer }) == true) &&
+            (target != nil || (try? buyers?.get().contains { $0.id == buyer }) == true) &&
+            (wishID.isEmpty || (try? wishes?.get().contains { $0.id == wishID }) == true) &&
             Int(price).map { (1...1_000_000).contains($0) } == true &&
             (1...240).contains(delivery.trimmed.utf16.count)
     }
@@ -638,7 +696,7 @@ private struct NativeStorefrontDetails: View {
                 Text(description).font(RollappStyle.font(18)).lineSpacing(6).textSelection(.enabled)
             }
             if let price = item.price?.nonempty { Text(price).font(RollappStyle.font(18)) }
-            if let business = item.business {
+            if let seller, let business = item.business {
                 Button("Страница продавца · " + business.name, action: seller)
                     .buttonStyle(.plain).font(RollappStyle.font(18)).underline()
                     .disabled(working)
@@ -663,47 +721,54 @@ private struct NativeStorefrontDetails: View {
             }
         } actions: { _ in
             if item.active == true {
-                Button(working ? "Предлагаем…" : "Предложить") { Task { await send() } }
+                Button(working ? "Отправляем…" : "Отправить предложение") { Task { await send() } }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     .disabled(!canSend)
                     .accessibilityIdentifier("native-storefront-recommend")
             }
-            Button(action: edit) { RollappControl(symbol: "pencil") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(scope.editTitle)
-                .accessibilityIdentifier("native-storefront-detail-edit")
-                .disabled(working || !scope.canManage(store.session))
+            if let edit {
+                Button(action: edit) { RollappControl(symbol: "pencil") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(scope.editTitle)
+                    .accessibilityIdentifier("native-storefront-detail-edit")
+                    .disabled(working || !scope.canManage(store.session))
+            }
         }
         .task(id: buyerRetry) { await loadBuyers() }
-        .task(id: NeedsRequest(buyer: buyer, revision: needsRetry)) { [buyer] in await loadNeeds(buyer) }
-        .onChange(of: buyer) { _, _ in needID = "" }
+        .task(id: WishesRequest(buyer: buyer, revision: wishesRetry)) { [buyer] in await loadWishes(buyer) }
+        .onChange(of: buyer) { _, _ in wishID = "" }
     }
 
     private var fields: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Покупатель").font(RollappStyle.font(16, weight: 500))
-                switch buyers {
-                case nil:
-                    ProgressView("Загружаем покупателей…")
-                case let .failure(error):
-                    Text(error.localizedDescription).font(RollappStyle.font(13)).foregroundStyle(.red)
-                    Button("Повторить") { buyerRetry += 1 }.buttonStyle(RollappPageActionStyle())
-                case let .success(people) where people.isEmpty:
-                    Text("Пока нет покупателей, разрешивших предложения.").font(RollappStyle.font(18))
-                case let .success(people):
-                    Picker("Покупатель", selection: $buyer) {
-                        Text("Выберите покупателя").tag("")
-                        ForEach(people) { person in Text("\(person.name) · @\(person.username)").tag(person.id) }
+            if let target {
+                Text(target.profile.name).font(RollappStyle.font(16, weight: 500))
+                Text(target.wish.title).font(RollappStyle.font(18, weight: 600))
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Покупатель").font(RollappStyle.font(16, weight: 500))
+                    switch buyers {
+                    case nil:
+                        ProgressView("Загружаем покупателей…")
+                    case let .failure(error):
+                        Text(error.localizedDescription).font(RollappStyle.font(13)).foregroundStyle(.red)
+                        Button("Повторить") { buyerRetry += 1 }.buttonStyle(RollappPageActionStyle())
+                    case let .success(people) where people.isEmpty:
+                        Text("Пока нет покупателей, которые открыли доступ.").font(RollappStyle.font(18))
+                    case let .success(people):
+                        Picker("Покупатель", selection: $buyer) {
+                            Text("Выберите покупателя").tag("")
+                            ForEach(people) { person in Text("\(person.name) · @\(person.username)").tag(person.id) }
+                        }
+                        .pickerStyle(.menu).rollappWishInput()
+                        .accessibilityIdentifier("native-storefront-buyer")
                     }
-                    .pickerStyle(.menu).rollappWishInput()
-                    .accessibilityIdentifier("native-storefront-buyer")
                 }
+                if !buyer.isEmpty { buyerWishes }
             }
-            if !buyer.isEmpty { buyerNeeds }
-            input("Цена в роллах", text: $price, id: "native-storefront-offer-price")
+            input(isProduct ? "Итоговая цена с доставкой в роллах" : "Итоговая цена в роллах", text: $price, id: "native-storefront-offer-price")
                 .keyboardType(.numberPad)
-            input(scope.isProduct ? "Срок доставки" : "Срок исполнения", text: $delivery,
+            input(isProduct ? "Срок доставки" : "Срок исполнения", text: $delivery,
                   prompt: "Например, в течение 3 дней после оплаты", id: "native-storefront-offer-terms")
             VStack(alignment: .leading, spacing: 8) {
                 Text("Срок действия цены").font(RollappStyle.font(16, weight: 500))
@@ -719,39 +784,28 @@ private struct NativeStorefrontDetails: View {
         .disabled(working)
     }
 
-    private var buyerNeeds: some View {
+    private var buyerWishes: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Активные потребности покупателя").font(RollappStyle.font(16, weight: 500))
-                .accessibilityAddTraits(.isHeader)
-            switch needs {
+            Text("Желание покупателя").font(RollappStyle.font(16, weight: 500))
+            switch wishes {
             case nil:
-                ProgressView("Загружаем потребности…")
+                ProgressView("Загружаем желания…")
             case let .failure(error):
                 Text(error.localizedDescription).font(RollappStyle.font(13)).foregroundStyle(.red)
-                Button("Повторить") { needsRetry += 1 }.buttonStyle(RollappPageActionStyle())
+                Button("Повторить") { wishesRetry += 1 }.buttonStyle(RollappPageActionStyle())
             case let .success(entries):
                 if entries.isEmpty {
-                    Text("Активных потребностей пока нет").font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
-                }
-                if !entries.isEmpty {
-                    Picker("Потребность покупателя", selection: $needID) {
+                    Text("Открытых желаний в этом разделе пока нет. Можно отправить общее предложение.")
+                        .font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
+                } else {
+                    Picker("Желание покупателя", selection: $wishID) {
                         Text("Общее предложение").tag("")
-                        ForEach(entries) { need in Text(need.title).tag(need.id) }
+                        ForEach(entries) { wish in Text(wish.title).tag(wish.id) }
                     }
                     .pickerStyle(.menu).rollappWishInput()
-                }
-                if let need = entries.first(where: { $0.id == needID }) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(need.title).font(RollappStyle.font(18, weight: 600))
-                        if let criteria = need.criteria?.nonempty { Text(criteria).font(RollappStyle.font(18)) }
-                        if let day = need.neededBy?.nonempty {
-                            Text("Получить к " + (NativePlanningDateField.display(day) ?? day))
-                                .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                        }
+                    if let description = entries.first(where: { $0.id == wishID })?.description?.nonempty {
+                        Text(description).font(RollappStyle.font(18))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RollappStyle.border).allowsHitTesting(false))
                 }
             }
         }
@@ -768,13 +822,10 @@ private struct NativeStorefrontDetails: View {
 
     private func loadBuyers() async {
         buyers = nil
-        guard item.active == true, scope.canManage(store.session) else { return }
+        guard target == nil, item.active == true, scope.canManage(store.session) else { return }
         do {
-            let data = try await store.nativeData(path: scope.endpoint + "/buyers", expectedAccountID: scope.accountID)
-            try Task.checkCancellation()
-            let people = try JSONDecoder().decode(BuyersResponse.self, from: data).buyers
-            var seen = Set<String>()
-            buyers = .success(people.filter { seen.insert($0.id).inserted })
+            let people = try await NativeOfferBuyer.load(scope: scope, store: store)
+            buyers = .success(people)
             if !people.contains(where: { $0.id == buyer }) { buyer = "" }
         } catch is CancellationError {
             return
@@ -783,17 +834,17 @@ private struct NativeStorefrontDetails: View {
         }
     }
 
-    private func loadNeeds(_ target: String) async {
-        needs = nil
-        guard !target.isEmpty, scope.canManage(store.session) else { return }
+    private func loadWishes(_ target: String) async {
+        wishes = nil
+        guard !target.isEmpty, NativeSharedWishlistRoute.isSegment(target), scope.canManage(store.session) else { return }
         do {
-            let entries = try await NativeOfferRecipientNeed.load(target, store: store, accountID: scope.accountID)
+            let data = try await store.nativeData(path: scope.endpoint + "/buyers/" + target + "/wishes",
+                                                  expectedAccountID: scope.accountID)
             try Task.checkCancellation()
-            if buyer == target { needs = .success(entries) }
-        } catch is CancellationError {
-            return
+            let entries = try JSONDecoder().decode(WishesResponse.self, from: data).wishes
+            if buyer == target { wishes = .success(entries) }
         } catch {
-            if buyer == target && !Task.isCancelled { needs = .failure(error) }
+            if buyer == target && !Task.isCancelled { wishes = .failure(error) }
         }
     }
 
@@ -803,11 +854,11 @@ private struct NativeStorefrontDetails: View {
         error = nil
         defer { working = false }
         do {
-            var terms: [String: Any] = ["buyerId": buyer, "priceRolls": price,
+            var terms: [String: Any] = ["recipientIds": [target?.profile.id ?? buyer], "priceRolls": price,
                                         "durationHours": duration, "fulfillmentTerms": delivery.trimmed]
-            if !needID.isEmpty { terms["needId"] = needID }
+            if let wish = target?.wish.id ?? wishID.nonempty { terms["wishId"] = wish }
             let body = try request.prepare(terms)
-            let data = try await store.nativeJSON(path: scope.endpoint + "/items/" + id + "/recommend", method: "POST",
+            let data = try await store.nativeJSON(path: scope.endpoint + "/items/" + id + "/targeted-offers", method: "POST",
                                                   object: body, expectedAccountID: scope.accountID)
             let result = try JSONDecoder().decode(Recommendation.self, from: data)
             guard result.sent, scope.canManage(store.session) else { throw RollappAPIError.invalidResponse }

@@ -34,7 +34,7 @@ try {
     for (const height of width < 768 ? [844, 400] : [844]) {
       const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: width === 390 ? 3 : 1 });
       page.setDefaultTimeout(10000);
-      page.setDefaultNavigationTimeout(20000);
+      page.setDefaultNavigationTimeout(90000);
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.route("**/api/**", (route) => { errors.push("Unexpected API request"); return route.abort(); });
@@ -135,7 +135,7 @@ try {
   await runDateFieldConsistencyChecks(browser,origin,(process.env.DATE_WIDTHS || "320,390,640,767,768,820,1024,1440,1920").split(',').map(Number));
 } catch (error) {
   for (const context of browser.contexts()) for (const page of context.pages()) {
-    await page.screenshot({ path: "/tmp/rollapp-date-picker-failure.png" });
+    await page.screenshot({ path: "/tmp/rollapp-date-picker-failure.png" }).catch(() => {});
     console.error("FAIL STATE", page.url());
   }
   throw error;

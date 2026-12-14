@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { durations, RecipientPurchaseNeeds } from "@/components/personal-offers";
+import { durations } from "@/components/personal-offers";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Drawer, DrawerBack, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
@@ -70,10 +70,32 @@ function OfferRecipients({ space, recipients, onChange, disabled }) {
       <FieldLabel htmlFor={`${prefix}-search`}>Поиск покупателей</FieldLabel>
       <Input id={`${prefix}-search`} value={search} onChange={event => setSearch(event.target.value)} disabled={disabled} />
     </Field>
-    {people.length > 0 && <div role="group" aria-label="Покупатели, разрешившие оферы">{people.map(renderBuyer)}</div>}
+    {people.length > 0 && <div role="group" aria-label="Покупатели, которые открыли доступ">{people.map(renderBuyer)}</div>}
     <OptionsStatus result={result} loading="Загружаем покупателей…" />
-    {result.data && buyers.length === 0 && <p>{search.trim() ? "Покупатели не найдены." : "Пока никто не разрешил вашему бренду отправлять оферы."}</p>}
+    {result.data && buyers.length === 0 && <p>{search.trim() ? "Покупатели не найдены." : "Здесь появятся покупатели, которые откроют вам доступ к желаниям."}</p>}
   </FieldSet>;
+}
+
+function BuyerWishes({ space, buyerId, value, onChange, disabled }) {
+  const fieldId = useId();
+  const result = useWishlistOfferOptions(`/wishlist-business/${space}/buyers/${encodeURIComponent(buyerId)}/wishes`);
+  if (!result.data) return <OptionsStatus result={result} loading="Загружаем желания…" />;
+  const { wishes } = result.data;
+  if (!wishes.length) return <p>Открытых желаний в этом разделе пока нет. Можно отправить общее предложение.</p>;
+  const selected = wishes.find(entry => entry.id === value);
+  return <Field>
+    <FieldLabel htmlFor={fieldId}>Желание покупателя</FieldLabel>
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
+      <SelectTrigger id={fieldId} className="w-full">
+        <SelectValue>{() => selected?.title || "Общее предложение"}</SelectValue>
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        <SelectItem value="">Общее предложение</SelectItem>
+        {wishes.map(entry => <SelectItem key={entry.id} value={entry.id}>{entry.title}</SelectItem>)}
+      </SelectContent>
+    </Select>
+    {selected?.description && <p className="whitespace-pre-wrap wrap-anywhere">{selected.description}</p>}
+  </Field>;
 }
 
 export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems, recipient, wish, returnFocus, onClose }) {
@@ -91,7 +113,7 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
   const [selectedAddons, setSelectedAddons] = useState(null);
   const addons = selectedAddons ?? choices.map(entry => entry.id);
   const [recipients, setRecipients] = useState(() => recipient ? [recipient] : []);
-  const [needId, setNeedId] = useState("");
+  const [selectedWishId, setSelectedWishId] = useState("");
   const [price, setPrice] = useState("");
   const [fulfillment, setFulfillment] = useState("");
   const [duration, setDuration] = useState("24");
@@ -99,6 +121,7 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
   const [error, setError] = useState("");
   const [open, setOpen] = useState(true);
   const singleRecipient = recipients.length === 1 ? recipients[0] : null;
+  const wishId = wish?.id || (singleRecipient && selectedWishId);
   const priceRolls = Number(price);
   const valid = item?.active && recipients.length && fulfillment.trim() && Number.isInteger(priceRolls) && priceRolls >= 1 && priceRolls <= 1_000_000;
   const close = () => { if (!lock.current) setOpen(false); };
@@ -112,7 +135,7 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
       recipientIds: recipients.map(person => person.id),
       priceRolls, fulfillmentTerms: fulfillment.trim(), durationHours: Number(duration),
       addonIds: choices.filter(entry => addons.includes(entry.id)).map(entry => entry.id),
-      ...(wish ? { wishId: wish.id } : singleRecipient && needId ? { needId } : {}),
+      ...(wishId && { wishId }),
     };
     const signature = JSON.stringify([item.id, terms]);
     if (pending.current?.signature !== signature) {
@@ -122,7 +145,7 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
       const result = await api.post(`/wishlist-business/${space}/items/${encodeURIComponent(item.id)}/targeted-offers`, pending.current.body,
         { signal: AbortSignal.timeout(25_000) });
       if (!result.sent || result.count !== recipients.length) throw new Error("Сервер не подтвердил отправку. Повторите запрос.");
-      toast.success(result.alreadySent ? "Офер уже отправлен" : result.count > 1 ? `Офер отправлен ${result.count} получателям` : "Офер отправлен");
+      toast.success(result.alreadySent ? "Предложение уже отправлено" : result.count > 1 ? `Предложение отправлено ${result.count} получателям` : "Предложение отправлено");
       setOpen(false);
     } catch (failure) {
       setError(failure.message);
@@ -133,7 +156,7 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
   };
   const updateRecipients = next => {
     setRecipients(next);
-    setNeedId("");
+    setSelectedWishId("");
   };
   const itemType = listingItemType(item, space);
   const afterClose = () => {
@@ -148,8 +171,8 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
     if (lock.current) details?.cancel();
     close();
   }} onAfterClose={afterClose}>
-    <DrawerContent className="app-drawer--form rollapp-body" initialFocus={heading} finalFocus={returnFocus} aria-label="Предложить офер">
-      <DrawerSectionHeader title="Предложить офер" titleRef={heading}
+    <DrawerContent className="app-drawer--form rollapp-body" initialFocus={heading} finalFocus={returnFocus} aria-label="Сделать предложение">
+      <DrawerSectionHeader title="Сделать предложение" titleRef={heading}
         startAction={<DrawerBack disabled={busy} />}
         endAction={<DrawerClose render={<Button type="button" variant="ghost" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       <form className="form-surface flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
@@ -171,13 +194,14 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
           {fixedItem && <p className="wrap-anywhere"><strong>{fixedItem.title}</strong></p>}
           {fixedItem && (shopItems || catalog.data) && !item && <p>Позиция больше не опубликована.</p>}
           {item?.price && <p className="wrap-anywhere">Цена на витрине · {item.price}</p>}
-          {choices.length > 0 && <WishlistOfferAddonFields label="Включить в офер" items={choices} selected={addons} onChange={setSelectedAddons} disabled={busy} />}
+          {choices.length > 0 && <WishlistOfferAddonFields label="Включить в предложение" items={choices} selected={addons} onChange={setSelectedAddons} disabled={busy} />}
           {!recipient && <OfferRecipients space={space} recipients={recipients} onChange={updateRecipients} disabled={busy} />}
-          {!recipient && singleRecipient && <RecipientPurchaseNeeds key={singleRecipient.id} recipientId={singleRecipient.id}
-            selection={needId} onSelect={setNeedId} disabled={busy} />}
+          {!recipient && singleRecipient && <BuyerWishes key={singleRecipient.id} space={space} buyerId={singleRecipient.id}
+            value={selectedWishId} onChange={setSelectedWishId} disabled={busy} />}
           <Field>
             <FieldLabel htmlFor={`${prefix}-price`}>Итоговая цена в роллах</FieldLabel>
             <Input id={`${prefix}-price`} type="number" min="1" max="1000000" step="1" required value={price} disabled={busy} onChange={event => setPrice(event.target.value)} />
+            {itemType === "product" && <FieldDescription>Включите доставку в итоговую цену.</FieldDescription>}
           </Field>
           <Field>
             <FieldLabel htmlFor={`${prefix}-fulfillment`}>{fulfillmentLabel(itemType)}</FieldLabel>
@@ -185,17 +209,17 @@ export function WishlistOfferComposer({ space, item: fixedItem, items: shopItems
               onChange={event => setFulfillment(event.target.value)} placeholder="Например, в течение 3 дней после оплаты" />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${prefix}-duration`}>Срок действия офера</FieldLabel>
+            <FieldLabel htmlFor={`${prefix}-duration`}>Срок действия предложения</FieldLabel>
             <Select value={duration} onValueChange={setDuration} disabled={busy}>
               <SelectTrigger id={`${prefix}-duration`} className="w-full"><SelectValue>{() => durations.find(([value]) => value === duration)?.[1]}</SelectValue></SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>{durations.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
-          {recipients.length > 1 && <p>Каждый получит отдельный офер с этими условиями.</p>}
+          {recipients.length > 1 && <p>Каждый получит отдельное предложение с этими условиями.</p>}
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </DrawerBody>
         <DrawerFooter onBack={close}>
-          <Button type="submit" disabled={!valid || busy}>{busy ? "Отправляем…" : recipients.length > 1 ? `Отправить (${recipients.length})` : "Отправить офер"}</Button>
+          <Button type="submit" disabled={!valid || busy}>{busy ? "Отправляем…" : recipients.length > 1 ? `Отправить (${recipients.length})` : "Отправить предложение"}</Button>
         </DrawerFooter>
       </form>
     </DrawerContent>

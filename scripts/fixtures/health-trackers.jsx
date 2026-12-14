@@ -5,6 +5,7 @@ import { GlobalAppChrome, SessionContext, ToastContext, CollectionNavigationCont
 import { SphereSharingContext } from "@/modules/access/sphere-sharing.jsx";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { HealthTracker } from "@/modules/health/health-tracker.jsx";
+import HealthSection from "@/applications/health/sections.jsx";
 import { MobileFormPages } from "@/components/mobile-form-pages";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { localDateKey } from "../../shared/modules/planning/planning.js";
@@ -26,7 +27,9 @@ function Fixture() {
   const user = { canDiscoverSpheres: true, accountType: "personal" };
   return <SessionContext.Provider value={{ user }}><ToastContext.Provider value={() => {}}><CollectionNavigationContext.Provider value={{ collection: null }}><MobileFormPages>
     <GlobalAppChrome />
-    <div className="app-layout app-layout--dark"><main className="app-main"><div className="app-shell-chrome-spacer" /><div className="app-page sphere-page sphere-page--tabbed typeset typeset-rollapp"><div className="sphere-page__content tabbed-sphere"><Tabs value={tracker} className="sphere-tabs"><TabsContent value={tracker} className="sphere-tabs__content"><SphereSharingContext.Provider value={{ readOnly: search.has("readonly") }}><HealthTracker tracker={tracker} initialEntries={entries} onSaveEntry={async (data, id) => { if (fail.current) { fail.current = false; throw new Error("Проверка ошибки: черновик сохранён"); } return { entry: { ...data, id: id || `new-entry-${++nextId.current}` } }; }} onDeleteEntry={async () => {}} /></SphereSharingContext.Provider></TabsContent></Tabs></div></div></main></div>
+    <div className="app-layout app-layout--dark"><main className="app-main"><div className="app-shell-chrome-spacer" /><div className="app-page sphere-page sphere-page--tabbed typeset typeset-rollapp"><div className="sphere-page__content tabbed-sphere"><Tabs value={tracker} className="sphere-tabs"><TabsContent value={tracker} className="sphere-tabs__content"><SphereSharingContext.Provider value={{ readOnly: search.has("readonly") }}>
+      {tracker === "sport" ? <HealthSection tab={{ id: tracker }} /> : <HealthTracker tracker={tracker} initialEntries={entries} onSaveEntry={async (data, id) => { if (fail.current) { fail.current = false; throw new Error("Проверка ошибки: черновик сохранён"); } return { entry: { ...data, id: id || `new-entry-${++nextId.current}` } }; }} onDeleteEntry={async () => {}} />}
+    </SphereSharingContext.Provider></TabsContent></Tabs></div></div></main></div>
   </MobileFormPages></CollectionNavigationContext.Provider></ToastContext.Provider></SessionContext.Provider>;
 }
 createRoot(document.getElementById("root")).render(<BrowserRouter><Fixture /></BrowserRouter>);

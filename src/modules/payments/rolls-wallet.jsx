@@ -7,7 +7,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { FinanceFundraiserAccounts } from "@/components/fundraiser-virtual-card";
 import { DrawerFooter } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -23,7 +22,9 @@ import { cn } from "@/lib/utils";
 import { formatRolls, ROLLS_MAX_TRANSFER } from "../../../shared/modules/payments/rolls.js";
 import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { RollsHistory } from "../history/rolls-history.jsx";
+import { FundraiserRollsHistory } from "../history/fundraiser-rolls-history.jsx";
 import { useRollReceiptScreen } from "../history/roll-receipt.jsx";
+import { FinanceAccounts, FundraiserAccountActions } from "./finance-accounts.jsx";
 import { FinanceBalance } from "./finance-overview.jsx";
 import "./finance.css";
 
@@ -46,6 +47,9 @@ export function RollsWallet({ user, embedded = false }) {
   const storageKey = `rollapp:pending-roll-transfer:${user.id}`;
   const [pending, setPending] = useState(() => restoreRollTransfer(storageKey));
   const [wallet, setWallet] = useState(null);
+  const [fundraiserId, setFundraiserId] = useState(null);
+  const fundraiserAccounts = fundraisersEnabled ? wallet?.fundraiserAccounts ?? [] : [];
+  const selectedFundraiser = fundraiserAccounts.find(account => account.id === fundraiserId);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
@@ -351,33 +355,39 @@ export function RollsWallet({ user, embedded = false }) {
               <PageActionButton ref={pendingTopupOpener} variant="outline" onClick={() => setTopupView(true)}>Открыть счёт Stars</PageActionButton>
             </AlertDescription></Alert>}
 
-            <FinanceBalance wallet={wallet} loading={loading} certificatesEnabled={isCommerceFeatureEnabled(user, "certificates")} actions={(transfersEnabled || canTopup) && <>
-              {transfersEnabled && <Button ref={transferOpener} type="button" size="icon" data-control-icon=""
-                variant={canTopup ? "outline" : "default"}
-                aria-label="Отправить роллы" onClick={() => {
-                  walletScrollArea.current?.focus({ preventScroll: true });
-                  setTransferError("");
-                  setTransferView(true);
-                }} disabled={!wallet || busy || Boolean(pending)}>
-                <ArrowUpRight aria-hidden="true" />
-              </Button>}
-              {canTopup && <PageActionButton ref={topupOpener} type="button"
-                aria-label="Пополнить баланс" onClick={() => setTopupView(true)} disabled={busy}>
-                Пополнить
-              </PageActionButton>}
-            </>} />
+            <FinanceAccounts key={user.id} accounts={fundraiserAccounts} selectedId={selectedFundraiser?.id} onSelect={setFundraiserId}>
+              <FinanceBalance wallet={wallet} loading={loading} certificatesEnabled={isCommerceFeatureEnabled(user, "certificates")} actions={(transfersEnabled || canTopup) && <>
+                {transfersEnabled && <Button ref={transferOpener} type="button" size="icon" data-control-icon=""
+                  variant={canTopup ? "outline" : "default"}
+                  aria-label="Отправить роллы" onClick={() => {
+                    walletScrollArea.current?.focus({ preventScroll: true });
+                    setTransferError("");
+                    setTransferView(true);
+                  }} disabled={!wallet || busy || Boolean(pending)}>
+                  <ArrowUpRight aria-hidden="true" />
+                </Button>}
+                {canTopup && <PageActionButton ref={topupOpener} type="button"
+                  aria-label="Пополнить баланс" onClick={() => setTopupView(true)} disabled={busy}>
+                  Пополнить
+                </PageActionButton>}
+              </>} />
+            </FinanceAccounts>
 
-            {wallet?.features?.tonWallet && <Suspense fallback={<p role="status" className="flex items-center gap-2"><Spinner />Загружаем TON Connect</p>}>
-              <TonWallet key={user.id} userId={user.id} onPaid={refresh} />
-            </Suspense>}
-            {wallet && !wallet.features?.tonWallet && hasTonStatus.current && <Suspense fallback={null}>
-              <TonOrderStatus key={user.id} userId={user.id} onPaid={refresh} />
-            </Suspense>}
-            {fundraisersEnabled && <FinanceFundraiserAccounts key={user.id} accounts={wallet?.fundraiserAccounts} onChanged={refresh} />}
+            {wallet && (wallet.features?.tonWallet || hasTonStatus.current) && <div hidden={Boolean(selectedFundraiser)}>
+              {wallet.features?.tonWallet ? <Suspense fallback={<p role="status" className="flex items-center gap-2"><Spinner />Загружаем TON Connect</p>}>
+                <TonWallet key={user.id} userId={user.id} onPaid={refresh} />
+              </Suspense> : <Suspense fallback={null}>
+                <TonOrderStatus key={user.id} userId={user.id} onPaid={refresh} />
+              </Suspense>}
+            </div>}
+            {selectedFundraiser && <FundraiserAccountActions key={selectedFundraiser.id} account={selectedFundraiser} ownerId={user.id}
+              onChanged={() => refresh({ quiet: true })} />}
             <section className="grid min-w-0 gap-4" aria-label="Операции с роллами">
-              <h2 className="font-heading text-2xl font-semibold">Операции с роллами</h2>
-              <RollsHistory transactions={wallet?.transactions ?? null} hasMore={wallet?.nextOffset != null}
-                loading={loading} loadingMore={loadingMore} busy={busy} onLoadMore={loadMore} onOpenReceipt={openReceipt} />
+              <h2 className="font-heading text-2xl font-semibold">{selectedFundraiser ? "Операции по счёту" : "Операции с роллами"}</h2>
+              {selectedFundraiser ? <FundraiserRollsHistory key={`${user.id}:${selectedFundraiser.id}`} accountId={selectedFundraiser.id}
+                ownerId={user.id} refreshKey={selectedFundraiser.balance} onOpenReceipt={openReceipt} />
+                : <RollsHistory transactions={wallet?.transactions ?? null} hasMore={wallet?.nextOffset != null}
+                  loading={loading} loadingMore={loadingMore} busy={busy} onLoadMore={loadMore} onOpenReceipt={openReceipt} />}
             </section>
           </section>}
     </div>

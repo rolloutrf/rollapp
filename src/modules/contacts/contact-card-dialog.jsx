@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { MoreHorizontal, QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
+import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
 import { ControlBar } from "@/components/control-bar";
 import { DrawerFooter } from "@/components/form-surface";
-import { PageActionButton } from "@/components/page-action-button";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,8 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { SignedCardVerifier } from "@/components/signed-card-verifier";
 const TonCardSigner = lazy(() => import("@/components/ton-card-signer"));
 
-function downloadCard(card, format) {
-  const file = contactCardDownload(card, format);
+function downloadCardData(card) {
+  const file = contactCardDownload(card, "json");
   const url = URL.createObjectURL(new Blob([file.content], { type: file.type }));
   const link = document.createElement("a");
   link.href = url;
@@ -48,7 +48,7 @@ function ContactCardDialog({ profile, onClose, canSign }) {
       <DrawerHeader className="flex-row items-start gap-2 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <DrawerTitle>Цифровая визитка</DrawerTitle>
-          <DrawerDescription>Сохраните контакт или поделитесь ссылкой на профиль.</DrawerDescription>
+          <DrawerDescription className="sr-only">Ссылка и QR-код публичного профиля.</DrawerDescription>
         </div>
         <ControlBar>
           <DrawerClose render={<Button data-control-icon variant="outline" size="icon" />} aria-label="Закрыть визитку">
@@ -63,7 +63,7 @@ function ContactCardDialog({ profile, onClose, canSign }) {
 
 // Wallet code is loaded only after the owner explicitly opens signing.
 export function ContactCardContent({ profile, canSign = false }) {
-  const card = publicContactCard(profile, window.location.origin);
+  const card = publicContactCard(profile, `https://${PLATFORM_HOST}`);
   const [qr, setQr] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("");
@@ -95,13 +95,15 @@ export function ContactCardContent({ profile, canSign = false }) {
     await navigator.clipboard.writeText(card.url);
     setMessage("Ссылка на профиль скопирована");
   });
-  const share = () => run(async () => {
+  const share = () => {
     if (typeof navigator.share !== "function") return copyLink();
-    setSharing(true);
-    try {
-      await navigator.share({ title: `Визитка ${card.name}`, url: card.url });
-    } finally { setSharing(false); }
-  });
+    return run(async () => {
+      setSharing(true);
+      try {
+        await navigator.share({ title: `Визитка ${card.name}`, url: card.url });
+      } finally { setSharing(false); }
+    });
+  };
   return <>
       <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" data-contact-card-body>
         <div className="flex flex-col items-center gap-2 text-center">
@@ -116,9 +118,6 @@ export function ContactCardContent({ profile, canSign = false }) {
             </div>
           )}
           <a className="max-w-full wrap-anywhere underline underline-offset-4" href={card.url}>{contactCardDisplayUrl(card.url)}</a>
-          <PageActionButton type="button" variant="outline" disabled={sharing} onClick={canShare ? share : copyLink}>
-            {canShare ? "Поделиться ссылкой" : "Скопировать ссылку"}
-          </PageActionButton>
           {message && <p role="status">{message}</p>}
           {error && <p role="alert">{error}</p>}
         </div>
@@ -128,14 +127,17 @@ export function ContactCardContent({ profile, canSign = false }) {
         <SignedCardVerifier key={`${card.username}:${card.name}`} profile={card} inputRef={signedFile} onUpdate={canSign ? (bundle) => { setPrevious(bundle); setSigningOpen(true); } : undefined} />
       </div>
       <DrawerFooter aria-label="Действия с визиткой">
-        <Button type="button" onClick={() => run(() => downloadCard(card, "vcard"))}>Сохранить контакт</Button>
+        <Button type="button" aria-label="Поделиться ссылкой" disabled={sharing} onClick={share}>
+          <span className="min-[360px]:hidden">Поделиться</span>
+          <span className="hidden min-[360px]:inline">Поделиться ссылкой</span>
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" data-control-icon size="icon" variant="outline" />} aria-label="Ещё действия с визиткой">
             <MoreHorizontal aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-64 max-w-(--available-width)">
             {canShare && <DropdownMenuItem onClick={copyLink}>Скопировать ссылку</DropdownMenuItem>}
-            <DropdownMenuItem onClick={() => run(() => downloadCard(card, "json"))}>Скачать данные профиля (JSON)</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => run(() => downloadCardData(card))}>Скачать данные профиля (JSON)</DropdownMenuItem>
             {canSign && !signingOpen && <DropdownMenuItem onClick={() => { setPrevious(null); setSigningOpen(true); }}>Подписать в TON Testnet</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => signedFile.current?.click()}>Проверить подпись файла</DropdownMenuItem>
           </DropdownMenuContent>

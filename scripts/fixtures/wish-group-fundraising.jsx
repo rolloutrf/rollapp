@@ -87,6 +87,10 @@ api.get = async path => {
     ...(ownsFund && fund ? [account()] : []),
     { id: "another-fund", title: "Второй сбор", balance: 25, target: 100, status: "collecting" },
   ] };
+  if (path === `/rolls/fundraiser-accounts/${fund?.id}/history?offset=0`) return { transactions: [], nextOffset: null };
+  if (path === "/rolls/fundraiser-accounts/another-fund/history?offset=0") return {
+    transactions: [{ id: "fundraiser:second", kind: "fundraiser_reserve", fundraiserTitle: "Второй сбор", direction: "incoming", amount: 25, createdAt: "2026-12-01T10:00:00Z" }], nextOffset: null,
+  };
   if (path === "/personal-offers") return { offers: [] };
   throw new Error(`Unexpected fixture request: ${path}`);
 };

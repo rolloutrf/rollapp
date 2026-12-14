@@ -93,11 +93,12 @@ Product `DrawerFooter` composes the installed primitive with `ControlBar` and
 `app-form-actions`. Custom contact and wish footers use the same composition
 through `MobileFormFooter` on desktop. All use 48px pill buttons, 48px circular
 icon actions, 20px glyphs, 18px/28px text and an 8px gap. The primary action
-grows first; secondary actions follow it, with wrapping when needed. Desktop
+fills the remaining width. Icon controls always share its row. Only groups
+of multiple text actions without icons may wrap. Desktop
 footers use the same 16px inset and separator, outside the body scroller. Footer
 containers are transparent at every viewport: no background, gradient, backdrop
 blur or painted pseudo-element. Only individual controls have opaque surfaces.
-When an editor offers deletion, place the icon-only destructive button directly
+When an editor without an overflow menu offers deletion, place the icon-only destructive button directly
 after the primary action in the footer and keep the full accessible label and
 existing confirmation. Native forms include Back in the same fixed row. The
 desktop catalog and Wishlist drawers use this footer for their main actions,
@@ -245,8 +246,10 @@ Detail pages use
 `ContentPageActions` to move the original controls through `ScreenPortal` into
 the same fixed row as Back: 48px Back, flexible main action, 48px overflow,
 with 8px gaps. Catalog details without overflow use Back and the accent action.
-Owner product details put the neutral `secondary` marketplace search in the
-primary slot. Fulfillment remains available in overflow. Other details keep
+Owner product details use the accent `default` variant for search and refresh
+in both the drawer and the page. The main action and overflow stay on one row,
+including while loading. Fulfillment and the destructive Delete item are in
+the owner's menu. Cancelling deletion returns focus to the menu trigger. Other details keep
 their primary action in the row with compact visible labels and complete
 accessible names. The document tail
 lets the final content scroll above the row; no top navigation row is reserved.

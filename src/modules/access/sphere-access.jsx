@@ -81,7 +81,7 @@ function WishlistOfferBuyers({ space }) {
   const { data, error, retry } = useWishlistOfferBuyers(space, search);
   const buyers = data?.buyers ?? [];
   return <section className="business-access-page__section" aria-labelledby={headingId}>
-    <header className="typeset typeset-rollapp"><h2 id={headingId}>Покупатели, разрешившие оферы</h2></header>
+    <header className="typeset typeset-rollapp"><h2 id={headingId}>Покупатели, которые открыли доступ</h2></header>
     <Field>
       <FieldLabel htmlFor={searchId}>Имя или @username</FieldLabel>
       <Input id={searchId} type="search" value={search} onChange={event => setSearch(event.target.value)} />
@@ -92,7 +92,7 @@ function WishlistOfferBuyers({ space }) {
       <AlertDescription>{error}</AlertDescription>
       <PageActionButton type="button" variant="outline" onClick={retry}>Повторить поиск</PageActionButton>
     </Alert>}
-    {data && buyers.length === 0 && <p role="status">{search.trim() ? "Покупатели не найдены." : "Пока никто не разрешил вашему бренду отправлять оферы."}</p>}
+    {data && buyers.length === 0 && <p role="status">{search.trim() ? "Покупатели не найдены." : "Здесь появятся покупатели, которые откроют вам доступ к желаниям."}</p>}
     {buyers.length > 0 && <ul className="contacts-grid" role="list" aria-labelledby={headingId}>
       {buyers.map(buyer => <BusinessAccessCard key={buyer.id} owner={buyer} actions={
         <Link to={publicSpacePath(buyer, space)} data-slot="button" className={buttonVariants({ variant: "outline" })}

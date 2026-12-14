@@ -30,6 +30,11 @@
 
 [Привязка iPhone](../../server/modules/auth/native-device-auth.js) · [iOS runbook](../../ios/README.md) · [Матрица iOS](../../ios/NATIVE-PARITY.md)
 
+Для привязки используйте одну регистрацию `registerNativeDeviceAuthRoutes` и тот же
+`nativeDeviceAuthEnabled`, что и в health. Включение ограничено production основной платформы.
+Перед передачей сборки в App Review проверьте доступ без участия владельца по
+[плану App Store](../ios-app-store.md).
+
 [Доступ Алисы к магазину](../mcp-commerce.md) выдаёт `server/modules/auth/commerce-oauth.js` после входа и согласия на `/oauth/commerce/authorize`. Применяется OAuth с PKCE S256 и отдельными правами на оформление, просмотр и отмену. Токен не даёт браузерную сессию.
 
 [Личный MCP](../mcp.md) использует отдельного издателя `/oauth/mcp`.

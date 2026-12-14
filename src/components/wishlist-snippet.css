@@ -147,25 +147,26 @@
     overflow-wrap: anywhere;
   }
 
-  .wish-card--contact {
-    --contact-card-accent: var(--primary);
+  .wish-card--telegram-channel {
+    --contact-card-accent: #2aabee;
     min-height: 268px;
     border-color: color-mix(in oklch, var(--foreground) 9%, transparent);
     background-image: radial-gradient(circle at 12% 2%, color-mix(in oklch, var(--contact-card-accent) 13%, transparent), transparent 42%);
     transition: border-color .16s ease, transform .16s ease;
   }
 
-  .wish-card--telegram-channel { --contact-card-accent: #2aabee; }
-  .wish-card--course-contact { --contact-card-accent: #f59e0b; }
-
-  .wish-card--contact:hover {
+  .wish-card--telegram-channel:hover {
     border-color: color-mix(in oklch, var(--contact-card-accent) 48%, transparent);
     transform: translateY(-2px);
   }
 
   .wish-card--contact .wish-card__open:focus-visible {
-    outline-color: color-mix(in oklch, var(--contact-card-accent) 70%, var(--ring));
+    outline-color: var(--ring);
     outline-offset: -3px;
+  }
+
+  .wish-card--telegram-channel .wish-card__open:focus-visible {
+    outline-color: color-mix(in oklch, var(--contact-card-accent) 70%, var(--ring));
   }
 
   .wish-card__contact {
@@ -192,7 +193,7 @@
     overflow: hidden;
     border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
     border-radius: 50%;
-    background: color-mix(in oklch, var(--contact-card-accent) 18%, var(--muted));
+    background: var(--muted);
   }
 
   .wish-card__contact-avatar-image,
@@ -220,8 +221,11 @@
   .wish-card__contact-avatar-placeholder {
     display: grid;
     place-items: center;
-    color: color-mix(in oklch, var(--contact-card-accent) 72%, var(--foreground));
+    color: var(--muted-foreground);
   }
+
+  .wish-card--telegram-channel .wish-card__contact-avatar { background: color-mix(in oklch, var(--contact-card-accent) 18%, var(--muted)); }
+  .wish-card--telegram-channel .wish-card__contact-avatar-placeholder { color: color-mix(in oklch, var(--contact-card-accent) 72%, var(--foreground)); }
 
   .wish-card__contact-avatar-placeholder svg { width: 24px; height: 24px; }
 
@@ -312,6 +316,7 @@
   }
 
   .wish-card__contact-footer {
+    --contact-action-radius: 999px;
     margin-top: auto;
     padding: 9px 0 0;
     position: relative;
@@ -324,32 +329,45 @@
     min-width: 0;
     min-height: var(--layout-control-size);
     padding-inline: var(--layout-inline-gap);
-    border-radius: 999px;
+    border-radius: var(--contact-action-radius);
     font-size: var(--text-rollapp-body);
     line-height: var(--text-rollapp-body--line-height);
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .wish-card--telegram-channel .wish-card__contact-top {
+  .wish-card__contact-top {
     position: relative;
     justify-content: center;
   }
 
-  .wish-card--telegram-channel .wish-card__contact-actions {
+  .wish-card__contact-actions {
     position: absolute;
     inset-block-start: 0;
     inset-inline-end: 0;
     flex: 0 0 auto;
   }
 
-  .wish-card--telegram-channel .wish-card__contact-body {
+  .wish-card__contact-body {
     align-items: center;
     text-align: center;
   }
 
-  .wish-card--telegram-channel .wish-card__contact-status { align-self: center; }
-  .wish-card--telegram-channel :is(.wish-card__contact-title, .wish-card__contact-description) { width: 100%; }
+  .wish-card__contact-status { align-self: center; }
+  :is(.wish-card__contact-title, .wish-card__contact-description) { width: 100%; }
+
+  .wish-card--neutral-contact .wish-card__contact-body { padding-block-end: var(--layout-inline-gap); }
+  .wish-card--neutral-contact .wish-card__contact-top { margin-block-start: var(--layout-inline-gap); }
+  .wish-card--neutral-contact .wish-card__contact-description { color: var(--muted-foreground); }
+  .wish-card--neutral-contact .wish-card__contact-link { text-align: center; }
+  .wish-card--neutral-contact .wish-card__details {
+    width: 100%;
+    align-items: center;
+  }
+  .wish-card--neutral-contact .wish-card__details > div {
+    justify-content: center;
+    overflow-wrap: anywhere;
+  }
 
   /* Domain content within the same cover: keep logos legible and status clear
      of the touch drag handle and the menu. */
@@ -399,7 +417,7 @@
     .wish-card__top > .wish-card__menu-trigger { top: 6px; right: 6px; }
     .wish-card__top > .wish-card__menu-trigger::before { position: absolute; inset: -4px; content: ""; }
     .wish-card__media-action { inset-block-end: 8px; inset-inline-end: 8px; }
-    .wish-card--contact { min-height: 238px; padding: 8px; border-radius: 21px; }
+    .wish-card--telegram-channel { min-height: 238px; padding: 8px; border-radius: 21px; }
     .wish-card__contact-top { min-height: 54px; }
     .wish-card__contact-avatar { width: 54px; height: 54px; flex-basis: 54px; }
     .wish-card__contact-title { margin-top: 13px; font-size: 16px; line-height: 21px; }
@@ -413,8 +431,8 @@
 
     .education-card > [data-card-drag-handle] + .collection-snippet--contact .wish-card__menu-trigger {
       position: absolute;
-      top: 8px;
-      right: 8px;
+      top: 0;
+      right: 0;
     }
   }
 }

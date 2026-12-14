@@ -36,6 +36,7 @@ private struct RollappScreen: View {
     @StateObject private var calendarSync = NativeCalendarSync()
     @StateObject private var friendLocation = NativeFriendLocation()
     @State private var showingSignIn = false
+    @State private var information: NativeAppInformation.Page?
     @State private var enteringLink = false
     @State private var linkAddress = ""
     @State private var publicLink: NativeDocumentDestination?
@@ -121,6 +122,13 @@ private struct RollappScreen: View {
         .sheet(isPresented: $showingSignIn, onDismiss: finishSignIn) {
             RollappSignInScreen()
         }
+        .sheet(item: $information) { page in
+            GeometryReader { geometry in
+                NativeAppInformation(page: page)
+                    .environment(\.rollappTemporalFieldLayout,
+                                 .init(compact: geometry.size.width < 768, viewport: geometry.frame(in: .global)))
+            }
+        }
         .modifier(NativeDocumentDestinationPresenter(destination: $publicLink, returnLabel: "Назад"))
         .alert("Открыть ссылку Rollapp", isPresented: $enteringLink) {
             TextField("Вставьте ссылку Rollapp", text: $linkAddress)
@@ -179,6 +187,19 @@ private struct RollappScreen: View {
                     }
                     Button("Открыть ссылку Rollapp", action: enterLink)
                         .buttonStyle(RollappPageActionStyle(stretches: true))
+                    VStack(spacing: 0) {
+                        ForEach(NativeAppInformation.Page.allCases) { page in
+                            Button { information = page } label: {
+                                Text(page.label)
+                                    .font(RollappStyle.font(16))
+                                    .foregroundStyle(RollappStyle.muted)
+                                    .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("sign-in-" + page.rawValue)
+                        }
+                    }
                 }
                 .frame(maxWidth: 430, alignment: .leading)
                 .padding(.horizontal, RollappStyle.inset(width))

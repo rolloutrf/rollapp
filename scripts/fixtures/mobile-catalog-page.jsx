@@ -23,10 +23,11 @@ api.get = async (path) => {
   if (url.pathname.startsWith('/wishlist-business/')) {
     directory.requests.push(path);
     if (path === '/wishlist-business/products/accounts') {
-      return { accounts: [{ username: 'seller-fixture', name: 'Аккаунт продавца', avatarUrl: '', storefrontTitle: null }] };
+      return { accounts: [{ username: 'seller-fixture', name: 'Аккаунт продавца', avatarUrl: '', storefrontTitle: null, offerConsent: false }] };
     }
     if (path === '/wishlist-business/events/accounts') return { accounts: [] };
-    if (path === '/wishlist-business/products/places') return { places: [] };
+    if (path === '/wishlist-business/products/places') return { places: [{ slug: 'shop', name: 'Соседний магазин' }] };
+    if (/^\/wishlist-business\/(events|food)\/places$/.test(path)) return { places: [] };
     if (path === '/wishlist-business/food/accounts') throw new Error('Временная ошибка списка продавцов');
   }
   if (url.pathname !== '/catalog') throw new Error(`Unexpected fixture request: ${url.pathname}`);

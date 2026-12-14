@@ -11,6 +11,6 @@
   .nutrition-todo__meta { color: var(--muted-foreground); font-size: var(--text-xs); line-height: var(--text-xs--line-height); }
 }
 
-.daily-todo__toolbar.health-day-navigation--readonly {
-  grid-template-columns: var(--layout-control-size) minmax(0, 1fr) var(--layout-control-size);
+.health-day-navigation.daily-todo__toolbar[data-with-add] {
+  grid-template-columns: var(--layout-control-size) minmax(0, 1fr) repeat(2, var(--layout-control-size));
 }

@@ -42,10 +42,10 @@ async function checkSphereCatalog(page, sphere, section) {
   await catalog.click();
   await page.waitForURL(url => url.pathname.endsWith("/business/catalog") && url.searchParams.get("tab") === section);
   await rail.locator('a[aria-current="page"][title="Каталог брендов"]').waitFor();
-  const allow = page.getByRole("button", { name: "Открыть потребности · Партнёр сферы", exact: true });
-  const block = page.getByRole("button", { name: "Закрыть потребности · Партнёр сферы", exact: true });
+  const allow = page.getByRole("button", { name: "Открыть доступ · Партнёр сферы", exact: true });
+  const block = page.getByRole("button", { name: "Закрыть доступ · Партнёр сферы", exact: true });
   await allow.click();
-  await page.getByText("Повторите подписку").waitFor();
+  await page.getByText("Повторите изменение доступа").waitFor();
   await allow.click();
   await block.waitFor();
   await page.getByRole("link", { name: "Предложения", exact: true }).click();
@@ -158,19 +158,20 @@ async function checkListingPublication(page, theme) {
   const activeListing = page.getByRole("button", { name: "Открыть «Wishlist товар»" });
   await activeListing.press("Enter");
   await page.getByText("Опубликовано до", { exact: false }).waitFor();
-  await page.getByRole("button", { name: "Предложить офер", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Сделать предложение", exact: true }).press("Enter");
   await page.getByRole("checkbox", { name: "Получатель · @buyer", exact: true }).click();
-  const need = page.getByLabel("Потребность покупателя", { exact: true });
-  await need.press("ArrowDown");
-  await page.getByRole("option", { name: "Нужна настольная лампа" }).click();
-  await page.getByText("Тёплый свет", { exact: true }).waitFor();
+  const buyerWish = page.getByLabel("Желание покупателя", { exact: true });
+  await buyerWish.press("ArrowDown");
+  await page.getByRole("option", { name: "Sony PlayStation" }).click();
+  await page.getByText("Два геймпада", { exact: true }).waitFor();
+  await page.getByText("Включите доставку в итоговую цену.", { exact: true }).waitFor();
   await page.getByLabel("Итоговая цена в роллах", { exact: true }).fill("75");
   await page.getByLabel("Срок доставки", { exact: true }).fill("За 3 дня");
-  await page.getByLabel("Срок действия офера", { exact: true }).click();
+  await page.getByLabel("Срок действия предложения", { exact: true }).click();
   await page.getByRole("option", { name: "3 дня", exact: true }).click();
-  const send = page.getByRole("button", { name: "Отправить офер", exact: true });
+  const send = page.getByRole("button", { name: "Отправить предложение", exact: true });
   assert.equal((await send.boundingBox()).height, 48);
-  assert.equal((await need.boundingBox()).height, 48);
+  assert.equal((await buyerWish.boundingBox()).height, 48);
   await send.click();
   await page.getByText("Повторите рекомендацию").waitFor();
   await send.click();
@@ -178,7 +179,8 @@ async function checkListingPublication(page, theme) {
   const recommendations = await page.evaluate(() => window.offerCalls);
   assert.equal(recommendations.length, 2);
   assert.deepEqual(recommendations[0], recommendations[1]);
-  assert.equal(recommendations[0].body.needId, "open-need");
+  assert.equal(recommendations[0].body.wishId, "target-wish");
+  assert.equal(recommendations[0].body.needId, undefined);
   assert.deepEqual(recommendations[0].body.recipientIds, ["buyer"]);
   assert.deepEqual(recommendations[0].body.addonIds, ["addon"]);
   assert.equal(recommendations[0].body.priceRolls, 75);
@@ -190,7 +192,7 @@ async function checkListingPublication(page, theme) {
   await page.getByText("Срок истёк", { exact: true }).waitFor();
   await expiredListing.press("Enter");
   await page.getByText("Срок объявления истёк", { exact: false }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Предложить офер", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Сделать предложение", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Редактировать товар" }).press("Enter");
   const toggle = page.getByRole("switch", { name: "Опубликовать объявление" });
   await toggle.waitFor();
@@ -217,9 +219,9 @@ async function checkTargetedOfferEntries(page, theme) {
   await page.goto(`${origin}/__offers-smoke?case=wishlist-manager${suffix}`);
   const menu = page.getByRole("button", { name: "Действия с товаром «Wishlist товар»" });
   await menu.press("Enter");
-  await page.getByRole("menuitem", { name: "Предложить офер" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Сделать предложение" }).press("Enter");
   const back = page.getByRole("button", { name: "Назад", exact: true });
-  const title = page.getByRole("heading", { name: "Предложить офер", exact: true });
+  const title = page.getByRole("heading", { name: "Сделать предложение", exact: true });
   await title.waitFor();
   assert.equal((await back.boundingBox()).height, 48);
   if (page.viewportSize().width >= 768) {
@@ -230,10 +232,10 @@ async function checkTargetedOfferEntries(page, theme) {
   await title.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Действия с товаром «Wishlist товар»");
   await menu.click();
-  await page.getByRole("menuitem", { name: "Предложить офер" }).click();
+  await page.getByRole("menuitem", { name: "Сделать предложение" }).click();
   await page.getByRole("checkbox", { name: "Получатель · @buyer", exact: true }).click();
   await page.getByRole("checkbox", { name: "Второй покупатель · @second", exact: true }).click();
-  assert.equal(await page.getByLabel("Потребность покупателя").count(), 0);
+  assert.equal(await page.getByLabel("Желание покупателя").count(), 0);
   await page.getByRole("checkbox", { name: /Настройка приставки/ }).click();
   await page.getByLabel("Итоговая цена в роллах").fill("42");
   await page.getByLabel("Срок доставки").fill("Через 2 дня после оплаты");
@@ -247,6 +249,7 @@ async function checkTargetedOfferEntries(page, theme) {
   assert.equal(group.length, 2);
   assert.deepEqual(group[0], group[1]);
   assert.deepEqual(group[0].body.recipientIds, ["buyer", "second"]);
+  assert.equal(group[0].body.wishId, undefined);
   assert.deepEqual(group[0].body.addonIds, []);
 
   await page.getByRole("button", { name: "Открыть «Wishlist товар»" }).click();
@@ -262,7 +265,7 @@ async function checkTargetedOfferEntries(page, theme) {
 
   await page.goto(`${origin}/__offers-smoke?case=target-sales${suffix}`);
   await page.getByRole("button", { name: "Открыть «Wishlist товар»" }).click();
-  await page.getByRole("button", { name: "Предложить офер", exact: true }).click();
+  await page.getByRole("button", { name: "Сделать предложение", exact: true }).click();
   await page.getByRole("checkbox", { name: /Настройка приставки/ }).waitFor();
   assert.equal(await page.getByRole("checkbox", { name: /Настройка приставки/ }).isChecked(), true);
   await page.getByRole("button", { name: "Назад", exact: true }).click();
@@ -272,9 +275,9 @@ async function checkTargetedOfferEntries(page, theme) {
 
   await page.goto(`${origin}/__offers-smoke?case=target-wish-without-consent${suffix}`);
   await page.getByRole("heading", { name: /Sony PlayStation/ }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Предложить офер", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Сделать предложение", exact: true }).count(), 0);
   await page.goto(`${origin}/__offers-smoke?case=target-wish${suffix}`);
-  const wishAction = page.getByRole("button", { name: "Предложить офер", exact: true });
+  const wishAction = page.getByRole("button", { name: "Сделать предложение", exact: true });
   await wishAction.click();
   await page.getByText(/Получатель · Михаил/).waitFor();
   assert.equal(await page.getByLabel("Поиск покупателей").count(), 0);
@@ -282,8 +285,9 @@ async function checkTargetedOfferEntries(page, theme) {
   assert.equal(await page.getByRole("option", { name: "Объявление с истёкшим сроком" }).count(), 0);
   await page.getByRole("option", { name: "Wishlist товар", exact: true }).click();
   await page.getByLabel("Итоговая цена в роллах").fill("48");
+  assert(await page.getByRole("button", { name: "Отправить предложение", exact: true }).isDisabled());
   await page.getByLabel("Срок доставки").fill("Завтра");
-  const sendWish = page.getByRole("button", { name: "Отправить офер", exact: true });
+  const sendWish = page.getByRole("button", { name: "Отправить предложение", exact: true });
   assert.equal(await sendWish.isEnabled(), true);
   const width = page.viewportSize().width;
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Targeted offer root overflow");
@@ -311,7 +315,7 @@ async function checkOfferCardSwipe(width, height, theme) {
     await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager&theme=${theme}`);
     const card = page.getByRole("button", { name: "Открыть «Wishlist товар»", exact: true });
     const menu = page.getByRole("button", { name: "Действия с товаром «Wishlist товар»", exact: true });
-    const action = page.getByRole("menuitem", { name: "Предложить офер", exact: true });
+    const action = page.getByRole("menuitem", { name: "Сделать предложение", exact: true });
     const details = page.getByText("Опубликовано до", { exact: false });
     await card.scrollIntoViewIfNeeded();
     const swipe = async (direction, finish = "touchEnd") => {
@@ -356,7 +360,7 @@ async function checkOfferCardSwipe(width, height, theme) {
     // The ordinary touch activation is checked in a fresh browser context below.
     await action.click();
     await action.waitFor({ state: "hidden" });
-    const formTitle = page.getByRole("heading", { name: "Предложить офер", exact: true });
+    const formTitle = page.getByRole("heading", { name: "Сделать предложение", exact: true });
     await formTitle.waitFor();
     await page.getByRole("button", { name: "Назад", exact: true }).click();
     await formTitle.waitFor({ state: "hidden" });
@@ -375,8 +379,8 @@ async function checkOfferMenuTap() {
   try {
     await page.goto(`${smokeOrigin(server)}/__offers-smoke?case=wishlist-manager`);
     await page.getByRole("button", { name: "Действия с товаром «Wishlist товар»", exact: true }).tap();
-    await page.getByRole("menuitem", { name: "Предложить офер", exact: true }).tap();
-    await page.getByRole("heading", { name: "Предложить офер", exact: true }).waitFor();
+    await page.getByRole("menuitem", { name: "Сделать предложение", exact: true }).tap();
+    await page.getByRole("heading", { name: "Сделать предложение", exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.offerCalls), [], "Opening the offer form must not send an offer");
     assert.deepEqual(errors, []);
     console.log("PASS touch taps on the offer menu and its action");
@@ -431,7 +435,7 @@ try {
     assert.equal(await page.getByRole("button", { name: "Оплатить", exact: true }).count(), 1);
     await page.getByRole("button", { name: "Рекомендовать с оффером" }).click();
     await page.getByRole("button", { name: "Получатель · @buyer" }).click();
-    await page.getByRole("list", { name: "Активные потребности покупателя" }).getByText("Нужна настольная лампа").waitFor();
+    await page.getByRole("list", { name: "Запросы из плана покупок" }).getByText("Нужна настольная лампа").waitFor();
     await page.getByLabel("Цена в роллах").fill("75");
     assert.equal(await page.getByLabel("Срок действия цены").locator('[data-slot="select-value"]').textContent(), "24 часа");
     assert.equal(await page.getByRole("button", { name: "Отправить предложение" }).isDisabled(), true);

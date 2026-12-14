@@ -279,8 +279,7 @@ function BrandsCatalogSection({ selectedPlace = "" }) {
   const location = useLocation();
   const navigate = useNavigate();
   const placeOpenerRef = useRef(null);
-  const placesLoaded = listings.result && listings.result.space === space && !listings.result.error;
-  const showPlacesOnly = placesLoaded && listings.result.places.length > 0;
+  const hasPlaces = listings.result?.space === space && listings.result.places.length > 0;
   const openPlace = (place, opener) => {
     placeOpenerRef.current = opener;
     const search = new URLSearchParams(location.search);
@@ -293,7 +292,7 @@ function BrandsCatalogSection({ selectedPlace = "" }) {
     navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
   };
   return <>
-    {!showPlacesOnly && <BusinessCatalogList />}
+    <BusinessCatalogList hideEmpty={hasPlaces} />
     <PlaceListingsList listings={listings} onOpenPlace={openPlace} />
     {selectedPlace && <PlaceListingDetailsDrawer space={space} slug={selectedPlace} listings={listings} onClose={closePlace} returnFocusRef={placeOpenerRef} />}
   </>;

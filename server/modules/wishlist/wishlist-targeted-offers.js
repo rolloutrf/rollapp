@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { createPersonalOffer, createPersonalOfferSchema } from "../../personal-offers.js";
 import { RollsError } from "../payments/rolls.js";
+import { brandOfferScope } from "../access/brand-offer-consent.js";
 import { WISHLIST_OFFER_ADDON_LIMIT, WISHLIST_OFFER_RECIPIENT_LIMIT } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { activeBusinessListing } from "./listing-publication.js";
 import { wishlistProfileGrant, wishlistWishVisibility } from "./wishlist-profile-access.js";
@@ -46,18 +47,20 @@ export async function assertOfferAddons(client, businessId, itemId, space, ids) 
   });
 }
 
-async function assertWishVisible(client, business, recipientId, wishId, space) {
+// Listing and sending must agree, including for old wishes without a space.
+// Only the send path needs locks. The list runs in a read-only snapshot.
+async function visibleOfferWishes(client, business, recipientId, space, wishId = null) {
   const grants = await client.query(`SELECT section FROM sphere_section_shares
-    WHERE owner_user_id=$1 AND viewer_user_id=$2 AND sphere='wishlist' ORDER BY section FOR SHARE`,
+    WHERE owner_user_id=$1 AND viewer_user_id=$2 AND sphere='wishlist' ORDER BY section ${wishId ? "FOR SHARE" : ""}`,
   [recipientId, business.id]);
   const { full, spaces } = wishlistProfileGrant(grants.rows);
   const fixedSpace = business.seller_space;
   const grantedSpaces = fixedSpace ? (full || spaces.includes(fixedSpace) ? [fixedSpace] : []) : spaces;
   const includePrivate = full && !fixedSpace;
   const visibility = wishlistWishVisibility({ includePrivate, grantedSpaces });
-  const { rowCount } = await client.query(`
-    SELECT w.id FROM wishes w
-    WHERE w.user_id=$1 AND w.id=$3 AND w.status='active'
+  const { rows } = await client.query(`
+    SELECT w.id,w.title,w.description FROM wishes w
+    WHERE w.user_id=$1 AND ($3::text IS NULL OR w.id=$3) AND w.status='active'
       AND (w.space=$4 OR (w.space IS NULL AND (
         EXISTS (SELECT 1 FROM wishlist_wishes ww JOIN wishlists l ON l.id=ww.wishlist_id
           WHERE ww.wish_id=w.id AND l.user_id=$1 AND COALESCE(l.space,'products')=$4)
@@ -72,8 +75,17 @@ async function assertWishVisible(client, business, recipientId, wishId, space) {
               SELECT 1 FROM follows WHERE follower_id=$5 AND following_id=$1
             )))
         ))
-    FOR SHARE OF w`, [recipientId, grantedSpaces, wishId, space, business.id, includePrivate]);
-  if (!rowCount) throw new RollsError("Желание больше недоступно для офера", "OFFER_WISH_UNAVAILABLE", 409);
+    ${wishId ? "FOR SHARE OF w" : "ORDER BY w.sort_order,w.created_at DESC,w.id"}`,
+  [recipientId, grantedSpaces, wishId, space, business.id, includePrivate]);
+  return rows;
+}
+
+export async function listWishlistOfferWishes(client, business, recipientId, space) {
+  const consent = await client.query(`SELECT 1 FROM sphere_section_shares s
+    JOIN users u ON u.id=s.owner_user_id AND u.account_type='personal'
+    WHERE s.owner_user_id=$1 AND s.viewer_user_id=$2 AND ${brandOfferScope}`, [recipientId, business.id]);
+  if (!consent.rowCount) throw new RollsError("Покупатель не открыл доступ", "OFFER_CONSENT_REQUIRED", 403);
+  return visibleOfferWishes(client, business, recipientId, space);
 }
 
 function recipientKey(batchKey, recipientId, index) {
@@ -87,7 +99,9 @@ export async function createWishlistTargetedOffers(client, businessId, space, it
   const recipients = [...recipientIds].sort();
   const fingerprint = createHash("sha256").update(JSON.stringify([space, itemId, recipients, addonIds, wishId, needId, terms])).digest("hex");
   const resolve = async (business) => {
-    if (wishId) await assertWishVisible(client, business, recipients[0], wishId, space);
+    if (wishId && !(await visibleOfferWishes(client, business, recipients[0], space, wishId)).length) {
+      throw new RollsError("Желание больше недоступно для предложения", "OFFER_WISH_UNAVAILABLE", 409);
+    }
     const { rows: [item] } = await client.query("SELECT offer_configuration,description FROM wishlist_business_items WHERE id=$1", [itemId]);
     if (addonIds.some(id => !item.offer_configuration?.addonIds?.includes(id))) {
       throw new RollsError("Состав комплекта изменился. Откройте товар заново", "OFFER_ADDON_CHANGED", 409);

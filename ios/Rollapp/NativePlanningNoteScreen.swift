@@ -73,6 +73,7 @@ private struct NativePlanningNoteDocument: View {
     @State private var busy = false
     @State private var visible = false
     @State private var showingNoteTasks = false
+    @State private var confirmation: NativeAssistantDisclosure?
     @State private var showingAssistant = false
     @State private var assistantDestination: NativeAssistantDestination?
     @State private var link: NativeDocumentDestination?
@@ -104,7 +105,7 @@ private struct NativePlanningNoteDocument: View {
                             return .handled
                         }
                         .disabled(busy)
-                    Button { Task { await prepareTasks() } } label: { RollappControl(symbol: "checklist") }
+                    Button { confirmation = .note } label: { RollappControl(symbol: "checklist") }
                         .accessibilityLabel("Сделать задачи из заметки")
                         .disabled(busy || markdown.trimmed.isEmpty)
                     Button(role: .destructive) {
@@ -130,6 +131,9 @@ private struct NativePlanningNoteDocument: View {
             .onChange(of: titleFocused) { _, focused in if !focused { flush() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { flush() } }
             .modifier(NativeDocumentDestinationPresenter(destination: $link))
+            .assistantConfirmation($confirmation) { _ in
+                Task { await prepareTasks() }
+            }
             .sheet(isPresented: $showingNoteTasks) {
                 NativeNoteTasksScreen(accountID: source.accountID, noteID: id)
             }

@@ -1,6 +1,37 @@
 import Foundation
 import SwiftUI
 
+// Each confirmation covers a single request. A retry or a change of input
+// must never inherit another conversation's permission.
+enum NativeAssistantDisclosure: String, Identifiable {
+    case conversation, note, revision
+    var id: String { rawValue }
+
+    var message: String {
+        let scope: String
+        switch self {
+        case .conversation:
+            scope = "Ваше сообщение, до восьми предыдущих сообщений и часть незавершённых планов могут попасть в запрос. Для сортировки используются названия желаний и списков, для поиска товаров запрос могут получить магазины."
+        case .note:
+            scope = "Для подготовки задач Rollapp передаст название и текст этой заметки."
+        case .revision:
+            scope = "Для уточнения Rollapp передаст инструкцию и все строки черновика, включая неотмеченные задачи."
+        }
+        return scope + " Запрос обработает модель в Yandex Cloud или поставщик модели через OpenRouter."
+    }
+}
+
+extension View {
+    func assistantConfirmation(_ pending: Binding<NativeAssistantDisclosure?>,
+                               confirm: @escaping (NativeAssistantDisclosure) -> Void) -> some View {
+        alert(item: pending) { request in
+            Alert(title: Text("Передать данные Ассистенту?"), message: Text(request.message),
+                  primaryButton: .default(Text("Разрешить и отправить")) { confirm(request) },
+                  secondaryButton: .cancel(Text("Отмена")))
+        }
+    }
+}
+
 struct NativeAssistantPresets: Decodable {
     struct Group: Decodable, Identifiable {
         let id: String?
@@ -243,6 +274,7 @@ final class NativeAssistantWorkspace: ObservableObject {
         var messages: [Message] = []
         var draft = NativeMessengerDraft()
         var noteID: String?
+        var submittedNoteID: String? { draft.body.trimmed == NativeAssistantPresets.notePrompt ? noteID : nil }
         var pending = false
         var error: String?
         var hasNewReply = false
@@ -314,13 +346,17 @@ final class NativeAssistantWorkspace: ObservableObject {
     func send(chat id: UUID, store: RollappStore, accountID: String) {
         guard let chat = chats.first(where: { $0.id == id }), requests[id] == nil,
               let content = chat.draft.body.trimmed.nonempty else { return }
-        let noteID = content == NativeAssistantPresets.notePrompt ? chat.noteID : nil
+        let noteID = chat.submittedNoteID
         var messages = chat.messages.suffix(8).map { ["role": $0.role.rawValue, "content": $0.content] }
         messages.append(["role": "user", "content": content])
         var payload: [String: Any] = [
             "messages": messages, "includePlanning": noteID == nil, "timeZone": TimeZone.current.identifier,
         ]
-        if let noteID { payload["noteId"] = noteID }
+        if let noteID {
+            payload["noteId"] = noteID
+            // Note extraction uses the note alone. Keep unrelated chat history on device.
+            payload["messages"] = [["role": "user", "content": content]]
+        }
         update(id) {
             if $0.messages.isEmpty {
                 let title = content.split(whereSeparator: \.isWhitespace).joined(separator: " ")

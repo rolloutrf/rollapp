@@ -21,6 +21,7 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Цвета, шрифты, состояния, Large controls | `src/index.css` | `docs/typography.md`; `test:ui`, `test:controls` |
 | Проза, заголовки, списки, цитаты, подписи | `src/typeset.css` | `docs/typography.md`; `test:text-edit` |
 | Страница, поля, интервалы, навигация | `src/spacing.css`, `ControlBar` | `docs/spacing-system.md`; `test:controls`, `test:navigation` |
+| Веб-холст | `ControlBar`, `Button`, `Popover`, `DropdownMenu`, `PageActionButton` | [Планирование](modules/18-planning.md), `test:canvas` |
 | Максимальные ширины | `src/containers.css` | `docs/container-system.md`; затронутые полные UI-матрицы |
 | Текстовые действия панели страницы | `PageActionButton` | 48px минимум, капсула, padding-inline 24px; `test:action-rails` |
 | Плитка списка/дня, подпись/счётчик/приватность | `ListTileContent`, `data-list-tile`, `src/index.css` | `docs/typography.md`, `docs/spacing-system.md`; `test:action-rails`, `test:todo` |
@@ -31,10 +32,10 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Пустой раздел | `EmptyState` из модуля оболочки | [Эталон магазина](modules/29-shell.md); `test:profile-publications`, `test:catalog-page` |
 | Оповещения и напоминания | shadcn `Tabs` line в `ControlBar`, `Item`, `Field`, `Switch`, `RadioGroup` | `DrawerBody` задаёт отступ и область прокрутки, `DrawerFooter` остаётся вне неё. На мобильной странице формы прокручивается документ. [Оповещения](notifications.md), `test:notifications` |
 | Видимость разделов профиля | `ProfileSectionSwitches`, shadcn `FieldGroup`, `Field`, `Switch` | Общие строки для сфер, планирования и финансовых функций. Сохранение через `DrawerFooter`, `test:profile` |
-| Счета сборов и тестовая карта | shadcn `Item`, `Progress`, `Card`, `Badge`, `Field` | `Progress` получает сумму и цель сбора. `Card` содержит пробные покупки. `Item` в «Финансах» показывает состояние и остаток счёта. [Сборы групп](wish-group-fundraising.md), `test:wish-groups` |
+| Счета сборов и тестовая карта | shadcn `Carousel`, `ControlBar`, `Progress`, `Card`, `Badge`, `Field` | В «Финансах» пролистывание счёта переключает баланс и журнал. `Progress` показывает сумму и цель сбора. `Card` содержит пробные покупки. [Сборы групп](wish-group-fundraising.md), `test:wish-groups` |
 | Формы и их действия | `form-surface`, `MobileFormPages`, `MobileFormFooter` | `docs/mobile-overlays.md`; `test:form-pages`, `test:form-actions`, `test:drawers` |
 | Название товара с внешними подсказками | `ProductTitleInput`, shadcn `Combobox` | `docs/product-suggestions.md`; `test:product-suggestions`, `test:business-accounts`, формы |
-| Действия страниц деталей | `ContentPageActions` | `test:details` |
+| Действия в деталях | `ContentPageActions` на странице, `DrawerFooter` в шторе | Одна строка с основным действием и меню «…». Проверяет `test:details`. |
 | Safe area, клавиатура, порталы | `src/overlays.css`, `use-visual-viewport.js` | `docs/mobile-overlays.md`; формы и короткие экраны |
 | Выбор даты во всех формах, включая день рождения и события | `PlanningDatePicker` | `test:dates`: min/max, disabled, очистка, вложенный черновик; затронутые календарь/To Do/формы |
 | Галерея фотографий места | shadcn `Carousel` в `PlaceListingDetailsDrawer` | swipe/snap и стрелки 48px без нативного scrollbar; `test:business-accounts`, `test:ui` |
@@ -64,8 +65,12 @@ Icon-only навигация и футеры используют `ControlBar` �
 «Назад» занимает `startAction` слева от заголовка. Крестик закрытия находится
 справа. На нативной мобильной странице возврат принадлежит `MobileFormFooter`.
 Кнопки сохраняют высоту 48 px и горизонтальные отступы по 24 px.
-Действия заполняют строку поровну, когда подписи помещаются, и переносятся
-на следующую строку по ширине подписи. Кнопки с иконками остаются 48×48 px.
+В футере с кнопками-иконками все действия всегда стоят в одну строку.
+Основная кнопка занимает оставшуюся ширину, иконки сохраняют размер 48×48 px
+и зазор 8 px. В деталях своего желания «Найти лучшие» и «Обновить» используют
+`default`. «Удалить» находится в меню «…» с вариантом `destructive` и открывает
+подтверждение. В группах из нескольких текстовых кнопок без иконок действия
+делят ширину поровну и могут переноситься по ширине подписи.
 Кнопка с видимой подписью и ссылка в виде кнопки содержат только текст.
 Ожидание передаётся подписью и `aria-busy`. Иконки самостоятельных действий
 имеют доступное имя. Поля, селекторы и составные строки данных сохраняют
@@ -100,9 +105,11 @@ portal для документного потока мобильных стра�
 registry menu/RTL placeholders разрешены конфигурацией neutral/LTR.
 
 Обычные веб-кнопки получают скругление 24 px в `src/index.css`. Ячейки
-календаря и интерактивные поверхности содержимого сохраняют геометрию
-своей роли. Контакты и каталог бизнес-аккаунтов используют общую нейтральную
-поверхность карточки. Ссылка на карту места доступна в шторе деталей.
+календаря, поля даты и интерактивные поверхности содержимого сохраняют геометрию
+своей роли. Контакты, каталог бизнес-аккаунтов и карточки образования используют
+общую нейтральную поверхность, скругление и отступы карточки. `WishlistSnippet`
+владеет композицией карточек образования, а `test:snippets` сверяет поверхность
+с карточкой каталога в обеих темах. Ссылка на карту места доступна в шторе деталей.
 
 ## Порядок изменения и проверки
 

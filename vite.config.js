@@ -95,6 +95,10 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      "^/ios/(privacy|support)/?($|[?])": {
+        target: `http://127.0.0.1:${backendPort}`,
+        changeOrigin: false,
+      },
       "^/(mcp(/commerce)?|\\.well-known/oauth-(protected-resource(/mcp(/commerce)?)?|authorization-server(/oauth/mcp)?)|oauth/commerce/(token|revoke)|oauth/mcp/(register|token|revoke|\\.well-known/oauth-authorization-server))($|[?])": {
         target: `http://127.0.0.1:${backendPort}`,
         changeOrigin: false,
@@ -118,6 +122,7 @@ export default defineConfig({
         ...Object.fromEntries(["index", ...Object.keys(SPHERE_APPLICATIONS)]
           .map(id => [id, path.resolve(import.meta.dirname, `${id}.html`)])),
         "map-frame": path.resolve(import.meta.dirname, "map-frame.html"),
+        "ios-information": path.resolve(import.meta.dirname, "ios-information.html"),
       },
     },
     sourcemap: true,

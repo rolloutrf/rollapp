@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { registerWishGroupFundraisingRoutes } from "./wish-group-fundraising.js";
 import { ROLLS_MAX_BALANCE } from "../shared/modules/payments/rolls.js";
-import { readRollWallet } from "./modules/history/wallet-history.js";
+import { readFundraiserRollHistory, readRollWallet } from "./modules/history/wallet-history.js";
+import { readRollReceipt } from "./modules/history/roll-receipts.js";
 import { readRollTransferStatus, transferRolls } from "./modules/payments/rolls.js";
 
 test("group fundraising uses existing production schema; all test data and transfers roll back", { skip: process.env.ROLLAPP_TEST_GROUP_FUNDRAISING !== "1" }, async t => {
@@ -176,6 +177,14 @@ test("group fundraising uses existing production schema; all test data and trans
         const wallet = await readRollWallet(client, owner);
         assert.equal(wallet.balance, 600);
         assert.equal(wallet.transactions.filter(item => item.kind === "fundraiser_release").length, 1);
+        const history = await readFundraiserRollHistory(client, owner, account.id);
+        assert.deepEqual(Object.fromEntries(history.transactions.map(({ kind, direction }) => [kind, direction])), {
+          fundraiser_reserve: "incoming", fundraiser_release: "outgoing",
+        });
+        const releasedEntry = history.transactions.find(item => item.kind === "fundraiser_release");
+        assert.equal((await readRollReceipt(client, owner, releasedEntry)).direction, "incoming");
+        assert.equal((await readRollReceipt(client, owner, releasedEntry, { fundraiserAccount: true })).direction, "outgoing");
+        assert.equal(await readRollReceipt(client, donor, releasedEntry, { fundraiserAccount: true }), null);
       } finally {
         await client.query("ROLLBACK TO SAVEPOINT archived_fundraiser");
       }
@@ -192,6 +201,18 @@ test("group fundraising uses existing production schema; all test data and trans
       const wallet = await readRollWallet(client, owner);
       assert.deepEqual(wallet.fundraiserAccounts, [account]);
       assert.equal(wallet.transactions.filter(item => item.kind === "fundraiser_reserve").length, 2);
+      const firstPage = await readFundraiserRollHistory(client, owner, account.id, { limit: 1 });
+      assert.equal(firstPage.nextOffset, 1);
+      const secondPage = await readFundraiserRollHistory(client, owner, account.id, { limit: 1, offset: firstPage.nextOffset });
+      assert.equal(secondPage.nextOffset, null);
+      assert.notEqual(firstPage.transactions[0].id, secondPage.transactions[0].id);
+      await assert.rejects(readFundraiserRollHistory(client, donor, account.id), { code: "FUNDRAISER_NOT_FOUND" });
+      await client.query("SAVEPOINT same_name_fundraiser");
+      try {
+        const anotherId = randomUUID();
+        await client.query("INSERT INTO wish_group_fundraisers (id,owner_id,title,target) VALUES ($1,$2,$3,200)", [anotherId, owner, account.title]);
+        assert.deepEqual(await readFundraiserRollHistory(client, owner, anotherId), { transactions: [], nextOffset: null });
+      } finally { await client.query("ROLLBACK TO SAVEPOINT same_name_fundraiser"); }
       assert.deepEqual((await readRollWallet(client, donor)).fundraiserAccounts, []);
       assert.equal((await call("POST", `${endpoint}/contributions`, { amount: 1, idempotencyKey: randomUUID() }, stranger)).code, "FUNDRAISER_CLOSED");
       await client.query("DELETE FROM wish_groups WHERE id=$1", [groupId]);

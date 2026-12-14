@@ -27,6 +27,13 @@ export function buildPlaceListingSpacePlan(seed, policy) {
     throw new Error(`Expected ${policy.expectedCount} product places, found ${candidates.length}`);
   }
   const candidateSlugs = new Set(candidates.map(place => place.slug));
+  const foodSlugs = new Set();
+  for (const { slug, reason, evidence } of policy.food ?? []) {
+    if (!candidateSlugs.has(slug) || foodSlugs.has(slug) || !reason || !evidence) {
+      throw new Error(`Invalid reviewed food listing: ${slug}`);
+    }
+    foodSlugs.add(slug);
+  }
   for (const entry of Array.isArray(policy.reviewedExclusions) ? policy.reviewedExclusions : []) {
     if (!bySlug.has(entry?.slug)) throw new Error(`Unknown reviewed exclusion: ${entry?.slug}`);
     if (candidateSlugs.has(entry.slug)) throw new Error(`Reviewed exclusion is selected as a product: ${entry.slug}`);
@@ -36,7 +43,8 @@ export function buildPlaceListingSpacePlan(seed, policy) {
     policy,
     candidates,
     candidateSlugs,
-    targetSpaceBySlug: new Map(candidates.map(place => [place.slug, policy.targetSpace])),
+    foodSlugs,
+    targetSpaceBySlug: new Map(candidates.map(place => [place.slug, foodSlugs.has(place.slug) ? "food" : policy.targetSpace])),
   };
 }
 

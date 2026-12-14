@@ -6,7 +6,7 @@ import { WISHLIST_LISTING_LIMIT, WISHLIST_SPACE_IDS, WISH_SALE_SPACES, canManage
 import { brandOfferScope } from "../access/brand-offer-consent.js";
 import { isWishLinkedSaleId, wishLinkedSalePattern, wishSaleIdForWish, wishSalePrefix, wishSaleSourceByItemId } from "./wish-sales.js";
 import { activeWishlistListing, hasFreeListingSlot, listingExpiresAt } from "./listing-publication.js";
-import { assertOfferAddons, createWishlistTargetedOffers, offerConfigurationSchema, targetedOfferSchema } from "./wishlist-targeted-offers.js";
+import { assertOfferAddons, createWishlistTargetedOffers, listWishlistOfferWishes, offerConfigurationSchema, targetedOfferSchema } from "./wishlist-targeted-offers.js";
 
 const spacesSql = WISHLIST_SPACE_IDS.map(id => `'${id}'`).join(",");
 // Explicit additive migration only; never invoked by runtime startup.
@@ -355,9 +355,16 @@ export function registerWishlistBusinessRoutes(app, { requireAuth, query, transa
    );
    res.set("Cache-Control", "private, no-store").json({buyers:result.rows});
  }));
+ app.get(`${base}/buyers/:buyerId/wishes`, requireAuth, scope, seller, route(async (req, res) => {
+   const wishes = await transaction(async client => {
+     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     return listWishlistOfferWishes(client, req.user, req.params.buyerId, req.params.space);
+   });
+   res.json({ wishes });
+ }));
  app.post(`${base}/items/:itemId/targeted-offers`, requireAuth, scope, seller, route(async (req, res) => {
    const parsed = targetedOfferSchema.safeParse(req.body);
-   if (!parsed.success) return fail(res, 400, "Проверьте получателей, состав и условия офера");
+   if (!parsed.success) return fail(res, 400, "Проверьте получателей, состав и условия предложения");
    try {
      const result = await transaction(client =>
        createWishlistTargetedOffers(client, req.user.id, req.params.space, req.params.itemId, parsed.data));

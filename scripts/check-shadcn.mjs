@@ -816,7 +816,7 @@ assert(/className="app-drawer-body [^"]*overflow-y-auto/.test(placeDetailsDrawer
 const placeListingsSource = surfaces["src/modules/catalog-marketplace/place-listings.jsx"];
 assert(/className="contacts-grid rollapp-body/.test(placeListingsSource), "Place cards must share the business-directory grid");
 assert(/className="business-catalog-card"/.test(placeListingsSource) && !/profileCardAccent|business-catalog-card__map-link/.test(placeListingsSource), "Place cards must use the neutral business-directory surface and keep map links in details");
-assert(/\.contact-card,\s*\.business-access-card,\s*\.business-catalog-card\s*\{[^}]*background:\s*var\(--card\)/.test(legacyStyles), "Cards in contacts and the business directory must share a neutral surface");
+assert(/\.contact-card,\s*\.business-access-card,\s*\.business-catalog-card,\s*\.wish-card--neutral-contact\s*\{[^}]*background:\s*var\(--card\)/.test(legacyStyles), "Education, contacts and the business directory must share a neutral card surface");
 assert(/className="contact-card__avatar-wrap"/.test(placeListingsSource) && /<ProfileAvatar\b[^>]*className="contact-card__avatar"/.test(placeListingsSource), "Place cards must share the business-card avatar composition");
 assert(!/business-catalog-card__avatar|line-clamp-3/.test(placeListingsSource), "Place cards must not restore their former bespoke avatar or long description layout");
 const wishCatalogPageSource = appComponentSource("src/modules/catalog-marketplace/wish-catalog.jsx", "WishCatalogPage");

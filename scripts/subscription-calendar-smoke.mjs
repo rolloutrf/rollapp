@@ -85,7 +85,14 @@ try {
     const previous = await toolbar.getByRole("button", { name: "Предыдущий период" }).boundingBox();
     assert.equal((await primaryCurrency.boundingBox()).y, previous.y);
     if (width >= 768) assert.equal((await toolbar.getByRole("tab", { name: "День", exact: true }).boundingBox()).y, previous.y);
-    assert.equal(await subscription.getByRole("heading").count(), 0, "The day panel must not duplicate the selected date");
+    const agenda = page.locator(".schedule-agenda");
+    const agendaBox = await agenda.boundingBox();
+    assert.equal(agendaBox.x, 0);
+    assert.equal(agendaBox.width, width);
+    assert.equal(await agenda.evaluate(node => getComputedStyle(node).borderBlockStartWidth), "1px");
+    const leading = width >= 768 ? await toolbar.getByRole("tablist", { name: "Вид календаря" }).boundingBox() : previous;
+    assert.equal((await subscription.boundingBox()).x, leading.x);
+    assert.equal(await agenda.getByRole("heading").count(), 0, "The day panel must not duplicate the selected date");
     const choosePrimary = async (code) => {
       await primaryCurrency.click();
       await page.getByRole("option", { name: code, exact: true }).click();

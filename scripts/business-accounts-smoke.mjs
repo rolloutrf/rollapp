@@ -109,16 +109,18 @@ async function checkOwnerCatalog(page, width, height) {
     } else {
       const list = page.getByRole("list", { name: "Бизнес-аккаунты", exact: true });
       await list.waitFor();
+      assert.equal(await page.getByText(/потребност/i).count(), 0);
+      if (sphere === "wishlist") await page.getByText(/Выберите, кому открыть доступ к вашим желаниям/).waitFor();
       assert.equal(await list.getByRole("listitem").count(), sphere === "wishlist" ? 52 : 3);
       const index = sphere === "wishlist" ? 52 : 3;
       const name = `Организация ${index}`;
-      const allow = list.getByRole("button", { name: `Открыть потребности · ${name}`, exact: true });
+      const allow = list.getByRole("button", { name: `Открыть доступ · ${name}`, exact: true });
       await allow.click();
       if (retry) {
-        await list.getByText("Повторите изменение подписки", { exact: true }).waitFor();
+        await list.getByText("Повторите изменение доступа", { exact: true }).waitFor();
         await allow.click();
       }
-      await list.getByRole("button", { name: `Закрыть потребности · ${name}`, exact: true }).click();
+      await list.getByRole("button", { name: `Закрыть доступ · ${name}`, exact: true }).click();
       await allow.waitFor();
       const path = `/brand-offer-consents/business-account-${index}`;
       assert.deepEqual(await page.evaluate(() => window.catalogCalls), [
@@ -147,7 +149,7 @@ async function checkOwnerCatalog(page, width, height) {
     { path: "/sphere-shares", body: { viewerId: "business-1", sphere: "wishlist", section: "wishlist", granted: false } },
   ]);
   await menu.waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Открыть потребности · Организация 1", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Открыть доступ · Организация 1", exact: true }).waitFor();
 
 }
 
@@ -168,7 +170,7 @@ async function checkAllOwnerSections(page) {
 async function checkOfferBuyers(page, label, theme = "dark") {
   await page.goto(`${origin}/__business-accounts?clients=1&buyers-unavailable`);
   await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), theme === "dark");
-  const buyers = page.getByRole("region", { name: "Покупатели, разрешившие оферы", exact: true });
+  const buyers = page.getByRole("region", { name: "Покупатели, которые открыли доступ", exact: true });
   const search = buyers.getByLabel("Имя или @username");
   const buyerLink = buyers.getByRole("link", { name: "Вишлист — Михаил Орлов", exact: true });
   await buyers.getByText("Не удалось загрузить покупателей").waitFor();
@@ -188,7 +190,7 @@ async function checkOfferBuyers(page, label, theme = "dark") {
   await page.keyboard.press("Enter");
   await page.waitForURL("**/mikhail/products");
   await page.getByRole("button", { name: "Sony PlayStation", exact: false }).first().click();
-  await page.getByRole("button", { name: "Предложить офер", exact: true }).click();
+  await page.getByRole("button", { name: "Сделать предложение", exact: true }).click();
   await page.getByText("Получатель · Михаил Орлов · @mikhail", { exact: true }).waitFor();
   await page.getByLabel("Позиция с вашей витрины").click();
   await page.getByRole("option", { name: "Приставка PlayStation", exact: true }).waitFor();

@@ -199,11 +199,11 @@ export async function createPersonalOffer(client, businessId, input, { batchChec
     buyerId: data.recipientId, sellerId: businessId, itemId: data.itemId,
     total: data.priceRolls, key: data.idempotencyKey,
   });
-  if (!directCheckout && !await lockBrandOfferConsent(client, data.recipientId, businessId)) {
+  if (!directCheckout && !await lockBrandOfferConsent(client, data.recipientId, businessId, { requireNeeds: Boolean(needId) })) {
     throw new RollsError("Покупатель не разрешил предложения вашему бренду", "OFFER_CONSENT_REQUIRED", 403);
   }
   if (needId && !await lockOpenPurchaseNeed(client.query.bind(client), data.recipientId, needId)) {
-    throw new RollsError("Потребность покупателя больше недоступна", "OFFER_NEED_UNAVAILABLE", 409);
+    throw new RollsError("Запрос из плана покупок больше недоступен", "OFFER_NEED_UNAVAILABLE", 409);
   }
   const targetedTerms = targeting && { ...await targeting.resolve(owner.rows[0]), fingerprint: targeting.fingerprint };
   if (wishlist && !await lockPersonalOfferItem(client, businessId, data.itemId, true)) {

@@ -78,6 +78,17 @@
   .schedule-month-panel, .schedule-year, .schedule-list, .schedule-timegrid__body {
     padding-block-end: var(--layout-add-fab-tail);
   }
+  .schedule-agenda { padding: 20px; }
+  @media (max-width: 767px) {
+    .schedule-agenda { padding: var(--layout-item-gap) 12px 88px; }
+  }
+  .schedule:is([data-calendar-mode="subscriptions"], [data-calendar-mode="birthdays"]) .schedule-agenda {
+    padding-block-start: var(--layout-item-gap);
+    padding-inline: var(--layout-page-rail-inset);
+  }
+  .schedule-toolbar, .schedule-subscription-summary {
+    padding-inline: var(--layout-page-rail-inset);
+  }
   @media (min-width: 768px) {
     .nutrition-todo__footer {
       position: fixed;
@@ -101,7 +112,7 @@
   :is(
     .global-app-chrome, .public-profile > .profile-header, .friends-topbar,
     .mobile-app-navigation, .profile-section-navigation, .mobile-content-page__nav, [data-content-page-actions],
-    .planning-fab-controls, .add-fab,
+    .planning-fab-controls, .add-fab, .planning-canvas__header,
     .daily-todo__header, .daily-todo__footer,
     .mobile-form-page__header, [data-native-form-actions],
     .wish-group-open > .app-group-dialog__header,

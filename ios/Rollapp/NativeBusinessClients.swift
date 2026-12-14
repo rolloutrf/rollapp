@@ -236,6 +236,75 @@ struct NativeBusinessGrantScreen: View {
     }
 }
 
+struct NativeOfferBuyer: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let username: String
+
+    @MainActor static func load(scope: NativeStorefrontScope, store: RollappStore, search: String = "") async throws -> [Self] {
+        struct Response: Decodable { let buyers: [NativeOfferBuyer] }
+        var path = URLComponents()
+        path.path = scope.endpoint + "/buyers"
+        path.queryItems = [.init(name: "search", value: search)]
+        path.percentEncodedQuery = path.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let url = path.string, scope.canManage(store.session) else { throw RollappAPIError.invalidResponse }
+        let data = try await store.nativeData(path: url, expectedAccountID: scope.accountID)
+        try Task.checkCancellation()
+        var seen = Set<String>()
+        return try JSONDecoder().decode(Response.self, from: data).buyers.filter { seen.insert($0.id).inserted }
+    }
+}
+
+private struct NativeWishlistBuyers: View {
+    @EnvironmentObject private var store: RollappStore
+    let scope: NativeStorefrontScope
+    let refresh: Int
+    let open: (String, WishSpace) -> Void
+    @State private var buyers: Result<[NativeOfferBuyer], Error>?
+    @State private var search = ""
+    @State private var retry = 0
+
+    private struct Request: Equatable { let scope: NativeStorefrontScope; let search: String; let refresh: Int; let retry: Int }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Покупатели, которые открыли доступ").font(RollappStyle.font(24, weight: 600))
+                .accessibilityAddTraits(.isHeader)
+            TextField("Поиск покупателей", text: $search).rollappWishInput().autocorrectionDisabled()
+            switch buyers {
+            case nil:
+                ProgressView("Загружаем покупателей…")
+            case let .failure(error):
+                SocialLoadError(title: "Не удалось загрузить покупателей", error: error) { retry += 1 }
+            case let .success(people):
+                if people.isEmpty {
+                    Text(search.trimmed.isEmpty ? "Здесь появятся покупатели, которые откроют вам доступ к желаниям." : "Покупатели не найдены.")
+                }
+                LazyVGrid(columns: [.init(.adaptive(minimum: 270), spacing: 16)], spacing: 16) {
+                    ForEach(people) { person in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(person.name).font(RollappStyle.font(18, weight: 600))
+                            Text("@" + person.username).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                            Button("Вишлист") { open(person.username, scope.space) }
+                                .buttonStyle(RollappPageActionStyle(stretches: true))
+                                .accessibilityLabel("Вишлист — " + person.name)
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: Request(scope: scope, search: search, refresh: refresh, retry: retry)) {
+            buyers = nil
+            do {
+                if !search.isEmpty { try await Task.sleep(for: .milliseconds(250)) }
+                buyers = .success(try await NativeOfferBuyer.load(scope: scope, store: store, search: search))
+            } catch {
+                if !Task.isCancelled { buyers = .failure(error) }
+            }
+        }
+    }
+}
+
 struct NativeBusinessClients: View {
     @EnvironmentObject private var store: RollappStore
     let account: RollappAccount
@@ -243,6 +312,7 @@ struct NativeBusinessClients: View {
     @Binding var creatingItem: Bool
     @Binding var canCreateItem: Bool
     let open: (NativeBusinessGrant) -> Void
+    let openBuyer: (String, WishSpace) -> Void
     let showOffers: () -> Void
     @State private var grants: Result<[NativeBusinessGrant], Error>?
     @State private var retry = 0
@@ -272,6 +342,10 @@ struct NativeBusinessClients: View {
             if NativeBusinessOfferComposer.acceptsItems(for: account) {
                 NativeBusinessOfferComposer(account: account, refresh: refresh, showOffers: showOffers,
                     creating: $creatingItem, canCreate: $canCreateItem)
+            }
+            let space = account.sellerSpace.flatMap(WishSpace.init(rawValue:)) ?? .products
+            if account.manages(space) {
+                NativeWishlistBuyers(scope: .init(accountID: account.id, space: space), refresh: refresh, open: openBuyer)
             }
             grantsContent
         }

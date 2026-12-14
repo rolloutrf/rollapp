@@ -90,7 +90,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const [offerWishId, setOfferWishId] = useState(null);
   const offerOpener = useRef(null);
   const canOffer = canSendWishlistOffer && !owner && !shareToken && !sharedBy && wish.status === "active" &&
-    marketplaceEnabled && canManageWishlistSpace(user, resolvedSpace);
+    canManageWishlistSpace(user, resolvedSpace);
   const canPlanPurchase = owner && !shareToken && wish.status === "active";
   const planOpen = canPlanPurchase && plannedWishId === wish.id;
   const [selectedListIds, setSelectedListIds] = useState(() => normalizeListIds(wish.listIds));
@@ -204,7 +204,6 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             {!owner && !mobilePage && wish.status === "active" && <ShadcnButton data-control-icon className={`size-12 shrink-0 ${wish.likedByMe ? "" : "text-destructive"}`} variant={wish.likedByMe ? "default" : "outline"} size="icon" disabled={busy || wish.likedByMe} aria-label={wish.likedByMe ? "Желание уже в вашем общем списке" : "Лайкнуть и добавить в общий список"} title={wish.likedByMe ? "Уже в вашем списке" : "Добавить к себе"} onClick={save}><Heart fill={wish.likedByMe ? "currentColor" : "none"} /></ShadcnButton>}
             {owner && <ShadcnButton className="h-12 min-w-0 flex-1" variant={screen && !mobilePage ? "outline" : "default"} disabled={busy || sold} aria-label={mobilePage && !completed ? "Исполнить желание: отметить исполненным" : fulfillmentLabel} aria-busy={busy || undefined} onClick={fulfilled}>{fulfillmentText}</ShadcnButton>}
             </>}
-            {!screen && owner && <ShadcnButton data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить желание" title="Удалить желание" aria-haspopup="dialog" disabled={busy} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></ShadcnButton>}
             <DropdownMenu open={menuOpen} onOpenChange={(open) => {
               setMenuOpen(open);
               if (open) setListsOpen(false);
@@ -267,7 +266,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                   {(!owner || !completed) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
                   {!owner && externalWishUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalWishUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
                   {!owner && fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}
-                  {screen && owner && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={() => setDeleteOpen(true)}><Trash2 /> Удалить</DropdownMenuItem>}
+                  {owner && <DropdownMenuItem variant="destructive" className="app-destructive-menu-item min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={() => setDeleteOpen(true)}><Trash2 /> Удалить</DropdownMenuItem>}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -343,7 +342,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             <PageActionButton aria-haspopup="dialog" className="w-full" onClick={event => {
               offerOpener.current = event.currentTarget;
               setOfferWishId(wish.id);
-            }}>Предложить офер</PageActionButton>
+            }}>Сделать предложение</PageActionButton>
           </div>}
           {screen && renderActions(primaryAction)}
 
@@ -360,7 +359,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   };
   return <>
     {showOffers && owner && !sharedBy ? <MarketplaceOffers wish={offerWish} owner formatPrice={formatMoney}
-      compactAction={mobilePage} renderLayout={renderDetails} /> : renderDetails(
+      actionVariant="default" compactAction={mobilePage} renderLayout={renderDetails} /> : renderDetails(
       showOffers && <MarketplaceOffers wish={offerWish} formatPrice={formatMoney} />,
     )}
       {deleteOpen && <WishDeleteAlert open wish={wish} busy={busy} onOpenChange={setDeleteOpen} onConfirm={async () => { if (await remove()) setDeleteOpen(false); }} />}

@@ -64,6 +64,8 @@ async function checkCatalogFeed(page, width) {
 async function checkBusinessDirectory(page, width) {
   await page.goto(`${directoryUrl}&tab=products`);
   const list = page.getByRole('list', { name: 'Бизнес-аккаунты' });
+  await page.getByRole('list', { name: 'Места рядом' }).getByText('Соседний магазин').waitFor();
+  await list.getByRole('button', { name: 'Открыть доступ · Аккаунт продавца', exact: true }).waitFor();
   const seller = list.getByRole('link', { name: /Аккаунт продавца/ });
   await seller.waitFor();
   assert.equal(await seller.getAttribute('href'), '/seller-fixture/products');
@@ -87,6 +89,7 @@ async function checkBusinessDirectory(page, width) {
   await events.click();
   await page.waitForURL(`${directoryUrl}&tab=events`);
   await page.getByText('В этом разделе пока нет бизнес-аккаунтов').waitFor();
+  assert.equal(page.url(), `${directoryUrl}&tab=events`);
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
   await selector.click();
   await page.getByRole('option', { name: 'Еда', exact: true }).click();

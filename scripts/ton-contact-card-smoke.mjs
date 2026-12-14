@@ -9,6 +9,7 @@ import { listenSmokeServer, smokePort, smokeOrigin } from './smoke-server.mjs';
 import { createContactCardSigning, registerTonContactCardRoutes } from '../server/modules/contacts/ton-contact-cards.js';
 import { verifySignedContactCard } from '../server/ton-contact-signatures.js';
 import { signedCardFixture } from './fixtures/signed-contact-card.js';
+import { PLATFORM_HOST } from '../shared/modules/shell/applications.js';
 
 // An explicit, database-free test fixture. Real route and signature verification,
 // synthetic wallet keys, no bridge/RPC/network transaction or application data.
@@ -102,9 +103,9 @@ try {
   assert.equal(await menu.getByRole('menuitem',{name:'Подписать в TON Testnet',exact:true}).count(),0);
   await page.keyboard.press('Escape');
   await more.and(page.locator(':focus')).waitFor();
-  const address = dialog.getByRole('link',{name:origin+'/тестовый-профиль',exact:true});
+  const address = dialog.getByRole('link',{name:'https://роллапп.рф/тестовый-профиль',exact:true});
   await address.waitFor();
-  assert.equal(await address.getAttribute('href'),new URL('/тестовый-профиль',origin).href);
+  assert.equal(await address.getAttribute('href'),new URL('/тестовый-профиль',`https://${PLATFORM_HOST}`).href);
   await dialog.getByRole('img',{name:/QR-код профиля/}).waitFor();
   assert(await dialog.locator('[data-contact-card-body]').evaluate(el=>el.scrollWidth<=el.clientWidth));
   assert.deepEqual(errors,[]);await page.close();console.log(`PASS ${width}×${height}: real signature routes, mainnet rejection, reject/retry/tamper, download, file verification, signed update chain, explicit Testnet transaction, unconfirmed RPC, guest access, geometry`);

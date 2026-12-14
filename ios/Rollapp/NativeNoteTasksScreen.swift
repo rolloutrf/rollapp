@@ -6,14 +6,14 @@ struct NativeNoteTasksScreen: View {
     let accountID: String
     let noteID: String
     private let onSnapshot: ((Snapshot) -> Void)?
-    private let startsWithReview: Bool
 
     @State private var review: Review?
     @State private var rows: [Row] = []
     @State private var status: String?
     @State private var problem: String?
     @State private var loading = true
-    @State private var retry = 0
+    @State private var extractionRequested: Bool
+    @State private var confirmation: NativeAssistantDisclosure?
     @State private var instruction = ""
     @State private var revising = false
     @State private var saving = false
@@ -108,7 +108,13 @@ struct NativeNoteTasksScreen: View {
             let value = snapshot?.review ?? initialReview
             return value?.valid == true && value?.noteId == noteID ? value : nil
         }()
-        startsWithReview = initial != nil
+        // Only the confirmed action in the note editor can request initial extraction.
+        // Opening an existing review (even invalid) must not send the note again.
+        _extractionRequested = State(initialValue: initialReview == nil && snapshot == nil)
+        if initial == nil && (initialReview != nil || snapshot != nil) {
+            _loading = State(initialValue: false)
+            _problem = State(initialValue: "Не удалось открыть черновик задач.")
+        }
         if let initial {
             _review = State(initialValue: initial)
             _rows = State(initialValue: snapshot?.rows ?? Self.reviewRows(initial))
@@ -163,9 +169,9 @@ struct NativeNoteTasksScreen: View {
                         Section("Что изменить в черновике?") {
                             TextField("У второй задачи поставь срок на пятницу", text: $instruction)
                                 .accessibilityLabel("Что изменить в черновике?")
-                                .onSubmit { Task { await revise() } }
+                                .onSubmit { if canEdit && !instruction.trimmed.isEmpty { confirmation = .revision } }
                             Button(revising ? "Уточняем…" : "Уточнить через ассистента") {
-                                Task { await revise() }
+                                confirmation = .revision
                             }
                             .disabled(!canEdit || instruction.trimmed.isEmpty || instruction.utf16.count > 500)
                         }
@@ -177,7 +183,7 @@ struct NativeNoteTasksScreen: View {
                     Section {
                         Text(problem).foregroundStyle(.red)
                         if review == nil {
-                            Button("Повторить") { retry += 1 }
+                            Button("Повторить") { confirmation = .note }
                         }
                     }
                 } else if review != nil && saved == nil, let status {
@@ -197,7 +203,7 @@ struct NativeNoteTasksScreen: View {
                         Button("Открыть To Do") { showToDo = true }
                             .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     } else if stale {
-                        Button("Подготовить заново") { retry += 1 }
+                        Button("Подготовить заново") { confirmation = .note }
                             .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     } else if review != nil {
                         let label = saving ? "Сохраняем…" : attempted != nil ? "Повторить сохранение" :
@@ -215,8 +221,14 @@ struct NativeNoteTasksScreen: View {
             }
         }
         .interactiveDismissDisabled(saving)
-        .task(id: retry) {
-            if retry != 0 || !startsWithReview { await load() }
+        .assistantConfirmation($confirmation) { request in
+            if request == .revision { Task { await revise() } }
+            else if request == .note { extractionRequested = true }
+        }
+        .task(id: extractionRequested) {
+            guard extractionRequested else { return }
+            await load()
+            extractionRequested = false
         }
         .onDisappear {
             if let review, let onSnapshot {

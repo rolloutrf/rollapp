@@ -17,7 +17,7 @@ const server = await createServer({
       vite.middlewares.use(async (req, res, next) => {
         if (!req.url.startsWith("/planning-canvas")) return next();
         res.setHeader("Content-Type", "text/html");
-        res.end(await vite.transformIndexHtml(req.url, '<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/scripts/fixtures/planning-canvas.jsx"></script></body></html>'));
+        res.end(await vite.transformIndexHtml(req.url, '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/scripts/fixtures/planning-canvas.jsx"></script></body></html>'));
       });
     },
   }],
@@ -27,12 +27,12 @@ const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
 await mkdir("/tmp/rollapp-planning-canvas", { recursive: true });
 
-function canvasTransport({ withCanvas = false } = {}) {
+function canvasTransport({ withCanvas = false, document = { version: 1, nodes: [], edges: [] } } = {}) {
   let sequence = 0;
   const canvases = new Map();
   if (withCanvas) canvases.set("canvas-smoke-user", {
     id: "canvas-smoke-user", title: "Первый холст", revision: 1,
-    document: { version: 1, nodes: [], edges: [] }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    document, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
   let offline = false;
   let interruptedResponse = false;
@@ -99,9 +99,11 @@ const editIdea = async (page, oldText, text) => {
 };
 
 try {
-  for (const [width, height] of [[390, 844], [820, 414], [1440, 900]]) {
+  const viewports = [[320, 568], [390, 844], [390, 420], [768, 840], [820, 414], [1024, 768], [1440, 900], [1920, 1080]];
+  const cases = ["light", "dark"].flatMap(colorScheme => viewports.map(([width, height]) => [width, height, colorScheme]));
+  for (const [width, height, colorScheme] of cases) {
     const transport = canvasTransport();
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768, colorScheme: "dark" });
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 768, isMobile: width < 768, colorScheme });
     await transport.bind(context);
     const page = await context.newPage();
     const errors = [];
@@ -111,11 +113,65 @@ try {
     const create = page.getByRole("button", { name: "Создать холст" });
     assert.equal(await create.evaluate(node => node.getBoundingClientRect().height), 48);
     await create.click();
-    await page.getByRole("heading", { name: "Разложите идею по полочкам" }).waitFor();
+    await page.getByRole("heading", { name: "Пустой холст" }).waitFor();
     const canvasId = "canvas-1";
     assert(transport.snapshot(canvasId), `${width}x${height}: created canvas opens`);
     assert.equal(await page.locator(".planning-canvas-node").count(), 0);
-    assert.equal(await page.locator('[data-control-icon]').first().evaluate((node) => node.getBoundingClientRect().width), 48);
+    const geometry = await page.locator(".planning-canvas").evaluate(canvas => {
+      const bounds = node => node.getBoundingClientRect();
+      const controls = [...canvas.querySelectorAll("button[data-control-icon]")].filter(button => button.getClientRects().length);
+      const header = canvas.querySelector("header");
+      const modes = bounds(canvas.querySelector(".planning-canvas__modes"));
+      const side = bounds(canvas.querySelector(".planning-canvas__side"));
+      const dock = bounds(canvas.querySelector(".planning-canvas__create"));
+      const view = bounds(canvas.querySelector(".planning-canvas__view"));
+      return {
+        dark: document.documentElement.classList.contains("dark"),
+        controls: controls.every(control => {
+          const box = bounds(control);
+          const glyph = bounds(control.querySelector("svg"));
+          return box.width === 48 && box.height === 48 && glyph.width === 20 && glyph.height === 20
+            && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+        }),
+        header: getComputedStyle(header).backgroundColor,
+        paint: [getComputedStyle(header, "::before").content, getComputedStyle(header, "::after").content],
+        layout: modes.right < side.left && modes.bottom < view.top && view.bottom < dock.top,
+      };
+    });
+    assert.deepEqual(geometry, { dark: colorScheme === "dark", controls: true, header: "rgba(0, 0, 0, 0)", paint: ["none", "none"], layout: true },
+      `${width}x${height} ${colorScheme}: canvas chrome and geometry`);
+    if (width === 320) {
+      const clearance = await page.locator(".planning-canvas").evaluate(canvas => {
+        const nav = document.createElement("div");
+        nav.setAttribute("data-has-back", "");
+        nav.className = "planning-fab-controls";
+        const extras = document.createElement("div");
+        extras.className = "planning-fab-extras";
+        const extra = document.createElement("span");
+        extra.setAttribute("data-control-icon", "");
+        extra.style.width = "var(--layout-control-size)";
+        extras.append(extra);
+        nav.append(extras);
+        document.body.append(nav);
+        const root = document.documentElement;
+        const dock = canvas.querySelector(".planning-canvas__create");
+        const workspace = canvas.querySelector(".planning-canvas__workspace");
+        const bottomClearance = () => workspace.getBoundingClientRect().bottom - dock.getBoundingClientRect().bottom;
+        const steady = bottomClearance();
+        root.style.setProperty("--app-visual-height", "400px");
+        root.style.setProperty("--app-visual-bottom", "168px");
+        root.setAttribute("data-overlay-keyboard", "");
+        const keyboard = bottomClearance();
+        const gap = extra.getBoundingClientRect().left - dock.getBoundingClientRect().right;
+        root.style.removeProperty("--app-visual-height");
+        root.style.removeProperty("--app-visual-bottom");
+        root.removeAttribute("data-overlay-keyboard");
+        nav.remove();
+        return { steady, keyboard, gap };
+      });
+      assert.equal(clearance.steady, clearance.keyboard, "The canvas counts the visual viewport inset once");
+      assert(clearance.gap >= 8, "Creation buttons leave room for the planning action stack");
+    }
     const start = page.getByRole("button", { name: "Начать с майндмэпа" });
     assert.deepEqual(await start.evaluate(node => {
       const style = getComputedStyle(node);
@@ -139,9 +195,17 @@ try {
     assert.equal(await page.locator(".planning-canvas-node__branch").count(), 4, `${width}x${height}: selected node exposes branch actions`);
     await page.getByRole("button", { name: "Добавить ветвь справа" }).click();
     assert.equal(await page.locator(".planning-canvas-node").count(), 5, `${width}x${height}: one branch action adds one node`);
-    assert.equal(await page.getByRole("button", { name: "Фиолетовый" }).evaluate(node => node.getBoundingClientRect().height), 48, `${width}x${height}: color controls are not compressed`);
     await editor.fill("Проверить гипотезу");
     await page.getByRole("button", { name: "Выделение", exact: true }).click();
+    const palette = page.getByRole("button", { name: "Оформление выделения" });
+    await palette.focus();
+    await page.keyboard.press("Enter");
+    const violet = page.getByRole("button", { name: "Фиолетовый" });
+    const swatch = await violet.elementHandle();
+    await page.waitForFunction(button => button.getBoundingClientRect().height === 48, swatch);
+    await violet.focus();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(button => button === document.activeElement, await palette.elementHandle());
     assert.equal(await page.locator(".planning-canvas-node").count(), 5);
     assert.equal(await page.locator(".planning-canvas__edge").count(), 4);
 
@@ -168,13 +232,140 @@ try {
     await page.waitForFunction(key => localStorage.getItem(key) === null, pendingKey(canvasId));
     await savedStatus(page);
     assert(transport.snapshot(canvasId).document.nodes.some(node => node.text === "Обсудить с командой"));
-    await page.screenshot({ path: `/tmp/rollapp-planning-canvas/${width}x${height}.png` });
+    await page.screenshot({ path: `/tmp/rollapp-planning-canvas/${width}x${height}-${colorScheme}.png` });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.locator(".planning-canvas-node").first().waitFor();
     assert.equal(await page.locator(".planning-canvas-node").count(), 6, `${width}x${height}: account persistence`);
     assert.deepEqual(errors, [], `${width}x${height}: browser errors`);
     await context.close();
-    console.log(`PASS ${width}x${height}: template, editing, branch, sticky, undo/redo, zoom, persistence`);
+    console.log(`PASS ${width}x${height} ${colorScheme}: geometry, palette focus, template, editing, branch, sticky, undo/redo, zoom, persistence`);
+  }
+
+  for (const touch of [false, true]) {
+    const transport = canvasTransport({ withCanvas: true, document: {
+      version: 1,
+      nodes: [
+        { id: "question", kind: "idea", x: 0, y: 120, text: "Вопрос", color: "mint" },
+        { id: "answer", kind: "idea", x: 420, y: 0, text: "Ответ", color: "slate" },
+      ],
+      edges: [],
+    } });
+    const context = await browser.newContext({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch, isMobile: touch,
+    });
+    await transport.bind(context);
+    const page = await context.newPage();
+    await page.goto(canvasUrl);
+    await page.getByRole("link", { name: "Первый холст" }).click();
+    const source = page.locator('[data-node-id="question"]');
+    const target = page.locator('[data-node-id="answer"]');
+    const fit = page.getByRole("button", { name: "Показать всё" });
+    const edge = page.locator(".planning-canvas__edges g .planning-canvas__edge");
+    const preview = page.locator(".planning-canvas__edge--preview");
+    const currentRevision = () => transport.snapshot().revision;
+    await fit.click();
+    if (touch) await source.tap();
+    else await source.click();
+    const handle = page.getByRole("button", { name: "Добавить ветвь справа" });
+    await handle.evaluate(button => button.addEventListener("gotpointercapture", event => {
+      button.dataset.captureId = String(event.pointerId);
+    }));
+    const cdp = touch ? await context.newCDPSession(page) : null;
+    const drag = async (destination = target) => {
+      const start = await handle.boundingBox();
+      const end = destination ? await destination.boundingBox() : { x: 2, y: 80, width: 0, height: 0 };
+      const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+      const to = { x: end.x + end.width / 2, y: end.y + end.height / 2 };
+      if (cdp) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+      } else {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 8 });
+      }
+      await preview.waitFor({ state: "attached" });
+      assert(await handle.evaluate(button => button.hasPointerCapture(Number(button.dataset.captureId))), "The branch retains native pointer capture");
+      return () => cdp
+        ? cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        : page.mouse.up();
+    };
+
+    const release = await drag();
+    assert.equal(await edge.count(), 0, "Connection preview does not edit the document");
+    assert.equal(await target.getAttribute("data-link-target"), "true");
+    const saved = page.waitForResponse(response => response.request().method() === "PATCH");
+    await release();
+    await saved;
+    await savedStatus(page);
+    assert.deepEqual(transport.snapshot().document.edges.map(({ from, to }) => [from, to]), [["question", "answer"]]);
+    assert.equal(await page.locator(".planning-canvas-node").count(), 2, "Dragging does not add a branch");
+    const revision = currentRevision();
+    await (await drag())();
+    await preview.waitFor({ state: "detached" });
+    await (await drag(null))();
+    await preview.waitFor({ state: "detached" });
+    if (!touch) {
+      let end = await drag();
+      await handle.evaluate(button => button.releasePointerCapture(Number(button.dataset.captureId)));
+      await end();
+      await preview.waitFor({ state: "detached" });
+      assert.equal(currentRevision(), revision, "Capture loss leaves the saved revision alone");
+
+      end = await drag();
+      await page.keyboard.press("Escape");
+      await preview.waitFor({ state: "detached" });
+      await end();
+    }
+    assert.equal(currentRevision(), revision, "Duplicate, outside drop and cancellation leave the saved revision alone");
+    assert.equal(await edge.count(), 1);
+    assert.equal(await page.locator(".planning-canvas-node").count(), 2);
+
+    if (touch) {
+      await page.getByRole("button", { name: "Другие действия" }).click();
+      await page.getByRole("menuitem", { name: "Отменить" }).click();
+    } else await page.keyboard.press("Control+z");
+    await edge.waitFor({ state: "detached" });
+    await savedStatus(page);
+    const link = page.getByRole("button", { name: "Соединить узлы" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await source.focus();
+    await page.keyboard.press("Space");
+    await target.focus();
+    await page.keyboard.press("Space");
+    await edge.waitFor({ state: "attached" });
+    await savedStatus(page);
+    await page.reload();
+    await edge.waitFor({ state: "attached" });
+
+    if (!touch) {
+      const board = page.getByRole("application", { name: "Рабочая область холста" });
+      await page.getByRole("button", { name: "Другие действия" }).click();
+      await page.getByRole("menuitemcheckbox", { name: "Миникарта" }).click();
+      await page.getByRole("menu").waitFor({ state: "hidden" });
+      const minimap = page.getByRole("button", { name: "Переместиться по миникарте" });
+      await minimap.waitFor();
+      await minimap.focus();
+      await page.keyboard.press("Enter");
+      const zoom = page.locator(".planning-canvas__zoom-value");
+      const previousZoom = await zoom.textContent();
+      await page.mouse.move(260, 440);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, 100);
+      await page.keyboard.up("Control");
+      await page.waitForFunction(({ previousZoom }) => document.querySelector(".planning-canvas__zoom-value").textContent !== previousZoom, { previousZoom });
+      await board.dblclick({ position: { x: 260, y: 240 } });
+      const editor = page.getByRole("textbox", { name: "Текст узла" });
+      await editor.fill("Карточка из поля");
+      await editor.press("Control+Enter");
+      await savedStatus(page);
+      assert.equal(transport.snapshot().document.nodes.length, 3);
+      assert(transport.snapshot().document.nodes.some(node => node.text === "Карточка из поля"));
+    }
+    await context.close();
+    console.log(`PASS ${touch ? "touch" : "mouse"}: connection capture and preview, save, cancelled and duplicate drops, undo, keyboard flow, reload`);
   }
 
   {
@@ -184,12 +375,12 @@ try {
     const page = await context.newPage();
     await page.goto(canvasUrl);
     await page.getByRole("button", { name: "Создать холст" }).click();
-    await page.getByRole("heading", { name: "Разложите идею по полочкам" }).waitFor();
+    await page.getByRole("heading", { name: "Пустой холст" }).waitFor();
     await page.getByRole("button", { name: "Начать с майндмэпа" }).click();
     await savedStatus(page);
     await page.goto(canvasUrl);
     await page.getByRole("button", { name: "Создать холст" }).click();
-    await page.getByRole("heading", { name: "Разложите идею по полочкам" }).waitFor();
+    await page.getByRole("heading", { name: "Пустой холст" }).waitFor();
     assert.equal(await page.locator(".planning-canvas-node").count(), 0, "new canvas has an independent document");
     await page.goto(canvasUrl);
     await page.screenshot({ path: "/tmp/rollapp-planning-canvas/library-1024x768.png" });

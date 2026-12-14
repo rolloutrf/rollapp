@@ -5,6 +5,7 @@ import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { listenSmokeServer, smokePort, smokeOrigin } from "./smoke-server.mjs";
 import { smokeBaseUiDependencies } from "./smoke-dependencies.mjs";
 import { mcpSetupBundle, rollappMcpUrl } from "../shared/modules/profile/mcp-setup.js";
+import { PLATFORM_HOST } from "../shared/modules/shell/applications.js";
 const server = await createServer({
   cacheDir: "node_modules/.vite-profile-settings",
   optimizeDeps: { include: smokeBaseUiDependencies },
@@ -708,8 +709,17 @@ async function checkProfileSettings() {
     const balance = page.getByRole("region", { name: "Баланс роллов" });
     await balance.getByText(/23\s999\s870/).waitFor();
     const fundraiserCards = page.getByRole("region", { name: "Счета сборов" });
-    await fundraiserCards.getByText("Карта сбора", { exact: true }).waitFor();
-    await fundraiserCards.getByText(/150 роллов на счёте из 150 роллов/).waitFor();
+    await fundraiserCards.getByRole("button", { name: "Следующий счёт" }).click();
+    const fundedAccount = fundraiserCards.getByRole("group", { name: "Карта сбора" });
+    await fundedAccount.getByText(/150 роллов на счёте из 150 роллов/).waitFor();
+    const fundraiserHistory = page.getByRole("region", { name: "История операций" });
+    await fundraiserHistory.getByText("+100 роллов", { exact: true }).waitFor();
+    assert.equal(await fundraiserHistory.getByText("Начисление роллов", { exact: true }).count(), 0);
+    await fundraiserHistory.getByRole("button", { name: "Показать ещё" }).click();
+    await fundraiserHistory.getByText("+50 роллов", { exact: true }).waitFor();
+    assert.equal(await fundraiserHistory.getByText("+100 роллов", { exact: true }).count(), 1);
+    await fundraiserCards.getByRole("button", { name: "Предыдущий счёт" }).click();
+    await balance.getByText(/23\s999\s870/).waitFor();
     assert.equal(await page.getByRole("region", { name: "Персональные офферы" }).count(), 0);
     assert.equal(await page.evaluate(() => window.personalOfferReads || 0), 0);
     assert.equal(await page.getByRole("region", { name: "Подарочные карты" }).count(), 0);
@@ -730,7 +740,12 @@ async function checkProfileSettings() {
       const screenReaderOnly = child.classList.contains("sr-only") && style.position === "absolute"
         && (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)")
         && child.clientWidth <= 1 && child.clientHeight <= 1;
-      return !screenReaderOnly && child.clientWidth > 0 && child.scrollWidth > child.clientWidth + 1;
+      const carouselViewport = child.matches('[data-slot="carousel-content"]')
+        ? child : child.parentElement?.closest('[data-slot="carousel-content"]');
+      const carouselOverflow = carouselViewport && getComputedStyle(carouselViewport).overflowX === "hidden"
+        && (child === carouselViewport || child.parentElement === carouselViewport)
+        && carouselViewport.clientWidth <= element.clientWidth;
+      return !screenReaderOnly && !carouselOverflow && child.clientWidth > 0 && child.scrollWidth > child.clientWidth + 1;
     }).map(child => ({ tag: child.tagName, className: child.className, text: child.textContent?.slice(0, 160), width: child.clientWidth, height: child.clientHeight, scroll: child.scrollWidth, position: getComputedStyle(child).position, clip: getComputedStyle(child).clip, clipPath: getComputedStyle(child).clipPath })));
     if (walletOverflow.length) await page.screenshot({ path: `/tmp/rollapp-profile-finances-overflow-${width}x${height}.png` });
     assert.deepEqual(walletOverflow, [], `${width}×${height}: wallet content overflows horizontally`);
@@ -1178,9 +1193,9 @@ async function checkProfileSettings() {
       await page.goto(`${origin}/__profile-settings?state=business-card`);
       await menu.getByRole("button", { name: "Визитка и QR-код", exact: true }).click();
       const cardBody = page.locator("[data-contact-card-body]");
-      const address = cardBody.getByRole("link", { name: `${origin}/пример-бизнеса`, exact: true });
+      const address = cardBody.getByRole("link", { name: "https://роллапп.рф/пример-бизнеса", exact: true });
       await address.waitFor();
-      assert.equal(await address.getAttribute("href"), new URL("/пример-бизнеса", origin).href);
+      assert.equal(await address.getAttribute("href"), new URL("/пример-бизнеса", `https://${PLATFORM_HOST}`).href);
       await cardBody.getByRole("img", { name: "QR-код профиля Пример бизнеса", exact: true }).waitFor();
       assert(await cardBody.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
       await page.screenshot({ path: `/tmp/rollapp-business-card-address-${width}x${height}.png` });

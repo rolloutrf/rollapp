@@ -134,6 +134,8 @@ function CoachingSessionCard({
       title={session.title}
       media={{ icon: Video }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
+      contact={{ description: session.description }}
+      footerAction={session.url && <CollectionSnippetLink href={session.url} label={`Открыть ссылку коучинг-сессии «${session.title}»`}>Открыть ссылку</CollectionSnippetLink>}
       openButton={{
         "data-card-drag-trigger": draggable ? "" : undefined,
         "aria-describedby": dragDescriptionId,
@@ -171,7 +173,6 @@ function CoachingSessionCard({
       }
     >
       {session.coach && <span className="w-full truncate" title={session.coach}>{session.coach}</span>}
-      {session.description && <p className="line-clamp-3 text-pretty">{session.description}</p>}
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4" aria-hidden="true" />
         <span>{sessionScheduleLabel(session)}</span>
@@ -180,9 +181,6 @@ function CoachingSessionCard({
         <FormatIcon className="size-4" aria-hidden="true" />
         <span>{SESSION_FORMAT[session.format]}{session.location ? ` · ${session.location}` : ""}</span>
       </div>
-      {session.url && <div data-slot="card-footer">
-        <CollectionSnippetLink href={session.url} label={`Открыть ссылку коучинг-сессии «${session.title}»`}>Открыть ссылку</CollectionSnippetLink>
-      </div>}
     </CollectionSnippet>
   );
 }

@@ -22,6 +22,7 @@ const browser = await chromium.launch(browserLaunchOptions());
 let apiRequests = 0;
 try {
  for (const [width, height] of [[320,900],[390,900],[768,900],[820,900],[1024,900],[1440,900],[1920,900],[390,400],[1024,400]]) {
+  for (const dark of [true, false]) await checkWorkoutJournal(width, height, dark);
   for (const tracker of ["sleep", "nutrition"]) {
    const page = await browser.newPage({ viewport: { width, height }, timezoneId: "Europe/Moscow" });
    await page.clock.setFixedTime(new Date("2026-11-06T12:00:00+03:00"));
@@ -61,16 +62,139 @@ try {
  assert.equal(apiRequests, 0, "UI presentation fixtures must not call API");
 } finally { await browser.close(); await server.close(); }
 async function assertGeometry(page, label) {
- const result = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1, clipped: [...document.querySelectorAll('article input, article button, article p, article [data-slot="card-content"]')].filter(node => node.getBoundingClientRect().width > 0 && node.closest('[aria-hidden="true"]') == null).filter(node => node.scrollWidth > node.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(node).overflowX)).map(node => node.getAttribute("aria-label") || node.textContent.slice(0, 50)), body: [...document.querySelectorAll('[data-slot="card-content"].rollapp-body, [data-slot="card-content"].rollapp-body p')].map(node => ({ size: getComputedStyle(node).fontSize, line: getComputedStyle(node).lineHeight, margin: getComputedStyle(node).marginBottom })), controls: [...document.querySelectorAll('[data-control-bar] button')].filter(node => node.getBoundingClientRect().width).map(node => ({ height: node.getBoundingClientRect().height, radius: parseFloat(getComputedStyle(node).borderTopLeftRadius) })) }));
+ const result = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1, clipped: [...document.querySelectorAll('article input, article button, article p, article [data-slot="card-content"]')].filter(node => node.getBoundingClientRect().width > 0 && node.closest('[aria-hidden="true"], .sr-only') == null).filter(node => node.scrollWidth > node.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(node).overflowX)).map(node => node.getAttribute("aria-label") || node.textContent.slice(0, 50)), body: [...document.querySelectorAll('[data-slot="card-content"].rollapp-body, [data-slot="card-content"].rollapp-body p')].map(node => ({ size: getComputedStyle(node).fontSize, line: getComputedStyle(node).lineHeight, margin: getComputedStyle(node).marginBottom })), controls: [...document.querySelectorAll('[data-control-bar] button')].filter(node => node.getBoundingClientRect().width).map(node => ({ height: node.getBoundingClientRect().height, radius: parseFloat(getComputedStyle(node).borderTopLeftRadius), tab: node.dataset.slot === "tabs-trigger" })) }));
  assert(result.body.every(body => body.size === "18px" && body.line === "28px" && body.margin === "0px"), `${label}: body typography`);
  assert.deepEqual(result.clipped, [], `${label}: clipped content`);
  assert(!result.overflow, `${label}: root overflow`);
- assert(result.controls.every(control => Math.abs(control.height - 48) < 0.1 && control.radius >= 24), `${label}: shared control geometry`);
+ assert(result.controls.every(control => Math.abs(control.height - 48) < 0.1 && (control.tab || control.radius >= 24)), `${label}: shared control geometry`);
 }
 
 // A native form unmounts before its queued history Back completes. Do not open
 // another form or navigate away until the owning tracker URL has returned.
 function waitForTrackerReturn(page) { return page.waitForURL(url => !url.searchParams.has("formScreen")); }
+
+async function checkWorkoutJournal(width, height, dark) {
+ const context = await browser.newContext({ viewport: { width, height }, timezoneId: "Europe/Moscow", hasTouch: width < 768, reducedMotion: "reduce" });
+ const page = await context.newPage();
+ const mobile = width < 768;
+ const errors = [];
+ page.on("pageerror", error => errors.push(error.message));
+ await page.clock.setFixedTime(new Date("2026-11-06T12:00:00+03:00"));
+ await page.addInitScript(value => document.addEventListener("DOMContentLoaded", () => document.documentElement.classList.toggle("dark", value)), dark);
+ const earlier = { id: "swim", title: "Тренировка в бассейне", workoutOn: "2026-11-05", workoutType: "swimming", startTime: "08:00", status: "completed", listId: "pool" };
+ const workouts = [earlier, { id: "run", title: "Вечерняя пробежка", workoutOn: earlier.workoutOn, startTime: "18:00", status: "planned", listId: "pool" }];
+ const requests = [];
+ await page.route("**/api/**", async route => {
+  const request = route.request();
+  const path = new URL(request.url()).pathname;
+  const method = request.method();
+  if (path === "/api/health/workouts" && method === "GET") return route.fulfill({ json: { workouts, lists: [{ id: "pool", title: "Мой список" }] } });
+  if (path === "/api/health/workouts" && method === "POST") {
+   const draft = request.postDataJSON();
+   requests.push(draft);
+   if (requests.length === 1) return route.fulfill({ status: 422, json: { error: "Повторите сохранение тренировки" } });
+   const workout = { ...draft, id: "new" };
+   workouts.push(workout);
+   return route.fulfill({ status: 201, json: { workout } });
+  }
+  errors.push(`Unexpected request: ${method} ${path}`);
+  return route.abort();
+ });
+ try {
+  const path = `${smokeOrigin(server)}/app/spheres/health?tab=sport`;
+  await page.goto(path);
+  const article = page.getByRole("article", { name: "Спорт", exact: true });
+  const empty = article.getByRole("button", { name: "Записать тренировку: 2026-11-06", exact: true });
+  const active = article.locator('[data-list-tile][aria-pressed="true"]');
+  const rail = article.locator(".daily-todo__ribbon");
+  await empty.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await assertGeometry(page, `sport ${width}×${height}`);
+  if (mobile) {
+   assert.equal(await rail.count(), 0);
+   const row = article.getByRole("group", { name: "День тренировки", exact: true });
+   assert.equal(await row.getByRole("button").count(), 4);
+   const controls = await row.getByRole("button").evaluateAll(nodes => nodes.map(node => {
+    const { top, width, height } = node.getBoundingClientRect();
+    return { top, width, height };
+   }));
+   assert(controls.every(({ top, height }) => top === controls[0].top && height === 48));
+   assert([0, 2, 3].every(index => controls[index].width === 48));
+   await row.getByRole("button", { name: /^День тренировки:/ }).click();
+   await page.getByRole("heading", { name: "День тренировки", exact: true }).waitFor();
+   await page.goBack();
+   await waitForTrackerReturn(page);
+  } else {
+   const [tile, ribbon] = await Promise.all([active.boundingBox(), rail.boundingBox()]);
+   assert.deepEqual([tile.width, tile.height], [130, 100]);
+   assert(Math.abs(ribbon.width - width) < 1 && Math.abs(ribbon.x) < 1);
+   await active.press("ArrowLeft");
+   await article.getByRole("heading", { name: "Вечерняя пробежка", exact: true }).waitFor();
+   assert.match(await active.getAttribute("aria-description"), /Есть тренировки/);
+   assert.equal(await active.evaluate(node => node === document.activeElement), true);
+   await active.press("Home");
+   await empty.waitFor();
+  }
+  if ([390, 1440].includes(width)) await page.screenshot({ path: `${output}/sport-${width}x${height}-${dark ? "dark" : "light"}.png`, fullPage: true });
+  if (mobile) await article.getByRole("button", { name: "Предыдущий день" }).click(); else await active.press("ArrowLeft");
+  await article.getByRole("heading", { name: "Вечерняя пробежка", exact: true }).waitFor();
+  assert.deepEqual(await article.locator(".wish-card h3").allTextContents(), ["Тренировка в бассейне", "Вечерняя пробежка"]);
+  const add = article.getByRole("button", { name: "Записать тренировку", exact: true });
+  await add.press("Enter");
+  const title = page.getByRole("textbox", { name: "Название", exact: true });
+  await title.fill("Черновик");
+  assert.equal(await page.getByRole("heading", { name: "Записать тренировку" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: /^Дата:/ }).count(), 0);
+  const formGeometry = await title.evaluate(node => {
+   const form = node.form;
+   const actions = form.querySelector("[data-slot='drawer-footer'], [data-native-form-actions]");
+   const scrollport = node.closest('[data-slot="scroll-area-viewport"]');
+   return {
+    native: Boolean(form.closest("[data-mobile-form-page]")),
+    separateActions: scrollport ? !scrollport.contains(actions) : Boolean(actions),
+    height: form.querySelector('button[type="submit"]').getBoundingClientRect().height,
+    actionPaint: getComputedStyle(actions).backgroundColor,
+   };
+  });
+  assert.deepEqual(formGeometry, { native: mobile, separateActions: true, height: 48, actionPaint: "rgba(0, 0, 0, 0)" });
+  if (mobile) await page.goBack(); else await page.keyboard.press("Escape");
+  await title.waitFor({ state: "hidden" });
+  await waitForTrackerReturn(page);
+  assert.equal(requests.length, 0);
+  await add.click();
+  assert.equal(await title.inputValue(), "");
+  await title.fill("Йога вечером");
+  const save = page.getByRole("button", { name: "Сохранить", exact: true });
+  await save.click();
+  await page.getByText("Повторите сохранение тренировки", { exact: true }).waitFor();
+  assert.equal(await title.inputValue(), "Йога вечером");
+  await save.click();
+  await waitForTrackerReturn(page);
+  await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
+  assert.deepEqual(requests.map(({ workoutOn }) => workoutOn), ["2026-11-05", "2026-11-05"]);
+  assert.equal(new URL(page.url()).searchParams.get("date"), "2026-11-05");
+  await page.reload();
+  await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
+  await article.getByRole("button", { name: "Открыть тренировку «Тренировка в бассейне»", exact: true }).click();
+  assert.equal(await title.inputValue(), "Тренировка в бассейне");
+  if (mobile) await page.getByRole("button", { name: "Назад", exact: true }).click();
+  else await page.getByRole("button", { name: "Закрыть форму тренировки", exact: true }).click();
+  await title.waitFor({ state: "hidden" });
+  await waitForTrackerReturn(page);
+  await article.getByRole("tab", { name: "Списки", exact: true }).click();
+  await article.getByText("Мой список", { exact: true }).click();
+  await article.getByRole("button", { name: /Открыть и переместить тренировку.*Тренировка в бассейне/ }).waitFor();
+  await article.getByRole("tab", { name: "По дням", exact: true }).click();
+  await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
+  await page.goto(`${path}&readonly&date=2026-11-05`);
+  await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
+  assert.equal(await article.getByRole("button", { name: /^(Записать|Открыть) тренировку/ }).count(), 0);
+  assert.equal(await article.locator("[data-card-drag-trigger]").count(), 0);
+  if (mobile) assert.equal(await article.getByRole("group", { name: "День тренировки", exact: true }).getByRole("button").count(), 3);
+  assert.deepEqual(errors, []);
+  console.log(`PASS sport ${width}×${height} ${dark ? "dark" : "light"}: day selection, draft, retry, reload, lists and read-only`);
+ } finally { await context.close(); }
+}
 
 async function checkSleepCalendar(page, article, width, height) {
  const mobile = width < 768;

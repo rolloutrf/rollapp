@@ -51,7 +51,7 @@ export function MarketplaceOffers(props) {
   return <MarketplaceOfferSearch {...props} />;
 }
 
-function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout, compactAction = false }) {
+function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout, compactAction = false, actionVariant = "secondary" }) {
   const savedOffers = useMemo(() => marketplaceOffersForWish(wish), [wish]);
   const [aiConfigured, setAiConfigured] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -202,7 +202,7 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
   const actionLabel = loading ? (aiConfigured === false ? "Ищем в магазинах" : "Ищем") : retrySeconds > 0 ? `Через ${retryAfterLabel(retrySeconds)}` : aiConfigured === false ? (aiOffers.length ? "Обновить из магазинов" : "Найти в магазинах") : aiOffers.length ? "Обновить" : "Найти лучшие";
   const actionText = compactAction && !loading && !retrySeconds ? (aiOffers.length ? "Обновить" : "Найти лучшие") : compactAction && loading ? "Ищем" : actionLabel;
   const accessibleActionLabel = compactAction && aiConfigured === false && !loading && !retrySeconds ? `${actionText} предложения в магазинах` : actionLabel;
-  const refreshAction = <Button className="w-full min-w-0 flex-1" type="button" size="sm" variant="secondary" disabled={loading || retrySeconds > 0} aria-label={accessibleActionLabel} aria-busy={loading || undefined} onClick={refresh}>
+  const refreshAction = <Button className="min-w-0 flex-1" type="button" size="sm" variant={actionVariant} disabled={loading || retrySeconds > 0} aria-label={accessibleActionLabel} aria-busy={loading || undefined} onClick={refresh}>
     {actionText}
   </Button>;
 

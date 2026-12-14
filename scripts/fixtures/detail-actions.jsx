@@ -1,8 +1,12 @@
 // The runner rejects API requests. The marketplace scenario emits an in-page stream.
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Route, Routes, useNavigate } from "react-router-dom";
-import { CatalogWishDetailsContent, CatalogWishDetailsDrawer, SharedWishes, WishDetailsModal, SessionContext, ToastContext } from "@/App.jsx?detail-actions-smoke";
+import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { SessionContext } from "@/modules/auth/session.jsx";
+import { WishDetailsModal } from "@/modules/card/wish-details.jsx";
+import { CatalogWishDetailsContent, CatalogWishDetailsDrawer } from "@/modules/catalog-marketplace/wish-catalog.jsx";
+import { ToastContext } from "@/modules/shell/toast.jsx";
+import { SharedWishes } from "@/modules/wishlist/public-wishlist.jsx";
 import { ContentPage } from "@/components/content-page";
 import { MobileFormPages } from "@/components/mobile-form-pages";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
@@ -51,8 +55,9 @@ if (new URLSearchParams(location.search).has("marketplaceSearch")) {
 
 function Board() {
   const navigate = useNavigate();
-  const to = `/__detail-actions/item${location.search}`;
-  if (!new URLSearchParams(location.search).has("board")) return <Link to={to}>Открыть карточку</Link>;
+  const { search } = useLocation();
+  const to = `/__detail-actions/item${search}`;
+  if (!new URLSearchParams(search).has("board")) return <Link to={to}>Открыть карточку</Link>;
   const wishes = [{ id: "fixture", title: wishTitle, space: "places", status: "active", listIds: [], sharedBy }];
   return <SessionContext.Provider value={{ user: viewer }}><ToastContext.Provider value={() => {}}>
     <div className="app-layout app-layout--dark"><main className="app-main app-main--wishes"><div className="app-page wishes-page">
@@ -79,7 +84,15 @@ function Detail() {
   </ToastContext.Provider></SessionContext.Provider>;
 }
 
-createRoot(document.getElementById("root")).render(<React.StrictMode><BrowserRouter><MobileFormPages><Routes>
-  <Route path="/__detail-actions" element={<Board />} />
-  <Route path="/__detail-actions/item" element={<Detail />} />
-</Routes></MobileFormPages></BrowserRouter></React.StrictMode>);
+function Fixture() {
+  const navigate = useNavigate();
+  React.useEffect(() => {
+    window.showBoard = query => navigate(`/__detail-actions?${query}`, { replace: true });
+    return () => { delete window.showBoard; };
+  }, [navigate]);
+  return <MobileFormPages><Routes>
+    <Route path="/__detail-actions" element={<Board />} />
+    <Route path="/__detail-actions/item" element={<Detail />} />
+  </Routes></MobileFormPages>;
+}
+createRoot(document.getElementById("root")).render(<React.StrictMode><BrowserRouter><Fixture /></BrowserRouter></React.StrictMode>);

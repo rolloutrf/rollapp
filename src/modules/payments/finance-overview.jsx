@@ -4,6 +4,12 @@ import { formatRolls } from "../../../shared/modules/payments/rolls.js";
 
 const balanceNumber = new Intl.NumberFormat("ru-RU");
 
+export function FinanceBalanceAmount({ balance }) {
+  return <strong className="finance-balance__amount wrap-anywhere font-heading font-semibold tabular-nums">
+    {balanceNumber.format(balance)}
+  </strong>;
+}
+
 export function FinanceBalance({ wallet, loading, certificatesEnabled = true, actions }) {
   const balances = wallet?.balances;
   const breakdown = balances ? [
@@ -15,9 +21,7 @@ export function FinanceBalance({ wallet, loading, certificatesEnabled = true, ac
 
   return <section className="finance-balance grid min-w-0 gap-4" aria-label="Баланс роллов">
     {wallet ? <div className="min-w-0 text-center" aria-live="polite" aria-atomic="true" data-rolls-balance>
-      <strong className="finance-balance__amount wrap-anywhere font-heading font-semibold tabular-nums">
-        {balanceNumber.format(wallet.balance)}
-      </strong>
+      <FinanceBalanceAmount balance={wallet.balance} />
     </div> : <div className="flex min-h-12 min-w-0 items-center justify-center gap-2 text-center text-muted-foreground" role="status" data-rolls-balance>
       {loading && <Spinner />}
       <span>{loading ? "Загружаем баланс…" : "Баланс недоступен"}</span>

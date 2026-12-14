@@ -87,6 +87,9 @@ const client = {
     if (path === "/personal-offers/recipients/buyer/needs") return {
       needs: [{ id: "open-need", title: "Нужна настольная лампа", criteria: "Тёплый свет", neededBy: "2026-12-01" }],
     };
+    if (path === "/wishlist-business/products/buyers/buyer/wishes") return {
+      wishes: [{ ...buyerWish, description: "Два геймпада" }],
+    };
     if(path.includes("/buyers")) return { buyers: [
       { id: "buyer", name: "Получатель", username: "buyer" },
       { id: "second", name: "Второй покупатель", username: "second" },
@@ -157,7 +160,7 @@ const client = {
     }
     window.offerCalls.push({ path, body });
     if (catalog && path === "/brand-offer-consents/brand") {
-      if (!followFailed) { followFailed = true; throw new Error("Повторите подписку"); }
+      if (!followFailed) { followFailed = true; throw new Error("Повторите изменение доступа"); }
       subscribed = body.granted;
       return { granted: subscribed };
     }

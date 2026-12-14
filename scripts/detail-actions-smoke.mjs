@@ -12,7 +12,6 @@ for (const candidate of [process.env.CHROME_PATH, "/Applications/Google Chrome.a
 assert(executablePath, "Install Chrome or set CHROME_PATH");
 const server = await createServer({ cacheDir: "node_modules/.vite-detail-actions", server: { host: "127.0.0.1", port: smokePort(process.env.DETAIL_ACTION_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
   name: "detail-actions-fixture", enforce: "pre",
-  transform(source, id) { if (id.endsWith("/src/App.jsx?detail-actions-smoke")) return `${source}\nexport { CatalogWishDetailsContent, CatalogWishDetailsDrawer } from \"./modules/catalog-marketplace/wish-catalog.jsx\";\nexport { SharedWishes } from \"./modules/wishlist/public-wishlist.jsx\";\nexport { WishDetailsModal } from \"./modules/card/wish-details.jsx\";\nexport { SessionContext } from \"./modules/auth/session.jsx\";\nexport { ToastContext } from \"./modules/shell/toast.jsx\";`; },
   configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
     if (!req.url.startsWith("/__detail-actions")) return next();
     res.setHeader("Content-Type", "text/html");
@@ -44,10 +43,62 @@ async function mobileGeometry(page, count) {
   assert(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== "hidden"), "Document scroll locked");
   return row;
 }
+async function checkOwnerRow(page, label, { busy = false } = {}) {
+  const row = page.locator('[data-slot="wish-actions"]');
+  const primary = row.getByRole("button", { name: label, exact: true });
+  const more = row.getByRole("button", { name: /^Опции желания/ });
+  await primary.waitFor();
+  assert.equal(await row.getByRole("button").count(), 2, "Only the main action and overflow belong in the owner row");
+  assert.equal(await primary.isDisabled(), busy);
+  await page.mouse.move(0, 0);
+  const paint = await primary.evaluate(async button => {
+    await Promise.all(button.getAnimations().map(animation => animation.finished));
+    const sample = document.createElement("span");
+    sample.style.backgroundColor = "var(--primary)";
+    sample.style.color = "var(--primary-foreground)";
+    button.append(sample);
+    const colors = element => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color];
+    const result = { actual: colors(button), expected: colors(sample), clipped: button.scrollWidth > button.clientWidth + 1 };
+    sample.remove();
+    return result;
+  });
+  if (!busy) assert.deepEqual(paint.actual, paint.expected, `${label} must use the primary surface and text`);
+  assert(!paint.clipped, `${label} is clipped`);
+  const [main, menu] = await Promise.all([primary.boundingBox(), more.boundingBox()]);
+  assert.equal(main.height, 48);
+  assert.equal(menu.width, 48);
+  assert.equal(menu.height, 48);
+  assert.equal(menu.y, main.y, "Overflow must never wrap below the main action");
+  assert.equal(menu.x - main.x - main.width, 8);
+  assert(await row.evaluate(element => {
+    const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+    const buttons = element.querySelectorAll("button");
+    return style.flexWrap === "nowrap"
+      && Math.abs(buttons[0].getBoundingClientRect().left - rect.left - parseFloat(style.paddingLeft)) < 1
+      && Math.abs(rect.right - parseFloat(style.paddingRight) - buttons[1].getBoundingClientRect().right) < 1;
+  }), "The main action must fill the remaining row width");
+}
+
+async function checkDeleteMenu(page) {
+  const more = page.getByRole("button", { name: /^Опции желания/ });
+  await more.press("Enter");
+  const remove = page.getByRole("menuitem", { name: "Удалить", exact: true });
+  await remove.waitFor();
+  assert.equal(await remove.getAttribute("data-variant"), "destructive");
+  await page.keyboard.press("End");
+  assert(await remove.evaluate(item => item === document.activeElement), "Delete must be reachable by keyboard");
+  await page.keyboard.press("Enter");
+  const alert = page.getByRole("alertdialog");
+  await alert.getByRole("button", { name: "Отмена" }).click();
+  await alert.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Опции желания"));
+}
+
 try {
   for (const width of (process.env.DETAIL_WIDTHS || "320,390,768,820,1024,1440,1920").split(",").map(Number)) {
-    for (const height of width === 390 ? [844, 400] : [844]) {
+    for (const height of [390, 820].includes(width) ? [844, 400] : [844]) {
       const page = await browser.newPage({ viewport: { width, height } }), errors = [];
+      page.setDefaultNavigationTimeout(90_000);
       let unexpectedMarketplaceReads = 0;
       page.on("pageerror", error => errors.push(error.message));
       // Owner marketplace metadata is a read effect. Abort it, with no replacement
@@ -60,9 +111,16 @@ try {
         }
         return route.abort();
       });
+      // Reuse the loaded modules while mounting fresh detail components through the router.
+      await page.goto(`${origin}/__detail-actions`);
+      await page.waitForFunction(() => typeof window.showBoard === "function");
+      const showBoard = async query => {
+        await page.evaluate(query => window.showBoard(query), query);
+        if (!query.includes("board")) await page.locator(`a[href="/__detail-actions/item?${query}"]`).waitFor();
+      };
       for (const variant of variants) {
         const shared = variant === "kind=shared";
-        await page.goto(`${origin}/__detail-actions?${variant}${shared ? "&board" : ""}`);
+        await showBoard(`${variant}${shared ? "&board" : ""}`);
         const opener = shared
           ? page.getByRole("region", { name: "Совместные со мной" }).getByRole("button", { name: /^Открыть желание/ })
           : page.getByRole("link", { name: "Открыть карточку" });
@@ -88,18 +146,7 @@ try {
           await page.getByRole("button", { name: "Назад" }).last().click();
           await noteRow.waitFor();
         }
-        if (marketplaceSearch) {
-          const search = page.getByRole("button", { name: "Найти лучшие", exact: true });
-          const colors = await search.evaluate(button => {
-            const sample = document.createElement("span");
-            sample.style.backgroundColor = "var(--secondary)";
-            button.parentElement.append(sample);
-            const colors = [getComputedStyle(button).backgroundColor, getComputedStyle(sample).backgroundColor];
-            sample.remove();
-            return colors;
-          });
-          assert.equal(colors[0], colors[1], "Marketplace search must use the secondary surface");
-        }
+        if (marketplaceSearch) await checkOwnerRow(page, "Найти лучшие");
         if (variant.includes("marketplaceOff")) {
           assert.equal(await page.getByRole("button", { name: /Найти лучшие|Найти в магазинах/ }).count(), 0);
           assert.equal(await page.getByRole("link", { name: "Где купить" }).getAttribute("href"), "https://ozon.ru/product/123/");
@@ -137,6 +184,7 @@ try {
           if (!catalog && !shared) {
             await page.getByRole("button", { name: /^Опции желания/ }).click();
             await page.getByRole("menuitem", { name: variant === "kind=guest&fulfilled=1" ? "Поделиться" : variant.includes("guest") ? /Лайкнуть и добавить к себе/ : variant.includes("fulfilled") ? /Не исполнено/ : /^Исполнено$/ }).waitFor();
+            assert.equal(await page.getByRole("menuitem", { name: "Удалить", exact: true }).count(), variant.includes("guest") ? 0 : 1);
             if (variant === "kind=guest&fulfilled=1") {
               assert.equal(await page.getByRole("menuitem", { name: /Забронировать|Лайкнуть и добавить к себе/ }).count(), 0, "A public fulfilled wish exposes active-only actions");
             }
@@ -163,7 +211,7 @@ try {
       }
       if (width >= 768) {
         for (const kind of ["catalog", "media", "owner", "guest"]) {
-          await page.goto(`${origin}/__detail-actions?kind=${kind}&drawer=1`);
+          await showBoard(`kind=${kind}&drawer=1`);
           await page.getByRole("link", { name: "Открыть карточку" }).click();
           const drawer = page.locator('[data-slot="drawer-popup"]');
           const footer = drawer.locator('.app-form-actions[data-slot="wish-actions"]');
@@ -186,18 +234,17 @@ try {
             await page.waitForFunction(() => document.querySelectorAll('[data-slot="drawer-popup"]').length === 1);
           }
           if (kind === "owner") {
-            const primary = await footer.getByRole("button", { name: "Отметить исполненным" }).boundingBox();
-            const trash = footer.getByRole("button", { name: "Удалить желание" });
-            const deleteBox = await trash.boundingBox();
-            assert.equal(deleteBox.width, 48);
-            assert.equal(deleteBox.height, 48);
-            assert.equal(deleteBox.y, primary.y);
-            assert.equal(deleteBox.x - primary.x - primary.width, 8);
-            await trash.click();
-            await page.getByRole("alertdialog").getByRole("button", { name: "Отмена" }).click();
+            await checkOwnerRow(page, "Отметить исполненным");
+            await checkDeleteMenu(page);
+          }
+          if (kind === "guest") {
+            await footer.getByRole("button", { name: /^Опции желания/ }).click();
+            await page.getByRole("menuitem", { name: "Поделиться" }).waitFor();
+            assert.equal(await page.getByRole("menuitem", { name: "Удалить", exact: true }).count(), 0);
+            await page.keyboard.press("Escape");
           }
         }
-        console.log(`PASS ${width}x${height}: desktop drawer footers, independent scroll and compact delete`);
+        console.log(`PASS ${width}x${height}: desktop drawer footers, independent scroll and owner-only delete menu`);
       }
       await page.goto(`${origin}/__detail-actions?kind=product&marketplaceSearch=1${width >= 768 ? "&drawer=1" : ""}`);
       await page.getByRole("link", { name: "Открыть карточку" }).click();
@@ -206,8 +253,11 @@ try {
       await savedOffer.waitFor();
       assert.equal(await savedOffer.getAttribute("href"), "https://ozon.ru/product/123/");
       assert.equal(await savedOffer.getByText("Сохранённая карточка", { exact: true }).count(), 0);
+      if (width >= 768) await page.waitForFunction(() => document.querySelector('[data-slot="drawer-popup"]')?.getAnimations().every(animation => animation.playState !== "running"));
+      await checkOwnerRow(page, "Найти лучшие");
       await page.getByRole("button", { name: "Найти лучшие", exact: true }).click();
       await section.getByText("Ищем товар на маркетплейсах…", { exact: true }).waitFor();
+      await checkOwnerRow(page, "Ищем", { busy: true });
       await page.evaluate(() => window.previewMarketplaceOffer());
       const offer = section.getByRole("listitem", { name: "Открыть предложение на Яндекс Маркет" });
       await offer.waitFor();
@@ -232,11 +282,18 @@ try {
       assert.equal(await section.getByText("Исходная ссылка", { exact: true }).count(), 0);
       assert(await offer.getByText("Лучшее", { exact: true }).isVisible());
       await page.evaluate(() => window.finishMarketplaceRead());
+      for (const dark of [false, true]) {
+        await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+        await checkOwnerRow(page, "Обновить");
+        if (width === 390 || width === 1440) await page.screenshot({ path: `/tmp/rollapp-wish-update-${width}x${height}-${dark ? "dark" : "light"}.png` });
+        await checkDeleteMenu(page);
+      }
       await page.getByRole("button", { name: "Обновить", exact: true }).click();
       await section.getByText("Ищем товар на маркетплейсах…", { exact: true }).waitFor();
       await page.evaluate(() => window.finishMarketplaceSearch(true));
       await section.getByText("Новые карточки товара не найдены", { exact: true }).waitFor();
       assert.equal(await offer.count(), 1, "An unsuccessful retry preserves the last usable result");
+      await checkOwnerRow(page, "Обновить");
       console.log(`PASS ${width}x${height}: marketplace streaming, visible result after AI timeout, delayed read and retry`);
       assert.deepEqual(errors, []); await page.close();
     }

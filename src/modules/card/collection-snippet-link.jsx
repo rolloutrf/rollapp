@@ -8,7 +8,9 @@ export function CollectionSnippetLink({ href, label, children }) {
     target="_blank"
     rel="noreferrer"
     aria-label={label}
-    className={cn(buttonVariants({ variant: 'outline', size: 'default' }), 'pointer-events-auto relative z-20 h-auto min-h-12 w-full whitespace-normal px-4 text-rollapp-body text-foreground')}
+    data-slot="button"
+    data-content-control=""
+    className={cn(buttonVariants({ variant: 'outline', size: 'default' }), 'wish-card__contact-link h-auto min-h-12 w-full rounded-(--contact-action-radius) whitespace-normal px-2')}
   >
     <span className="min-w-0 wrap-anywhere">{children}</span>
   </a>;

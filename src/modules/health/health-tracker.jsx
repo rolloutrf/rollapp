@@ -1,9 +1,7 @@
-import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { HealthDayNavigation } from "@/components/health-day-navigation";
 import { PageActionButton } from "@/components/page-action-button";
 import { NutritionTodo } from "@/components/nutrition-todo";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useSearchParams } from "react-router-dom";
 import { useEffect, useId, useRef, useState } from "react";
 import { Moon, X } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
@@ -19,32 +17,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useSphereSharing } from "@/modules/access/sphere-sharing.jsx";
-import { isPlanningDate, localDateKey } from "../../../shared/modules/planning/planning.js";
+import { HealthDayCardAction, HealthDayEmpty, useHealthDay } from "./health-day.jsx";
 import { durationLabel, MEAL_TYPES, sleepMinutes, SLEEP_QUALITY, trackerSchemas } from "../../../shared/modules/health/health-trackers.js";
 
 const formatDate = value => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", weekday: "long" }).format(new Date(`${value}T12:00:00`));
 const emptyEntry = (tracker, date) => tracker === "sleep"
   ? { date, bedtime: "23:00", wakeTime: "07:00", quality: 3, notes: "" }
   : { completed: false, date, time: "12:00", mealType: "lunch", title: "", calories: "", protein: "", fat: "", carbs: "", notes: "" };
-
-function useToday() {
-  const [today, setToday] = useState(() => localDateKey(new Date()));
-  useEffect(() => {
-    let timer;
-    const refresh = () => {
-      clearTimeout(timer);
-      const now = new Date();
-      setToday(localDateKey(now));
-      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = setTimeout(refresh, nextDay.getTime() - now.getTime() + 50);
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { clearTimeout(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, []);
-  return today;
-}
 
 function SleepDay({ entries, selected, today, onDateChange, canEdit, onEdit }) {
   const dayEntries = entries.filter(entry => entry.date === selected).sort((a, b) => a.wakeTime.localeCompare(b.wakeTime));
@@ -57,7 +36,7 @@ function SleepDay({ entries, selected, today, onDateChange, canEdit, onEdit }) {
         <ul className="grid min-w-0 list-none gap-4 p-0" aria-label="Записи сна">
           {dayEntries.map(entry => <li key={entry.id} className="min-w-0">
             <Card className="relative min-w-0">
-              {canEdit && <SleepCardAction label={`Открыть запись сна: ${entry.bedtime} — ${entry.wakeTime}`} onClick={() => onEdit(entry, selected)} />}
+              {canEdit && <HealthDayCardAction label={`Открыть запись сна: ${entry.bedtime} — ${entry.wakeTime}`} onClick={() => onEdit(entry, selected)} />}
               <CardHeader><CardTitle className="text-rollapp-body leading-7">{durationLabel(sleepMinutes(entry.bedtime, entry.wakeTime))}</CardTitle></CardHeader>
               <CardContent className="rollapp-body flex min-w-0 flex-col gap-3">
                 <p>{entry.bedtime} — {entry.wakeTime} · {SLEEP_QUALITY[entry.quality]}</p>
@@ -67,17 +46,11 @@ function SleepDay({ entries, selected, today, onDateChange, canEdit, onEdit }) {
           </li>)}
         </ul>
         {canEdit && <PageActionButton className="hidden self-center md:inline-flex" onClick={create}>Записать сон</PageActionButton>}
-      </> : <div className="relative min-w-0">
-        <EmptyState icon={Moon} title={canEdit ? "Как вы спали?" : "Нет записей о сне"}
-          text={canEdit ? "Нажмите, чтобы записать сон." : "На этот день записи сна не добавлены."} />
-        {canEdit && <SleepCardAction label={`Записать сон: ${selected}`} onClick={create} />}
-      </div>}
+      </> : <HealthDayEmpty icon={Moon} title={canEdit ? "Как вы спали?" : "Нет записей о сне"}
+        text={canEdit ? "Нажмите, чтобы записать сон." : "На этот день записи сна не добавлены."}
+        actionLabel={`Записать сон: ${selected}`} onAction={canEdit ? create : undefined} />}
     </section>
   </div>;
-}
-
-function SleepCardAction({ label, onClick }) {
-  return <Button type="button" variant="ghost" className="absolute inset-0 z-10 h-full w-full rounded-xl bg-transparent p-0 text-left hover:bg-transparent active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" aria-label={label} onClick={onClick} />;
 }
 
 function EntryForm({ tracker, entry, date, onClose, onSave, canEdit }) {
@@ -133,14 +106,7 @@ export function HealthTracker({ tracker, initialEntries, onSaveEntry, onDeleteEn
   const canEdit = !access.readOnly && !access.loading && !access.error;
   const sleep = tracker === "sleep";
   const title = sleep ? "Сон" : "Питание";
-  const today = useToday();
-  const [search, setSearch] = useSearchParams();
-  const date = isPlanningDate(search.get("date")) ? search.get("date") : today;
-  const setDate = nextDate => setSearch(current => {
-    const next = new URLSearchParams(current);
-    if (nextDate === today) next.delete("date"); else next.set("date", nextDate);
-    return next;
-  });
+  const { date, today, setDate } = useHealthDay();
   const [entries, setEntries] = useState(initialEntries || []);
   const [loading, setLoading] = useState(initialEntries === undefined);
   const [error, setError] = useState("");

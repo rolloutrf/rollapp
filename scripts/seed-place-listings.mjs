@@ -11,7 +11,7 @@ const apply=args.includes("--apply");
 const descriptionsOnly=args.includes("--descriptions-only");
 dotenv.config({path:".env.local",override:false,quiet:true});
 process.env.PG_POOL_SIZE="1";
-const {seed:file,policy,targetSpaceBySlug}=await readPlaceListingSpacePlan();
+const {seed:file,targetSpaceBySlug}=await readPlaceListingSpacePlan();
 const enrichment=JSON.parse(await readFile(new URL("./seed-data/places-spb-yandex-enrichment.json",import.meta.url),"utf8"));
 if(!file||typeof file.space!=="string"||!file.space)throw new Error("Seed file must define a string space");
 const enrichmentBySlug=new Map((Array.isArray(enrichment?.places)?enrichment.places:[]).map(place=>[place?.slug,place]));
@@ -45,7 +45,7 @@ for(const place of places){
 const db=await productionRollsDatabase();
 try {
  console.log("Verified production target:",db.target);
- const spaces=[...new Set([file.space,policy.targetSpace])];
+ const spaces=[...new Set([file.space,...targetSpaceBySlug.values()])];
  const seedSlugs=places.map(place=>place.slug);
  const existing=await db.query("SELECT space,COUNT(*)::int AS count FROM place_listings WHERE space=ANY($1::text[]) AND slug=ANY($2::text[]) GROUP BY space ORDER BY space",[spaces,seedSlugs]);
  const storedLocations=await db.query("SELECT slug,space FROM place_listings WHERE slug=ANY($1::text[]) ORDER BY slug,space",[seedSlugs]);
@@ -83,7 +83,7 @@ try {
  if(!apply) {
   console.log("READ ONLY dry-run. --apply requires separate explicit authorization; --descriptions-only limits it to blank descriptions. place_waitlist is untouched.");
  } else {
-  if(misplaced.length)throw new Error(`Place spaces are not aligned; run node scripts/move-product-place-listings.mjs --apply first (${misplaced.length} rows)`);
+  if(misplaced.length)throw new Error(`Place spaces are not aligned; check node scripts/move-product-place-listings.mjs with and without --food (${misplaced.length} rows)`);
   let updated=0;
   for(let index=0;index<places.length;index+=50){
    const batch=places.slice(index,index+50);

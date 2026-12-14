@@ -8,6 +8,8 @@
 
 **Подключение.** Следуйте контракту `WishlistSnippet` и `src/components/wishlist-snippet.css` из [AGENTS.md](../../AGENTS.md) для всех сниппетов коллекций. Используйте `.snippet-grid` из `src/containers.css` и в основном списке, и внутри группы. Общая таблица стилей подключена к компоненту. Сверяйте также доступное имя, полноразмерную область открытия и независимые вложенные действия.
 
+В веб-деталях желания `WishDetailsModal` передаёт `MarketplaceOffers` акцентный вариант основной кнопки. На странице и в шторе «Найти лучшие» сменяется на «Обновить» в том же ряду с «…». Удаление доступно только владельцу в меню и открывает `WishDeleteAlert`. При отмене фокус возвращается к «…».
+
 **Приёмка.** Сравните карточку «Мои желания» с публичным списком, всеми вкладками «Товары», каталогом, магазином, бизнес-витриной и предпросмотром формы. Проверьте курсор, клавиатуру, обрезку, длинные заголовки, цену, узкий экран и действия в деталях. Запускайте `npm run test:ui`, `npm run test:details`, `npm run test:catalog-page` и `npm run test:controls`. Паритет бизнеса проверяют `npm run test:business-accounts` и `npm run test:snippets`.
 
 [Карточка желания](../../src/modules/card/wish-card.jsx) · [Детали желания](../../src/modules/card/wish-details.jsx) · [Товар каталога](../../src/modules/catalog-marketplace/wish-catalog.jsx) · [Адаптер коллекций](../../src/modules/card/collection-snippet.jsx) · [Бизнес-витрина](../../src/modules/catalog-marketplace/business-marketplace-page.jsx) · [Действия деталей](../../src/components/content-page.jsx)

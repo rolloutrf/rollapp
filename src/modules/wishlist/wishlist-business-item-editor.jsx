@@ -372,7 +372,7 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
               </section>
 
               {offerItems && <section aria-labelledby={`${prefix}-offer`} className="grid min-w-0 gap-4 border-t pt-5">
-                <h2 id={`${prefix}-offer`} className="font-heading text-xl font-semibold">Комплект для офера</h2>
+                <h2 id={`${prefix}-offer`} className="font-heading text-xl font-semibold">Состав предложения</h2>
                 <Field>
                   <FieldLabel htmlFor={`${prefix}-offer-type`}>Тип позиции</FieldLabel>
                   <Select value={offerSettings.itemType} onValueChange={itemType => setOfferConfiguration({ ...offerSettings, itemType })} disabled={Boolean(phase)}>

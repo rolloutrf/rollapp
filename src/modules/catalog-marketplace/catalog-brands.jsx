@@ -45,7 +45,7 @@ export function BusinessCatalogProvider({ space, sphere, children }) {
   return <BusinessCatalogContext.Provider value={{ ...state, space, sphere, endpoint, updateConsent, retry: () => setRevision(value => value + 1) }}>{children}</BusinessCatalogContext.Provider>;
 }
 
-export function BusinessCatalogList() {
+export function BusinessCatalogList({ hideEmpty = false }) {
   const { accounts, space, sphere, endpoint, loading, error, updateConsent, retry } = useContext(BusinessCatalogContext);
   const access = useSphereSharing();
   const consentHintId = useId();
@@ -59,11 +59,13 @@ export function BusinessCatalogList() {
     ? access.people.filter((person, index, people) => people.findIndex(entry => entry.username === person.username) === index &&
         !accounts.some(account => account.username === person.username))
     : [];
-  if (!accounts.length && !legacyAccounts.length) return <EmptyState icon={Building2} title="В этом разделе пока нет бизнес-аккаунтов"
+  if (!accounts.length && !legacyAccounts.length) return hideEmpty ? null : <EmptyState icon={Building2} title="В этом разделе пока нет бизнес-аккаунтов"
     text={sphere ? "Здесь появятся бизнес-аккаунты этой сферы." : "Здесь появятся аккаунты продавцов этого раздела."} />;
   return <>
     {accounts.some(account => typeof account.offerConsent === "boolean") && <p id={consentHintId} className="rollapp-body text-pretty">
-      Откройте активные потребности выбранному бренду, чтобы он мог присылать вам предложения.
+      {space
+        ? "Выберите, кому открыть доступ к вашим желаниям. Продавец сможет присылать предложения. Скрытые желания и списки останутся закрытыми."
+        : "Выберите, кому открыть доступ к запросам из плана покупок и разрешить присылать предложения."}
     </p>}
     <ul className="contacts-grid rollapp-body mx-auto w-full max-w-(--layout-collection-width)" role="list" aria-label="Бизнес-аккаунты">
       {[...accounts, ...legacyAccounts].map(account => <BusinessCatalogAccount key={`${endpoint}:${account.username}`} account={account}
@@ -82,7 +84,7 @@ function BusinessCatalogAccount({ account, path, onChange, access, consentHintId
   const grants = access.active && access.isOwner && !access.error
     ? access.people.filter(person => person.username === account.username)
     : [];
-  const action = account.offerConsent ? "Закрыть потребности" : "Открыть потребности";
+  const action = account.offerConsent ? "Закрыть доступ" : "Открыть доступ";
 
   async function save(operation) {
     if (lock.current) return;

@@ -7,6 +7,7 @@ import { sphereApiOwner } from "../shared/modules/shell/applications.js";
 import { localizedPageUrl } from "../shared/modules/shell/page-urls.js";
 import { applicationSessionCookies, readBrowserSessionCookies, sphereSessionDestination } from "./modules/auth/application-sessions.js";
 import { applicationRuntime, requireApplicationApi } from "./modules/runtime/application-runtime.js";
+import { registerIosInformation } from "./modules/runtime/ios-information.js";
 import { registerMessengerRoutes } from "./messenger.js";
 
 import { registerAssistantWishlistSortRoute } from "./modules/assistant/assistant-wishlist-sort.js";
@@ -282,6 +283,7 @@ app.use(helmet({
   frameguard: false,
 }));
 app.use(compression());
+if (!sphereApplication) registerIosInformation(app, { production: isProduction });
 if (sphereApplication) app.use("/api", requireApplicationApi(applicationId));
 app.post("/mcp", express.json({ limit: "2mb" }));
 app.use("/api/planning/notes", express.json({ limit: "2mb" }));
@@ -2077,16 +2079,6 @@ registerAndroidAuthRoutes(app, {
   asyncRoute,
   requireAuth,
   parseForm: express.urlencoded({ extended: false, limit: "2kb", parameterLimit: 5 }),
-  query,
-  transaction,
-  createSessionRecord,
-  setSession: setAuthenticatedSession,
-});
-registerNativeDeviceAuthRoutes(app, {
-  enabled: isProduction && process.env.ROLLAPP_NATIVE_DEVICE_AUTH_ENABLED === "true",
-  limit: authRateLimit,
-  asyncRoute,
-  requireAuth,
   query,
   transaction,
   createSessionRecord,

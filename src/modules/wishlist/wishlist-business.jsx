@@ -107,7 +107,7 @@ function BusinessItem({ item, onOpen, onOffer, storefront = false }) {
          <DropdownMenuTrigger render={<Button ref={offerMenu} data-control-icon type="button" className="pointer-events-auto" variant="outline" size="icon" />}
            aria-label={`Действия с товаром «${title}»`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
          <DropdownMenuContent align="end" className="[&_[data-slot=dropdown-menu-item]]:min-h-12">
-           <DropdownMenuItem aria-haspopup="dialog" onClick={() => { pendingOffer.current = true; }}>Предложить офер</DropdownMenuItem>
+           <DropdownMenuItem aria-haspopup="dialog" onClick={() => { pendingOffer.current = true; }}>Сделать предложение</DropdownMenuItem>
          </DropdownMenuContent>
        </DropdownMenu>
      </ControlBar>}
@@ -161,7 +161,7 @@ function ItemDetails({item,space,onClose,owner,onEdit,onOffer,open=true,onAfterC
  <DrawerFooter>
    {item.personalSale && viewerId && viewerId !== item.business.id && <Button type="button" disabled={busy} onClick={contact}>Написать продавцу</Button>}
    {owner && <>
-     {item.active && onOffer && <Button type="button" aria-haspopup="dialog" onClick={event => onOffer(item, event.currentTarget)}>Предложить офер</Button>}
+     {item.active && onOffer && <Button type="button" aria-haspopup="dialog" onClick={event => onOffer(item, event.currentTarget)}>Сделать предложение</Button>}
      <Button type="button" variant="outline" size="icon" data-control-icon aria-label={space === "products" ? "Редактировать товар" : "Редактировать позицию"} disabled={busy} onClick={() => onEdit(item)}><Pencil aria-hidden="true" /></Button>
    </>}
  </DrawerFooter>

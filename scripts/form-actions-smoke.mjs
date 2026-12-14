@@ -190,10 +190,9 @@ try {
         for (const button of await deleteButtons.all()) {
           if (!await button.isVisible()) continue;
           for (const hover of [false, true]) {
-            if (hover) {
-              await button.hover();
-              await button.evaluate(async el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))));
-            }
+            if (hover) await button.hover();
+            // Both the preceding theme change and hover can transition the button color.
+            await button.evaluate(async el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))));
             assert(await button.evaluate(el => {
               const probe = document.createElement("span");
               probe.style.color = "var(--destructive)"; el.append(probe);

@@ -139,6 +139,7 @@ function ConferenceCard({
       title={conference.title}
       media={{ src: conference.logoUrl, icon: TicketCheck }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
+      contact={{ description: conference.description }}
       openButton={{
         "data-card-drag-trigger": draggable ? "" : undefined,
         "aria-describedby": dragDescriptionId,
@@ -176,7 +177,6 @@ function ConferenceCard({
       }
     >
       {conference.location && <span className="w-full truncate" title={conference.location}>{conference.location}</span>}
-      {conference.description && <p className="line-clamp-3 text-pretty">{conference.description}</p>}
       <div className="flex items-center gap-2">
         <CalendarDays className="size-4" aria-hidden="true" />
         <span>{conferenceDateLabel(conference)}</span>

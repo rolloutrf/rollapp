@@ -1335,8 +1335,14 @@ struct NativeProfileSettingsPresentation: View {
                         .disabled(personalDraft?.changed == true)
                         NavigationLink {
                             NativeOrdersScreen()
-                        } label: { settingsRow("Заказы", showsDivider: false) }
+                        } label: { settingsRow("Заказы") }
                         .disabled(personalDraft?.changed == true)
+                        ForEach(NativeAppInformation.Page.allCases) { page in
+                            NavigationLink {
+                                NativeAppInformation(page: page)
+                            } label: { settingsRow(page.label, showsDivider: page != .support) }
+                            .accessibilityIdentifier("native-profile-" + page.rawValue)
+                        }
                     }
                     .buttonStyle(.plain)
                     if personalDraft?.changed == true {

@@ -17,7 +17,7 @@ await listenSmokeServer(server);
 const browser = await chromium.launch(browserLaunchOptions());
 try {
   for (const width of [320, 390, 767, 768, 820, 1024, 1440, 1920]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 820 ? 450 : 844 }, deviceScaleFactor: width < 768 ? 3 : 1 });
+    const page = await browser.newPage({ viewport: { width, height: width === 820 ? 450 : 844 }, deviceScaleFactor: width < 768 ? 3 : 1, hasTouch: width === 390 });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
@@ -212,14 +212,41 @@ try {
     await financeOpener.click();
     const finance = page.getByRole("dialog", { name: "Финансы", exact: true });
     const cards = finance.getByRole("region", { name: "Счета сборов" });
-    const row = cards.getByRole("listitem").filter({ hasText: "Часы для путешествий" });
-    await row.getByText("Часы для путешествий", { exact: true }).waitFor();
-    assert.deepEqual(await row.locator('[data-slot="item-title"]').evaluate(node => {
+    const nextAccount = () => cards.getByRole("button", { name: "Следующий счёт" }).click();
+    const activeAccount = name => cards.getByRole("group", { name }).and(cards.locator('[data-slot="carousel-item"]:not([inert])'));
+    await activeAccount("Основной счёт").waitFor();
+    await cards.getByRole("button", { name: "Следующий счёт" }).and(page.locator(":enabled")).waitFor();
+    if (width === 390) {
+      const track = await cards.locator('[data-slot="carousel-content"]').elementHandle();
+      await page.waitForFunction(element => {
+        const { x, y, width } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(x + width * 0.8, y + 25))
+          && element.closest('[data-slot="drawer-popup"]').getAnimations().every(animation => animation.playState === "finished");
+      }, track);
+      const { x, y, width: trackWidth } = await track.boundingBox();
+      await track.dispose();
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + trackWidth * 0.8, y: y + 25 }] });
+      for (const fraction of [0.65, 0.5, 0.32, 0.15]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + trackWidth * fraction, y: y + 25 }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    } else await nextAccount();
+    const row = activeAccount("Часы для путешествий");
+    const accountTitle = row.getByRole("heading", { name: "Часы для путешествий", exact: true });
+    await accountTitle.waitFor();
+    assert.deepEqual(await accountTitle.evaluate(node => {
       const style = getComputedStyle(node);
       return [style.fontSize, style.lineHeight];
     }), ["18px", "28px"]);
     await row.getByText("Сбор открыт · 0 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
-    await cards.getByText("Второй сбор", { exact: true }).waitFor();
+    const history = finance.getByRole("region", { name: "История операций" });
+    await history.getByText("Операций пока нет", { exact: true }).waitFor();
+    await cards.press("ArrowRight");
+    await activeAccount("Второй сбор").waitFor();
+    await history.getByText("На счёт сбора «Второй сбор»", { exact: true }).waitFor();
+    await history.getByText("+25 роллов", { exact: true }).waitFor();
     assert.equal(await page.getByText("Прежняя тестовая карта", { exact: true }).count(), 0);
     assert(await cards.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-${width}.png`, fullPage: true });
@@ -261,6 +288,7 @@ try {
       await page.evaluate(() => document.documentElement.classList.replace("dark", "light"));
       await geometry();
       await card.getByRole("button", { name: "Открыть «Финансы»" }).click();
+      await nextAccount();
       await cards.getByText("Сбор закрыт · 250 роллов на счёте из 250 роллов", { exact: true }).waitFor();
     }
     await open("member");
@@ -318,8 +346,9 @@ try {
     await page.screenshot({ path: `/tmp/rollapp-virtual-card-${width}.png`, fullPage: true });
     const completedCardNumber = await card.getByText(/^Тестовая карта · /).textContent();
     await card.getByRole("button", { name: "Открыть «Финансы»" }).click();
-    await cards.getByRole("listitem").filter({ hasText: completedCardNumber }).getByText("Сбор закрыт · 1 000 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
-    assert.equal(await cards.getByRole("listitem").count(), 2);
+    await nextAccount();
+    await cards.getByRole("group", { name: "Часы для путешествий" }).filter({ hasText: completedCardNumber }).getByText("Сбор закрыт · 1 000 роллов на счёте из 1 000 роллов", { exact: true }).waitFor();
+    assert.equal(await cards.locator('[data-slot="carousel-item"]').count(), 3);
     if ([390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-funded-${width}.png`, fullPage: true });
     await open("card-storage");
     await page.getByRole("alert").waitFor();

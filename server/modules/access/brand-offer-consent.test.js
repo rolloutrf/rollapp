@@ -14,11 +14,13 @@ test("brand consent changes only the chosen buyer–brand pair and gates purchas
     requireAuth: (req, res, next) => {
       const id = req.get("x-test-account");
       if (!id) return res.sendStatus(401);
-      req.user = { id, account_type: id === "buyer" ? "personal" : "business" };
+      req.user = { id, account_type: id === "buyer" ? "personal" : "business", business_category: id === "unknown" ? "unknown" : null };
       next();
     },
     asyncRoute: handler => handler,
-    findBrand: async (_query, name) => ({ rows: name === "brand" ? [{ id: "brand", account_type: "business" }] : [] }),
+    findBrand: async (_query, name) => ({ rows: name === "missing" ? [] : [
+      { id: name, account_type: "business", business_category: name === "unknown" ? "unknown" : null },
+    ] }),
     query: async (sql, parties) => {
       assert.match(sql, /'brand-offers'/);
       assert.deepEqual(parties, ["buyer", "brand"]);
@@ -62,6 +64,8 @@ test("brand consent changes only the chosen buyer–brand pair and gates purchas
     assert.equal((await call(needsPath, "buyer")).status, 403);
     assert.equal((await setConsent("brand", true)).status, 403);
     assert.equal((await setConsent("buyer", true, "missing")).status, 404);
+    assert.equal((await setConsent("buyer", true, "unknown")).status, 403);
+    assert.equal((await call(needsPath, "unknown")).status, 403);
     assert.deepEqual(changes, []);
     assert.deepEqual(await (await setConsent("buyer", true)).json(), { granted: true });
     assert.equal((await call(needsPath, "other-brand")).status, 404);

@@ -11,6 +11,9 @@ test("product place plan selects reviewed sellers and excludes false matches", a
     { brand: 22, shop: 24, market: 7 },
   );
   assert.equal(plan.policy.additional.length, 10);
+  assert.equal(plan.foodSlugs.size, 10);
+  assert.equal(plan.targetSpaceBySlug.get("shozhu-0221"), "food");
+  assert.equal(plan.targetSpaceBySlug.get("shozhu-0214"), "products");
   for (const slug of ["shozhu-0056", "shozhu-0136", "shozhu-0137", "shozhu-0175", "shozhu-0176", "shozhu-0182", "shozhu-0186", "shozhu-0247", "shozhu-0302", "shozhu-0303"]) {
     assert(plan.candidateSlugs.has(slug), `reviewed seller is missing: ${slug}`);
   }

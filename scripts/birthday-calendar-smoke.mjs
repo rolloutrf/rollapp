@@ -45,6 +45,20 @@ try {
     assert.match(await birthday.getAttribute("aria-description"), /День рождения 3 декабря/);
     assert.equal(await page.getByRole("button", { name: "Синхронизация с Apple Calendar" }).count(), 0);
 
+    const agenda = page.locator(".schedule-agenda");
+    const previous = page.getByRole("button", { name: "Предыдущий период" });
+    const leadingControl = width >= 768 ? page.getByRole("tablist", { name: "Вид календаря" }) : previous;
+    await previous.press("Enter");
+    const empty = agenda.getByText("На этот день дней рождения нет.", { exact: true });
+    await empty.waitFor();
+    assert.equal(await agenda.getByRole("heading").count(), 0, "The toolbar already shows the selected date");
+    const agendaBox = await agenda.boundingBox();
+    assert.equal(agendaBox.x, 0);
+    assert.equal(agendaBox.width, width);
+    assert.equal(await agenda.evaluate(node => getComputedStyle(node).borderBlockStartWidth), "1px");
+    assert.equal((await empty.boundingBox()).x, (await leadingControl.boundingBox()).x);
+    await page.getByRole("button", { name: "Следующий период" }).press("Enter");
+
     await birthday.click();
     await page.getByRole("heading", { name: "Редактировать день рождения", exact: true }).waitFor();
     assert.equal(await page.getByLabel("Имя", { exact: true }).inputValue(), "Анна");

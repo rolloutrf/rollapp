@@ -93,6 +93,9 @@ async function checkFormActions(page, surface, name) {
     if (button.icon) assert.equal(button.width, 48, `${name}/${button.name}: icon width`);
     assert(button.glyphs.every(([w,h]) => w === 20 && h === 20), `${name}/${button.name}: glyph size`);
   }
+  if (buttons.some(button => button.icon)) {
+    assert(buttons.every(button => Math.abs(button.y - buttons[0].y) < 1), `${name}: icon controls must stay on the main action row`);
+  }
   for (let i = 1; i < buttons.length; i++) {
     if (Math.abs(buttons[i].y - buttons[i-1].y) < 1) {
       const [left,right] = [buttons[i-1],buttons[i]].sort((a,b) => a.x-b.x);

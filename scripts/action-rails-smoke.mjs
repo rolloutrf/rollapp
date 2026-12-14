@@ -188,7 +188,7 @@ try{
    console.log(`PASS ${width} ${variant}: rail geometry, controls, scroll edges`);
   }
   for (const variant of ['sport', 'courses', 'conferences', 'coaching', 'medications', 'performance']) {
-   const path = `${origin}/__action-rails?variant=${variant}`;
+   const path = `${origin}/__action-rails?variant=${variant}${variant === 'sport' ? '&sportView=lists' : ''}`;
    await page.goto(path);
    const performance = variant === 'performance';
    const medication = variant === 'medications';

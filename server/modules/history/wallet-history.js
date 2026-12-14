@@ -1,8 +1,13 @@
 import { formatTon } from "../../../shared/modules/payments/ton.js";
 import { readMarketplaceOrderAttention } from "./marketplace-order-attention.js";
-import { ensureRollWallet } from "../payments/rolls.js";
+import { ensureRollWallet, RollsError } from "../payments/rolls.js";
 import { readRollAccountingSources, readRollBalanceBreakdown, rollWalletEntries } from "../payments/roll-accounting.js";
-import { readFundraiserAccounts } from "../wishlist/fundraiser-accounts.js";
+import { readFundraiserAccounts, requireFundraiserAccountsSchema } from "../wishlist/fundraiser-accounts.js";
+
+export const fundraiserAccountDirections = {
+  fundraiser_reserve: "incoming",
+  fundraiser_release: "outgoing",
+};
 
 function rollTransactionFromRow(row) {
   return {
@@ -45,5 +50,25 @@ export async function readRollWallet(client, userId, { offset = 0, limit = 30, i
     orderAttention,
     transactions: history.rows.slice(0, limit).map(rollTransactionFromRow),
     nextOffset: history.rowCount > limit ? offset + limit : null,
+  };
+}
+
+export async function readFundraiserRollHistory(client, userId, fundraiserId, { offset = 0, limit = 30 } = {}) {
+  await requireFundraiserAccountsSchema(client);
+  const { rows: [account] } = await client.query(
+    "SELECT id FROM wish_group_fundraisers WHERE owner_id=$1 AND id=$2", [userId, fundraiserId],
+  );
+  if (!account) throw new RollsError("Счёт сбора не найден", "FUNDRAISER_NOT_FOUND", 404);
+  const { rows } = await client.query(`
+    SELECT 'fundraiser:' || r.id AS id,'fundraiser_' || r.kind AS kind,r.amount,'' AS note,
+           f.title AS subject,r.created_at
+    FROM wish_group_fundraiser_reserves r
+    JOIN wish_group_fundraisers f ON f.id=r.fundraiser_id
+    WHERE f.owner_id=$1 AND r.fundraiser_id=$2
+    ORDER BY r.created_at DESC,r.id DESC LIMIT $3 OFFSET $4`,
+  [userId, fundraiserId, limit + 1, offset]);
+  return {
+    transactions: rows.slice(0, limit).map(row => rollTransactionFromRow({ ...row, direction: fundraiserAccountDirections[row.kind] })),
+    nextOffset: rows.length > limit ? offset + limit : null,
   };
 }

@@ -155,6 +155,7 @@ private struct NativeAssistantConversation: View {
     let reviewNote: (NativeNoteTasksScreen.Review) -> Void
 
     @StateObject private var voice = NativeAssistantDictation()
+    @State private var confirmation: NativeAssistantDisclosure?
     @FocusState private var composerFocused: Bool
     @FocusState private var keyboardPanelFocused: Bool
     @State private var measuredEnd: CGFloat?
@@ -189,7 +190,12 @@ private struct NativeAssistantConversation: View {
             return .handled
         }
         .onChange(of: scenePhase, initial: true) { _, scene in voice.setScene(scene) }
-        .onDisappear { voice.cancel() }
+        .assistantConfirmation($confirmation) { request in
+            guard canSend, workspace.selectedID == chat.id,
+                  (request == .note) == (chat.submittedNoteID != nil) else { return }
+            workspace.send(chat: chat.id, store: store, accountID: account.id)
+        }
+        .onDisappear { confirmation = nil; voice.cancel() }
     }
 
     private var header: some View {
@@ -428,7 +434,7 @@ private struct NativeAssistantConversation: View {
 
     private func send() {
         guard canSend else { return }
-        workspace.send(chat: chat.id, store: store, accountID: account.id)
+        confirmation = chat.submittedNoteID == nil ? .conversation : .note
     }
 }
 

@@ -62,6 +62,8 @@ const sources = [
     bytes("video_data", "id", "user_id", "size_bytes", "duration_seconds", "created_at", "expires_at"), 1],
   // Catalog subscriptions reuse follows. Export only rows involving this account.
   ["follows", "(t.follower_id=$1 OR t.following_id=$1)"],
+  // Includes the owner's brand-offers permissions (wishlist and legacy needs).
+  // A business cannot export grants issued by its customers.
   ["sphere_section_shares", "t.owner_user_id=$1"],
   ["sphere_access_requests", "(t.requester_user_id=$1 OR t.owner_user_id=$1)"],
   ["messenger_conversations", "(t.user_a=$1 OR t.user_b=$1)"],

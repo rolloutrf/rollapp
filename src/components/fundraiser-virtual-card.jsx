@@ -1,14 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatRolls } from "../../shared/modules/payments/rolls.js";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { api } from "@/modules/runtime/api.js";
 import { issueVirtualCard, purchaseWithVirtualCard } from "@/lib/virtual-card-emulator";
 
 export function FundraiserVirtualCard({ fundraiser, ownerId, groupTitle, busy, financeAction, children }) {
@@ -75,57 +72,4 @@ export function FundraiserVirtualCard({ fundraiser, ownerId, groupTitle, busy, f
     </CardContent>
   </Card>;
   return children(body, actions);
-}
-
-const accountLabels = {
-  collecting: "Сбор открыт", paused: "Сбор приостановлен", awaiting_funds: "Ожидает зачисления",
-  funded: "Сбор закрыт", archived: "Расформирован",
-};
-
-export function FinanceFundraiserAccounts({ accounts = [], onChanged }) {
-  const [intent, setIntent] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const release = async () => {
-    if (busy || !intent) return;
-    setBusy(true);
-    setError("");
-    try {
-      await api.post(`/rolls/fundraiser-accounts/${encodeURIComponent(intent.id)}/release`, {});
-      setIntent(null);
-      await onChanged?.();
-    } catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
-  };
-
-  if (!accounts.length) return null;
-  return <section className="flex min-w-0 flex-col gap-3" aria-label="Счета сборов">
-    <header className="typeset typeset-rollapp"><h2>Счета сборов</h2></header>
-    <ItemGroup aria-label="Счета сборов">
-      {accounts.map(account => <Item key={account.id} role="listitem" variant="outline">
-        <ItemMedia variant="icon"><CreditCard className="size-5" aria-hidden="true" /></ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{account.title}</ItemTitle>
-          <ItemDescription className="line-clamp-none">{accountLabels[account.status]} · {formatRolls(account.balance)} на счёте из {formatRolls(account.target)}</ItemDescription>
-          {account.card && <ItemDescription>Тестовая карта · {account.card.id.slice(-8)}</ItemDescription>}
-        </ItemContent>
-        {account.status === "archived" && account.balance > 0 && <ItemActions>
-          <Button type="button" variant="outline" onClick={() => { setError(""); setIntent(account); }}>Вернуть в кошелёк</Button>
-        </ItemActions>}
-      </Item>)}
-    </ItemGroup>
-    <AlertDialog open={Boolean(intent)} onOpenChange={open => { if (!open && !busy) setIntent(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Вернуть роллы в кошелёк?</AlertDialogTitle>
-          <AlertDialogDescription>{intent && `Со счёта «${intent.title}» в ваш кошелёк вернутся ${formatRolls(intent.balance)}.`}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {error && <p role="alert" className="text-destructive">{error}</p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Отмена</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={event => { event.preventDefault(); void release(); }}>Вернуть роллы</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  </section>;
 }

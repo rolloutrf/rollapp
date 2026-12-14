@@ -91,7 +91,7 @@
     display: flex;
     flex-shrink: 0;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-start;
     gap: var(--layout-inline-gap);
@@ -112,12 +112,15 @@
     flex: 1 1 auto;
   }
   .app-form-actions > [class~="group/button"]:only-child { flex-grow: 1; }
-  /* Drawer actions fill their row evenly when labels fit. Intrinsic label
-     widths decide when another row is needed, including on narrow screens. */
+  /* Only text-only footers may wrap. An icon or overflow trigger always
+     shares one row with the action filling the remaining width. */
+  .app-form-actions:not(:has(> [data-control-icon])) { flex-wrap: wrap; }
   [data-slot="drawer-footer"].app-form-actions > [class~="group/button"]:not([data-control-icon]) {
     flex: 1 1 0;
-    min-width: auto;
     padding-inline: 1.5rem;
+  }
+  [data-slot="drawer-footer"].app-form-actions:not(:has(> [data-control-icon])) > [class~="group/button"] {
+    min-width: auto;
   }
   .app-form-actions > [data-control-icon] {
     flex: 0 0 var(--layout-control-size);

@@ -54,6 +54,17 @@
     }
   }
 
+  .contacts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1080px) {
+    .contacts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 767px) {
+    .contacts-grid { grid-template-columns: minmax(0, 1fr); }
+    .snippet-grid > :is(.wish-card--contact, :has(> .wish-card--contact)) {
+      grid-column: 1 / -1;
+    }
+  }
+
   .app-layout--dark .settings-page {
     max-width: calc(var(--layout-form-width) + 2 * var(--layout-page-inset));
   }
