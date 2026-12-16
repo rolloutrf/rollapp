@@ -53,7 +53,7 @@ if (params.has("owner-catalog")) {
     const endpoint = target === "wishlist" ? `/wishlist-business/${section}/accounts` : `/business-catalog/${target}`;
     if (pathname === endpoint) {
       if (failLoad) { failLoad = false; throw new Error("Повторите загрузку"); }
-      return { accounts: params.has("empty") ? [] : accounts.map(account => ({ ...account })) };
+      return { accounts: params.has("empty") ? [] : accounts.map(account => ({ ...account })), grants: target === "identity" ? grants : undefined };
     }
     if (pathname === "/wishes") return { wishes: [], lists: [], groups: [], viewerId: owner.id };
     if (pathname === "/sphere-shares/candidates") throw new Error("Unexpected private access query");

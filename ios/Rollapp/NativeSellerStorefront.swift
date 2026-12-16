@@ -166,13 +166,14 @@ struct NativeSellerStorefront: View {
     }
 }
 
-private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
+struct NativeStorefrontPanel<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String
     let backLabel: String
     let prefix: String
     let busy: Bool
     let close: () -> Void
+    var hasActions = true
     @ViewBuilder let content: (Bool, CGFloat) -> Content
     @ViewBuilder let actions: (Bool) -> Actions
 
@@ -218,9 +219,11 @@ private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
             .rollappTransparentScrollEdge(.vertical)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier(prefix + "-scroll")
-            RollappSheetFooter {
-                if !wide { back(wide: false) }
-                actions(wide)
+            if !wide || hasActions {
+                RollappSheetFooter {
+                    if !wide { back(wide: false) }
+                    actions(wide)
+                }
             }
         }
     }

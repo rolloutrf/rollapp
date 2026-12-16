@@ -67,7 +67,7 @@ export function ProfileAccounts({ Avatar, addHref, home, blocked, changed, onBus
     </> : !data ? <p role="status" className="flex min-h-12 items-center gap-2"><Spinner />Загружаем аккаунты…</p> : <>
       <ul className="grid gap-1">
         {data.accounts.map((account) => {
-          const label = <><Avatar user={account} size="sm" className="shrink-0" />
+          const label = <><Avatar user={account} size="md" className="shrink-0" />
             <span className="grid min-w-0 flex-1 gap-1 text-left">
               <span className="truncate" title={account.name}>{account.name}</span>
               <span className="truncate text-xs text-muted-foreground" title={`@${account.username}`}>

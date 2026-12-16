@@ -11,10 +11,11 @@ import "../../src/styles.css";
 import "../../src/index.css";
 
 // Isolated component fixture; no database or HTTP API is used.
-const mode = new URLSearchParams(location.search).get("mode") || "owner";
+const params = new URLSearchParams(location.search);
+const mode = params.get("mode") || "owner";
 const viewerId = "fixture-user";
 const viewer = { id: viewerId, commercePreferences: { finance: true, fundraisers: true } };
-const group = { id: `fundraising-${mode}`, title: "Часы для путешествий", space: mode === "non-product" ? "places" : "products" };
+const group = { id: `fundraising-${mode}`, title: "Часы для путешествий", space: params.get("space") || "products" };
 const paused = ["closed", "closed-owner"].includes(mode);
 let fund = ["empty", "hidden"].includes(mode) ? null : { id: `fund-${mode}`, raised: 250, target: 1000, contributors: 2, accepting: !paused, status: paused ? "closed" : "active" };
 if (["completed", "completed-owner", "card-storage"].includes(mode)) fund = { ...fund, raised: 1000, accepting: false, status: "completed" };

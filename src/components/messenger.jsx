@@ -6,7 +6,8 @@ import { api } from '../modules/runtime/api.js';
 import { ComposerField } from './composer-field';
 import { ControlBar } from './control-bar';
 import { Button } from './ui/button';
-import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
+import { DrawerSectionHeader, DrawerTitle } from './form-surface';
+import { Drawer, DrawerClose, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Input } from './ui/input';
 import { InputGroupTextarea } from './ui/input-group';
@@ -34,7 +35,6 @@ export function MessengerDrawer({ user, open, onOpenChange, initialConversationI
   }
   return <MessageDrawer open={open} onOpenChange={onOpenChange} triggerClassName="messenger-fab"
     title="Сообщения" triggerLabel="Открыть сообщения" icon={MessageCircle}>
-    <DrawerTitle className="sr-only">Сообщения</DrawerTitle>
     <Messenger key={presentation.revision} user={user} initialConversationId={initialConversationId} />
   </MessageDrawer>;
 }
@@ -58,10 +58,8 @@ export function MessageDrawerClose({ label = 'Закрыть сообщения'
 }
 
 export function MessageDrawerHeading({ heading, title, closeLabel }) {
-  return <ControlBar as="header" className="messenger-heading">
-    <DrawerTitle ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{title}</DrawerTitle>
-    <MessageDrawerClose label={closeLabel} />
-  </ControlBar>;
+  return <DrawerSectionHeader title={title} titleRef={heading} className="messenger-heading"
+    endAction={<MessageDrawerClose label={closeLabel} />} />;
 }
 
 export function MessageDrawerBack({ onClick }) {
@@ -161,10 +159,7 @@ function Messenger({ user, transport = api, initialConversationId = null }) {
     {conversationId
       ? <Conversation key={`${user.id}:${conversationId}`} id={conversationId} user={user} peer={conversations.find(item => item.id === conversationId)?.peer} transport={transport} drafts={drafts.current} onChanged={refresh} onBack={() => setSelectedId(null)} />
       : <section className="messenger-directory" aria-label="Диалоги и подписки">
-        <ControlBar as="header" className="messenger-heading">
-          <h2 className="text-2xl font-semibold">Сообщения</h2>
-          <MessageDrawerClose />
-        </ControlBar>
+        <MessageDrawerHeading title="Сообщения" />
         <div className="messenger-search"><Search aria-hidden="true" /><Input type="search" aria-label="Найти участника" placeholder="Имя или username" value={query} maxLength={100} onChange={event => { setQuery(event.target.value); setOpenError(''); }} /></div>
         <div className="messenger-directory-scroll">
           {openError && <ErrorNotice error={openError} />}
@@ -281,8 +276,11 @@ function Conversation({ id, user, peer: initialPeer, transport, drafts, onChange
   }
   return <section className="messenger-conversation" aria-label={peer ? `Переписка с ${peer.name}` : 'Переписка'}>
     <ControlBar as="header" className="messenger-heading">
+      <DrawerTitle className="sr-only">Сообщения</DrawerTitle>
       <MessageDrawerBack onClick={onBack} />
-      {peer && <><MessengerAvatar user={peer} /><span className="messenger-person-copy"><strong>{peer.name}</strong><small>@{peer.username}</small></span></>}
+      {peer && <><MessengerAvatar user={peer} /><div className="messenger-person-copy">
+        <DrawerTitle as="h2" className="truncate" title={peer.name}>{peer.name}</DrawerTitle><small>@{peer.username}</small>
+      </div></>}
       <MessageDrawerClose />
     </ControlBar>
     <div className="messenger-history" ref={list} role="log" aria-live="polite" tabIndex={0} aria-label="История сообщений" onScroll={() => {

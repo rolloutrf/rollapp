@@ -16,6 +16,17 @@ async function openCardMenu(page, card) {
   return menu;
 }
 
+async function saveContactFromMenu(page, menu) {
+  const pending = page.waitForEvent('download');
+  await menu.getByRole('menuitem', { name: 'Сохранить контакт', exact: true }).click();
+  const file = await pending;
+  assert.equal(file.suggestedFilename(), 'synthetic-user.vcf');
+  assert.equal(await readFile(await file.path(), 'utf8'), [
+    'BEGIN:VCARD', 'VERSION:4.0', 'FN:Тестовый Пользователь',
+    'NICKNAME:synthetic-user', `URL:${profileUrl}`, 'END:VCARD', '',
+  ].join('\r\n'));
+}
+
 const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke', server: { host: '127.0.0.1', port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
   name: 'contacts-feed-fixture', enforce: 'pre',
   transform(source, id) { if (id.includes('/src/App.jsx?contacts-feed-test-export')) return `${source}\nexport { ContactsSpherePage } from \"./modules/contacts/contacts-page.jsx\";\nexport { ToastProvider } from \"./modules/shell/toast.jsx\";\nexport { SessionContext } from \"./modules/auth/session.jsx\";\nexport { ProfileEditorProvider } from \"./modules/profile/profile-editor.jsx\";\nexport { PersistentProfileHero } from \"./modules/profile/profile-hero.jsx\";\nexport { PublicProfile } from \"./modules/wishlist/public-wishlist.jsx\";\nexport { CollectionNavigationProvider } from \"./modules/categories/collection-navigation.jsx\";`; },
@@ -204,7 +215,7 @@ try {
     assert.equal(await ownerCard.getByRole('region', { name: 'Проверка подписанной визитки' }).count(), 0);
     const cardMenu = await openCardMenu(page, ownerCard);
     assert.deepEqual(await cardMenu.getByRole('menuitem').allTextContents(), [
-      'Скопировать ссылку', 'Скачать данные профиля (JSON)', 'Подписать в TON Testnet', 'Проверить подпись файла',
+      'Скопировать ссылку', 'Сохранить контакт', 'Скачать данные профиля (JSON)', 'Подписать в TON Testnet', 'Проверить подпись файла',
     ]);
     await page.keyboard.press('Escape');
     await cardMenu.waitFor({ state: 'hidden' });
@@ -229,6 +240,10 @@ try {
     const closeBounds = await closeButton.boundingBox();
     assert.equal(Math.round(closeBounds.width), 48);
     const shareBounds = await shareButton.boundingBox();
+    const moreBounds = await footer.getByRole('button', { name: 'Ещё действия с визиткой', exact: true }).boundingBox();
+    assert.equal(moreBounds.width, 48);
+    assert.equal(moreBounds.y, shareBounds.y);
+    assert(Math.abs(moreBounds.x - shareBounds.x - shareBounds.width - 8) < 1);
     const bodyBounds = await body.boundingBox();
     const qrBounds = await qrImage.boundingBox();
     let scrollTop;
@@ -261,6 +276,7 @@ try {
       assert.equal(Math.round((await button.boundingBox()).height), 48);
       assert.deepEqual(await button.evaluate((element) => { const css = getComputedStyle(element); return [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius]; }), ['24px','24px','24px','24px']);
     }
+    await saveContactFromMenu(page, await openCardMenu(page, ownerCard));
     const jsonWait = page.waitForEvent('download');
     await (await openCardMenu(page, ownerCard)).getByRole('menuitem', { name: 'Скачать данные профиля (JSON)', exact: true }).click();
     const json = await jsonWait;
@@ -390,7 +406,7 @@ try {
     const guestMenu = await openCardMenu(page, dialog);
     assert.equal(await guestMenu.getByRole('menuitem', { name: 'Подписать в TON Testnet', exact: true }).count(), 0);
     await guestMenu.getByRole('menuitem', { name: 'Проверить подпись файла', exact: true }).waitFor();
-    await page.keyboard.press('Escape');
+    await saveContactFromMenu(page, guestMenu);
     await guestMenu.waitFor({ state: 'hidden' });
     await dialog.getByRole('button', { name: 'Закрыть визитку', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });

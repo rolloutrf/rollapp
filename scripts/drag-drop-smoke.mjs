@@ -19,7 +19,11 @@ async function load(page, query = '') {
   const destination = `http://127.0.0.1:${port}/__drag-drop${query}`;
   if (page.url().startsWith(`http://127.0.0.1:${port}/__drag-drop`)) await page.evaluate(query => window.dragTest.reset(query), query);
   else await page.goto(destination);
-  await page.locator(query.includes('mode=list-tiles') ? '[data-wish-list-tile]' : '[data-group-wish-id], [data-sortable-card-id], .schedule-event').first().waitFor();
+  const ready = query.includes('profile=guest') ? '[data-wishlist-list-navigation]'
+    : query.includes('mode=list-tiles') ? '[data-wish-list-tile]'
+    : query.includes('mode=badges') ? '[data-snippet-badge-case]'
+    : '[data-group-wish-id], [data-sortable-card-id], .schedule-event';
+  await page.locator(ready).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 async function start(page, mode = 'wishes', id = 'w0') {
@@ -65,6 +69,58 @@ async function listPoints(page) {
 const waitForTileShift = page => page.waitForFunction(() =>
   [...document.querySelectorAll('[data-wish-list-tile]')].some(tile => Number.parseFloat((tile.closest('.list-tabs__editable-tile') ?? tile).style.getPropertyValue('--list-tile-shift')) < 0),
 null, { polling: 50, timeout: 5000 });
+
+async function dragListWithMouse(page) {
+  const { start, end } = await listPoints(page);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 12, start.y);
+  await listPreview(page).waitFor({ timeout: 2000 });
+  await page.mouse.move(end.x, end.y);
+  await waitForTileShift(page);
+  await page.mouse.up();
+  await listPreview(page).waitFor({ state: 'detached' });
+}
+
+async function checkDirectMouseListDrag(page) {
+  await showListTiles(page);
+  const initial = await listOrder(page);
+  await dragListWithMouse(page);
+  const moved = [initial[1], initial[0], ...initial.slice(2)];
+  assert.deepEqual(await listOrder(page), moved);
+  assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), tileStorageKey), moved);
+  assert.equal(await page.getByRole('button', { name: /Не отсортированные/ }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await calls(page), []);
+}
+
+async function checkListTileScopes(page) {
+  await showListTiles(page);
+  const initial = await listOrder(page);
+  await dragListWithMouse(page);
+  const moved = [initial[1], initial[0], ...initial.slice(2)];
+
+  await load(page, '?mode=list-tiles&profile=owner');
+  assert.deepEqual(await listOrder(page), moved, 'Owner profile shares the Media order with the dashboard');
+  await row(page).evaluate(node => node.scrollTo({ left: 138, behavior: 'instant' }));
+  await dragListWithMouse(page);
+  await page.reload();
+  await tiles(page).first().waitFor();
+  assert.deepEqual(await listOrder(page), initial, 'Mouse reorder in the owner profile survives reload');
+
+  await load(page, '?mode=list-tiles&products');
+  assert.equal(await page.evaluate(() => localStorage.getItem('rollapp:wishlist-list-order:owner:products')), null);
+  assert.deepEqual(await listOrder(page), initial, 'Products uses its own order');
+  await row(page).evaluate(node => node.scrollTo({ left: 138, behavior: 'instant' }));
+  await dragListWithMouse(page);
+  assert.deepEqual(await listOrder(page), moved);
+  assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), tileStorageKey), initial, 'Products does not change Media');
+
+  await load(page, '?mode=list-tiles&profile=guest');
+  assert.equal(await tiles(page).count(), 0, 'Guest profile exposes no reorder targets');
+  assert.equal(await row(page).locator('[data-list-tile]').count(), initial.length + 1);
+  assert.deepEqual(await calls(page), [], 'List preferences require no API writes');
+  await page.evaluate(() => localStorage.removeItem('rollapp:wishlist-list-order:owner:products'));
+}
 
 async function checkMouseListTiles(page, width) {
   await showListTiles(page);
@@ -265,9 +321,11 @@ try {
     console.log(`RUN ${width}: drag/drop matrix`);
     await load(page, "?mode=list-tiles");
     await load(touch, "?mode=list-tiles");
+    await checkDirectMouseListDrag(page);
     await checkMouseListTiles(page, width);
     await checkTouchListTiles(touch, client);
     if (width === 390) await checkListTileEdgeAndStorage(page);
+    if ([390, 1440].includes(width)) await checkListTileScopes(page);
     console.log(`PASS ${width}: list tiles mouse/touch hold, swipe, cancellation, reload and keyboard reorder`);
     if (process.argv.includes('--list-tiles-only')) {
       assert.deepEqual(errors, []);
@@ -279,24 +337,23 @@ try {
       for (const dark of [true, false]) {
         await target.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
         const badges = await target.locator('[data-snippet-badge-case]').evaluateAll(cards => cards.map(card => {
-          const badge = card.querySelector('.collection-snippet__badge'), label = badge.querySelector('span'), icon = badge.querySelector('svg'), media = card.querySelector('.collection-snippet__media'), handle = card.querySelector('[data-card-drag-handle]');
+          const badge = card.querySelector('.collection-snippet__badge'), label = badge.querySelector('span'), icon = badge.querySelector('svg'), media = card.querySelector('.collection-snippet__media');
           const box = el => { const r = el.getBoundingClientRect(); return { left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height }; };
           const range = document.createRange(); range.selectNodeContents(label);
-          return { status:card.dataset.snippetBadgeCase, badge:box(badge), media:box(media), icon:box(icon), glyphs:[...range.getClientRects()].map(r => ({left:r.left,right:r.right,top:r.top,bottom:r.bottom})), handle:handle && getComputedStyle(handle).display !== 'none' ? box(handle) : null };
+          return { status:card.dataset.snippetBadgeCase, badge:box(badge), media:box(media), icon:box(icon), glyphs:[...range.getClientRects()].map(r => ({left:r.left,right:r.right,top:r.top,bottom:r.bottom})) };
         }));
         assert.equal(badges.length, 6, 'All owner/read-only workout statuses must be rendered');
-        for (const {status,badge,media,icon,glyphs,handle} of badges) {
+        for (const {status,badge,media,icon,glyphs} of badges) {
           assert(badge.left >= media.left && badge.right <= media.right && badge.top >= media.top && badge.bottom <= media.bottom, `${width} ${input} ${status}: badge leaves the media`);
           assert.equal(icon.width,12, 'Status icon must not shrink beside a long label');
           assert(glyphs.length && glyphs.every(r => r.left >= badge.left - .5 && r.right <= badge.right + .5 && r.top >= badge.top - .5 && r.bottom <= badge.bottom + .5), `${width} ${input} ${status}: status text is clipped`);
-          if (handle) assert(badge.right <= handle.left || badge.left >= handle.right || badge.bottom <= handle.top || badge.top >= handle.bottom, `${width} ${input} ${status}: drag handle overlaps the status ${JSON.stringify({badge,handle,media})}`);
         }
         assert(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Status labels must not widen the document');
       }
       await target.evaluate(() => document.documentElement.classList.add('dark'));
       if ([390,1440].includes(width)) await target.screenshot({path:`/tmp/rollapp-drag-drop/status-tags-${input}-${width}.png`});
     }
-    console.log(`PASS ${width}: real workout status labels remain complete and disjoint from mouse/touch handles in both themes and read-only cards`);
+    console.log(`PASS ${width}: complete workout status labels in both themes with mouse, touch and read-only cards`);
     for(const interleaved of [false,true]) for(const id of ['w1','w4']) for(const result of ['save','outside','fail']) {
       await load(page, `?groups${interleaved?'&interleaved':''}${result==='fail'?'&fail':''}`);
       const before=await order(page,'wishes');

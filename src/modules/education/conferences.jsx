@@ -18,7 +18,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter,
 } from "@/components/form-surface";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -309,21 +309,18 @@ function ConferenceDrawer({ conference, initialListId = "", lists = [], open, on
         className="rollapp-body app-drawer--form"
         finalFocus={educationGroupReturnFocus}
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving || logoUploading} />}
-          aria-label="Закрыть форму конференции"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{editing ? "Редактировать конференцию" : "Добавить конференцию"}</DrawerTitle>
-            <DrawerDescription>
-              {editing
+          <DrawerSectionHeader title={editing ? "Редактировать конференцию" : "Добавить конференцию"}
+            description={editing
                 ? "Измените сведения о событии, формате участия и материалах."
                 : "Сохраните событие, формат участия и ссылку на материалы."}
-            </DrawerDescription>
-          </DrawerHeader>
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving || logoUploading} />}
+              aria-label="Закрыть форму конференции"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
 
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
@@ -360,7 +357,7 @@ function ConferenceDrawer({ conference, initialListId = "", lists = [], open, on
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-status`}>
                     <SelectValue>{(value) => CONFERENCE_STATUS[value]?.label || "Выберите статус"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value="planned">Планирую</SelectItem>
                     <SelectItem value="registered">Зарегистрирован</SelectItem>
                     <SelectItem value="attended">Участвовал</SelectItem>
@@ -373,7 +370,7 @@ function ConferenceDrawer({ conference, initialListId = "", lists = [], open, on
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-role`}>
                     <SelectValue>{(value) => CONFERENCE_ROLE[value] || "Выберите роль"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value="attendee">Участник</SelectItem>
                     <SelectItem value="speaker">Спикер</SelectItem>
                     <SelectItem value="organizer">Организатор</SelectItem>
@@ -389,7 +386,7 @@ function ConferenceDrawer({ conference, initialListId = "", lists = [], open, on
                     ? "Не отсортированные"
                     : lists.find((list) => list.id === value)?.title || "Выберите список"}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                   <SelectItem value={UNLISTED_EDUCATION_LIST_ID}>Не отсортированные</SelectItem>
                   {lists.map((list) => <SelectItem value={list.id} key={list.id}>{list.title}</SelectItem>)}
                 </SelectContent>
@@ -402,7 +399,7 @@ function ConferenceDrawer({ conference, initialListId = "", lists = [], open, on
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-format`}>
                     <SelectValue>{(value) => CONFERENCE_FORMAT[value] || "Выберите формат"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value="offline">Офлайн</SelectItem>
                     <SelectItem value="online">Онлайн</SelectItem>
                     <SelectItem value="hybrid">Гибрид</SelectItem>

@@ -23,7 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -111,17 +111,14 @@ export function ListModal({ list = null, listsCount = 0, space = "products", onC
   return <>
     <Drawer open mobileDrawer={editing} onOpenChange={(open) => { if (!open && !loading && !deleting) onClose(); }}>
       <DrawerContent className="app-drawer--compact" finalFocus={returnFocusRef}>
-        <DrawerClose
-          render={<ShadcnButton variant="ghost" className="absolute top-2 right-2 z-10" size="icon-sm" />}
-        >
-          <X />
-          <span className="sr-only">Закрыть</span>
-        </DrawerClose>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{editing ? "Изменить список" : "Создать список"}</DrawerTitle>
-            <DrawerDescription>{editing ? "Измените название, описание и приватность списка." : "Задайте название, описание и приватность нового списка."}</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader
+            title={editing ? "Изменить список" : "Создать список"}
+            description={editing ? "Измените название, описание и приватность списка." : "Задайте название, описание и приватность нового списка."}
+            endAction={<DrawerClose render={<ShadcnButton type="button" variant="outline" size="icon" />} aria-label="Закрыть">
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
           <FieldGroup>
             <Field>
@@ -513,12 +510,6 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
 
   const fieldId = (name) => `wish-editor-${name}-${wish?.id || "new"}`;
   const editorContent = <>
-        <DrawerClose
-          render={<ShadcnButton data-control-icon type="button" variant="ghost" className="wish-editor-screen__close" size="icon" disabled={loading || deleting || imageUploading} />}
-        >
-          <X aria-hidden="true" />
-          <span className="sr-only">Закрыть</span>
-        </DrawerClose>
         <form
           className={`wish-editor mx-auto flex w-full flex-col ${editing ? "wish-editor--edit" : "wish-editor--create"}`}
           onSubmit={submit}
@@ -757,10 +748,13 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
       aria-labelledby={fieldId("dialog-title")}
       aria-describedby={fieldId("dialog-description")}
     >
-      <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle id={fieldId("dialog-title")}>{editing ? `Редактирование желания «${wish.title}»` : "Добавить желание"}</DrawerTitle>
-        <DrawerDescription id={fieldId("dialog-description")}>{editing ? "Обновите информацию, изображение и списки желания." : "Добавьте изображение и заполните основную информацию."}</DrawerDescription>
-      </DrawerHeader>
+      <DrawerSectionHeader titleId={fieldId("dialog-title")} descriptionId={fieldId("dialog-description")}
+        title={editing ? `Редактирование желания «${wish.title}»` : "Добавить желание"}
+        description={editing ? "Обновите информацию, изображение и списки желания." : "Добавьте изображение и заполните основную информацию."}
+        endAction={<DrawerClose render={<ShadcnButton type="button" variant="outline" size="icon" disabled={loading || deleting || imageUploading} />} aria-label="Закрыть">
+          <X aria-hidden="true" />
+        </DrawerClose>}
+      />
       <section data-slot="wish-editor-content" className="wish-editor-screen--drawer">
         {editorContent}
       </section>

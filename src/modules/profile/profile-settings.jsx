@@ -512,9 +512,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     </nav>
     {changed && <p className="text-xs text-muted-foreground">Сохраните изменения перед переходом в другой раздел приложения.</p>}
   </div>;
-  const sectionBody = section === "native-device" ? (
-    <NativeDevicePairing key={user.id} disabled={changed} onBusyChange={setNativeDeviceBusy} />
-  ) : section === "personal" ? (
+  const sectionBody = section === "personal" ? (
     <form id="profile-editor-form" className="flex flex-col gap-4 px-4 pt-4 pb-1" onSubmit={submit}>
       <FieldGroup className="gap-4">
         <div className="grid gap-4">
@@ -764,7 +762,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
     changed={changed || Boolean(openRouterDraft.apiKey || openRouterDraft.modelId)}
     blocked={loading || importingWishlist || imageUploading || loggingOut || openRouterBusy}
     onBusyChange={setAccountsBusy} isMobile={isMobile} />)
-    || (section === "native-device" && <NativeDevicePairing disabled={changed} onBusyChange={setNativeDeviceBusy} />)
+    || (section === "native-device" && <NativeDevicePairing key={user.id} disabled={changed} onBusyChange={setNativeDeviceBusy} />)
     || openRouterSection
     || (section === "mood" && <ProfileMoodSettings onSaved={onMoodSaved} onBusyChange={setMoodBusy} />)
     || (section === "mcp" && <ProfileMcpKeys key={user.id} onBusyChange={setMcpKeysBusy} />)
@@ -790,7 +788,7 @@ export function ProfileSettingsModal({ user, onClose, onSaved, onMoodSaved, onPr
           <X />
           <span className="sr-only">Закрыть</span>
         </DrawerClose>}
-        {desktopSection ? <DrawerSectionHeader title={sectionTitle} titleRef={sectionHeading} borderless={desktopSection === "accounts"} startAction={
+        {desktopSection ? <DrawerSectionHeader title={sectionTitle} titleRef={sectionHeading} borderless startAction={
           <ShadcnButton data-control-icon="" type="button" variant="outline" size="icon" aria-label="Назад" disabled={busy} onClick={backToSections}>
             <ArrowLeft aria-hidden="true" />
           </ShadcnButton>

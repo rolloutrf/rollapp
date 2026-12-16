@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { useCareerContent, CareerContentError } from "@/modules/career/career-content.jsx";
 import { InlineDocument } from "@/modules/rich-documents/inline-document.jsx";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,9 +30,10 @@ function IdealStateItemEditor({ topics, onClose, onSave }) {
   };
   return <Drawer open showSwipeHandle swipeDirection={mobile ? "down" : "right"} onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerClose render={<Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть добавление пункта"><X aria-hidden="true" /></DrawerClose>
       <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-        <DrawerHeader className="pr-16 text-left!"><DrawerTitle>Добавить в идеальное состояние</DrawerTitle><DrawerDescription>Выберите тему и опишите, как вы хотите жить и чувствовать себя.</DrawerDescription></DrawerHeader>
+        <DrawerSectionHeader title="Добавить в идеальное состояние"
+          description="Выберите тему и опишите, как вы хотите жить и чувствовать себя."
+          endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть добавление пункта"><X aria-hidden="true" /></DrawerClose>} />
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           <FieldGroup>

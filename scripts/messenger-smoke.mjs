@@ -567,6 +567,8 @@ async function checkNotifications(page, width, height) {
     });
   }, { endpoint, keys });
   let reminders = [];
+  const deletedReminderIds = [];
+  let failReminderDeletion = false;
   let bookingDecision = null;
   const notices = [{
     id: '1', kind: 'medication', scheduledAt: '2026-11-19T05:00:00Z',
@@ -620,18 +622,25 @@ async function checkNotifications(page, width, height) {
       return route.fulfill({ status: 204 });
     }
     if (pathname.includes('/reminders')) {
+      const id = pathname.split('/').at(-1);
       if (request.method() === 'DELETE') {
-        reminders = [];
+        if (failReminderDeletion) return route.fulfill({ status: 503, json: { error: 'Попробуйте ещё раз' } });
+        deletedReminderIds.push(id);
+        reminders = reminders.filter(reminder => reminder.id !== id);
         return route.fulfill({ status: 204 });
       }
       const draft = request.postDataJSON();
-      const reminder = { id: reminders[0]?.id, ...draft };
-      reminders = [reminder];
-      if (request.method() === 'POST') notices.push({
-        id: '2', kind: 'custom', title: draft.title, scheduledAt: `${draft.startOn}T15:30:00Z`,
-        localDay: draft.startOn, localTime: draft.remindAt, read: true,
-      });
-      return route.fulfill({ status: request.method() === 'POST' ? 201 : 200, json: { reminder } });
+      if (request.method() === 'POST') {
+        reminders.push(draft);
+        notices.push({
+          id: `notice-${draft.id}`, kind: 'custom', title: draft.title, scheduledAt: `${draft.startOn}T15:30:00Z`,
+          localDay: draft.startOn, localTime: draft.remindAt, read: true,
+        });
+        return route.fulfill({ status: 201, json: { reminder: draft } });
+      }
+      const reminder = { ...draft, id };
+      reminders = reminders.map(item => item.id === id ? reminder : item);
+      return route.fulfill({ json: { reminder } });
     }
     return route.fulfill({ json: { notifications: notices, preferences, reminders, delivery } });
   });
@@ -801,12 +810,48 @@ async function checkNotifications(page, width, height) {
     await page.screenshot({ path: `/tmp/rollapp-notifications-custom-light-${width}-${height}.png` });
     await page.evaluate(() => document.documentElement.classList.replace('light', 'dark'));
   }
-  await edited.click();
-  await page.getByRole('button', { name: 'Удалить напоминание', exact: true }).click();
+  const rowDelete = dialog.getByRole('button', { name: 'Удалить напоминание «Полить растения»', exact: true });
+  const [editBox, deleteBox] = await Promise.all([edited.boundingBox(), rowDelete.boundingBox()]);
+  assert.equal(deleteBox.width, 48);
+  assert.equal(deleteBox.height, 48);
+  assert.equal(deleteBox.x - editBox.x - editBox.width, 8);
+  assert(Math.abs(deleteBox.y + deleteBox.height / 2 - editBox.y - editBox.height / 2) < 1);
+  assert.equal(await rowDelete.evaluate(node => getComputedStyle(node).borderRadius), '24px');
+  assert.equal(await rowDelete.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
+  await create.click();
+  await subject.fill('Проверить почту');
+  await save.click();
+  const otherReminder = dialog.getByRole('button', { name: 'Редактировать напоминание Проверить почту', exact: true });
+  await otherReminder.waitFor();
+  const [first, second] = reminders;
+  await rowDelete.focus();
+  await rowDelete.press('Enter');
   const deletion = page.getByRole('alertdialog', { name: 'Удалить напоминание?' });
-  await deletion.getByRole('button', { name: 'Удалить напоминание', exact: true }).click();
-  await dialog.waitFor();
+  await deletion.getByText('«Полить растения» больше не будет срабатывать.', { exact: true }).waitFor();
+  await deletion.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await deletion.waitFor({ state: 'hidden' });
+  assert.equal(await rowDelete.evaluate(node => document.activeElement === node), true);
+  assert.deepEqual(deletedReminderIds, []);
+  await rowDelete.click();
+  const confirmDelete = deletion.getByRole('button', { name: 'Удалить напоминание', exact: true });
+  if (width === 390 && height === 844) {
+    failReminderDeletion = true;
+    await confirmDelete.click();
+    await deletion.getByText('Попробуйте ещё раз', { exact: true }).waitFor();
+    assert.equal(reminders.length, 2);
+    failReminderDeletion = false;
+  }
+  await confirmDelete.click();
+  await deletion.waitFor({ state: 'hidden' });
   await edited.waitFor({ state: 'detached' });
+  assert.deepEqual(deletedReminderIds, [first.id]);
+  assert.deepEqual(reminders, [second]);
+  await otherReminder.click();
+  await page.getByRole('button', { name: 'Удалить напоминание', exact: true }).click();
+  await confirmDelete.click();
+  await dialog.waitFor();
+  await otherReminder.waitFor({ state: 'detached' });
+  assert.deepEqual(deletedReminderIds, [first.id, second.id]);
   assert.equal(reminders.length, 0);
   await dialog.getByText('Нет активных напоминаний', { exact: true }).waitFor();
   await inboxTab.click();

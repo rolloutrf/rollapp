@@ -3,7 +3,7 @@ import { AddFab } from "@/components/add-fab";
 import { useId, useRef, useState } from "react";
 import { CalendarDays, Megaphone, X } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
-import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { PageActionButton } from "@/components/page-action-button";
 import { ProfileBookingCalendar } from "@/modules/profile/profile-booking-calendar.jsx";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -80,12 +80,10 @@ function AnnouncementEditor({ form, busy, error, opener, onSave, onClose, onAfte
   }}>
     <DrawerContent className="app-drawer--form rollapp-body" data-profile-announcement-editor=""
       aria-labelledby={headingId} initialFocus={headingRef} finalFocus={opener}>
-      <DrawerHeader className="flex-row items-center justify-between gap-2 px-(--layout-page-inset) md:px-6">
-        <DrawerTitle id={headingId} ref={headingRef} tabIndex={-1}>{heading}</DrawerTitle>
-        <DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть форму объявления">
+      <DrawerSectionHeader title={heading} titleId={headingId} titleRef={headingRef}
+        endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть форму объявления">
           <X aria-hidden="true" />
-        </DrawerClose>
-      </DrawerHeader>
+        </DrawerClose>} />
       <AnnouncementForm item={form.item} busy={busy} error={error} onSave={onSave} />
     </DrawerContent>
   </Drawer>;

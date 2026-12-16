@@ -4,7 +4,7 @@ import { api } from '@/modules/runtime/api.js';
 import { useUserStories } from '@/hooks/use-user-stories';
 import { Button } from '@/components/ui/button';
 import { AvatarButton } from './profile-avatar.jsx';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from '@/components/form-surface';
+import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from '@/components/form-surface';
 import '../../components/stories.css';
 
 const MAX_SECONDS = 60;
@@ -121,9 +121,10 @@ export function StoryAvatar({ user, own = false, onEditProfile, children, classN
           else if (blob) publish();
           else start();
         }}>
-        <DrawerHeader><DrawerTitle>{mode === 'view' ? `Сторис · ${user.name}` : 'Новая сторис'}</DrawerTitle>
-          <DrawerDescription>{mode === 'view' ? 'Доступна в течение 24 часов после публикации' : 'До 60 секунд · исчезнет через 24 часа · видна всем'}</DrawerDescription>
-        </DrawerHeader>
+        <DrawerSectionHeader
+          title={mode === 'view' ? `Сторис · ${user.name}` : 'Новая сторис'}
+          description={mode === 'view' ? 'Доступна в течение 24 часов после публикации' : 'До 60 секунд · исчезнет через 24 часа · видна всем'}
+        />
         <div className="story-body">
           {(error || loadError) && <p role="alert">{error || loadError}</p>}
           {mode === 'view' ? current ? <>

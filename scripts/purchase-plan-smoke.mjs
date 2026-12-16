@@ -50,6 +50,35 @@ try {
     await page.getByRole("menu").waitFor({ state: "hidden" });
 
     await open();
+    const titleStyle = await form.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.fontFamily, style.fontSize, style.lineHeight, style.fontWeight, style.textAlign];
+    });
+    assert.match(titleStyle[0], /Geist Variable/);
+    assert.deepEqual(titleStyle.slice(1), ["24px", "32px", "600", "start"]);
+    if (width >= 768) {
+      const panel = page.getByRole("dialog", { name: "Запланировать покупку", exact: true });
+      const header = panel.locator('[data-slot="drawer-header"]');
+      const layout = await header.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        const heading = node.querySelector("h2").getBoundingClientRect();
+        const close = node.querySelector('[aria-label="Закрыть"]').getBoundingClientRect();
+        return {
+          closeSize: [close.width, close.height],
+          insets: [heading.left - bounds.left, bounds.right - close.right],
+          gap: close.left - heading.right,
+          divider: getComputedStyle(node).borderBlockEndWidth,
+        };
+      });
+      assert.deepEqual(layout, { closeSize: [48, 48], insets: [16, 16], gap: 8, divider: "1px" });
+    }
+    if (height === 844 && [390, 1440].includes(width)) {
+      const dark = await form.evaluate(node => getComputedStyle(node).color);
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      assert.notEqual(await form.evaluate(node => getComputedStyle(node).color), dark);
+      await page.screenshot({ path: `/tmp/rollapp-purchase-header-light-${width}.png`, animations: "disabled" });
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+    }
     assert.equal(await save.isEnabled(), false);
     await budget.fill("3450,50");
     if (width < 768) {

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
 import { MAX_PURCHASE_VARIANTS, MAX_REPLENISHMENT_DAYS, PURCHASE_DELIVERY_COUNTRY, purchaseBudgetMinor } from "../../../shared/modules/planning/purchase-plan.js";
@@ -80,11 +80,9 @@ export function WishPurchaseNeed({ plan, wishes, onClose, onSaved }) {
 
   return <Drawer open disablePointerDismissal={busy} onOpenChange={(open) => { if (!open && !saving.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle>{plan ? "Изменить потребность" : "Новая потребность"}</DrawerTitle>
-        <DrawerDescription>Один бюджет и один пересмотр в To Do для всех вариантов.</DrawerDescription>
-      </DrawerHeader>
-      <DrawerClose render={<Button variant="ghost" type="button" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
+      <DrawerSectionHeader title={plan ? "Изменить потребность" : "Новая потребность"}
+        description="Один бюджет и один пересмотр в To Do для всех вариантов."
+        endAction={<DrawerClose render={<Button variant="outline" type="button" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
         <div className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

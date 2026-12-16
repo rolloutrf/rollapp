@@ -7,6 +7,7 @@ import { internalPageUrl, localizedPageUrl } from "../shared/modules/shell/page-
 import { PLATFORM_HOST, SPHERE_APPLICATIONS } from "../shared/modules/shell/applications.js";
 import { businessMarketplacePath } from "../shared/modules/catalog-marketplace/business-marketplace.js";
 import { sphereBusinessCatalogPath } from "../shared/modules/catalog-marketplace/business-accounts.js";
+import { IDENTITY_TABS } from "../shared/modules/shell/sphere-tabs.js";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 
 const dist = path.resolve(import.meta.dirname, "../dist");
@@ -47,6 +48,9 @@ try {
     let authenticated = true;
     let collectionState = null;
     let pendingLabResults;
+    const legacyProvider = { id: "legacy-provider", username: "legacy-provider", name: "Ранее подключённый коуч" };
+    let identityGrants = ["theses", "four-questions"].map(grantSection => ({ ...legacyProvider, grantSection }));
+    const revokedGrants = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", async route => {
       const target = new URL(route.request().url());
@@ -64,11 +68,28 @@ try {
           return route.fulfill({ contentType: "text/html", body: `<script>location.replace(${destination})</script>` });
         }
         if (pathname === "/api/auth/yandex/config") return route.fulfill({ json: { enabled: true, legacySignInEnabled: false } });
-        if (pathname === "/api/sphere-shares/context") return route.fulfill({ json: { owner: account, isOwner: true } });
+        if (pathname === "/api/sphere-shares/context") {
+          const people = target.searchParams.get("sphere") === "identity"
+            ? identityGrants.filter(grant => grant.grantSection === target.searchParams.get("section"))
+            : [];
+          return route.fulfill({ json: { owner: account, isOwner: true, people } });
+        }
         if (pathname === "/api/planning/spaces") return route.fulfill({ json: { spaces: [] } });
         if (pathname === "/api/dashboard") return route.fulfill({ json: { wishes: [], lists: [], groups: [] } });
         if (pathname === "/api/wishes/backfill-previews") return route.fulfill({ json: { updated: 0 } });
         if (collectionState) {
+          if (pathname === "/api/business-catalog/identity") {
+            return route.fulfill({ json: {
+              accounts: [{ username: "identity-coach", name: "Коуч Rollapp", offerConsent: false }],
+              grants: identityGrants,
+            } });
+          }
+          if (pathname === "/api/sphere-shares" && route.request().method() === "POST") {
+            const body = route.request().postDataJSON();
+            revokedGrants.push(body);
+            identityGrants = identityGrants.filter(grant => grant.id !== body.viewerId || grant.grantSection !== body.section);
+            return route.fulfill({ json: { granted: false } });
+          }
           if (pathname.startsWith("/api/business-catalog/") || pathname === "/api/wishlist-business/media/accounts") {
             return route.fulfill({ json: { accounts: [] } });
           }
@@ -164,9 +185,72 @@ try {
         await assertCollectionWidth(page, page.locator(selector));
       }
       collectionState = "empty";
+      const talentCoach = page.getByRole("link", { name: "Открыть сайт TalentCoach", exact: true });
+      const thesesCatalog = sphereBusinessCatalogPath("identity", "theses");
+      const brandGrid = 'ul[aria-label="Каталог брендов"]';
+      const careerLab = page.getByRole("link", { name: "Открыть сайт Лаборатория карьеры", exact: true });
+      const healthSites = [
+        { title: "DOC.FOR.DERM", href: "https://docforderm.ru/", summary: "Клиника косметологии" },
+        { title: "ЛЯГ", href: "https://lyag.ru/", summary: "Мастерские массажа" },
+      ].map(site => ({
+        ...site,
+        link: page.getByRole("link", { name: `Открыть сайт ${site.title}`, exact: true }),
+      }));
+      await openCollection("identity", thesesCatalog, brandGrid);
+      assert.equal(await careerLab.count(), 0);
+      for (const { link } of healthSites) assert.equal(await link.count(), 0);
+      assert.equal(await talentCoach.getAttribute("href"), "https://talentcoach.ru/uslugi-dlya-chastnyh-lic/");
+      assert.match(await talentCoach.innerText(), /Алексей Баранов.*CliftonStrengths/);
+      assert.equal(await page.locator(".business-catalog-card").filter({ has: talentCoach }).getByRole("button").count(), 0);
+      assert.equal(await page.locator("[data-empty-state]").count(), 0);
+      const identityCatalogLinks = page.locator(brandGrid).getByRole("link");
+      const expectedLinks = ["/identity-coach", "/legacy-provider", "https://talentcoach.ru/uslugi-dlya-chastnyh-lic/"];
+      const readCount = () => requests.filter(([, api]) => api === "/api/business-catalog/identity").length;
+      const catalogReads = readCount();
+      for (const { id: tab, label } of IDENTITY_TABS.filter(({ id }) => id !== "theses")) {
+        const select = page.getByRole("combobox", { name: "Раздел сервиса Идентичность" });
+        await select.click();
+        await page.getByRole("option", { name: label, exact: true }).click();
+        const expectedUrl = spherePageUrl(sphereBusinessCatalogPath("identity", tab), "identity");
+        await page.waitForURL(url => decodeURI(url.pathname + url.search) === decodeURI(expectedUrl));
+        await talentCoach.waitFor();
+        assert.deepEqual(await identityCatalogLinks.evaluateAll(links => links.map(link => link.getAttribute("href"))), expectedLinks);
+        assert.equal(readCount(), catalogReads, `${tab}: changing the tab must reuse the same catalog`);
+      }
+      const legacyMenu = page.getByRole("button", { name: "Ранее выданные права бренда «Ранее подключённый коуч»", exact: true });
+      await legacyMenu.click();
+      const revoke = page.getByRole("menuitem", { name: "Закрыть доступ к «Тезисы»", exact: true });
+      const revoked = page.waitForResponse(response => new URL(response.url()).pathname === "/api/sphere-shares" && response.ok());
+      await revoke.click();
+      await revoked;
+      assert.deepEqual(revokedGrants, [{ viewerId: "legacy-provider", sphere: "identity", section: "theses", granted: false }]);
+      await revoke.waitFor({ state: "hidden" });
+      await legacyMenu.click();
+      await page.getByRole("menuitem", { name: "Закрыть доступ к «4 вопроса»", exact: true }).waitFor();
+      assert.equal(await revoke.count(), 0);
+      await page.keyboard.press("Escape");
+      await openCollection("career", sphereBusinessCatalogPath("career", "about"), brandGrid);
+      assert.equal(await careerLab.getAttribute("href"), "https://careerlaboratory.ru/consult-by-all?utm_source=fromconsultalenaold");
+      assert.equal(await talentCoach.count(), 0);
+      for (const { link } of healthSites) assert.equal(await link.count(), 0);
+      await openCollection("health", sphereBusinessCatalogPath("health", "sleep"), brandGrid);
+      for (const { link, href } of healthSites) assert.equal(await link.getAttribute("href"), href);
       for (const [id, tab] of [["identity", "mission"], ["health", "lab-results"], ["career", "contacts"], ["education", "courses"]]) {
         const catalog = sphereBusinessCatalogPath(id, tab);
-        await openCollection(id, catalog);
+        if (id !== "identity") {
+          await openCollection(id, catalog, id === "education" ? undefined : brandGrid);
+          assert.equal(await talentCoach.count(), 0);
+          assert.equal(await careerLab.count(), id === "career" ? 1 : 0);
+          for (const { link, href, summary } of healthSites) {
+            assert.equal(await link.count(), id === "health" ? 1 : 0);
+            if (id === "health") {
+              assert.equal(await link.getAttribute("href"), href);
+              assert((await link.innerText()).includes(summary));
+              assert.equal(await page.locator(".business-catalog-card").filter({ has: link }).getByRole("button").count(), 0);
+            }
+          }
+          if (id === "health") assert.equal(await page.locator("[data-empty-state]").count(), 0);
+        }
         await openCollection(id, `${catalog}&view=offers`);
         const store = businessMarketplacePath(id);
         if (store) await openCollection(id, `${store}?tab=${tab}`);
@@ -198,7 +282,7 @@ try {
       await page.getByRole("link", { name: /Яндекс ID/ }).waitFor();
       assert(requests.some(([host, api]) => host === PLATFORM_HOST && api === "/api/auth/sphere-session"));
       assert.deepEqual(errors, []);
-      console.log(`PASS ${viewport.width}×${viewport.height}: sphere routes, collection widths, owner scope, Back, reload, auth handoff`);
+      console.log(`PASS ${viewport.width}×${viewport.height}: sphere routes, collection widths, external catalog link, owner scope, Back, reload, auth handoff`);
     } catch (error) {
       console.error(page.url(), requests, errors);
       throw error;

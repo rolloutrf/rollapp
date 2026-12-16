@@ -45,8 +45,7 @@ popup positioning; page action buttons keep their existing ControlBar geometry.
 - Header, close action and footer remain outside the body scroller. Footer padding
   respects the safe area; while the keyboard is open, its own 16px padding
   replaces the home-indicator inset below the keyboard. Under 420px of visible
-  height, footer actions share a row and header descriptions become visually
-  hidden (still accessible).
+  height, header descriptions become visually hidden and remain accessible.
 - The wish editor body disables native scroll anchoring, and its empty image
   placeholder can shrink on phones so focused fields remain reachable. Defer
   drawer field-reveal correction until the sheet's initial reveal and native
@@ -78,11 +77,20 @@ popup positioning; page action buttons keep their existing ControlBar geometry.
   The `/app/orders` URL opens the same drawer directly. Dismissal restores the
   store history entry when opened from the store and replaces a direct entry
   with `/app/store`. The nested return confirmation dismisses independently.
-- Profile settings sections and store orders use `DrawerSectionHeader`. It
-  shares a 24px semibold title, 16px inset and 8px gap. Drawers add a bottom divider.
-  Back sits before the title for a nested section in a desktop drawer. Close
-  sits after the title for orders. On native profile pages, Back is in the
-  shared bottom row. The header stays transparent and outside the drawer body.
+- Use `DrawerSectionHeader` for web drawer headers and form page headers.
+  The shared `DrawerTitle` uses Geist 24px/32px at weight 600 and wraps long
+  titles within the available width. Embedded detail titles use the same role.
+  A dedicated header uses a 16px inset, an 8px gap and a transparent surface
+  above the scrolling body. On desktop, Back is before the title and the
+  circular 48px Close control is after it. On native mobile form pages, Back
+  remains in the shared bottom row. The drawer header divider is enabled by
+  default. Nested profile settings use the borderless variant. Programmatic
+  title focus has no outline and control focus remains visible.
+- In «Приложение iPhone», the code field and its help text sit directly in
+  the scrollable form body. «Подтвердить iPhone» uses the form-owned
+  `DrawerFooter` on desktop and shares the fixed mobile row with Back.
+  The code submits with Enter or the footer button. The iOS screen
+  pins its confirmation action using the bottom safe area.
 - Wishlist tile settings open a bottom drawer below 768px and a right-side
   drawer at wider viewports. Dismissal returns focus to the tile's settings
   button. New-list creation uses the standard form surface.
@@ -92,9 +100,10 @@ popup positioning; page action buttons keep their existing ControlBar geometry.
 Product `DrawerFooter` composes the installed primitive with `ControlBar` and
 `app-form-actions`. Custom contact and wish footers use the same composition
 through `MobileFormFooter` on desktop. All use 48px pill buttons, 48px circular
-icon actions, 20px glyphs, 18px/28px text and an 8px gap. The primary action
-fills the remaining width. Icon controls always share its row. Only groups
-of multiple text actions without icons may wrap. Desktop
+icon actions, 20px glyphs, 18px/28px text and an 8px gap. Every footer keeps
+text and icon actions in one row. The primary action uses the filled
+`default` variant and fills the remaining width. Use short visible labels with
+full accessible names when the drawer is narrow. Desktop
 footers use the same 16px inset and separator, outside the body scroller. Footer
 containers are transparent at every viewport: no background, gradient, backdrop
 blur or painted pseudo-element. Only individual controls have opaque surfaces.

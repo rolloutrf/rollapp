@@ -85,7 +85,7 @@ export function FriendsPage({ accountId }) {
   return (
     <div className="app-page friends-page typeset typeset-rollapp">
       <div className="friends-layout not-typeset">
-        <section className="friends-directory page-stack" aria-label={config.label}>
+        <section className={section === "map" ? "friends-directory friends-directory--map page-stack" : "friends-directory page-stack"} aria-label={config.label}>
           <ToggleGroup
             className="friends-section-nav w-full flex-wrap gap-1 rounded-xl border bg-card p-1"
             aria-label="Разделы друзей"

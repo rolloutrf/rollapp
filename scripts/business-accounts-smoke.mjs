@@ -107,11 +107,11 @@ async function checkOwnerCatalog(page, width, height) {
     if (empty) {
       await page.getByText("В этом разделе пока нет бизнес-аккаунтов", { exact: true }).waitFor();
     } else {
-      const list = page.getByRole("list", { name: "Бизнес-аккаунты", exact: true });
+      const list = page.getByRole("list", { name: ["identity", "career"].includes(sphere) ? "Каталог брендов" : "Бизнес-аккаунты", exact: true });
       await list.waitFor();
       assert.equal(await page.getByText(/потребност/i).count(), 0);
       if (sphere === "wishlist") await page.getByText(/Выберите, кому открыть доступ к вашим желаниям/).waitFor();
-      assert.equal(await list.getByRole("listitem").count(), sphere === "wishlist" ? 52 : 3);
+      assert.equal(await list.getByRole("listitem").count(), { identity: 4, career: 4, wishlist: 52 }[sphere] ?? 3);
       const index = sphere === "wishlist" ? 52 : 3;
       const name = `Организация ${index}`;
       const allow = list.getByRole("button", { name: `Открыть доступ · ${name}`, exact: true });

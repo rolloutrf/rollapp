@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 import { listenSmokeServer, smokeOrigin, smokePort } from "./smoke-server.mjs";
+import { MAX_FRIEND_LOCATION_ACCURACY_METERS } from "../shared/modules/map/friend-location.js";
 
 const server = await createServer({
   cacheDir: "node_modules/.vite-friend-map-smoke",
@@ -11,7 +13,7 @@ const server = await createServer({
     name: "friend-map-fixture",
     configureServer(vite) {
       vite.middlewares.use(async (request, response, next) => {
-        if (request.url !== "/friend-map-smoke") return next();
+        if (request.url !== "/friend-map-smoke/map") return next();
         response.setHeader("Content-Type", "text/html");
         response.end(await vite.transformIndexHtml(request.url,
           '<!doctype html><html lang="ru" class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/scripts/fixtures/friend-map.jsx"></script></body></html>'));
@@ -26,7 +28,12 @@ const browser = await chromium.launch(browserLaunchOptions());
 const yandexRuntime = `
   window.__friendMapMock = { locations: [], markers: [] };
   class YMap {
-    constructor(container, options) { this.container = container; window.__friendMapMock.options = options; }
+    constructor(container, options) {
+      this.container = container;
+      this.center = options.location.center;
+      this.zoom = options.location.zoom;
+      window.__friendMapMock.options = options;
+    }
     addChild(entity) {
       if (entity.element) {
         // The real YMap projects entities into the viewport; pin mock markers to the
@@ -40,7 +47,11 @@ const yandexRuntime = `
       return entity;
     }
     removeChild(entity) { entity.element?.remove(); }
-    setLocation(location) { window.__friendMapMock.locations.push(location); }
+    setLocation(location) {
+      this.center = location.center ?? this.center;
+      this.zoom = location.zoom ?? this.zoom;
+      window.__friendMapMock.locations.push(location);
+    }
     destroy() { this.container.replaceChildren(); }
   }
   class YMapMarker { constructor(properties, element) { this.properties = properties; this.element = element; } }
@@ -121,7 +132,7 @@ try {
       resolvePatch();
       return route.fulfill({ json: { preferences } });
     });
-    await page.goto(`${origin}/friend-map-smoke`);
+    await page.goto(`${origin}/friend-map-smoke/map`);
     await page.getByRole("region", { name: "Карта друзей" }).waitFor();
     await page.waitForFunction(() => window.locationPermissionChecks > 0);
     assert.deepEqual(locations, [], "Opening a service with browser permission set to prompt must not request coordinates");
@@ -176,6 +187,98 @@ try {
 
     assert.deepEqual(errors, []);
     console.log(`PASS ${viewport.width}x${viewport.height}: friend markers, proximity settings and no permission prompt on reload`);
+    await page.close();
+  }
+
+  const screenshotDir = "/tmp/rollapp-friend-map-layout";
+  await mkdir(screenshotDir, { recursive: true });
+  for (const [width, height] of [[320, 844], [390, 844], [390, 400], [768, 844], [820, 844], [1024, 844], [1440, 844], [1920, 844]]) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    const errors = [];
+    const posts = [];
+    const hasFriend = width === 1440;
+    let snapshot = hasFriend ? { ...emptyMapPayload, friends: mapPayload.friends } : emptyMapPayload;
+    page.on("pageerror", error => errors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "denied" }) } });
+      Object.defineProperty(navigator, "geolocation", { value: {
+        getCurrentPosition() { throw new Error("The manual picker must not request browser geolocation"); },
+      } });
+    });
+    await page.route("https://api-maps.yandex.ru/v3/**", route => route.fulfill({ contentType: "application/javascript", body: yandexRuntime }));
+    await page.route("**/api/friend-map**", route => {
+      if (route.request().method() === "POST") {
+        const coordinates = route.request().postDataJSON();
+        posts.push(coordinates);
+        snapshot = { ...snapshot, selfLocation: {
+          coordinates: [coordinates.longitude, coordinates.latitude], accuracyMeters: coordinates.accuracyMeters,
+        } };
+        return route.fulfill({ json: { location: snapshot.selfLocation, nearby: [] } });
+      }
+      return route.fulfill({ json: snapshot });
+    });
+    await page.goto(`${origin}/friend-map-smoke/map`);
+    const frame = page.frameLocator('iframe[title="Друзья на Яндекс Картах"]');
+    const canvas = page.locator(".friend-map-canvas");
+    const settings = page.getByRole("region", { name: "Моя геопозиция", exact: true });
+    const openPicker = page.getByRole("button", { name: "Указать на карте", exact: true });
+    const confirm = page.getByRole("button", { name: "Показать эту точку", exact: true });
+    const cancel = page.getByRole("button", { name: "Отмена", exact: true });
+    const zoomIn = page.getByRole("button", { name: "Приблизить карту", exact: true });
+    const zoomOut = page.getByRole("button", { name: "Отдалить карту", exact: true });
+    const empty = page.getByText("На карте пока нет друзей.", { exact: true });
+    await frame.locator("#status").waitFor({ state: "hidden" });
+    if (hasFriend) await frame.locator(".rollapp-map-marker").waitFor();
+    else assert.equal(await empty.count(), 1);
+    const mapBox = await canvas.boundingBox();
+    const settingsBox = await settings.boundingBox();
+    if (width >= 1024) {
+      assert(mapBox.x + mapBox.width < settingsBox.x, "Settings belong beside the map on desktop");
+      assert(mapBox.width > 576, "The desktop map must use the wide page rail");
+    } else assert(mapBox.y + mapBox.height < settingsBox.y, "The map precedes settings on narrow screens");
+    if (height === 400 || hasFriend) await page.screenshot({ path: `${screenshotDir}/view-${width}-${height}.png` });
+
+    await openPicker.press("Enter");
+    await confirm.waitFor();
+    await settings.waitFor({ state: "hidden" });
+    await page.locator(".friends-section-nav").waitFor({ state: "hidden" });
+    await empty.waitFor({ state: "hidden" });
+    await frame.locator(".rollapp-map-marker").waitFor({ state: "hidden" });
+    assert.deepEqual(posts, []);
+    const [primary, secondary, map] = await Promise.all([confirm.boundingBox(), cancel.boundingBox(), canvas.boundingBox()]);
+    assert.equal(primary.height, 48);
+    assert.equal(primary.y, secondary.y);
+    assert(Math.abs(secondary.x - primary.x - primary.width - 8) < 1);
+    assert(primary.y >= map.y + map.height && primary.y + primary.height <= height + 1,
+      `${width}×${height}: confirmation must be visible immediately below the map`);
+    assert(await confirm.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (height === 400 || hasFriend) await page.screenshot({ path: `${screenshotDir}/picker-${width}-${height}.png` });
+
+    if (hasFriend) {
+      await zoomOut.click();
+      await zoomOut.click();
+    }
+    await confirm.click();
+    await page.getByRole("alert").filter({ hasText: "Приблизьте карту и попробуйте снова." }).waitFor();
+    assert.deepEqual(posts, [], "A low zoom must not publish a point");
+    for (let i = 0; i < (hasFriend ? 1 : 3); i++) await zoomIn.click();
+    await cancel.click();
+    assert(await openPicker.evaluate(node => node === document.activeElement));
+    assert.deepEqual(posts, [], "Cancel must not publish a point");
+    await settings.waitFor();
+    if (hasFriend) await frame.locator(".rollapp-map-marker").waitFor();
+
+    await openPicker.press("Enter");
+    await confirm.click();
+    await settings.waitFor();
+    assert.equal(posts.length, 1);
+    const [longitude, latitude] = hasFriend ? mapPayload.friends[0].coordinates : [37.6176, 55.7558];
+    assert(Math.abs(posts[0].longitude - longitude) < 1e-9);
+    assert.equal(posts[0].latitude, latitude);
+    assert.equal(posts[0].accuracyMeters, MAX_FRIEND_LOCATION_ACCURACY_METERS);
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${width}×${height}: map layout, clear picker, reachable actions, zoom guard, cancel/focus and manual confirmation`);
     await page.close();
   }
 } finally {

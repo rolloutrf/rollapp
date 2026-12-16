@@ -1541,8 +1541,6 @@ struct NativeProfileSettingsScreen: View {
                 } else if page == .spheres && account.accountType != "business" {
                     VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 16) {
-                            Text("Выберите сферы, которые хотите видеть в переключателе приложений.")
-                                .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
                             preferenceToggle("Вишлист", symbol: "gift", identifier: "wishlist", value: .constant(true))
                                 .disabled(true)
                                 .accessibilityHint("Вишлист включён всегда")

@@ -21,16 +21,25 @@ export function sphereScopeFromLocation(pathname, search, tabsBySphere = {}) {
   if (!sphere) return null;
   if (sphere === "contacts") return { sphere: "career", section: "contacts" };
   const tabs = tabsBySphere[sphere] || [];
-  const requested = new URLSearchParams(search).get("tab");
-  const section = tabs.some((tab) => tab.id === requested) ? requested : tabs[0]?.id;
-  return section && isSphereSection(sphere, section) ? { sphere, section } : null;
+  const params = new URLSearchParams(search);
+  const requested = params.get("tab");
+  const identityCatalog = /^\/app\/spheres\/identity\/business\/catalog\/?$/.test(pathname);
+  // The combined reports tab has no separate sharing scope.
+  const section = identityCatalog && requested === "identity-reports"
+    ? "gallup"
+    : tabs.some((tab) => tab.id === requested) ? requested : tabs[0]?.id;
+  if (!section || !isSphereSection(sphere, section)) return null;
+  const catalog = identityCatalog && params.get("view") !== "offers" && !params.has("owner");
+  return { sphere, section, catalog };
 }
 
 export function SphereSharingProvider({ children, currentUser, scope, search }) {
   const location = useLocation();
   const navigate = useNavigate();
   const requestedOwner = scope?.sphere === "wishlist" ? "" : new URLSearchParams(search).get("owner")?.trim().toLowerCase() || "";
-  const scopeKey = scope ? JSON.stringify([currentUser?.id, scope.sphere, scope.section, requestedOwner]) : "";
+  // The owner's catalogue only needs one access check as the selected tab changes.
+  const accessSection = scope?.catalog ? "four-questions" : scope?.section;
+  const scopeKey = scope ? JSON.stringify([currentUser?.id, scope.sphere, accessSection, requestedOwner]) : "";
   const [{ version, background }, setRevision] = useState({ version: 0, background: false });
   const [result, setResult] = useState(null);
   const state = result?.key === scopeKey ? result : null;
@@ -41,7 +50,7 @@ export function SphereSharingProvider({ children, currentUser, scope, search }) 
       return undefined;
     }
     let current = true;
-    const query = new URLSearchParams({ sphere: scope.sphere, section: scope.section });
+    const query = new URLSearchParams({ sphere: scope.sphere, section: accessSection });
     if (requestedOwner) query.set("owner", requestedOwner);
     api.get(`/sphere-shares/context?${query.toString()}`).then((context) => {
       if (current) setResult({ key: scopeKey, version, error: null, context });
@@ -49,7 +58,7 @@ export function SphereSharingProvider({ children, currentUser, scope, search }) 
       if (current) setResult({ key: scopeKey, version, error, context: null });
     });
     return () => { current = false; };
-  }, [requestedOwner, scope?.section, scope?.sphere, scopeKey, version]);
+  }, [requestedOwner, accessSection, scope?.sphere, scopeKey, version]);
 
   const ownerAddress = state?.context?.owner?.profileSlug;
   useEffect(() => {

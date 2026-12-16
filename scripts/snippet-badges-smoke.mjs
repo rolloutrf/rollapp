@@ -11,18 +11,17 @@ try{
   const page=await browser.newPage({viewport:{width,height},hasTouch:coarse,isMobile:coarse});const errors=[];
   page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/**',route=>{errors.push('Unexpected API request');return route.abort()});
   await page.goto(`${smokeOrigin(server)}/__snippet-badges${readonly?'?readonly':''}`);await page.locator('.collection-snippet__badge').first().waitFor();await page.evaluate(()=>document.fonts.ready);
-  const cards=await page.locator('.education-card').evaluateAll(cards=>cards.map(card=>{
-   const badge=card.querySelector('.collection-snippet__badge'),media=card.querySelector('.collection-snippet__media'),handle=card.querySelector('[data-card-drag-handle]');
+  const cards=await page.locator('[data-workout-card]').evaluateAll(cards=>cards.map(card=>{
+   const badge=card.querySelector('.collection-snippet__badge'),media=card.querySelector('.collection-snippet__media');
    const box=el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height}};
-   return {badge:box(badge),media:box(media),handle:handle&&getComputedStyle(handle).display!=='none'?box(handle):null,clipped:badge.scrollWidth>badge.clientWidth+1,text:badge.textContent};
+   return {badge:box(badge),media:box(media),clipped:badge.scrollWidth>badge.clientWidth+1,text:badge.textContent};
   }));
   assert.equal(cards.length,3);
-  for(const {badge,media,handle,clipped,text} of cards){
+  for(const {badge,media,clipped,text} of cards){
    assert(text.trim().length>0);assert(!clipped,`Status text is clipped: ${text}`);
    assert(badge.left>=media.left&&badge.right<=media.right&&badge.top>=media.top&&badge.bottom<=media.bottom,'Badge escapes media');
-   if(handle){assert.equal(handle.width,48);assert.equal(handle.height,48);assert(badge.top>=handle.bottom||badge.right<=handle.left||badge.left>=handle.right,'Drag handle overlaps status badge');}
   }
   if(width===390&&coarse&&!readonly)await page.screenshot({path:`/tmp/rollapp-snippet-badges-${width}x${height}.png`,fullPage:true});
-  assert.deepEqual(errors,[]);await page.close();console.log(`PASS ${width}x${height} ${coarse?'touch':'mouse'} ${readonly?'reader':'author'}: complete badge and separate 48px handle`);
+  assert.deepEqual(errors,[]);await page.close();console.log(`PASS ${width}x${height} ${coarse?'touch':'mouse'} ${readonly?'reader':'author'}: complete workout status badge`);
  }
 }finally{await browser.close();await server.close()}

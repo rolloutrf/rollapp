@@ -8,8 +8,8 @@ import { FundraiserVirtualCard } from "@/components/fundraiser-virtual-card";
 import { GroupDialogHeader } from "@/components/group-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ControlBar } from "@/components/control-bar";
-import { DrawerFooter } from "@/components/form-surface";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerTrigger } from "@/components/ui/drawer";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -28,7 +28,8 @@ function restorePending(key) {
 
 export function WishGroupHeader({ group, viewerId = "guest", shareToken = "", shareUrl, openFundraiser = false, request = api, ...props }) {
   const user = useSession()?.user;
-  if (group.space !== "products" || !isCommerceFeatureEnabled(user, "fundraisers")) {
+  const supportsFundraising = group.space === "products" || group.space === "transport";
+  if (!supportsFundraising || !isCommerceFeatureEnabled(user, "fundraisers")) {
     return <GroupDialogHeader title={group.title} {...props} />;
   }
   return <WishGroupFundraisingHeader
@@ -87,17 +88,13 @@ function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, fina
       ><Coins aria-hidden="true" /></DrawerTrigger>
     </ControlBar>
     <DrawerContent className="app-drawer--form rollapp-body">
-      <DrawerHeader className="flex-row items-center justify-between gap-2 pb-4 [[data-overlay-compact]_&]:py-1">
-        <div className="min-w-0 text-left">
-          <DrawerTitle className="text-xl font-semibold">Сбор роллов</DrawerTitle>
-          <DrawerDescription className="truncate" title={group.title}>{group.title}</DrawerDescription>
-        </div>
-        <ControlBar className="shrink-0">
+      <DrawerSectionHeader title="Сбор роллов" description={<span title={group.title}>{group.title}</span>}
+        descriptionClassName="truncate" className="[[data-overlay-compact]_&]:py-1"
+        endAction={
           <DrawerClose render={<Button type="button" variant="outline" size="icon" data-control-icon disabled={busy} />} aria-label="Закрыть сбор">
             <X aria-hidden="true" />
           </DrawerClose>
-        </ControlBar>
-      </DrawerHeader>
+        } />
       <WishGroupFundraiser
         group={group} viewerId={viewerId} shareToken={shareToken} request={request} endpoint={endpoint}
         data={data} setData={setData} loadError={loadError} refresh={refresh}

@@ -38,7 +38,7 @@ function Fixture({ params }) {
  window.snippetAudit.changeMedia = (id,src) => setOverrides(current=>({...current,[id]:src}));
  window.snippetAudit.changeSources = setSources;
  const items = Object.entries(statuses).map(([status],i)=>{
-  const image = i===0 ? '/__snippet-assets/good-a.svg' : i===1 ? '/__snippet-assets/broken.svg' : '';
+  const image = i===0 ? (kind==='conferences'?'/__snippet-assets/good-wide.svg':'/__snippet-assets/good-a.svg') : i===1 ? '/__snippet-assets/broken.svg' : '';
   return {id:`${kind}-${i}`,status,title:i===0?'Go Practive':long,name:i===0?'Название препарата':long,provider:long,coach:long,location:long,
    logoUrl:overrides[`${kind}-${i}`] ?? image,imageUrl:overrides[`${kind}-${i}`] ?? image,
    url:(kind==='courses'&&i!==1)||kind==='coaching'?'/snippet-destination':'',description:'Описание '+long+' '+long,
@@ -47,14 +47,23 @@ function Fixture({ params }) {
    medicationForm:'capsule',dosage:long,frequency:'custom',scheduleTimes:['08:00','20:00'],purpose:long,prescriber:long,instructions:'Инструкция '+long,notes:'Заметки '+long,...(i===0?{description:'',provider:'',coach:'',location:'',dosage:'',purpose:'',instructions:'',notes:''}:{})};
  });
  const orderedItems = order ? order.map(id=>items.find(item=>item.id===id)) : items;
- const drag = useCardReorder({items:orderedItems,onItemsChange:next=>setOrder(next.map(item=>item.id)),persistOrder:async ids=>call('persist',ids),getItemLabel:item=>item.title,collectionLabel:'сниппетов',disabled:readOnly||busy||kind==='medications',scopeKey:kind});
- const props = item => ({[prop]:item,lists:[],groups:[],draggable:!readOnly,moveDisabled:busy,moving:busy,
+ const supportsDrag = kind !== 'medications' && kind !== 'workouts';
+ const drag = useCardReorder({items:orderedItems,onItemsChange:next=>setOrder(next.map(item=>item.id)),persistOrder:async ids=>call('persist',ids),getItemLabel:item=>item.title,collectionLabel:'сниппетов',disabled:readOnly||busy||!supportsDrag,scopeKey:kind});
+ const props = item => kind === 'workouts' ? {
+  workout: item, deleteBusy: busy,
+  onEdit: readOnly ? undefined : () => call('open', item.id),
+  onDelete: readOnly ? undefined : () => call('delete', item.id),
+ } : ({[prop]:item,lists:[],groups:[],draggable:!readOnly,moveDisabled:busy,moving:busy,
   onEdit:()=>call('open',item.id),onMove:drag.moveByOffset,onCreateList:()=>call('create-list',item.id),onCreateGroup:()=>call('create-group',item.id),onDelete:()=>call('delete',item.id),onMoveToList:()=>call('move',item.id),onMoveToGroup:()=>call('move',item.id)});
  return <MemoryRouter><SphereSharingContext.Provider value={{readOnly}}>
   <div className="app-layout app-layout--dark"><main className="app-main"><div className="app-page wishes-page rollapp-body">
    <ul className="snippet-grid list-none p-0" data-snippet-grid ref={drag.listRef}>
-    {orderedItems.map(item=><li className={`education-card is-draggable min-w-0 rounded-xl ${drag.draggedId===item.id?"is-dragging":""}`} onPointerDown={event=>drag.beginPointerDrag(event,item.id)} data-sortable-card-id={item.id} key={item.id} data-audit-card={item.id} data-status={item.status}>
-     {!readOnly && kind!=='medications' && <CardDragHandle title={item.title} disabled={busy} />}
+    {orderedItems.map(item=><li
+     className={supportsDrag ? `education-card is-draggable min-w-0 rounded-xl ${drag.draggedId===item.id?"is-dragging":""}` : "min-w-0"}
+     onPointerDown={supportsDrag ? event=>drag.beginPointerDrag(event,item.id) : undefined}
+     data-sortable-card-id={supportsDrag ? item.id : undefined}
+     key={item.id} data-audit-card={item.id} data-status={item.status}>
+     {!readOnly && supportsDrag && <CardDragHandle title={item.title} disabled={busy} />}
      <Card {...props(item)} />
     </li>)}
    </ul>

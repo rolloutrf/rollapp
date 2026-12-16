@@ -116,13 +116,6 @@
   color: var(--muted-foreground);
 }
 
-.fb-graph__drawer-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
 .fb-graph__drawer-avatar {
   flex-shrink: 0;
   display: inline-flex;
@@ -145,14 +138,6 @@
   border-radius: 999px;
   object-fit: cover;
   background: color-mix(in oklch, var(--foreground) 8%, transparent);
-}
-
-.fb-graph__drawer-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .fb-graph__drawer-facts {

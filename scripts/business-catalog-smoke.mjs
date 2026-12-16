@@ -31,7 +31,7 @@ try {
     const sphere = width >= 768 && ![1024, 1440].includes(width);
     const name = sphere ? "Студия" : "Витрина студии";
     await page.goto(`${origin}?${sphere ? "sphere" : "wishlist"}${width === 320 || width === 1920 ? "&light" : ""}`);
-    const grid = page.getByRole("list", { name: "Бизнес-аккаунты" });
+    const grid = page.getByRole("list", { name: sphere ? "Каталог брендов" : "Бизнес-аккаунты", exact: true });
     const cards = grid.getByRole("listitem");
     const card = cards.first();
     const profile = card.getByRole("link", { name: `Открыть профиль ${name} (@example-studio)`, exact: true });
@@ -39,8 +39,13 @@ try {
     const block = card.getByRole("button", { name: `Закрыть доступ · ${name}`, exact: true });
     await profile.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.equal(await cards.count(), 4);
-    assert.equal(await cards.last().getByRole("button").count(), 0);
+    assert.equal(await cards.count(), sphere ? 5 : 4);
+    assert.equal(await cards.nth(3).getByRole("button").count(), 0);
+    if (sphere) {
+      const website = cards.last().getByRole("link", { name: "Открыть сайт Лаборатория карьеры", exact: true });
+      assert.equal(await website.getAttribute("href"), "https://careerlaboratory.ru/consult-by-all?utm_source=fromconsultalenaold");
+      assert.equal(await cards.last().getByRole("button").count(), 0);
+    }
     assert.equal(await profile.getAttribute("href"), sphere ? "/example-studio" : "/example-studio/products");
     const columns = await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
     assert.equal(columns, width < 768 ? 1 : width <= 1080 ? 3 : 4);

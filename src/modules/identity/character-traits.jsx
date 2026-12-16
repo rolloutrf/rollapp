@@ -6,7 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,12 +84,10 @@ function CharacterTraitDetails({ trait, readOnly, onClose, onSave }) {
   };
   return <Drawer open onOpenChange={changeOpen}>
     <DrawerContent className="rollapp-body app-drawer--form" aria-busy={busy}>
-      <DrawerClose render={<Button className="absolute top-2 right-2 z-10" variant="ghost" size="icon" type="button" disabled={busy} />} aria-label="Закрыть детали черты"><X aria-hidden="true" /></DrawerClose>
       <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-        <DrawerHeader className="pr-16 text-left!">
-          <DrawerTitle>Детали черты</DrawerTitle>
-          <DrawerDescription>Название черты и то, как она проявляется в вашей жизни.</DrawerDescription>
-        </DrawerHeader>
+        <DrawerSectionHeader title="Детали черты"
+          description="Название черты и то, как она проявляется в вашей жизни."
+          endAction={<DrawerClose render={<Button variant="outline" size="icon" type="button" disabled={busy} />} aria-label="Закрыть детали черты"><X aria-hidden="true" /></DrawerClose>} />
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {error && <Alert variant="destructive"><AlertTitle>Не удалось сохранить черту</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           <Field><FieldLabel htmlFor={`${fieldId}-label`}>Черта</FieldLabel><Input id={`${fieldId}-label`} maxLength={120} value={label} onChange={(event) => setLabel(event.target.value)} readOnly={readOnly} disabled={busy} required /></Field>
@@ -215,7 +213,7 @@ export function CharacterTraits() {
       }}>
         <DrawerContent className="rollapp-body app-drawer--form">
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={addCustom}>
-            <DrawerHeader><DrawerTitle>Добавить черту характера</DrawerTitle><DrawerDescription>Добавьте свою формулировку.</DrawerDescription></DrawerHeader>
+            <DrawerSectionHeader title="Добавить черту характера" description="Добавьте свою формулировку." />
             <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
               <Input aria-label="Название" value={customTrait} onChange={event => setCustomTrait(event.target.value)} disabled={editingDisabled} required maxLength={120} />
 

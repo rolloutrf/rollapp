@@ -19,11 +19,15 @@ const sharedBy = { id: "creator", name: "Автор желания", username: "
 const wishTitle = "Длинное название желания для проверки меню";
 const marketplaceTitle = "Осветитель Ulanzi L024 40W RGB / Светодиодный осветитель / Видеосвет для съемки контента";
 
-if (new URLSearchParams(location.search).has("marketplaceSearch")) {
+const marketplaceParams = new URLSearchParams(location.search);
+if (marketplaceParams.has("marketplaceSearch")) {
   const originalFetch = window.fetch.bind(window);
   const offer = { id: "offer", marketplaceId: "yandex-market", marketplace: "Яндекс Маркет", title: "Осветитель Ulanzi L024 40W RGB", url: "https://market.yandex.ru/card/ulanzi-l024/123", price: null, exact: true };
   window.fetch = (url, options) => {
     if (url === "/api/wishes/fixture/marketplace-offers") {
+      if (marketplaceParams.has("marketplaceDirect")) {
+        return Promise.resolve(Response.json({ aiConfigured: false, snapshot: { offers: [offer] } }));
+      }
       return new Promise(resolve => {
         window.finishMarketplaceRead = () => resolve(Response.json({ aiConfigured: true, snapshot: null }));
       });

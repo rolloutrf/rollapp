@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { ControlBar } from "@/components/control-bar";
-import { Drawer, DrawerBack, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerBack, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { PageActionButton } from "@/components/page-action-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -126,11 +126,8 @@ export function WishDemandSeller({ items, onClose }) {
 
   return <Drawer open disablePointerDismissal={busy} onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle>Спрос и партии</DrawerTitle>
-        <DrawerDescription>{WISH_DEMAND_CITY} · выдача товара · оплата в роллах</DrawerDescription>
-      </DrawerHeader>
-      <div className="absolute top-2 right-2 z-10"><DrawerBack disabled={busy} /></div>
+      <DrawerSectionHeader title="Спрос и партии" description={`${WISH_DEMAND_CITY} · выдача товара · оплата в роллах`}
+        startAction={<DrawerBack disabled={busy} />} />
       <div className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
         {loading && <p role="status">Загружаем сводку и партии…</p>}
         {error && <Alert variant="destructive"><AlertDescription>Не удалось загрузить сводку и партии.</AlertDescription>

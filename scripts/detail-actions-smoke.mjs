@@ -295,6 +295,17 @@ try {
       assert.equal(await offer.count(), 1, "An unsuccessful retry preserves the last usable result");
       await checkOwnerRow(page, "Обновить");
       console.log(`PASS ${width}x${height}: marketplace streaming, visible result after AI timeout, delayed read and retry`);
+      if (width >= 768) {
+        await page.goto(`${origin}/__detail-actions?kind=product&marketplaceSearch=1&marketplaceDirect=1&drawer=1`);
+        await page.getByRole("link", { name: "Открыть карточку" }).click();
+        await page.waitForFunction(() => document.querySelector('[data-slot="drawer-popup"]')?.getAnimations().every(animation => animation.playState !== "running"));
+        for (const dark of [false, true]) {
+          await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+          await checkOwnerRow(page, "Обновить из магазинов");
+          if (width === 1440) await page.screenshot({ path: `/tmp/rollapp-wish-store-refresh-${dark ? "dark" : "light"}.png` });
+        }
+        console.log(`PASS ${width}x${height}: direct store refresh in both themes`);
+      }
       assert.deepEqual(errors, []); await page.close();
     }
   }

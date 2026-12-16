@@ -25,24 +25,31 @@ export function DrawerContent({ children, className, finalFocus, initialFocus, .
   return <section {...domProps} className={cn("mobile-form-page__surface", className)}>{children}</section>;
 }
 export function DrawerHeader({ className, ...props }) {
-  return useContext(FormMode) ? <header className={cn("mobile-form-page__header flex flex-col gap-1 p-4", className)} {...props} /> : <Sheet.DrawerHeader className={className} {...props} />;
+  return useContext(FormMode)
+    ? <header className={cn("mobile-form-page__header flex min-w-0 flex-col gap-1 p-4 text-start", className)} {...props} />
+    : <Sheet.DrawerHeader className={cn("min-w-0 gap-1 text-start md:gap-1", className)} {...props} />;
 }
-export function DrawerTitle({ className, ...props }) {
-  return useContext(FormMode) ? <h1 className={cn("text-2xl font-semibold", className)} {...props} /> : <Sheet.DrawerTitle className={className} {...props} />;
+export function DrawerTitle({ as, className, ...props }) {
+  const nativePage = useContext(FormMode);
+  const Title = as ?? (nativePage ? "h1" : Sheet.DrawerTitle);
+  return <Title className={cn("min-w-0 wrap-anywhere text-start font-heading text-2xl font-semibold text-foreground outline-none", className)} {...props} />;
 }
-export function DrawerSectionHeader({ title, titleId, titleRef, description, startAction, endAction, borderless = false }) {
-  const heading = <DrawerTitle id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="min-w-0 flex-1 wrap-anywhere text-left text-2xl font-semibold">{title}</DrawerTitle>;
-  return <ControlBar as={DrawerHeader} className="app-drawer-section-header" data-borderless={borderless || undefined}>
+export function DrawerSectionHeader({ title, titleId, titleRef, description, descriptionId, descriptionClassName, startAction, endAction, borderless = false, className }) {
+  const heading = <DrawerTitle id={titleId} ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="flex-1">{title}</DrawerTitle>;
+  return <ControlBar as={DrawerHeader}
+    className={cn("app-drawer-section-header flex-row items-center gap-(--layout-inline-gap) p-(--layout-item-gap) md:gap-(--layout-inline-gap)", className)}
+    data-borderless={borderless || undefined}>
     {startAction}
     {description ? <div className="grid min-w-0 flex-1 gap-1 text-left">
       {heading}
-      <DrawerDescription className="wrap-anywhere">{description}</DrawerDescription>
+      <DrawerDescription id={descriptionId} className={descriptionClassName}>{description}</DrawerDescription>
     </div> : heading}
     {endAction}
   </ControlBar>;
 }
 export function DrawerDescription({ className, ...props }) {
-  return useContext(FormMode) ? <p className={cn("text-muted-foreground", className)} {...props} /> : <Sheet.DrawerDescription className={className} {...props} />;
+  const Description = useContext(FormMode) ? "p" : Sheet.DrawerDescription;
+  return <Description className={cn("wrap-anywhere text-start text-sm text-muted-foreground", className)} {...props} />;
 }
 export function DrawerBody({ children, className }) {
   const nativePage = useContext(FormMode);

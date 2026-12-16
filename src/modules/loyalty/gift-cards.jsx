@@ -6,7 +6,7 @@ import { api } from "@/modules/runtime/api.js";
 import { useOperationRecovery } from "../payments/use-operation-recovery.js";
 import { PageActionButton } from "@/components/page-action-button";
 import { Card } from "@/components/ui/card";
-import { Drawer, DrawerBack, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerSectionHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerBack, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -350,10 +350,8 @@ export function GiftCardManager({ business, user, initialCardId = "", returnFocu
     <DrawerContent className="rollapp-body app-drawer--form" finalFocus={recoveryOnly ? false : returnFocusRef && returnFocusTarget}>
       {returnFocusRef ? <DrawerSectionHeader title={title} description={description} startAction={stepBack && !mobile ? (
         <Button type="button" variant="outline" size="icon" data-control-icon aria-label="Назад" onClick={stepBack}><ArrowLeft aria-hidden="true" /></Button>
-      ) : <DrawerBack disabled={busy} />} /> : <>
-        <DrawerClose render={<Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 size-12" disabled={busy} />} aria-label="Закрыть подарочную карту"><X aria-hidden="true" /></DrawerClose>
-        <DrawerHeader className="pr-16"><DrawerTitle>{title}</DrawerTitle><DrawerDescription className="text-xs break-words">{description}</DrawerDescription></DrawerHeader>
-      </>}
+      ) : <DrawerBack disabled={busy} />} /> : <DrawerSectionHeader title={title} description={description}
+        endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть подарочную карту"><X aria-hidden="true" /></DrawerClose>} />}
       <div ref={bodyRef} className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-4 break-words">
         {sentGift ? <GiftSendResult gift={sentGift} titleRef={resultTitle} /> : <>
         {!profileCard && !recoveryOnly && <div className="gift-certificate-rail">

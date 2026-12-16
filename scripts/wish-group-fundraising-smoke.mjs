@@ -34,8 +34,8 @@ try {
       await drawer.waitFor();
       assert.equal(await drawer.getAttribute("data-swipe-direction"), width < 768 ? "down" : "right");
     };
-    const open = async mode => {
-      await page.goto(`${smokeOrigin(server)}/__fundraising?mode=${mode}`);
+    const open = async (mode, space = "products") => {
+      await page.goto(`${smokeOrigin(server)}/__fundraising?${new URLSearchParams({ mode, space })}`);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForFunction(() => window.fundraisingReads?.length > 0);
       assert.equal(await drawer.count(), 0);
@@ -181,15 +181,15 @@ try {
     for (const action of [mainAction, cancelAction]) {
       assert.equal(action.height, 48, `${width}: drawer action height`);
       assert.equal(action.radius, "24px");
-      assert.deepEqual(action.padding, ["24px", "24px"]);
+      assert.deepEqual(action.padding, ["16px", "16px"]);
       assert.equal(action.opacity, "1");
       assert.equal(action.clipped, false);
     }
-    if (width >= 768) {
-      assert(Math.abs(mainAction.width - cancelAction.width) < 1, `${width}: tablet actions must have the same width`);
-      assert.equal(mainAction.y, cancelAction.y);
-      assert(Math.abs(cancelAction.x - mainAction.x - mainAction.width - 8) < 1);
-    }
+    assert.equal(mainAction.y, cancelAction.y);
+    assert(Math.abs(cancelAction.x - mainAction.x - mainAction.width - 8) < 1);
+    const footerWidth = await footer.evaluate(node => node.clientWidth);
+    assert(Math.abs(mainAction.width + cancelAction.width + 8 + 32 - footerWidth) < 1,
+      `${width}: the primary action must fill the remaining footer width`);
     await cancel.click();
     await drawer.waitFor({ state: "detached" });
     await openDrawer();
@@ -395,15 +395,26 @@ try {
     await drawer.waitFor({ state: "detached" });
     await group.getByRole("button", { name: "Закрыть группу", exact: true }).click();
     await group.waitFor({ state: "detached" });
-    await page.goto(`${smokeOrigin(server)}/__fundraising?mode=non-product`);
+    await page.goto(`${smokeOrigin(server)}/__fundraising?space=places`);
     await page.evaluate(() => document.fonts.ready);
     await group.waitFor();
-    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), [], "A non-product group must not request fundraiser data");
-    assert.equal(await trigger.count(), 0, "A non-product group must not expose fundraiser actions");
-    assert.equal(await summary.count(), 0, "A non-product group must retain its ordinary count");
+    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), [], "A place group must not request fundraiser data");
+    assert.equal(await trigger.count(), 0, "A place group must not expose fundraiser actions");
+    assert.equal(await summary.count(), 0, "A place group must retain its ordinary count");
     await group.getByText("6 желаний", { exact: true }).waitFor();
+    await open("empty", "transport");
+    await summary.filter({ hasText: /^Собрано 0 роллов$/ }).waitFor();
+    await drawer.getByLabel("Цель сбора, роллы", { exact: true }).fill("2500");
+    await publish.click();
+    await drawer.getByRole("progressbar").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.fundraisingCalls), [
+      { path: "/wish-groups/fundraising-empty/fundraiser", input: { target: 2500 } },
+    ]);
+    await open("guest", "transport");
+    await summary.filter({ hasText: /^Собрано 250 роллов$/ }).waitFor();
+    await footer.getByRole("link", { name: "Войти", exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log(`PASS fundraising ${width}: focus, scroll, settings, Finance accounts, funded card, purchases, contributions and access`);
+    console.log(`PASS fundraising ${width}: focus, scroll, settings, Finance accounts, funded card, purchases, contributions, access and Transport`);
     await page.close();
   }
 } finally { await browser.close(); await server.close(); }

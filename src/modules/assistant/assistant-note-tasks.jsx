@@ -9,7 +9,7 @@ import { localDateKey } from '../../../shared/modules/planning/planning.js';
 import { api } from '../runtime/api.js';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { PlanningDatePicker } from '../planning/planning-date-picker.jsx';
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '../../components/form-surface';
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from '../../components/form-surface';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Field, FieldLabel } from '../../components/ui/field';
@@ -141,14 +141,11 @@ export function AssistantNoteTasks({ value, review, onUpdate, onAfterClose }) {
 
   return <Drawer open={open} onOpenChange={close} onAfterClose={onAfterClose}>
     <DrawerContent className="rollapp-body app-drawer--form" aria-labelledby={`${id}-heading`} initialFocus={heading}>
-      <DrawerClose render={<Button variant="outline" size="icon" className="absolute top-2 right-2 z-10" disabled={Boolean(busy)} />} aria-label="Закрыть разбор заметки"><X aria-hidden="true" /></DrawerClose>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={apply}>
-        <DrawerHeader className="pr-16 text-left!">
-          <DrawerTitle id={`${id}-heading`} tabIndex={-1} ref={heading}>Задачи из заметки</DrawerTitle>
-          <DrawerDescription className="flex min-w-0 items-start gap-2 break-words">
-            <FileText className="mt-1 size-5 shrink-0" aria-hidden="true" /><span className="min-w-0">{onSource ? value.title : <Link className="underline underline-offset-4" to={planningNotePath(value.noteId)}>{value.title}</Link>} → Основной To Do-лист</span>
-          </DrawerDescription>
-        </DrawerHeader>
+        <DrawerSectionHeader title="Задачи из заметки" titleId={`${id}-heading`} titleRef={heading}
+          descriptionClassName="flex min-w-0 items-start gap-2"
+          description={<><FileText className="mt-1 size-5 shrink-0" aria-hidden="true" /><span className="min-w-0">{onSource ? value.title : <Link className="underline underline-offset-4" to={planningNotePath(value.noteId)}>{value.title}</Link>} → Основной To Do-лист</span></>}
+          endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={Boolean(busy)} />} aria-label="Закрыть разбор заметки"><X aria-hidden="true" /></DrawerClose>} />
         <div className="app-drawer-body assistant-note-tasks">
           {saved ? <p role="status">Сохранено задач: {saved}.</p> : <>
             {value.truncated && <p className="text-muted-foreground">Ассистент обработал начало длинной заметки.</p>}

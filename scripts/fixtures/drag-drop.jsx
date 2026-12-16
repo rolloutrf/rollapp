@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { WishesPage, ProfileEditorProvider, SessionContext, ToastContext, PublicWishGrid } from '../../src/App.jsx?drag-drop-test-export';
 import { api } from '../../src/modules/runtime/api.js';
@@ -9,6 +9,8 @@ import { CardDragHandle } from '../../src/components/card-drag-handle';
 import { WorkoutCard } from '../../src/modules/health/workouts.jsx?collection-badges-export';
 import { useCardReorder } from '../../src/hooks/use-card-reorder';
 import { PlanningCalendar } from '../../src/modules/calendar/planning-calendar.jsx';
+import { CollectionNavigationProvider } from '../../src/modules/categories/collection-navigation.jsx';
+import { PublicProfile } from '../../src/modules/wishlist/public-wishlist.jsx';
 import '../../src/styles.css';
 import '../../src/index.css';
 import '../../src/modules/planning/planning-space.css';
@@ -25,12 +27,16 @@ const fixtureGroups = () => params.has('pair')
   ? [['w0', 'w3', 'w11'], ['w1', 'w2'], ['w5', 'w9'], ['w6', 'w10'], ['w7', 'w8']].map((wishIds, index) => ({ id: `g${index}`, title: `Группа ${index + 1}`, listId: 'general', space: fixtureSpace(), wishIds }))
   : params.has('groups') ? [{ id: 'g0', title: 'Группа', listId: 'general', space: fixtureSpace(), wishIds: params.has('interleaved') ? ['w2', 'w8'] : ['w2', 'w3'] }] : [];
 const generalList = { id: 'general', title: 'Мои желания', description: 'Всё, чему я буду рад' };
-const tileLists = Array.from({ length: 16 }, (_, i) => ({ id: `list${i}`, title: `Список ${i + 1}`, space: 'media', privacy: 'public' }));
-const listsForMode = () => mode === 'list-tiles' ? [generalList, ...tileLists] : [generalList];
+const owner = { id: 'owner', username: 'owner', name: 'Владелец', moodLevel: 4 };
+const listsForMode = () => mode === 'list-tiles' ? [
+  generalList,
+  ...Array.from({ length: 16 }, (_, i) => ({ id: `list${i}`, title: `Список ${i + 1}`, space: fixtureSpace(), privacy: 'public' })),
+] : [generalList];
 const dashboard = { wishes: fixtureWishes(), lists: listsForMode(), groups: fixtureGroups() };
 // Presentation boundary only. The runner rejects every network API request.
 api.get = async path => {
   if (path === '/dashboard') return structuredClone(dashboard);
+  if (path === '/profile/owner') return { ...structuredClone(dashboard), profile: owner, isOwner: params.get('profile') === 'owner' };
   if (path === '/gift-suggestions') return { items: [] };
   if (/^\/wish-groups\/[^/]+\/fundraiser$/.test(path)) return { fundraiser: null, isOwner: true, signedIn: true, balance: 0 };
   throw new Error(`Unexpected read: ${path}`);
@@ -71,9 +77,8 @@ function CollectionBadges() {
   return <div className="app-page"><ul className="grid list-none grid-cols-2 gap-x-3 gap-y-7 lg:grid-cols-4">
     {[false, true].flatMap(readOnly => ['planned', 'completed', 'skipped'].map(status => {
       const workout = { id: `${readOnly}-${status}`, title: 'Тренировка в бассейне', workoutType: 'swimming', status, workoutOn: '2026-10-24', durationMinutes: 30 };
-      return <li key={workout.id} className="education-card min-w-0" data-sortable-card-id={workout.id} data-snippet-badge-case={status}>
-        {!readOnly && <CardDragHandle title={workout.title} />}
-        <WorkoutCard workout={workout} lists={[]} draggable={!readOnly} onEdit={() => {}} onMove={() => {}} onCreateList={() => {}} onDelete={() => {}} onMoveToList={() => {}} />
+      return <li key={workout.id} className="min-w-0" data-snippet-badge-case={status}>
+        <WorkoutCard workout={workout} onEdit={readOnly ? undefined : () => {}} onDelete={readOnly ? undefined : () => {}} />
       </li>;
     }))}
   </ul></div>;
@@ -89,7 +94,27 @@ function Calendar() {
 }
 const root = createRoot(document.getElementById('root'));
 let generation = 0;
-function render() { root.render(<MemoryRouter key={generation} initialEntries={[mode === 'calendar' ? '/?date=2026-10-19&view=day' : `/app/wishes?tab=${fixtureSpace()}`]}><SessionContext.Provider value={{ user: { id: 'owner', username: 'owner', moodLevel: 4 } }}><ToastContext.Provider value={message => window.dragTest.errors.push(message)}><div className="app-layout app-layout--dark"><main className="app-main app-main--wishes">{mode === 'badges' ? <CollectionBadges /> : mode === 'public' ? <PublicCollection /> : mode === 'collection' ? <Collection /> : mode === 'calendar' ? <Calendar /> : <ProfileEditorProvider><WishesPage version={0} onAdd={() => {}} /></ProfileEditorProvider>}</main></div><Toaster /></ToastContext.Provider></SessionContext.Provider></MemoryRouter>); }
+function render() {
+  const profile = params.get('profile');
+  const user = profile === 'guest' ? null : owner;
+  const path = profile ? `/owner/${fixtureSpace()}`
+    : mode === 'calendar' ? '/?date=2026-10-19&view=day' : `/app/wishes?tab=${fixtureSpace()}`;
+  root.render(<MemoryRouter key={generation} initialEntries={[path]}>
+    <SessionContext.Provider value={{ user }}>
+      <ToastContext.Provider value={message => window.dragTest.errors.push(message)}>
+        {profile ? <ProfileEditorProvider><CollectionNavigationProvider>
+          <Routes><Route path="/:username/:space" element={<PublicProfile />} /></Routes>
+        </CollectionNavigationProvider></ProfileEditorProvider>
+          : <div className="app-layout app-layout--dark"><main className="app-main app-main--wishes">
+            {mode === 'badges' ? <CollectionBadges /> : mode === 'public' ? <PublicCollection />
+              : mode === 'collection' ? <Collection /> : mode === 'calendar' ? <Calendar />
+                : <ProfileEditorProvider><WishesPage version={0} onAdd={() => {}} /></ProfileEditorProvider>}
+          </main></div>}
+        <Toaster />
+      </ToastContext.Provider>
+    </SessionContext.Provider>
+  </MemoryRouter>);
+}
 window.dragTest.remount = () => { generation++; flushSync(render); };
 window.dragTest.reset = (query = location.search) => {
   history.replaceState(null, '', `/__drag-drop${query}`);

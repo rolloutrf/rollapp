@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { WishListNavigation } from "@/modules/categories/wish-list-navigation.jsx";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { IdentityGeneratedDocuments, IdentityReportEmpty, IdentityReportStatus, useIdentityReport } from "@/modules/identity/identity-report-manager.jsx";
 
@@ -63,12 +63,10 @@ export function IdentityTestForm({ test, reportUpload, open, onOpenChange, onSav
   }
   return <><Drawer open={open} onOpenChange={value => !working && onOpenChange(value)} onAfterClose={applyResult}>
     <DrawerContent className="rollapp-body app-drawer--form" finalFocus={finalFocus}>
-      <DrawerClose render={<Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2" disabled={working} />} aria-label="Закрыть настройки теста"><X /></DrawerClose>
       <FormBody className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={builtInSettings ? undefined : submit}>
-        <DrawerHeader className="pr-16">
-          <DrawerTitle>{builtInSettings ? `Результаты ${reportUpload.label}` : test ? "Изменить тест" : "Добавить тест"}</DrawerTitle>
-          <DrawerDescription>{builtInSettings ? `Загрузите PDF с результатами ${reportUpload.label}.` : test ? "Измените название теста или загрузите PDF с результатами." : "Укажите название. PDF можно загрузить через кнопку «⋯» на плитке теста."}</DrawerDescription>
-        </DrawerHeader>
+        <DrawerSectionHeader title={builtInSettings ? `Результаты ${reportUpload.label}` : test ? "Изменить тест" : "Добавить тест"}
+          description={builtInSettings ? `Загрузите PDF с результатами ${reportUpload.label}.` : test ? "Измените название теста или загрузите PDF с результатами." : "Укажите название. PDF можно загрузить через кнопку «⋯» на плитке теста."}
+          endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={working} />} aria-label="Закрыть настройки теста"><X /></DrawerClose>} />
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {error && <Alert variant="destructive"><AlertTitle>{test ? "Не удалось изменить тест" : "Не удалось сохранить тест"}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {!builtInSettings && <Field><FieldLabel htmlFor={id}>Название теста</FieldLabel><Input id={id} required disabled={working} maxLength={80} placeholder="Например, Big Five или MBTI" value={title} onChange={event => setTitle(event.target.value)} /></Field>}

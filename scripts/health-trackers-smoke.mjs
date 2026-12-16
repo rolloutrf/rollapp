@@ -84,6 +84,7 @@ async function checkWorkoutJournal(width, height, dark) {
  const earlier = { id: "swim", title: "Тренировка в бассейне", workoutOn: "2026-11-05", workoutType: "swimming", startTime: "08:00", status: "completed", listId: "pool" };
  const workouts = [earlier, { id: "run", title: "Вечерняя пробежка", workoutOn: earlier.workoutOn, startTime: "18:00", status: "planned", listId: "pool" }];
  const requests = [];
+ const edits = [];
  await page.route("**/api/**", async route => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
@@ -97,17 +98,24 @@ async function checkWorkoutJournal(width, height, dark) {
    workouts.push(workout);
    return route.fulfill({ status: 201, json: { workout } });
   }
+  if (path === "/api/health/workouts/swim" && method === "PATCH") {
+   const draft = request.postDataJSON();
+   edits.push(draft);
+   Object.assign(earlier, draft);
+   return route.fulfill({ json: { workout: earlier } });
+  }
   errors.push(`Unexpected request: ${method} ${path}`);
   return route.abort();
  });
  try {
   const path = `${smokeOrigin(server)}/app/spheres/health?tab=sport`;
-  await page.goto(path);
+  await page.goto(`${path}&sportView=lists`);
   const article = page.getByRole("article", { name: "Спорт", exact: true });
   const empty = article.getByRole("button", { name: "Записать тренировку: 2026-11-06", exact: true });
   const active = article.locator('[data-list-tile][aria-pressed="true"]');
   const rail = article.locator(".daily-todo__ribbon");
   await empty.waitFor();
+  assert.equal(await article.getByRole("tablist").count(), 0);
   await page.evaluate(() => document.fonts.ready);
   await assertGeometry(page, `sport ${width}×${height}`);
   if (mobile) {
@@ -145,6 +153,7 @@ async function checkWorkoutJournal(width, height, dark) {
   await title.fill("Черновик");
   assert.equal(await page.getByRole("heading", { name: "Записать тренировку" }).count(), 1);
   assert.equal(await page.getByRole("button", { name: /^Дата:/ }).count(), 0);
+  assert.equal(await page.getByRole("combobox", { name: "Список", exact: true }).count(), 0);
   const formGeometry = await title.evaluate(node => {
    const form = node.form;
    const actions = form.querySelector("[data-slot='drawer-footer'], [data-native-form-actions]");
@@ -177,23 +186,70 @@ async function checkWorkoutJournal(width, height, dark) {
   await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
   await article.getByRole("button", { name: "Открыть тренировку «Тренировка в бассейне»", exact: true }).click();
   assert.equal(await title.inputValue(), "Тренировка в бассейне");
-  if (mobile) await page.getByRole("button", { name: "Назад", exact: true }).click();
-  else await page.getByRole("button", { name: "Закрыть форму тренировки", exact: true }).click();
+  await page.getByRole("button", { name: /^Дата:/ }).waitFor();
+  assert.equal(await page.getByRole("combobox", { name: "Список", exact: true }).count(), 0);
+  await title.fill("Утренняя тренировка в бассейне");
+  await page.getByRole("button", { name: "Сохранить изменения", exact: true }).click();
   await title.waitFor({ state: "hidden" });
   await waitForTrackerReturn(page);
-  await article.getByRole("tab", { name: "Списки", exact: true }).click();
-  await article.getByText("Мой список", { exact: true }).click();
-  await article.getByRole("button", { name: /Открыть и переместить тренировку.*Тренировка в бассейне/ }).waitFor();
-  await article.getByRole("tab", { name: "По дням", exact: true }).click();
-  await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
+  await article.getByRole("heading", { name: "Утренняя тренировка в бассейне", exact: true }).waitFor();
+  assert.deepEqual(edits.map(({ listId, workoutOn }) => ({ listId, workoutOn })), [{ listId: "pool", workoutOn: "2026-11-05" }]);
+  await article.getByRole("button", { name: "Действия: Утренняя тренировка в бассейне", exact: true }).click();
+  const menu = page.getByRole("menu");
+  const remove = menu.getByRole("menuitem", { name: "Удалить", exact: true });
+  await remove.waitFor();
+  assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), ["Удалить"]);
+  await remove.click();
+  const confirmation = page.getByRole("alertdialog");
+  await confirmation.getByRole("button", { name: "Отмена", exact: true }).click();
+  await confirmation.waitFor({ state: "hidden" });
   await page.goto(`${path}&readonly&date=2026-11-05`);
   await article.getByRole("heading", { name: "Йога вечером" }).waitFor();
   assert.equal(await article.getByRole("button", { name: /^(Записать|Открыть) тренировку/ }).count(), 0);
+  assert.equal(await article.getByRole("button", { name: /^Действия:/ }).count(), 0);
   assert.equal(await article.locator("[data-card-drag-trigger]").count(), 0);
   if (mobile) assert.equal(await article.getByRole("group", { name: "День тренировки", exact: true }).getByRole("button").count(), 3);
   assert.deepEqual(errors, []);
-  console.log(`PASS sport ${width}×${height} ${dark ? "dark" : "light"}: day selection, draft, retry, reload, lists and read-only`);
+  console.log(`PASS sport ${width}×${height} ${dark ? "dark" : "light"}: day selection, legacy URL, draft, edit, retry, reload and read-only`);
  } finally { await context.close(); }
+}
+
+async function checkSleepQualitySelect(page, width, height) {
+ const trigger = page.getByRole("combobox", { name: "Качество сна", exact: true });
+ const popup = page.locator('[data-slot="select-content"][data-open]');
+ for (const dark of [true, false]) {
+  await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+  await trigger.click();
+  await popup.getByRole("option", { name: "Хорошо", exact: true }).waitFor();
+  const geometry = await popup.evaluate(async element => {
+   await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
+   const box = element.getBoundingClientRect();
+   const field = document.querySelector('[data-slot="select-trigger"][aria-expanded="true"]');
+   const fieldBox = field.getBoundingClientRect();
+   const labelStart = field.querySelector('[data-slot="select-value"]').getBoundingClientRect().left;
+   const chevronEnd = field.querySelector("svg").getBoundingClientRect().right;
+   const check = element.querySelector('[aria-selected="true"] svg').getBoundingClientRect();
+   const rows = [...element.querySelectorAll('[role="option"]')].map(row => {
+    const bounds = row.getBoundingClientRect();
+    return { inset: bounds.left - box.left, height: bounds.height, labelStart: row.firstElementChild.getBoundingClientRect().left };
+   });
+   return { rows, labelStart, chevronEnd, checkEnd: check.right, checkWidth: check.width,
+    widthDiff: box.width - fieldBox.width, visible: box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && box.bottom <= innerHeight + 1 };
+  });
+  assert.equal(geometry.rows.length, 5);
+  assert(geometry.rows.every(row => Math.abs(row.inset - 5) < 1 && Math.abs(row.labelStart - geometry.labelStart) < 1 && row.height === 48),
+   `Sleep select options must match the field inset: ${JSON.stringify(geometry)}`);
+  assert.equal(geometry.checkWidth, 20);
+  assert(Math.abs(geometry.checkEnd - geometry.chevronEnd) < 1, `Check and chevron must share the same trailing inset: ${JSON.stringify(geometry)}`);
+  assert(Math.abs(geometry.widthDiff) < 1 && geometry.visible, `Sleep select must match the field and stay inside the viewport: ${JSON.stringify(geometry)}`);
+  if ([390, 1440].includes(width)) {
+   await page.screenshot({ path: `${output}/sleep-quality-${width}x${height}-${dark ? "dark" : "light"}.png` });
+  }
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  assert.equal((await trigger.locator('[data-slot="select-value"]').textContent()).trim(), "Хорошо");
+ }
+ await page.evaluate(() => document.documentElement.classList.add("dark"));
 }
 
 async function checkSleepCalendar(page, article, width, height) {
@@ -243,6 +299,7 @@ async function checkSleepCalendar(page, article, width, height) {
  await article.getByRole('button', { name: 'Открыть запись сна: 14:00 — 14:45', exact: true }).click();
  assert.equal(await notes.inputValue(), 'Дневной сон');
  assert.equal(await page.getByRole('button', { name: /^Дата пробуждения:/ }).count(), 0);
+ await checkSleepQualitySelect(page, width, height);
  await notes.fill('Обновлённый сон');
  await save.click();
  await page.getByText('Проверка ошибки: черновик сохранён', { exact: true }).waitFor();

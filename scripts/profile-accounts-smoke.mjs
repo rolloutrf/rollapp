@@ -128,6 +128,17 @@ async function checkAccountRows(page, width) {
   const rows = accounts.getByRole("listitem");
   const current = rows.first();
   const saved = rows.last();
+  const avatars = rows.locator('[data-slot="avatar"]');
+  const avatarGeometry = () => avatars.evaluateAll(nodes => nodes.map(node => {
+    const { width, height, top } = node.getBoundingClientRect();
+    const row = node.closest("li").getBoundingClientRect();
+    return { width, height, centered: Math.abs(top + height / 2 - (row.top + row.height / 2)) <= 1 };
+  }));
+  const expectedGeometry = Array.from({ length: 2 }, () => ({ width: 48, height: 48, centered: true }));
+  assert.deepEqual(await avatarGeometry(), expectedGeometry);
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  assert.deepEqual(await avatarGeometry(), expectedGeometry);
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
   const remove = saved.getByRole("button", { name: `Убрать @${business.username} с этого устройства` });
   const background = (locator) => locator.evaluate(async node => {
     getComputedStyle(node).backgroundColor;
@@ -152,8 +163,11 @@ async function checkAccountRows(page, width) {
   }));
   if (width < 768) return;
   const heading = page.getByRole("heading", { name: "Аккаунты", exact: true });
-  assert.equal(await heading.evaluate(node =>
-    getComputedStyle(node.closest('[data-slot="drawer-header"]')).borderBlockEndWidth), "0px");
+  assert.deepEqual(await heading.evaluate(node => ({
+    divider: getComputedStyle(node.closest('[data-slot="drawer-header"]')).borderBlockEndWidth,
+    focused: document.activeElement === node,
+    outline: getComputedStyle(node).outlineStyle,
+  })), { divider: "0px", focused: true, outline: "none" });
 
   const resting = await background(saved);
   const activeResting = await background(current);
@@ -220,7 +234,7 @@ try {
       if (process.env.ROLLAPP_ACCOUNT_SCREENSHOTS && ((width === 390 && height === 844) || width === 1440)) {
         await page.screenshot({ path: `${process.env.ROLLAPP_ACCOUNT_SCREENSHOTS}/rollapp-accounts-${width}.png` });
       }
-      console.log(`PASS ${width}x${height}: account list, current marker, long account names, borderless rows, trash, fixed footer and return path`);
+      console.log(`PASS ${width}x${height}: 48px avatars, current marker, long account names, borderless rows, trash, fixed footer and return path`);
     } finally {
       await context.close();
     }

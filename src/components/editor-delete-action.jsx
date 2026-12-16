@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-export function EditorDeleteAction({ description, disabled, label, onBusyChange, onDelete, onDeleted, title }) {
+export function EditorDeleteAction({ description, disabled, label, onBusyChange, onDelete, onDeleted, title, triggerLabel = label }) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
@@ -37,7 +37,7 @@ export function EditorDeleteAction({ description, disabled, label, onBusyChange,
 
   return (
     <AlertDialog open={open} onOpenChange={changeOpen}>
-      <AlertDialogTrigger data-slot="button" render={<Button data-control-icon size="icon" variant="destructive" type="button" aria-label={label} title={label} disabled={disabled || deleting} />}>
+      <AlertDialogTrigger data-slot="button" render={<Button data-control-icon size="icon" variant="destructive" type="button" aria-label={triggerLabel} title={label} disabled={disabled || deleting} />}>
         <Trash2 aria-hidden="true" />
       </AlertDialogTrigger>
       <AlertDialogContent className="rollapp-body">

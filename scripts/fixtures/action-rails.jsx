@@ -13,7 +13,6 @@ import { WishListNavigation } from '@/modules/categories/wish-list-navigation.js
 import { InlineDocument } from '@/modules/rich-documents/inline-document.jsx';
 import { MobileFormPages } from '@/components/mobile-form-pages';
 import { SphereSharingContext } from '@/modules/access/sphere-sharing.jsx';
-import { Workouts } from '@/modules/health/workouts.jsx';
 import { Courses } from '@/modules/education/courses.jsx';
 import { Conferences } from '@/modules/education/conferences.jsx';
 import { CoachingSessions } from '@/modules/education/coaching-sessions.jsx';
@@ -63,7 +62,7 @@ if (identitySelections[variant]) {
 }
 
 const collections = {
-  sport: [Workouts, 'workouts'], courses: [Courses, 'courses'], conferences: [Conferences, 'conferences'],
+  courses: [Courses, 'courses'], conferences: [Conferences, 'conferences'],
   coaching: [CoachingSessions, 'sessions'], medications: [Medications, 'medications'], performance: [PerformanceReview, 'cycles'],
 };
 

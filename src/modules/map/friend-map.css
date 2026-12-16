@@ -1,16 +1,45 @@
 .friend-map-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: var(--layout-page-gap);
   min-width: 0;
 }
 
+.friend-map-stage,
+.friend-map-sidebar {
+  display: grid;
+  min-width: 0;
+  gap: var(--layout-item-gap);
+}
+
+@media (min-width: 1024px) {
+  .friend-map-page {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.friend-map-page:has(> [data-map-picking]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:is(
+  .friend-map-page:has(> [data-map-picking]) > .friend-map-sidebar,
+  .friends-directory--map:has([data-map-picking]) > .friends-section-nav
+) {
+  display: none;
+}
+
+.friend-map-stage[data-map-picking] {
+  width: min(100%, var(--layout-document-width));
+  margin-inline: auto;
+  scroll-margin-block-start: calc(var(--app-chrome-overlay-height) + var(--layout-inline-gap));
+  gap: var(--layout-inline-gap);
+}
+
 .friend-map-settings {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  background: var(--card);
+  gap: var(--layout-inline-gap);
 }
 
 .friend-map-setting {
@@ -18,7 +47,12 @@
   min-height: var(--layout-control-size);
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--layout-item-gap);
+  padding-block: var(--layout-inline-gap);
+}
+
+.friend-map-setting + .friend-map-setting {
+  border-block-start: 1px solid var(--border);
 }
 
 .friend-map-setting__copy {
@@ -29,12 +63,34 @@
 
 .friend-map-canvas {
   position: relative;
-  min-height: 26rem;
-  height: min(66vh, 46rem);
+  height: clamp(16rem, 60dvh, 42rem);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 1.25rem;
   background: var(--muted);
+}
+
+.friend-map-stage[data-map-picking] .friend-map-canvas {
+  /* Leave room for the instructions, actions and an inline error on short screens. */
+  height: clamp(8rem, calc(var(--app-visual-height, 100dvh) - var(--app-chrome-overlay-height) - 11rem), 42rem);
+}
+
+.friend-map-zoom {
+  position: absolute;
+  display: flex;
+  inset-block-start: var(--layout-inline-gap);
+  inset-inline-end: var(--layout-inline-gap);
+  flex-direction: column;
+  gap: var(--layout-inline-gap);
+}
+
+.friend-map-picker-actions {
+  display: flex;
+  gap: var(--layout-inline-gap);
+}
+
+.friend-map-picker-actions > button {
+  padding-inline: var(--layout-item-gap);
 }
 
 .friend-map-canvas iframe {
@@ -46,8 +102,8 @@
 
 .friend-map-items {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--layout-inline-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -70,8 +126,6 @@
 
 @media (max-width: 640px) {
   .friend-map-canvas {
-    min-height: 22rem;
-    height: 58vh;
     border-radius: 1rem;
   }
 }

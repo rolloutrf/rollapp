@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Moon, X } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
-import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -75,9 +75,10 @@ function EntryForm({ tracker, entry, date, onClose, onSave, canEdit }) {
   const select = (key, label, options) => <Field><FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel><Select value={String(draft[key])} onValueChange={value => update(key, value)}><SelectTrigger id={`${id}-${key}`} className="w-full"><SelectValue>{options[draft[key]]}</SelectValue></SelectTrigger><SelectContent className="not-typeset rollapp-body" alignItemWithTrigger={false}>{Object.entries(options).map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent></Select></Field>;
   return <Drawer open onOpenChange={open => { if (!open && !saving.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerClose render={<Button className="absolute top-2 right-2 z-10" variant="ghost" size="icon" disabled={busy} />} aria-label="Закрыть запись"><X /></DrawerClose>
       <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-        <DrawerHeader className="pr-16"><DrawerTitle>{entry?.id ? "Редактировать запись" : sleep ? "Записать сон" : "Добавить приём пищи"}</DrawerTitle><DrawerDescription>{sleep ? "Дата относится к дню пробуждения. Время засыпания позже подъёма означает сон через полночь." : "Запланируйте приём пищи или отметьте, что уже съели. Калории и БЖУ необязательны."}</DrawerDescription></DrawerHeader>
+        <DrawerSectionHeader title={entry?.id ? "Редактировать запись" : sleep ? "Записать сон" : "Добавить приём пищи"}
+          description={sleep ? "Дата относится к дню пробуждения. Время засыпания позже подъёма означает сон через полночь." : "Запланируйте приём пищи или отметьте, что уже съели. Калории и БЖУ необязательны."}
+          endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть запись"><X /></DrawerClose>} />
         <fieldset disabled={busy || !canEdit} className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {error && <Alert variant="destructive"><AlertTitle>Не удалось сохранить</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {sleep ? <p className="text-muted-foreground">{formatDate(draft.date)}</p> : <Field><FieldLabel htmlFor={`${id}-date`}>Дата</FieldLabel><PlanningDatePicker id={`${id}-date`} value={draft.date} onChange={value => update("date", value)} label="Дата приёма пищи" className="w-full justify-between" /></Field>}

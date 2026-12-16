@@ -13,7 +13,7 @@ import { loadRelatedContacts, loadRelatedItems, RELATED_KINDS, relatedKindLabel 
 import { ControlBar } from "@/components/control-bar";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -202,10 +202,8 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
     <Drawer open onOpenChange={(open) => { if (!open && !busy) { if (relatedOpen) cancelRelated(); else onClose(); } }} swipeDirection={mobile ? "down" : "right"}>
       <DrawerContent className="rollapp-body app-drawer--form">
         {relatedOpen ? <section className="planning-related__screen" aria-label="Выбор связанных объектов">
-          <DrawerHeader className="planning-related__screen-header flex-row! items-center! pr-16 text-left!">
-            <ControlBar><Button data-control-icon variant="ghost" type="button" className="planning-related__back" onClick={cancelRelated} aria-label="Назад к задаче"><ArrowLeft size={20} aria-hidden="true" /></Button></ControlBar>
-            <div><DrawerTitle>Связанные объекты</DrawerTitle><DrawerDescription>Выберите объекты для этой задачи</DrawerDescription></div>
-          </DrawerHeader>
+          <DrawerSectionHeader title="Связанные объекты" description="Выберите объекты для этой задачи"
+            startAction={<Button data-control-icon variant="outline" type="button" onClick={cancelRelated} aria-label="Назад к задаче"><ArrowLeft aria-hidden="true" /></Button>} />
           <div id={`${id}-related-picker`} className="planning-related__screen-body">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             <div className="planning-related__search"><Search size={18} aria-hidden="true" /><Input id={`${id}-related-search`} aria-label="Поиск по объектам" placeholder="Найти объект" value={relatedSearch} onChange={(event) => setRelatedSearch(event.target.value)} /></div>
@@ -215,12 +213,10 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
           </div>
           <DrawerFooter className="planning-related__screen-footer"><Button type="button" onClick={finishRelated}>Готово{form.relatedItems?.length ? ` · ${form.relatedItems.length}` : ""}</Button></DrawerFooter>
         </section> : <>
-        <DrawerClose render={<Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label={subscriptions ? "Закрыть подписку" : birthdays ? "Закрыть день рождения" : "Закрыть задачу"}><X aria-hidden="true" /></DrawerClose>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{editorTitle}</DrawerTitle>
-            <DrawerDescription>{subscriptions ? "Укажите сервис, ссылку, дату следующего списания и период оплаты." : birthdays ? "Выберите человека из контактов или введите имя вручную. День рождения будет повторяться каждый год." : task.id && task.recurrence ? "Изменения применяются ко всей серии событий." : "Добавьте дату, чтобы задача появилась в календаре."}</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader title={editorTitle}
+            description={subscriptions ? "Укажите сервис, ссылку, дату следующего списания и период оплаты." : birthdays ? "Выберите человека из контактов или введите имя вручную. День рождения будет повторяться каждый год." : task.id && task.recurrence ? "Изменения применяются ко всей серии событий." : "Добавьте дату, чтобы задача появилась в календаре."}
+            endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={busy} />} aria-label={subscriptions ? "Закрыть подписку" : birthdays ? "Закрыть день рождения" : "Закрыть задачу"}><X aria-hidden="true" /></DrawerClose>} />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             <FieldGroup>

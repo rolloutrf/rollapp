@@ -121,7 +121,9 @@
       font-weight: 600;
       letter-spacing: -0.025em;
       margin-block-end: 0;
-      text-wrap: balance;
+      /* Keep authored breaks and let pretty wrapping avoid one-word tails. */
+      white-space: pre-wrap;
+      text-wrap: pretty;
     }
 
     &:where(h1) {

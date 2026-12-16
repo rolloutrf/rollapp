@@ -7,7 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/modules/auth/session.jsx";
@@ -118,7 +118,7 @@ export function PlanningSpaceCreator({ kind, onClose, onCreate }) {
           catch (cause) { setSaveError(cause.message); }
           finally { setBusy(false); }
         }}>
-          <DrawerHeader><DrawerTitle>{heading}</DrawerTitle><DrawerDescription>{description}</DrawerDescription></DrawerHeader>
+          <DrawerSectionHeader title={heading} description={description} />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             <Field><FieldLabel htmlFor={inputId}>Название</FieldLabel><Input id={inputId} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`Например, ${example}`} required maxLength={100} disabled={busy} /></Field>
             {saveError && <p role="alert" className="text-destructive">{saveError}</p>}

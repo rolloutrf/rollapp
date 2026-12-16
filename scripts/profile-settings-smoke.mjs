@@ -102,6 +102,13 @@ async function checkCommerceSettings() {
       await commerceForm.waitFor();
     };
     await openCommerce();
+    const sections = page.getByRole("form", { name: "Разделы", exact: true });
+    for (const introduction of [
+      "Выберите сферы, которые хотите видеть в переключателе приложений.",
+      "По умолчанию эти функции выключены. Включите те, которыми хотите пользоваться.",
+    ]) {
+      assert.equal(await sections.getByText(introduction, { exact: true }).count(), 0);
+    }
     if (width === 768) assert.equal(await page.getByRole("switch", { name: "Вишлист", exact: true }).count(), 0);
     else {
       const enabled = page.getByRole("switch", { checked: true });
@@ -180,6 +187,121 @@ async function checkCommerceSettings() {
   }
   await page.close();
   assert.deepEqual(errors, []);
+}
+
+async function checkDeviceApproval(page, width, height) {
+  const mobile = width < 768;
+  await page.getByRole("button", { name: "Приложение iPhone", exact: true }).press("Enter");
+  const heading = page.getByRole("heading", { name: "Приложение iPhone", exact: true });
+  await heading.waitFor();
+  assert.deepEqual(await heading.evaluate(node => ({
+    divider: getComputedStyle(node.closest(".app-drawer-section-header")).borderBlockEndWidth,
+    outline: getComputedStyle(node).outlineStyle,
+  })), { divider: "0px", outline: "none" });
+  if (!mobile) assert(await heading.evaluate(node => document.activeElement === node));
+
+  const code = page.getByRole("textbox", { name: "Код с iPhone" });
+  const submit = page.getByRole("button", { name: "Подтвердить iPhone", exact: true });
+  await code.waitFor();
+  assert(await submit.isDisabled());
+  await code.fill("abcd efgh jkmn");
+  assert.equal(await code.inputValue(), "ABCD-EFGH-JKMN");
+  const geometry = () => submit.evaluate(node => {
+    const footer = node.closest("[data-control-bar]");
+    const scroller = node.form?.querySelector('[data-slot="scroll-area-viewport"]');
+    const rect = node.getBoundingClientRect();
+    const back = footer?.querySelector('[aria-label="Назад"]')?.getBoundingClientRect();
+    return {
+      x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, height: rect.height,
+      radius: getComputedStyle(node).borderRadius,
+      labelFits: node.scrollWidth <= node.clientWidth + 1,
+      position: footer && getComputedStyle(footer).position,
+      formFooter: footer?.closest("form") === node.form && Boolean(node.form),
+      card: Boolean(node.form?.querySelector('[data-slot="card"]')),
+      desktopScroller: Boolean(scroller),
+      scrollerContainsFooter: scroller?.contains(footer) ?? false,
+      back: back && { y: back.y, right: back.right },
+      viewportBottom: visualViewport.offsetTop + visualViewport.height,
+    };
+  });
+  const initial = await geometry();
+  assert(initial.formFooter && !initial.card && !initial.scrollerContainsFooter);
+  assert.equal(initial.desktopScroller, !mobile);
+  assert.deepEqual([initial.height, initial.radius], [48, "24px"]);
+  assert(initial.labelFits && initial.x >= 0 && initial.right <= width && initial.bottom <= height);
+  if (mobile) {
+    assert.equal(initial.position, "fixed");
+    assert.equal(initial.y, initial.back.y);
+    assert(Math.abs(initial.x - initial.back.right - 8) < 1);
+  } else assert.equal(initial.back, undefined);
+
+  if (height === 400) {
+    const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.setViewportSize({ width, height: 280 });
+    await frame();
+    const short = await geometry();
+    const scroll = top => code.evaluate((input, top) => {
+      const owner = input.closest('[data-slot="scroll-area-viewport"]') || document.scrollingElement;
+      owner.scrollTo({ top, behavior: "instant" });
+      return owner.scrollTop;
+    }, top);
+    assert(await scroll(10_000) > 0, "The pairing fields must be reachable in a short window");
+    assert.deepEqual(await geometry(), short, "The pairing footer must stay fixed while the fields scroll");
+    const input = await code.boundingBox();
+    assert(input.y >= 0 && input.y + input.height <= short.y + 1, "The code must scroll above the footer");
+    await scroll(0);
+    assert.deepEqual(await geometry(), short);
+    await page.setViewportSize({ width, height });
+    await frame();
+    if (mobile) {
+      await code.focus();
+      await page.evaluate(() => {
+        Object.defineProperties(visualViewport, {
+          height: { configurable: true, value: 280 },
+          offsetTop: { configurable: true, value: 40 },
+        });
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await page.waitForFunction(() => document.documentElement.hasAttribute("data-overlay-keyboard"));
+      await code.evaluate(input => input.scrollIntoView({ block: "center", behavior: "instant" }));
+      await frame();
+      const keyboard = await geometry();
+      const keyboardInput = await code.boundingBox();
+      assert(keyboard.y >= 40 && keyboard.bottom <= keyboard.viewportBottom + 1);
+      assert.equal(keyboard.y, keyboard.back.y);
+      assert(keyboardInput.y >= 39 && keyboardInput.y + keyboardInput.height <= keyboard.y + 1,
+        "The focused code field must scroll above the footer with the keyboard open");
+      await page.evaluate(() => {
+        delete visualViewport.height;
+        delete visualViewport.offsetTop;
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await page.waitForFunction(() => !document.documentElement.hasAttribute("data-overlay-keyboard"));
+      await frame();
+    }
+    await page.screenshot({ path: `/tmp/rollapp-device-approval-${width}x${height}.png` });
+  }
+
+  if (mobile) await code.press("Enter");
+  else await submit.click();
+  await page.getByText("iPhone подтверждён. Приложение завершит вход автоматически.", { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.nativePhoneApprovals), [{ code: "ABCD-EFGH-JKMN" }]);
+  assert.equal(await code.inputValue(), "");
+  await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы профиля" }).waitFor();
+}
+
+async function checkDeviceApprovalLayouts() {
+  for (const [width, height] of viewports) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/api/**", route => { errors.push("Unexpected API request"); return route.abort(); });
+    await page.goto(`${origin}/__profile-settings`);
+    await checkDeviceApproval(page, width, height);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(`PASS device approval ${width}×${height}: flat form, fixed footer, scroll, keyboard and submission`);
+  }
 }
 
 async function checkProfileSettings() {
@@ -395,7 +517,7 @@ async function checkProfileSettings() {
       const title = getComputedStyle(node);
       const header = getComputedStyle(node.parentElement);
       return [title.fontSize, title.fontWeight, header.paddingInlineStart, header.borderBottomWidth, header.backgroundColor];
-    }), ["24px", "600", "16px", mobile ? "0px" : "1px", "rgba(0, 0, 0, 0)"]);
+    }), ["24px", "600", "16px", "0px", "rgba(0, 0, 0, 0)"]);
     if (!mobile) assert((await back.boundingBox()).x < (await cardHeading.boundingBox()).x);
     if (width === 390 || width === 1440) await page.screenshot({ path: `/tmp/rollapp-profile-card-header-${width}x${height}.png` });
     await back.click();
@@ -1245,19 +1367,7 @@ async function checkProfileSettings() {
     await menu.waitFor();
     await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Заявки из Telegram");
 
-    await button("Приложение iPhone").click();
-    const pairingCode = page.getByRole("textbox", { name: "Код с iPhone" });
-    const approvePhone = button("Подтвердить iPhone");
-    await pairingCode.waitFor();
-    assert.equal(await approvePhone.isDisabled(), true);
-    await pairingCode.fill("abcd efgh jkmn");
-    assert.equal(await pairingCode.inputValue(), "ABCD-EFGH-JKMN");
-    await approvePhone.click();
-    await page.getByText("iPhone подтверждён. Приложение завершит вход автоматически.", { exact: true }).waitFor();
-    assert.deepEqual(await page.evaluate(() => window.nativePhoneApprovals), [{ code: "ABCD-EFGH-JKMN" }]);
-    assert.equal(await pairingCode.inputValue(), "");
-    await back.click();
-    await menu.waitFor();
+    await checkDeviceApproval(page, width, height);
 
     const result = mobile ? "permission" : "complete";
     await page.clock.install();
@@ -1286,7 +1396,11 @@ async function checkProfileSettings() {
 }
 
 try {
-  await checkStorefrontAvatar();
-  await checkCommerceSettings();
-  if (!process.argv.includes("--commerce-only")) await checkProfileSettings();
+  if (process.argv.includes("--pairing-only")) {
+    await checkDeviceApprovalLayouts();
+  } else {
+    await checkStorefrontAvatar();
+    await checkCommerceSettings();
+    if (!process.argv.includes("--commerce-only")) await checkProfileSettings();
+  }
 } finally { await browser.close(); await server.close(); }

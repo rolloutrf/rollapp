@@ -9,7 +9,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 
 function CalendarConnection({ spaceId, transport, onClose, onUpdate }) {
   const isMobile = useIsMobile();
@@ -39,8 +39,9 @@ function CalendarConnection({ spaceId, transport, onClose, onUpdate }) {
   };
   return <><Drawer open onOpenChange={open => { if (!open && !saving.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form" data-calendar-sync>
-      <DrawerClose render={<Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть синхронизацию"><X aria-hidden="true" /></DrawerClose>
-      <DrawerHeader className="pr-16 text-left!"><DrawerTitle>Календарь устройства</DrawerTitle><DrawerDescription>События Apple Calendar в Rollapp.</DrawerDescription></DrawerHeader>
+      <DrawerSectionHeader title="Календарь устройства"
+        description="События Apple Calendar в Rollapp."
+        endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть синхронизацию"><X aria-hidden="true" /></DrawerClose>} />
       <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         <p>Приложение Rollapp Calendar читает выбранные календари на устройстве и обновляет их события здесь. Изменяйте события в Apple Calendar.</p>
         <p className="text-muted-foreground">Передаются названия, описания, места, даты и время выбранных событий. Доступ можно отключить ниже.</p>

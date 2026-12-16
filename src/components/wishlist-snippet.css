@@ -148,25 +148,18 @@
   }
 
   .wish-card--telegram-channel {
-    --contact-card-accent: #2aabee;
     min-height: 268px;
     border-color: color-mix(in oklch, var(--foreground) 9%, transparent);
-    background-image: radial-gradient(circle at 12% 2%, color-mix(in oklch, var(--contact-card-accent) 13%, transparent), transparent 42%);
-    transition: border-color .16s ease, transform .16s ease;
+    transition: transform .16s ease;
   }
 
   .wish-card--telegram-channel:hover {
-    border-color: color-mix(in oklch, var(--contact-card-accent) 48%, transparent);
     transform: translateY(-2px);
   }
 
   .wish-card--contact .wish-card__open:focus-visible {
     outline-color: var(--ring);
     outline-offset: -3px;
-  }
-
-  .wish-card--telegram-channel .wish-card__open:focus-visible {
-    outline-color: color-mix(in oklch, var(--contact-card-accent) 70%, var(--ring));
   }
 
   .wish-card__contact {
@@ -224,17 +217,17 @@
     color: var(--muted-foreground);
   }
 
-  .wish-card--telegram-channel .wish-card__contact-avatar { background: color-mix(in oklch, var(--contact-card-accent) 18%, var(--muted)); }
-  .wish-card--telegram-channel .wish-card__contact-avatar-placeholder { color: color-mix(in oklch, var(--contact-card-accent) 72%, var(--foreground)); }
-
   .wish-card__contact-avatar-placeholder svg { width: 24px; height: 24px; }
 
   .collection-snippet--contact .wish-card__contact-avatar > img {
     position: absolute;
-    inset: 5px;
-    width: calc(100% - 10px);
-    height: calc(100% - 10px);
+    inset: 0;
+    margin: auto;
+    /* Fit the logo's square inside the circle, including its corners. */
+    width: 70%;
+    height: 70%;
     object-fit: contain;
+    object-position: center;
   }
 
   .collection-snippet--contact .wish-card__contact-avatar .collection-snippet__placeholder {

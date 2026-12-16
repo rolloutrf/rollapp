@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageActionButton } from "@/components/page-action-button";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter,
 } from "@/components/form-surface";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -164,17 +164,16 @@ export function MarkdownEditorDrawer({
       <DrawerContent
         className="rollapp-body app-drawer--document"
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={busy} />}
-          aria-label={`Закрыть редактирование раздела «${label}»`}
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>Редактировать «{label}»</DrawerTitle>
-            <DrawerDescription>Измените текст, заголовки, списки и ссылки раздела.</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader title={<>Редактировать «{label}»</>}
+            description="Измените текст, заголовки, списки и ссылки раздела."
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={busy} />}
+              aria-label={`Закрыть редактирование раздела «${label}»`}
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
               <Alert variant="destructive">
@@ -256,17 +255,16 @@ function LifeStrategyPeriodCreator({ onOpenChange, onSave, open }) {
   return (
     <Drawer open={open} showSwipeHandle swipeDirection={isMobile ? "down" : "right"} onOpenChange={changeOpen}>
       <DrawerContent className="rollapp-body app-drawer--document">
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving} />}
-          aria-label="Закрыть создание периода"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>Создать период</DrawerTitle>
-            <DrawerDescription>Добавьте новый возрастной этап жизненной стратегии.</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader title="Создать период"
+            description="Добавьте новый возрастной этап жизненной стратегии."
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving} />}
+              aria-label="Закрыть создание периода"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
               <Alert variant="destructive">
