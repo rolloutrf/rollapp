@@ -104,6 +104,7 @@ export function WishlistSnippet({
         </div>
         <footer className="wish-card__contact-footer">
           {contact.url ? <Button
+            data-content-control=""
             nativeButton={false}
             role="link"
             variant="outline"
@@ -112,7 +113,7 @@ export function WishlistSnippet({
             onClick={(event) => event.stopPropagation()}
           >
             {contact.actionLabel}
-          </Button> : <Button variant="outline" className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2" disabled>
+          </Button> : <Button data-content-control="" variant="outline" className="wish-card__contact-link h-auto min-h-12 w-full rounded-full whitespace-normal px-2" disabled>
             {contact.missingActionLabel}
           </Button>}
         </footer>

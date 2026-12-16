@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isTelegramAvatarCdnUrl,
+  isTelegramChannelAvatarUrl,
   isTelegramChannelUrl,
+  telegramChannelAvatarPath,
+  telegramChannelAvatarUrl,
   telegramChannelHandle,
   telegramChannelUrl,
 } from "./telegram-channel.js";
@@ -37,5 +41,32 @@ test("rejects Telegram actions, private invites, posts and lookalike hosts", () 
     assert.equal(telegramChannelHandle(value), "", value);
     assert.equal(isTelegramChannelUrl(value), false, value);
     assert.equal(telegramChannelUrl(value), "", value);
+  }
+});
+
+test("builds case-insensitive avatar addresses from validated channel handles", () => {
+  assert.equal(telegramChannelAvatarPath("DevSpotting"), "/api/media/telegram-avatar/devspotting");
+  assert.equal(telegramChannelAvatarUrl("DevSpotting"), "https://t.me/i/userpic/320/devspotting.jpg");
+  for (const value of ["share", "channel/42", "foo?@bar", "t.me", "", undefined]) {
+    assert.equal(telegramChannelAvatarPath(value), "");
+    assert.equal(telegramChannelAvatarUrl(value), "");
+  }
+});
+
+test("distinguishes Telegram-managed photos from custom images and unsafe CDN redirects", () => {
+  assert(isTelegramChannelAvatarUrl("https://t.me/i/userpic/320/DevSpotting.jpg"));
+  assert(isTelegramAvatarCdnUrl("https://cdn4.telesco.pe/file/avatar.jpg"));
+  assert(isTelegramAvatarCdnUrl("https://cdn1.cdn-telegram.org/file/avatar.jpg"));
+  for (const value of [
+    "https://site.example/file/avatar.jpg",
+    "https://cdn4.telesco.pe.evil.example/file/avatar.jpg",
+    "https://cdn4.telesco.pe/other/path",
+    "http://cdn4.telesco.pe/file/avatar.jpg",
+    "https://cdn4.telesco.pe:8443/file/avatar.jpg",
+    "https://user@cdn4.telesco.pe/file/avatar.jpg",
+    "/api/media/custom-upload",
+  ]) {
+    assert.equal(isTelegramAvatarCdnUrl(value), false, value);
+    assert.equal(isTelegramChannelAvatarUrl(value), false, value);
   }
 });

@@ -783,18 +783,17 @@ struct WishCard: View {
         let description = [metadata, address, status?.title, people].compactMap { $0 }.joined(separator: ", ")
         Group {
             if category == .media, let channel = NativeWishMediaLink.telegramChannel(wish.url) {
-                let accent = Color(red: 42.0 / 255, green: 171.0 / 255, blue: 238.0 / 255)
                 RollappContactSnippet(title: wish.title,
                     description: wish.description?.nonempty ?? "Описание канала пока не добавлено",
-                    width: width, accent: accent, status: status?.title, badgeSymbol: status?.symbol,
+                    width: width, accent: .clear, status: status?.title, badgeSymbol: status?.symbol,
                     reservesDragRow: dragSource != nil, dimmed: wish.isCompleted,
                     accessibleName: accessibleName, accessibleDetails: description,
                     dragSource: dragSource, open: openWish) { size in
                     NativeRemoteImage(url: wish.snippetCover) {
-                        RollappGlyph(symbol: "paperplane", size: 24).foregroundStyle(accent)
+                        RollappGlyph(symbol: "paperplane", size: 24).foregroundStyle(RollappStyle.muted)
                     }
                     .frame(width: size, height: size)
-                    .background(accent.opacity(0.18), in: Circle())
+                    .background(RollappStyle.secondary, in: Circle())
                     .clipShape(Circle())
                     .overlay(Circle().strokeBorder(RollappStyle.border))
                 } details: {

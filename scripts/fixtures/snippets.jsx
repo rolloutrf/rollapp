@@ -7,6 +7,7 @@ import { CoachingSessionCard, SESSION_STATUS } from '@/modules/education/coachin
 import { WorkoutCard, WORKOUT_STATUS } from '@/modules/health/workouts.jsx?snippet-audit';
 import { MedicationCard, MEDICATION_STATUS } from '@/modules/health/medications.jsx?snippet-audit';
 import { WishlistSnippet } from '@/modules/card/wishlist-snippet.jsx';
+import { wishCardImageSources } from '@/modules/wishlist/wish-preview.jsx';
 import { CollectionSnippetGraphic } from '@/modules/card/collection-snippet-media.jsx';
 import { useCardReorder } from '@/hooks/use-card-reorder';
 import { CardDragHandle } from '@/components/card-drag-handle';
@@ -31,6 +32,9 @@ function Fixture() {
  const {Card,prop,statuses} = kinds[kind], readOnly = params.has('readonly'), busy=params.has('busy');
  const [overrides,setOverrides] = useState({});
  const [order,setOrder] = useState(null);
+ const [channel,setChannel] = useState({url:'https://t.me/DevSpotting',imageUrl:'https://cdn4.telesco.pe/file/expired.jpg'});
+ window.snippetAudit.changeChannel = setChannel;
+ const channelImages = wishCardImageSources(channel);
  const [sources,setSources] = useState(['/__snippet-assets/good-a.svg']);
  window.snippetAudit.changeMedia = (id,src) => setOverrides(current=>({...current,[id]:src}));
  window.snippetAudit.changeSources = setSources;
@@ -61,6 +65,8 @@ function Fixture() {
    <div className="wish-grid snippet-grid mt-6" data-telegram-channel-reference>
     <WishlistSnippet
      title="Гриненко про ИИ, бизнес и образование"
+     imageUrl={channelImages.src}
+     fallbackImageUrl={channelImages.fallbackSrc}
      contact={{kind:'telegram',description:'Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',emptyDescription:'Описание канала пока не добавлено',url:'/snippet-destination',actionLabel:'Перейти в канал'}}
      openButton={{'aria-label':'Открыть Telegram-канал',onClick:()=>call('open-channel','telegram-channel')}}
     />

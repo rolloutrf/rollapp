@@ -155,7 +155,13 @@
     transition: border-color .16s ease, transform .16s ease;
   }
 
-  .wish-card--telegram-channel { --contact-card-accent: #2aabee; }
+  .wish-card--telegram-channel {
+    --contact-card-accent: var(--foreground);
+    background-image: none;
+  }
+
+  .wish-card--telegram-channel .wish-card__contact-avatar { background: var(--muted); }
+  .wish-card--telegram-channel .wish-card__contact-avatar-placeholder { color: var(--muted-foreground); }
   .wish-card--course-contact { --contact-card-accent: #f59e0b; }
 
   .wish-card--contact:hover {

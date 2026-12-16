@@ -147,11 +147,16 @@ test("maps Telegram Open Graph data to channel metadata without product fields",
   assert.deepEqual(parseTelegramChannelMetadata(html, "https://t.me/devspotting"), {
     title: "Гриненко про ИИ, бизнес и образование",
     description: "Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.",
-    imageUrl: "https://cdn4.telesco.pe/file/channel-avatar.jpg",
+    imageUrl: "https://t.me/i/userpic/320/devspotting.jpg",
     price: null,
     currency: "",
     kind: "telegram-channel",
   });
+});
+
+test("does not treat a generic Telegram preview logo as the channel avatar", () => {
+  const html = '<meta property="og:image" content="https://telegram.org/img/t_logo.png">';
+  assert.equal(parseTelegramChannelMetadata(html, "https://t.me/devspotting").imageUrl, "");
 });
 
 test("keeps an Alpina cover with spaces in its Open Graph URL", () => {
