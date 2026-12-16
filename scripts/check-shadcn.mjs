@@ -736,7 +736,7 @@ const wishListNavigation = await read("src/modules/categories/wish-list-navigati
 assert((app.match(/<WishListNavigation\b/g) || []).length === 2 && (wishListNavigation.match(/<ListTile\b/g) || []).length === 2, "Personal and public collection tiles must share the overlap-safe list-tile composition");
 const catalogBrandAttributionSource = appComponentSource("src/modules/catalog-marketplace/wish-catalog.jsx", "CatalogBrandAttribution", "CatalogWishCard");
 assert(/const label = String\(brand\?\.label \|\| ""\)\.trim\(\)/.test(catalogBrandAttributionSource), "Catalog attribution must use the product's verified brand label");
-assert(/<AvatarImage src=\{brand\.logoUrl \|\| undefined\}/.test(catalogBrandAttributionSource), "Catalog attribution must use the brand's own logo");
+assert(/<PhotoAvatar\b[^>]*\bsrc=\{brand\.logoUrl\}/.test(catalogBrandAttributionSource), "Catalog attribution must use the brand's own logo");
 assert(/aria-label=\{`Бренд товара: \$\{label\}`\}/.test(catalogBrandAttributionSource), "Catalog brand attribution must expose an accessible label");
 assert(!/OhMyWishes|source\.(?:label|logoUrl|homeUrl)|Каталог \{/.test(catalogBrandAttributionSource), "Catalog brand attribution must not fall back to provider branding");
 const catalogWishCardSource = appComponentSource("src/modules/catalog-marketplace/wish-catalog.jsx", "CatalogWishCard", "CatalogWishDetailsContent");
@@ -787,10 +787,10 @@ const catalogWishScrollTag = catalogWishDetailsSource.match(/<div\b[^>]*classNam
 for (const className of ["flex", "min-h-0", "flex-1", "flex-col", "gap-4", "overflow-y-auto", "overscroll-contain", "p-4"]) {
   assert(catalogWishScrollTag.includes(className), `Catalog detail scroll surface must reuse the WishDetails ${className} layout`);
 }
-const catalogWishMediaTag = catalogWishDetailsSource.match(/<Card\b[^>]*data-slot="wish-media"[^>]*>/)?.[0] || "";
-const catalogWishMediaImageTag = catalogWishDetailsSource.match(/<img\b[^>]*className="[^"]*"[^>]*>/)?.[0] || "";
-assert(catalogWishMediaTag && !/aspect-\[/.test(catalogWishMediaTag), "Catalog detail media must use the existing intrinsic-ratio WishDetails composition");
-assert(/\bw-full\b/.test(catalogWishMediaImageTag) && /\bh-auto\b/.test(catalogWishMediaImageTag), "Catalog detail images must fill the shared rail and preserve their intrinsic ratio");
+const wishDetailPhotoSource = await read("src/modules/card/wish-detail-photo.jsx");
+assert(/<WishDetailPhoto item=\{item\}/.test(catalogWishDetailsSource), "Catalog details must use the shared photo frame");
+assert(/<Card\b[^>]*data-slot="wish-media"[^>]*aspect-\[4\/3\][^>]*max-w-\(--layout-compact-width\)/.test(wishDetailPhotoSource), "Reserve the shared 4:3 detail frame");
+assert(/<WishlistSnippetImage\b[^>]*loading="eager"[^>]*fetchPriority="high"[^>]*object-contain/.test(wishDetailPhotoSource), "Fit the full photo and prioritize its download");
 for (const slot of ["wish-price-row", "wish-price", "wish-toolbar", "wish-actions"]) {
   assert(catalogWishDetailsSource.includes(`data-slot="${slot}"`), `Catalog details must reuse the existing ${slot} WishDetails pattern`);
 }
@@ -906,16 +906,13 @@ const quickListPickerStart = primaryWishDetailsDialog.indexOf(quickListPickerId)
 const quickListPickerTag = quickListPickerStart < 0 ? "" : primaryWishDetailsDialog.slice(quickListPickerStart, primaryWishDetailsDialog.indexOf(">", quickListPickerStart) + 1);
 assert(quickListPickerTag && !/\bw-64\b/.test(quickListPickerTag), "WishDetails quick-list popup must not override the trigger-width primitive with a fixed width");
 assert(/\bmax-w-\(--available-width\)/.test(quickListPickerTag), "WishDetails quick-list popup must stay inside the Base UI available width");
-assert((primaryWishDetailsDialog.match(/max-w-\(--layout-compact-width\)/g) || []).length === 9, "WishDetailsModal must align its content and targeted offer action to the 448px shadcn rail");
+assert((primaryWishDetailsDialog.match(/max-w-\(--layout-compact-width\)|<WishDetailPhoto\b/g) || []).length === 9, "WishDetailsModal must align its content and targeted offer action to the 448px shadcn rail");
 assert(!/max-w-\[35rem\]/.test(primaryWishDetailsDialog), "WishDetailsModal must not restore the oversized 560px content rail");
 assert(!/(?:^|\s)(?:h-dvh|max-h-none|w-screen|top-0|left-0|translate-x-0|translate-y-0|auto-rows-max|max-w-none|sm:max-w-none|data-\[swipe-direction=down\]:rounded-t-none|data-\[swipe-direction=down\]:border-t-0)(?:\s|$)/.test(primaryWishDetailsContentTag), "WishDetailsModal must stay a native side drawer without fullscreen or Dialog positioning overrides");
 const wishDetailsDrawerTag = primaryWishDetailsDialog.match(/<Drawer\b[^>]*>/)?.[0] || "";
 assert(wishDetailsDrawerTag.includes('swipeDirection="right"') || wishDetailsDrawerTag.includes('swipeDirection={isMobile ? "down" : "right"}'), "WishDetailsModal must stay a right-side drawer");
 assert(wishDetailsDrawerTag.includes("showSwipeHandle"), "WishDetailsModal drawer must show the swipe handle");
-const wishMediaTag = primaryWishDetailsDialog.match(/<Card\b[^>]*data-slot="wish-media"[^>]*>/)?.[0] || "";
-const wishMediaImageTag = primaryWishDetailsDialog.match(/<WishlistSnippetImage\b[\s\S]*?\/>/)?.[0] || "";
-assert(wishMediaTag && !/aspect-\[/.test(wishMediaTag), "WishDetailsModal must not force photos into a fixed aspect ratio");
-assert(/\bw-full\b/.test(wishMediaImageTag) && /\bh-auto\b/.test(wishMediaImageTag), "WishDetailsModal photos must fill the container width and keep their intrinsic height");
+assert(/<WishDetailPhoto item=\{wish\}/.test(primaryWishDetailsDialog), "Wishlist details must use the shared photo frame");
 const listModalSource = appComponentSource("src/modules/wishlist/wish-editor.jsx", "ListModal", "WishModal");
 for (const component of ["Drawer", "DrawerContent", "DrawerSectionHeader", "DrawerFooter", "Field", "FieldLabel", "FieldDescription", "Switch"]) {
   assert(new RegExp(`<${component}\\b`).test(listModalSource), `ListModal must compose the shared ${component}`);

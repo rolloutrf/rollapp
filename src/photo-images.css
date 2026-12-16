@@ -1,0 +1,14 @@
+img[data-photo-state="loading"] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  img[data-photo-state="ready"] {
+    animation: rollapp-photo-reveal 180ms ease-out;
+  }
+}
+
+@keyframes rollapp-photo-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

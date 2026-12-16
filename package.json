@@ -65,6 +65,7 @@
     "test:form-pages": "node scripts/mobile-form-pages-smoke.mjs",
     "test:health:production": "ROLLAPP_TEST_HEALTH=1 node --test server/health-trackers.integration.test.js",
     "test:health": "node scripts/health-trackers-smoke.mjs",
+    "test:photos": "node scripts/photo-loading-smoke.mjs",
     "test:contacts": "node scripts/contacts-feed-smoke.mjs",
     "test:accounts": "node scripts/profile-accounts-smoke.mjs",
     "test:accounts:production": "ROLLAPP_TEST_ACCOUNT_SESSIONS=1 node --test server/account-sessions.integration.test.js",

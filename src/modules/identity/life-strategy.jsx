@@ -1,3 +1,4 @@
+import { PhotoImage } from "@/components/photo-image";
 import { useId } from "react";
 import { InlineMarkdown } from "@/modules/rich-documents/inline-markdown.jsx";
 import { EditableTextBlock } from "@/modules/rich-documents/editable-text-block.jsx";
@@ -41,7 +42,7 @@ function SourceLine({ line, index }) {
   if (image) {
     return (
       <figure>
-        <img src={image[2]} alt={image[1]} />
+        <PhotoImage src={image[2]} alt={image[1]} fallback={<span className="text-muted-foreground">Изображение недоступно</span>} />
         {image[1] && <figcaption>{image[1]}</figcaption>}
       </figure>
     );

@@ -1,5 +1,6 @@
+import { PhotoImage } from "@/components/photo-image";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, MapPin, X } from "lucide-react";
+import { ArrowLeft, ImageIcon, MapPin, X } from "lucide-react";
 import { PurchaseRecoveryNotice, usePurchaseRecovery } from "./purchase-recovery.jsx";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
@@ -105,7 +106,7 @@ export function CatCheckout({ purchase, storageKey, onClose, onSuccess, commerce
         {commerce?.counterId && <CommerceMetrics checkout={commerce} success={success} step={view} recovered={purchase.submitted} />}
         {commerce ? <section className="grid min-w-0 gap-2" aria-label="Корзина из Алисы">
           {commerce.items.map(item => <div key={item.offer_id} className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
-            <img src={catByOffer(item.offer_id)?.image} alt="" className="size-16 rounded-lg object-cover" />
+            <PhotoImage loading="eager" fallback={<ImageIcon aria-hidden="true" />} src={catByOffer(item.offer_id)?.image} alt="" className="size-16 rounded-lg object-cover" />
             <div className="flex min-w-0 flex-col gap-1">
               <span className="font-medium">{item.name}</span>
               <span>{item.quantity} × {formatRolls(item.unit_price)}</span>
@@ -113,7 +114,7 @@ export function CatCheckout({ purchase, storageKey, onClose, onSuccess, commerce
           </div>)}
           <strong>Итого {price}</strong>
         </section> : <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
-          <img src={cat.image} alt="" className="size-16 rounded-lg object-cover" />
+          <PhotoImage loading="eager" fallback={<ImageIcon aria-hidden="true" />} src={cat.image} alt="" className="size-16 rounded-lg object-cover" />
           <div className="flex min-w-0 flex-col gap-1"><span className="font-medium">{cat.name} кот{cat.mood ? ` — ${cat.mood}` : ""}</span><span className="text-muted-foreground">{price}</span></div>
         </div>}
 

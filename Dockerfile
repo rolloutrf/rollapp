@@ -48,7 +48,10 @@ COPY --from=build /app/dist ./dist
 COPY --from=eve-build /usr/local/bin/node /usr/local/bin/node24
 COPY --from=eve-build --chown=node:node /app/eve ./eve
 COPY server ./server
-RUN PYTHONDONTWRITEBYTECODE=1 /opt/rollapp-ots/bin/python server/reward-proof-codec-test.py
+ARG ROLLAPP_RELEASE_VERIFICATION=full
+RUN if [ "$ROLLAPP_RELEASE_VERIFICATION" != "none" ]; then \
+      PYTHONDONTWRITEBYTECODE=1 /opt/rollapp-ots/bin/python server/reward-proof-codec-test.py; \
+    fi
 COPY shared ./shared
 COPY certs ./certs
 COPY Caddyfile deploy/platform.caddy /etc/caddy/

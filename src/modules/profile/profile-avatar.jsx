@@ -1,4 +1,4 @@
-import { Avatar as ShadcnAvatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PhotoAvatar } from "@/components/photo-avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -12,16 +12,10 @@ export function Avatar({ user, size = "md", className = "", ...props }) {
   const shadcnSize = ["xs", "sm"].includes(size) ? "sm" : ["lg", "xl"].includes(size) ? "lg" : "default";
   const appSizeClass = { xs: "!size-4", sm: "!size-9", md: "!size-12", lg: "!size-[var(--avatar-lg-size)]", xl: "!size-[var(--avatar-xl-size)]" }[size] || "";
   return (
-    <ShadcnAvatar
-      role="img"
-      aria-label={user?.name || "Профиль"}
-      size={shadcnSize}
+    <PhotoAvatar role="img" aria-label={user?.name || "Профиль"} size={shadcnSize}
       className={`avatar avatar--${size} ${appSizeClass} ${className}`}
-      {...props}
-    >
-      {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-      <AvatarFallback className="avatar--fallback" aria-hidden="true">{initials}</AvatarFallback>
-    </ShadcnAvatar>
+      src={avatarUrl} loading={size === "xl" ? "eager" : "lazy"}
+      fallback={initials} fallbackClassName="avatar--fallback" {...props} />
   );
 }
 

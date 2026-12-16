@@ -11,7 +11,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PhotoAvatar } from "@/components/photo-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { WishlistSnippet } from "@/modules/card/wishlist-snippet.jsx";
@@ -39,10 +39,7 @@ function MarketplaceItem({ item, busy, onBuy, user }) {
       mediaBadge={<Badge variant="secondary">{item.itemType === "product" ? "Товар" : "Услуга"}</Badge>}
       details={<>
         <Link to={publicProfilePath(item.business)} className="business-marketplace-card__business min-h-12" aria-label={`Открыть бизнес-профиль ${item.business.name}`}>
-          <Avatar className="size-9">
-            {item.business.avatarUrl && <AvatarImage src={item.business.avatarUrl} alt="" />}
-            <AvatarFallback>{initials(item.business.name)}</AvatarFallback>
-          </Avatar>
+          <PhotoAvatar className="size-9" src={item.business.avatarUrl} fallback={initials(item.business.name)} />
           <span><strong>{item.business.name}</strong><small>@{item.business.username}</small></span>
         </Link>
         {item.category && <span data-typography="label" className="font-semibold uppercase">{item.category}</span>}

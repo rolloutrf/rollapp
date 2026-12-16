@@ -1,32 +1,16 @@
-import { useState } from "react";
+import { PhotoImage } from "@/components/photo-image";
 import { Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-export function WishlistSnippetImage({ src, fallbackSrc, alt, loading, icon = Gift, fallbackText = "", className, placeholderClassName }) {
-  return <SnippetImage key={JSON.stringify([src, fallbackSrc])} src={src} fallbackSrc={fallbackSrc} alt={alt} loading={loading} icon={icon} fallbackText={fallbackText} className={className} placeholderClassName={placeholderClassName} />;
-}
-
-function SnippetImage({ src, fallbackSrc, alt, loading, icon: Icon, fallbackText, className, placeholderClassName }) {
-  const [failedSources, setFailedSources] = useState([]);
-  const imageUrl = [src, fallbackSrc].find((url) => url && !failedSources.includes(url));
-  return imageUrl ? (
-    <img
-      key={imageUrl}
-      className={className}
-      src={imageUrl}
-      alt={alt}
-      loading={loading}
-      draggable={false}
-      referrerPolicy="strict-origin-when-cross-origin"
-      onError={() => setFailedSources((current) => [...current, imageUrl])}
-    />
-  ) : (
-    <span className={placeholderClassName || "wish-card__placeholder"} aria-hidden="true">
+export function WishlistSnippetImage({ src, fallbackSrc, alt, loading, fetchPriority, icon = Gift, fallbackText = "", className, placeholderClassName }) {
+  const Icon = icon;
+  return <PhotoImage sources={[src, fallbackSrc]} className={className} alt={alt} loading={loading} fetchPriority={fetchPriority}
+    draggable={false} referrerPolicy="strict-origin-when-cross-origin"
+    fallback={<span className={placeholderClassName || "wish-card__placeholder"} aria-hidden="true">
       {fallbackText ? <span className="wish-card__contact-avatar-text">{fallbackText}</span> : <Icon size={36} />}
-    </span>
-  );
+    </span>} />;
 }
 
 function avatarText(value = "") {

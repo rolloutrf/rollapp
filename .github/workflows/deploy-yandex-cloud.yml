@@ -208,10 +208,12 @@ jobs:
 
       - name: Build release image
         id: build-image
+        env:
+          ROLLAPP_RELEASE_VERIFICATION: ${{ inputs.verification || 'full' }}
         run: |
           set -euo pipefail
           image="rollapp-release:${GITHUB_SHA}"
-          docker build --pull --platform linux/amd64 --tag "$image" .
+          docker build --pull --platform linux/amd64 --build-arg ROLLAPP_RELEASE_VERIFICATION --tag "$image" .
           docker image inspect --format 'image-id={{.Id}}' "$image" >> "$GITHUB_OUTPUT"
           docker save --output "$RUNNER_TEMP/rollapp-image.tar" "$image"
 

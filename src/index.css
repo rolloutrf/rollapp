@@ -7,6 +7,7 @@
 @import "./spacing.css";
 @import "./containers.css";
 @import "./overlays.css";
+@import "./photo-images.css";
 @import "./modules/identity/identity-reports.css";
 @import "./components/health-tracker.css";
 @import "./components/profile-booking-calendar.css";

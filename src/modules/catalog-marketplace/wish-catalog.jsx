@@ -2,7 +2,7 @@ import { Avatar } from "@/modules/profile/profile-avatar.jsx";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { publicProfilePath } from "../../../shared/modules/profile/profile-links.js";
 import { cn } from "@/lib/utils";
-import { Avatar as ShadcnAvatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PhotoAvatar } from "@/components/photo-avatar";
 import { merchantProductUrl } from "../../../shared/modules/catalog-marketplace/product-links.js";
 import { Heart, CalendarDays, Car, Gift, X, LayoutGrid } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -16,11 +16,10 @@ import { formatMoney } from "../card/price.jsx";
 import { formatEventDate, isYandexMapsUrl } from "../wishlist/wish-form-data.jsx";
 import { SPACES } from "../categories/wish-spaces.jsx";
 import { ContentPageActions, ContentPage } from "@/components/content-page";
-import { Card } from "@/components/ui/card";
 import { MarketplaceOffers } from "@/modules/assistant/marketplace-offers.jsx";
 import { DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, Drawer, DrawerClose, DrawerContent } from "@/components/form-surface";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { applyRetailerPreviewFallback } from "../wishlist/wish-preview.jsx";
+import { WishDetailPhoto } from "../card/wish-detail-photo.jsx";
 import { APP_WISH_CATALOG_PATH } from "../shell/app-routing.js";
 import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { api } from "../runtime/api.js";
@@ -83,10 +82,9 @@ function CatalogBrandAttribution({ brand, compact = false }) {
       role="group"
       aria-label={`Бренд товара: ${label}`}
     >
-      <ShadcnAvatar size="sm" className={cn("catalog-brand-attribution__logo bg-white", compact ? "!size-7" : "!size-9")}>
-        <AvatarImage src={brand.logoUrl || undefined} alt="" className="object-contain" loading="lazy" />
-        <AvatarFallback className="bg-white font-semibold text-black">{label.slice(0, 1).toLocaleUpperCase("ru-RU")}</AvatarFallback>
-      </ShadcnAvatar>
+      <PhotoAvatar size="sm" className={cn("catalog-brand-attribution__logo bg-white", compact ? "!size-7" : "!size-9")}
+        src={brand.logoUrl} imageClassName="object-contain" fallbackClassName="bg-white font-semibold text-black"
+        fallback={label.slice(0, 1).toLocaleUpperCase("ru-RU")} />
       <span>{label}</span>
     </div>
   );
@@ -150,7 +148,6 @@ export function CatalogWishDetailsContent({ item, wishlistDisabled = false, wish
   const Title = screen ? "h1" : DrawerTitle;
   const Description = screen ? "p" : DrawerDescription;
   const space = SPACES.find((entry) => entry.id === item.space) || SPACES[0];
-  const previewImageUrl = wishPreviewImageUrl(item);
   const eventDate = item.eventDate ? formatEventDate(String(item.eventDate).slice(0, 10)) : "";
   const description = String(item.description || "").trim();
   const marketplaceItem = catalogMarketplaceItem(item);
@@ -185,11 +182,7 @@ export function CatalogWishDetailsContent({ item, wishlistDisabled = false, wish
 
   return <>
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
-          <Card data-slot="wish-media" className="mx-auto w-full max-w-(--layout-compact-width) relative overflow-hidden p-0">
-            {previewImageUrl
-              ? <img className="block h-auto w-full" src={previewImageUrl} alt={`Фото позиции каталога «${item.title}»`} referrerPolicy="strict-origin-when-cross-origin" onError={(event) => applyRetailerPreviewFallback(event, item.url)} />
-              : <span className="grid aspect-[4/3] w-full place-items-center text-muted-foreground"><Gift aria-hidden="true" /></span>}
-          </Card>
+          <WishDetailPhoto item={item} alt={`Фото позиции каталога «${item.title}»`} />
 
           <DrawerHeader className="mx-auto w-full max-w-(--layout-compact-width) p-0 text-left!">
             <Title className={screen ? "text-2xl font-semibold" : undefined}><span className="sr-only">Позиция каталога: </span>{item.title}</Title>

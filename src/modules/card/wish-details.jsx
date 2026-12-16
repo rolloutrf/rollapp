@@ -50,8 +50,7 @@ import { isGeneralList, listDisplayTitle } from "../categories/list-navigation.j
 import { publicWishPath } from "../../../shared/modules/profile/profile-links.js";
 import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 import { useSession } from "../auth/session.jsx";
-import { wishCardImageSources } from "../wishlist/wish-preview.jsx";
-import { WishlistSnippetImage } from "./wishlist-snippet.jsx";
+import { WishDetailPhoto } from "./wish-detail-photo.jsx";
 import { formatMoney } from "./price.jsx";
 import { isYandexMapsUrl, formatEventDate } from "../wishlist/wish-form-data.jsx";
 import { participantCountLabel } from "../catalog-marketplace/wish-catalog.jsx";
@@ -109,7 +108,6 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const linkedListNames = linkedLists.map(listDisplayTitle);
   const listLabel = linkedListNames.length > 1 ? `${linkedListNames[0]} +${linkedListNames.length - 1}` : linkedListNames[0] || "Без списка";
   const listTitleText = linkedListNames.join(", ") || "Без списка";
-  const previewImage = wishCardImageSources(wish);
 
   useEffect(() => {
     if (!listMutationRef.current) setSelectedListIds(normalizeListIds(wish.listIds));
@@ -276,15 +274,9 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const renderDetails = (offers, primaryAction) => {
     const detailsContent = (
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
-          <Card data-slot="wish-media" className="mx-auto w-full max-w-(--layout-compact-width) relative overflow-hidden p-0">
-            <WishlistSnippetImage
-              {...previewImage}
-              className="block h-auto w-full"
-              placeholderClassName="grid aspect-[4/3] w-full place-items-center text-muted-foreground [&>svg]:size-6"
-              alt={`Фото желания «${wish.title}»`}
-            />
+          <WishDetailPhoto item={wish} alt={`Фото желания «${wish.title}»`}>
             <WishStatusBadge wish={wish} space={resolvedSpace} className="absolute left-3 top-3" />
-          </Card>
+          </WishDetailPhoto>
 
           <DrawerHeader className="mx-auto w-full max-w-(--layout-compact-width) p-0 text-left!">
             <Title className={screen ? "text-2xl font-semibold" : undefined}><span className="sr-only">Желание: </span>{wish.title}</Title>

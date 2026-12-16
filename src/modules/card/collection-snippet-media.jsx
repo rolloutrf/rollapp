@@ -1,32 +1,10 @@
-import { useState } from "react";
+import { PhotoImage } from "@/components/photo-image";
 import { Badge } from "@/components/ui/badge";
 
-// Each source list owns its loading/fallback state; a new list starts at its first image.
-function CollectionSnippetImage({ candidates, icon: Icon }) {
-  const [candidateIndex, setCandidateIndex] = useState(0);
-  const [loadedCandidate, setLoadedCandidate] = useState(null);
-  const candidate = candidates[candidateIndex];
-  const loaded = candidate && loadedCandidate === candidate;
-  return <>
-    {!loaded && <span className="collection-snippet__placeholder" aria-hidden="true">{Icon && <Icon />}</span>}
-    {candidate && <img
-      key={candidate}
-      className={`min-h-0 min-w-0 ${loaded ? "opacity-100" : "opacity-0"}`}
-      src={candidate}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onLoad={() => setLoadedCandidate(candidate)}
-      onError={() => setCandidateIndex(index => index + 1)}
-    />}
-  </>;
-}
-
-// Load logos or photographs inside the shared Wishlist cover.
-export function CollectionSnippetGraphic({ src, sources, icon }) {
-  const candidates = sources || (src ? [src] : []);
-  return <CollectionSnippetImage key={JSON.stringify(candidates)} candidates={candidates} icon={icon} />;
+export function CollectionSnippetGraphic({ src, sources, icon: Icon }) {
+  const placeholder = <span className="collection-snippet__placeholder" aria-hidden="true">{Icon && <Icon />}</span>;
+  return <PhotoImage src={src} sources={sources} className="min-h-0 min-w-0" referrerPolicy="no-referrer"
+    fallback={placeholder} loadingFallback={placeholder} />;
 }
 
 // Keep long status labels inside narrow media without hiding their first letters.

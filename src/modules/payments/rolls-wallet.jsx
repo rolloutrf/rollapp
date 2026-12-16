@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/modules/runtime/api.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PhotoAvatar } from "@/components/photo-avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { DrawerFooter } from "@/components/form-surface";
@@ -29,10 +29,8 @@ import "./finance.css";
 
 
 function PersonAvatar({ person }) {
-  return <Avatar className="size-12 shrink-0">
-    {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
-    <AvatarFallback>{person.name.trim().slice(0, 1).toUpperCase()}</AvatarFallback>
-  </Avatar>;
+  return <PhotoAvatar className="size-12 shrink-0" src={person.avatarUrl}
+    fallback={person.name.trim().slice(0, 1).toUpperCase()} />;
 }
 
 export function RollsWallet({ user, embedded = false }) {

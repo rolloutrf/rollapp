@@ -1,3 +1,4 @@
+import { PhotoImage } from "@/components/photo-image";
 import { useId, useState, useEffect, useRef } from "react";
 import {
   Trash2,
@@ -50,7 +51,7 @@ import { isVkVideoUrl, isYouTubeUrl } from "../../../shared/modules/media-import
 import { isTelegramChannelUrl } from "../../../shared/modules/media-import/telegram-channel.js";
 import { requestRetailerBrowserMetadata } from "../media-import/retailer-browser-import.js";
 import { withWishReward } from "../loyalty/wish-reward.jsx";
-import { applyRetailerPreviewFallback } from "./wish-preview.jsx";
+import { retailerPreviewImageUrl } from "../../../shared/modules/media-import/retailer-previews.js";
 import {
   WISH_CURRENCIES,
   WISH_CURRENCY_SYMBOLS,
@@ -548,15 +549,16 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
                 disabled={imageUploading} aria-label={formPreviewImageUrl ? "Сменить фотографию желания" : imageUploading ? "Загружаем изображение…" : "Добавить изображение"}
                 aria-describedby={formPreviewImageUrl ? undefined : fieldId("image-help")}
                 onClick={() => imageFileRef.current?.click()} />
-              {formPreviewImageUrl
-                ? <img src={formPreviewImageUrl} alt={`Фото желания «${form.title || wish?.title || "Новое желание"}»`} referrerPolicy="strict-origin-when-cross-origin" onError={(event) => applyRetailerPreviewFallback(event, form.url)} />
-                : <Empty className="wish-editor__image-empty h-full gap-3 rounded-[inherit] border bg-muted/30 p-4 transition-colors max-[380px]:gap-2 max-[380px]:p-3">
+              <PhotoImage sources={[formPreviewImageUrl, retailerPreviewImageUrl(form.url)]}
+                loading="eager" referrerPolicy="strict-origin-when-cross-origin"
+                alt={`Фото желания «${form.title || wish?.title || "Новое желание"}»`}
+                fallback={<Empty className="wish-editor__image-empty h-full gap-3 rounded-[inherit] border bg-muted/30 p-4 transition-colors max-[380px]:gap-2 max-[380px]:p-3">
                   <EmptyHeader className="gap-1">
                     <EmptyMedia className="mb-1" variant="icon"><Image aria-hidden="true" /></EmptyMedia>
                     <EmptyTitle>{imageUploading ? "Загружаем изображение…" : "Добавить изображение"}</EmptyTitle>
                     <EmptyDescription id={fieldId("image-help")}>JPG, PNG или WEBP · до 8 МБ</EmptyDescription>
                   </EmptyHeader>
-                </Empty>}
+                </Empty>} />
             </div>
             <Input
               ref={imageFileRef}

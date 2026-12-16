@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { downloadContactFile } from "@/lib/ton-card-api";
+import { downloadContactFile } from "./download-contact-file.js";
 import { api } from "../runtime/api.js";
 import { useToast } from "../shell/toast.jsx";
 

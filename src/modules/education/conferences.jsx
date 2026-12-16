@@ -1,3 +1,4 @@
+import { PhotoImage } from "@/components/photo-image";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
 import { CardDragHandle } from "@/components/card-drag-handle";
@@ -119,11 +120,8 @@ function ConferenceLogo({ conference, size = "card" }) {
     : "size-10 shrink-0 rounded-lg";
   return (
     <span className={`flex items-center justify-center overflow-hidden border bg-muted text-muted-foreground ${className}`}>
-      {conference.logoUrl ? (
-        <img className="size-full object-contain" src={conference.logoUrl} alt="" />
-      ) : (
-        <TicketCheck className={size === "form" ? "size-8" : "size-5"} aria-hidden="true" />
-      )}
+      <PhotoImage className="size-full object-contain" src={conference.logoUrl}
+        fallback={<TicketCheck className={size === "form" ? "size-8" : "size-5"} aria-hidden="true" />} />
     </span>
   );
 }
@@ -795,9 +793,8 @@ export function Conferences() {
               lists={requestState.lists}
               isDropTarget={cardOrder.groupTarget === `group:${group.id}`}
               ItemIcon={TicketCheck}
-              renderItemPreview={(conference) => conference.logoUrl
-                ? <img className="max-h-full max-w-full object-contain" src={conference.logoUrl} alt="" />
-                : <TicketCheck className="size-7" />}
+              renderItemPreview={(conference) => <PhotoImage className="max-h-full max-w-full object-contain"
+                src={conference.logoUrl} fallback={<TicketCheck className="size-7" aria-hidden="true" />} />}
               countLabel={conferenceCountLabel}
               itemsStayLabel="Конференции"
               onOpen={() => setOpenedGroupId(group.id)}

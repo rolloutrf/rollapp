@@ -1,5 +1,6 @@
 import { safeImageAlignment } from "./inline-image-alignment.js";
 import Image from "@tiptap/extension-image";
+import { Plugin } from "@tiptap/pm/state";
 import { blockHTML } from "./inline-table-markdown.js";
 
 // Ordinary image Markdown discards dimensions and cannot quote every caption.
@@ -15,6 +16,22 @@ export const InlineImage = Image.extend({
       },
       renderHTML: attrs => ({ [name]: attrs[name], [`data-${name}-number`]: typeof attrs[name] === "number" ? "true" : null }),
     }])) };
+  },
+  renderHTML(props) {
+    const [tag, attributes] = this.parent(props);
+    const { width, height } = props.node.attrs;
+    return [tag, { ...attributes, decoding: "async", ...(width && height ? { loading: "lazy" } : {}) }];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      view({ dom }) {
+        function reveal({ target }) {
+          if (target.tagName === "IMG" && target.naturalWidth > 0) target.dataset.photoState = "ready";
+        }
+        dom.addEventListener("load", reveal, true);
+        return { destroy: () => dom.removeEventListener("load", reveal, true) };
+      },
+    })];
   },
   renderMarkdown(node, helpers) {
     const { src = "", alt = "", title, width, height, alignment } = node.attrs || {};

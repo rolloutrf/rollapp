@@ -1,3 +1,4 @@
+import { PhotoImage } from "@/components/photo-image";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
 import { CardDragHandle } from "@/components/card-drag-handle";
@@ -98,30 +99,9 @@ function courseFormValues(course, initialListId = "") {
 }
 
 function CourseLogoGraphic({ iconClassName, logoUrls }) {
-  const [candidateIndex, setCandidateIndex] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const logoUrl = logoUrls[candidateIndex] || "";
-
-  return (
-    <>
-      {!loaded && <GraduationCap className={iconClassName} aria-hidden="true" />}
-      {logoUrl && (
-        <img
-          className={`absolute inset-0 size-full object-contain transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
-          src={logoUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
-          onError={() => {
-            setLoaded(false);
-            setCandidateIndex((index) => index + 1);
-          }}
-        />
-      )}
-    </>
-  );
+  const placeholder = <GraduationCap className={iconClassName} aria-hidden="true" />;
+  return <PhotoImage className="absolute inset-0 size-full object-contain" sources={logoUrls}
+    referrerPolicy="no-referrer" fallback={placeholder} loadingFallback={placeholder} />;
 }
 
 function CourseLogo({ course, size = "card" }) {
