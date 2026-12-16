@@ -491,6 +491,7 @@ async function checkPersistentBusinessProfile(width, height) {
       assert(await hero.getByRole("button", { name: /^Редактировать профиль/ }).isVisible());
       assert(await hero.getByText("Делаем подарки для особых случаев.", { exact: true }).isVisible());
       assert.equal(await hero.getByText("Бизнес-аккаунт", { exact: true }).count(), 0);
+      assert.equal(await links.getByRole("button", { name: "Визитка", exact: true }).count(), 0);
       await checkBusinessCategory(page, "Товары");
       assert.deepEqual(await links.getByRole("link").evaluateAll(items => items.map(item => item.getAttribute("aria-label") || item.textContent)), [
         "Клиенты", "Витрина", "Календарь", "Доска объявлений",

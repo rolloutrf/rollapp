@@ -75,6 +75,29 @@ export function canvasBounds(nodes) {
   }, { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
 }
 
+export function canvasSelectionOffset(nodes, x, y) {
+  const xs = nodes.map(node => node.x);
+  const ys = nodes.map(node => node.y);
+  return {
+    x: Math.max(-CANVAS_COORDINATE_LIMIT - Math.min(...xs), Math.min(CANVAS_COORDINATE_LIMIT - Math.max(...xs), x)),
+    y: Math.max(-CANVAS_COORDINATE_LIMIT - Math.min(...ys), Math.min(CANVAS_COORDINATE_LIMIT - Math.max(...ys), y)),
+  };
+}
+
+export function copyCanvasSelection(document, ids) {
+  const selected = new Set(ids);
+  const sourceNodes = document.nodes.filter(node => selected.has(node.id));
+  const sourceEdges = document.edges.filter(edge => selected.has(edge.from) && selected.has(edge.to));
+  if (!sourceNodes.length || document.nodes.length + sourceNodes.length > CANVAS_NODE_LIMIT
+    || document.edges.length + sourceEdges.length > CANVAS_EDGE_LIMIT) return null;
+
+  const copies = new Map(sourceNodes.map(node => [node.id, createCanvasId("node")]));
+  return {
+    nodes: sourceNodes.map(node => ({ ...node, id: copies.get(node.id) })),
+    edges: sourceEdges.map(edge => ({ id: createCanvasId("edge"), from: copies.get(edge.from), to: copies.get(edge.to) })),
+  };
+}
+
 export function fitCanvasViewport(nodes, size, padding = 96) {
   const bounds = canvasBounds(nodes);
   if (!bounds || !size.width || !size.height) return { x: size.width / 2, y: size.height / 2, zoom: 1 };
@@ -114,16 +137,20 @@ export function canvasEdgePath(from, to) {
 
 export function childCanvasPosition(node, direction, occupied = []) {
   const { width, height } = nodeSize(node);
-  const candidate = direction === "left" ? { x: node.x - 340, y: node.y }
-    : direction === "up" ? { x: node.x, y: node.y - 220 }
+  const candidate = direction === "left" ? { x: node.x - width - 100, y: node.y }
+    : direction === "up" ? { x: node.x, y: node.y - height - 116 }
       : direction === "down" ? { x: node.x, y: node.y + height + 116 }
         : { x: node.x + width + 120, y: node.y };
   const vertical = direction === "left" || direction === "right";
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    const collision = occupied.some((other) => Math.abs(other.x - candidate.x) < 230 && Math.abs(other.y - candidate.y) < 120);
+    const collision = occupied.some(other => {
+      const size = nodeSize(other);
+      return candidate.x < other.x + size.width + 16 && candidate.x + width + 16 > other.x
+        && candidate.y < other.y + size.height + 16 && candidate.y + height + 16 > other.y;
+    });
     if (!collision) break;
-    if (vertical) candidate.y += 132;
-    else candidate.x += 280;
+    if (vertical) candidate.y += height + 28;
+    else candidate.x += width + 40;
   }
   return candidate;
 }
@@ -155,6 +182,7 @@ export function nodesInCanvasRect(nodes, rect) {
   const right = Math.max(rect.x1, rect.x2);
   const top = Math.min(rect.y1, rect.y2);
   const bottom = Math.max(rect.y1, rect.y2);
+  if (left === right || top === bottom) return [];
   return nodes.filter((node) => {
     const { width, height } = nodeSize(node);
     return node.x < right && node.x + width > left && node.y < bottom && node.y + height > top;

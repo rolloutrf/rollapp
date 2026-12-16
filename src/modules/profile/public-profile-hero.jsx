@@ -54,12 +54,6 @@ export function PublicProfileHero({
         role="group"
         aria-label={businessStorefront ? "Действия с бизнес-профилем" : isOwner ? "Действия со списком желаний" : "Действия с профилем"}
       >
-        {business && <BusinessGiftAction business={profile} user={user} />}
-        {ownerSections && <>
-          <PageActionButton variant={clients ? "default" : "outline"} to={`${APP_BUSINESS_ACCESS_PATH}?${tab}`} aria-current={clients ? "page" : undefined}>Клиенты</PageActionButton>
-          <PageActionButton variant={!clients && !publication ? "default" : "outline"} to={storefront} aria-current={!clients && !publication ? "page" : undefined}>Витрина</PageActionButton>
-        </>}
-        {ownListPath && <PageActionButton onClick={() => navigate(ownListPath)}>Открыть мой список</PageActionButton>}
         {onFollow && <PageActionButton
           variant={isFollowing ? "secondary" : "default"}
           className="min-w-[180px]"
@@ -67,7 +61,13 @@ export function PublicProfileHero({
           aria-pressed={isFollowing}
           onClick={onFollow}
         >{isFollowing ? "Отписаться" : "Подписаться"}</PageActionButton>}
-        <ContactCardButton key={profile.username} profile={profile} canSign={isOwner} />
+        {business && <BusinessGiftAction business={profile} user={user} />}
+        {ownerSections && <>
+          <PageActionButton variant={clients ? "default" : "outline"} to={`${APP_BUSINESS_ACCESS_PATH}?${tab}`} aria-current={clients ? "page" : undefined}>Клиенты</PageActionButton>
+          <PageActionButton variant={!clients && !publication ? "default" : "outline"} to={storefront} aria-current={!clients && !publication ? "page" : undefined}>Витрина</PageActionButton>
+        </>}
+        {ownListPath && <PageActionButton onClick={() => navigate(ownListPath)}>Открыть мой список</PageActionButton>}
+        {!businessStorefront && <ContactCardButton key={profile.username} profile={profile} canSign={isOwner} />}
         {!shared && <ProfilePublicationLinks activeSection={publication}
           toSection={section => `${publicPublicationPath(profile, section)}?${tab}`}
           state={{ publicationListId }}

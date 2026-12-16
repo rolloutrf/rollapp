@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { CakeSlice, CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
@@ -14,6 +14,7 @@ import { useSession } from "@/modules/auth/session.jsx";
 import { resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
 const PlanningSpacesContext = createContext(null);
+export const PlanningCanvasChromeContext = createContext(null);
 const SPACE_COPY = {
   calendar: { icon: CalendarDays, create: "Создать календарь", title: "Новый календарь", description: "Отдельный календарь для ваших событий.", example: "Работа" },
   todo: { icon: ListTodo, create: "Создать To Do-лист", title: "Новый To Do-лист", description: "Отдельный список со своими задачами.", example: "Личные дела" },
@@ -24,6 +25,8 @@ const SPACE_COPY = {
 export function PlanningSpacesProvider({ children, enabled = true }) {
   const { pathname, search } = useLocation();
   const user = useSession()?.user;
+  const [actionsHost, setActionsHost] = useState(null);
+  const canvasChrome = useMemo(() => ({ actionsHost, setActionsHost }), [actionsHost]);
   const params = new URLSearchParams(search);
   const requestedTab = params.get("tab");
   const tab = resolvePlanningSectionId(user, requestedTab);
@@ -32,7 +35,9 @@ export function PlanningSpacesProvider({ children, enabled = true }) {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }
-  return <PlanningSpacesState kind={kind}>{children}</PlanningSpacesState>;
+  return <PlanningCanvasChromeContext.Provider value={canvasChrome}>
+    <PlanningSpacesState kind={kind}>{children}</PlanningSpacesState>
+  </PlanningCanvasChromeContext.Provider>;
 }
 
 function PlanningSpacesState({ kind, children }) {

@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canvasContentSchema } from "../../../shared/modules/planning/planning-canvas-document.js";
+import { CANVAS_COORDINATE_LIMIT, CANVAS_NODE_LIMIT, canvasContentSchema } from "../../../shared/modules/planning/planning-canvas-document.js";
 import {
   canvasBounds,
   canvasEdgePath,
+  canvasSelectionOffset,
   childCanvasPosition,
+  copyCanvasSelection,
   fitCanvasViewport,
   freeCanvasPosition,
   mindMapCanvasDocument,
@@ -63,6 +65,23 @@ test("canvas edge and branch helpers follow the selected direction", () => {
 test("canvas marquee selects intersecting nodes", () => {
   const nodes = [{ id: "a", kind: "idea", x: 0, y: 0 }, { id: "b", kind: "sticky", x: 400, y: 400 }];
   assert.deepEqual(nodesInCanvasRect(nodes, { x1: 200, y1: 120, x2: -10, y2: -10 }), ["a"]);
+  assert.deepEqual(nodesInCanvasRect(nodes, { x1: 20, y1: 120, x2: 20, y2: -10 }), []);
+});
+
+test("canvas translation keeps the whole selection inside the coordinate bounds", () => {
+  const limit = CANVAS_COORDINATE_LIMIT;
+  const nodes = [{ x: limit - 7, y: -limit + 13 }, { x: 37, y: 9 }];
+  assert.deepEqual(canvasSelectionOffset(nodes, 30, -40), { x: 7, y: -13 });
+  assert.deepEqual(canvasSelectionOffset(nodes, 2.25, 4.5), { x: 2.25, y: 4.5 });
+});
+
+test("canvas copies selected nodes and internal edges together or leaves the canvas alone at its limit", () => {
+  const source = mindMapCanvasDocument();
+  const copies = copyCanvasSelection(source, ["root", "steps"]);
+  assert.deepEqual(copies.nodes.map(({ id, ...node }) => node), source.nodes.filter(node => ["root", "steps"].includes(node.id)).map(({ id, ...node }) => node));
+  assert.deepEqual(copies.edges.map(({ from, to }) => ({ from, to })), [{ from: copies.nodes[0].id, to: copies.nodes[1].id }]);
+  assert(canvasContentSchema.safeParse({ version: 1, nodes: [...source.nodes, ...copies.nodes], edges: [...source.edges, ...copies.edges] }).success);
+  assert.equal(copyCanvasSelection({ ...source, nodes: Array.from({ length: CANVAS_NODE_LIMIT }, (_, index) => ({ ...source.nodes[0], id: String(index) })) }, ["0"]), null);
 });
 
 test("canvas free placement avoids covering existing thoughts", () => {

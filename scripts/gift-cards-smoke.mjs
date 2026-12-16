@@ -198,17 +198,17 @@ try {
     const page = await browser.newPage({ viewport: { width, height: width === 820 ? 450 : 900 } });
     const errors = []; page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/api/**", (route) => { errors.push("Forbidden API"); return route.abort(); });
-    await page.goto(`${smokeOrigin(server)}/__gift-cards?offers&public`);
+    const following = [390, 820, 1440].includes(width);
+    const followLabel = following ? "Отписаться" : "Подписаться";
+    await page.goto(`${smokeOrigin(server)}/__gift-cards?offers&public${following ? "&following" : ""}`);
     const actions = page.locator(".public-collection-page__hero .horizontal-action-scroller");
+    const followAction = actions.getByRole("button", { name: followLabel, exact: true });
     const giftAction = actions.getByRole("button", { name: /^Выпустить подарочную карту/ });
-    const contactCardAction = actions.getByRole("button", { name: "Визитка", exact: true });
     await giftAction.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.deepEqual(await actions.locator("[data-page-action]").allTextContents(), ["Подписаться"]);
-    assert.deepEqual(await contactCardAction.evaluate((button) => {
-      const box = button.getBoundingClientRect();
-      return { width: box.width, height: box.height, text: button.textContent.trim(), iconOnly: button.hasAttribute("data-control-icon") };
-    }), { width: 48, height: 48, text: "", iconOnly: true });
+    assert.deepEqual(await actions.locator("[data-page-action]").allTextContents(), [followLabel]);
+    assert.equal(await followAction.getAttribute("aria-pressed"), String(following));
+    assert.equal(await actions.getByRole("button", { name: "Визитка", exact: true }).count(), 0);
     const publicationLinks = actions.locator(":scope > a[data-control-icon]");
     assert.deepEqual(await publicationLinks.evaluateAll(links => links.map(link => link.getAttribute("aria-label"))), ["Календарь", "Доска объявлений"]);
     const rail = await actions.evaluate((element) => {
@@ -225,11 +225,11 @@ try {
       element.scrollLeft = 0;
       return { left, right, controls, gutter, overflow, lastRight };
     });
-    assert.equal(rail.controls.length, 5);
-    assert(rail.controls.every(({ top, height }) => top === rail.controls[0].top && height === 48), `${width}: all five actions share one 48px row`);
+    assert.equal(rail.controls.length, 4);
+    assert(rail.controls.every(({ top, height }) => top === rail.controls[0].top && height === 48), `${width}: all four actions share one 48px row`);
     assert.equal(rail.controls.filter(({ iconOnly }) => !iconOnly).length, 1, `${width}: only the follow action may keep a visible label`);
     assert(rail.controls.filter(({ iconOnly }) => iconOnly).every(({ width, text }) => width === 48 && text === ""), `${width}: secondary profile actions must be round icon-only controls`);
-    if (width <= 390) assert(rail.overflow, `${width}: the profile actions must scroll`);
+    assert.equal(rail.overflow, width === 320, `${width}: the profile actions scroll only when they overflow`);
     if (rail.overflow) {
       assert(Math.abs(rail.controls[0].left - rail.left - rail.gutter) < 1);
       assert(Math.abs(rail.right - rail.lastRight - rail.gutter) < 1, `${width}: announcements must be reachable`);
@@ -237,12 +237,16 @@ try {
       assert(Math.abs(rail.controls[0].left + rail.lastRight - rail.left - rail.right) < 1, `${width}: fitting row must be centered`);
     }
     const giftBox = await giftAction.boundingBox();
-    assert.equal(giftBox.x, rail.controls[0].left);
+    const followBox = await followAction.boundingBox();
+    assert.equal(followBox.x, rail.controls[0].left);
+    assert.equal(giftBox.x - followBox.x - followBox.width, 8);
     assert.equal(giftBox.width, 48);
     assert.equal((await giftAction.locator("svg").boundingBox()).width, 20);
     if (width === 390 || width === 1440) {
       await actions.screenshot({ path: `/tmp/rollapp-gift-profile-action-row-${width}.png` });
     }
+    await followAction.press("Tab");
+    assert(await giftAction.evaluate(button => button === document.activeElement));
     const certificates = page.getByRole("region", { name: "Сертификаты" });
     const issue = certificates.getByRole("button", { name: "Выпустить и подарить" });
     await issue.waitFor();
