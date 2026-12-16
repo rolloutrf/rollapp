@@ -113,7 +113,7 @@ production PostgreSQL с откатом.
 | Текст и семантические роли | `src/typeset.css`, токены `src/index.css` | `docs/typography.md` |
 | Отступы, навигация, размер контролов | `src/spacing.css`, `ControlBar`, `PageActionButton` | `docs/spacing-system.md` |
 | Максимальные ширины | `src/containers.css` | `docs/container-system.md` |
-| Лимит аккаунтов, инвайты и номера TON | `server/modules/auth/invites.js`, `server/member-ton-anchor.js` | `docs/account-invitations.md` |
+| Лимит аккаунтов, инвайты и номера участников | `server/modules/auth/invites.js` | `docs/account-invitations.md` |
 | Порталы, safe area, клавиатура | `src/overlays.css`, `use-visual-viewport.js` | `docs/mobile-overlays.md` |
 | Серверная механика обеспеченных наград | `server/modules/loyalty/need-rewards.js`, `shared/modules/loyalty/need-rewards.js` | `docs/need-rewards.md` |
 | Мобильные формы и действия | `MobileFormPages`, `MobileFormFooter`, `ContentPageActions` | `docs/mobile-overlays.md` |
@@ -193,16 +193,6 @@ production health с ожидаемым коммитом.
 существующую рабочую схему без инициализации. Поиск работает в READ ONLY,
 сценарии счёта и оплаты откатываются целиком.
 
-`npm run test:ton-topup` входит в `check:release`. Проверяет исходный запрос
-и курс TON, открытие кошелька после отдельного подтверждения, паузу продаж,
-тайм-аут, явный отказ и одновременное действие в двух вкладках. Использует
-восемь размеров. `npm run test:ton-topup:production` проверяет точный счёт,
-REST-границу владельца и расчёт на существующей схеме с откатом фикстур.
-Обработчик TON покрыт в `npm test`: свежие страницы в ходе обхода архива,
-пустые и повреждённые ответы, отдельный сбой начисления и остановка.
-Production-тест подаёт BOC через тестовый транспорт и подтверждает два
-однократных начисления при поздней индексации архивной страницы.
-
 `npm run test:offers` проверяет восстановление оплаты и возврата
 персональной покупки из каталога и единой ленты предложений Вишлиста.
 Проверяются цена и срок на карточке и в чекауте, отсутствие дублей, открытие
@@ -235,8 +225,7 @@ Production-проверка сверяет подборки на PostgreSQL по
 остаток. Фикстуры полностью откатываются. [Награды за потребности](need-rewards.md)
 
 Сверка пополнений показывает `topups`, ожидание ссылки Stars и истёкший
-pre-checkout. `node scripts/reconcile-rolls.mjs --topup=stars:ID` или
-`--topup=ton:ID` читает один счёт. Общий отчёт скрывает реквизиты платежей.
+pre-checkout. `node scripts/reconcile-rolls.mjs --topup=stars:ID` читает один счёт. Общий отчёт скрывает реквизиты платежей.
 Искажённая запись подтверждения делает сверку несогласованной даже при
 совпадении суммы остатков.
 
@@ -853,13 +842,8 @@ Ctrl/Cmd+S from portalled editor controls prevents the browser Save Page action 
 дополнительно проверяет локальный QR, реальные vCard/JSON downloads с явным списком
 публичных полей, clipboard error/retry, share/cancel, восстановление фокуса,
 48px/24px контролы и гостевой публичный профиль в обеих темах. Матрица включает
-девять размеров, в том числе 390×400 и 1440×400. TON Testnet подпись и подготовка первоначальной регистрации проверяются отдельным
-`npm run test:contact-cards`, включённым в `check:release`: реальные HTTP обработчики
-и Ed25519 verification, явно синтетический кошелёк, девять размеров, отказ/повтор,
-Mainnet rejection, цепочка обновлений, файлы и отсутствие ложного подтверждения RPC.
-Unit suite воспроизводит Tolk artifact и проверяет права/ротацию/семидневное
-восстановление в TON Sandbox. Это не проверка реального Testnet-развёртывания;
-реальная подпись/деплой требуют кошелька владельца. Схема и данные БД не меняются.
+девять размеров, в том числе 390×400 и 1440×400. `npm run test:contact-cards`
+входит в `check:release` и проверяет QR, скачивание обоих файлов, фокус и размеры контролов.
 
 Контакты загружаются порциями по 48 с автоматической подгрузкой в пределах
 500px от нижнего края. Кнопка «Загрузить ещё» сохраняет ручной/клавиатурный доступ;

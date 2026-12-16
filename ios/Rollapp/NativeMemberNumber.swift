@@ -3,8 +3,6 @@ import SwiftUI
 struct NativeMemberNumberReceipt: Decodable {
     let number: String?
     let receiptHash: String?
-    let chainStatus: String?
-    let chainTransaction: String?
 
     static func validated(_ number: String?) -> String? {
         guard let number, number.utf8.count == 5,
@@ -12,13 +10,6 @@ struct NativeMemberNumberReceipt: Decodable {
         return number
     }
 
-    var tonStatus: String {
-        switch chainStatus {
-        case "confirmed": "подтверждено"
-        case "failed": "требуется проверка"
-        default: "ожидает подтверждения"
-        }
-    }
 }
 
 struct NativeMemberNumberBoard: View {
@@ -187,7 +178,7 @@ struct NativeMemberNumberScreen: View {
                                                 settledDigits: String((draw?.result?.number ?? "").prefix(draw?.settled ?? 0)),
                                                 framed: true)
                         if let receipt, number != nil, let hash = receipt.receiptHash {
-                            receiptDetails(receipt, hash: hash)
+                            receiptDetails(hash)
                         }
                         if number == nil {
                             Button(draw == nil ? "Получить номер" : "Подбираем номер…") {
@@ -243,13 +234,9 @@ struct NativeMemberNumberScreen: View {
         }
     }
 
-    private func receiptDetails(_ receipt: NativeMemberNumberReceipt, hash: String) -> some View {
+    private func receiptDetails(_ hash: String) -> some View {
         VStack(spacing: RollappStyle.gap) {
             Text("SHA-256 записи: ") + Text(hash).monospaced()
-            Text("TON: \(receipt.tonStatus)")
-            if let transaction = receipt.chainTransaction {
-                Text("Транзакция: ") + Text(transaction).monospaced()
-            }
         }
         .font(RollappStyle.font(13))
         .textSelection(.enabled)
@@ -258,14 +245,10 @@ struct NativeMemberNumberScreen: View {
 
     private func observeReceipt() async {
         guard account != nil else { return }
-        repeat {
-            if let current = try? await store.nativeMemberNumber(accountID: accountID),
-               !Task.isCancelled, draw == nil, current.number != nil {
-                receipt = current
-            }
-            guard number != nil else { return }
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-        } while !Task.isCancelled
+        if let current = try? await store.nativeMemberNumber(accountID: accountID),
+           !Task.isCancelled, draw == nil, current.number != nil {
+            receipt = current
+        }
     }
 
     private func requestNumber() async {

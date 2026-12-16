@@ -6,7 +6,7 @@ export const ROLL_RECEIPT_KINDS = {
   wish_reward: "Награда за желание",
   manual_grant: "Начисление роллов",
   stars_topup: "Пополнение через Telegram Stars",
-  ton_topup: "Пополнение за TON",
+  legacy_topup: "Архивное пополнение",
   purchase: "Покупка",
   refund: "Возврат",
   gift_topup: "Пополнение подарочной карты",

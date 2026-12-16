@@ -55,7 +55,7 @@ export async function initializeRuntimeDatabase({ environment = process.env, isM
     if (nativeDeviceAuthEnabled) {
       await client.query("SELECT state_hash,code_verifier,next_path,purpose,user_id,expires_at,created_at FROM yandex_oauth_attempts LIMIT 0");
     }
-    await client.query("SELECT receipt_hash,chain_status,chain_boc,chain_seqno,chain_valid_until FROM membership_receipts LIMIT 0");
+    await client.query("SELECT member_number,nonce,receipt_hash FROM membership_receipts LIMIT 0");
     await client.query("SELECT user_id,section,content_json,updated_at FROM identity_content LIMIT 0");
     await client.query("SELECT user_id,section,content_json,updated_at FROM career_content LIMIT 0");
     await client.query("SELECT wishlist_links FROM users LIMIT 0");

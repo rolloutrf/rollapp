@@ -27,13 +27,7 @@ export const inviteSchema = `
     member_number INTEGER NOT NULL UNIQUE,
     nonce TEXT NOT NULL,
     receipt_hash TEXT NOT NULL UNIQUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    chain TEXT,
-    chain_transaction TEXT,
-    chain_status TEXT NOT NULL DEFAULT 'pending' CHECK (chain_status IN ('pending','submitting','confirmed','failed')),
-    chain_boc TEXT,
-    chain_seqno INTEGER,
-    chain_valid_until TIMESTAMPTZ
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 `;
 

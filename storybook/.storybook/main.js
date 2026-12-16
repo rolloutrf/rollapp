@@ -24,7 +24,7 @@ export default {
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
             const pathname = req.url?.split("?")[0] ?? "";
-            if (!/^\/(?:api(?:\/|$)|mcp(?:\/|$)|tonconnect-manifest\.json$)/.test(pathname)) return next();
+            if (!/^\/(?:api(?:\/|$)|mcp(?:\/|$))/.test(pathname)) return next();
             res.statusCode = 404;
             res.end("Rollapp API is available in the application, not in Storybook.");
           });

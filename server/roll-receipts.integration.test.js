@@ -71,15 +71,20 @@ async function checkReceipts(db) {
     assert.equal(await receipt(other, "order", giftOrder), null);
 
     const starsId = randomUUID();
-    const tonId = randomUUID();
     await client.query(`INSERT INTO roll_star_orders(id,user_id,telegram_user_id,package_id,rolls,stars,idempotency_key,terms_version,paid_at,telegram_payment_charge_id)
       VALUES ($1,$2,'123456','fixture',30,10,$1,'fixture',transaction_timestamp(),$1)`, [starsId, buyer]);
-    await client.query(`INSERT INTO roll_ton_orders(id,user_id,sender,recipient,chain,rolls,nanotons,rate,idempotency_key,paid_at,transaction_hash)
-      VALUES ($1::text,$2,'fixture-sender','fixture-recipient','-239',40,1250000000,10,$1::text::uuid,transaction_timestamp(),$1)`, [tonId, buyer]);
-    await client.query("UPDATE roll_wallets SET balance=balance+70 WHERE user_id=$1", [buyer]);
+    await client.query("UPDATE roll_wallets SET balance=balance+30 WHERE user_id=$1", [buyer]);
     assert.equal((await receipt(buyer, "stars_topup", starsId)).paidWith, "10 Telegram Stars");
-    assert.equal((await receipt(buyer, "ton_topup", tonId)).paidWith, "1,25 TON");
-    assert.equal(await receipt(other, "ton_topup", tonId), null);
+    if ((await client.query("SELECT to_regclass('roll_ton_orders') IS NOT NULL AS available")).rows[0].available) {
+      const oldTopupId = randomUUID();
+      await client.query(`INSERT INTO roll_ton_orders(id,user_id,sender,recipient,chain,rolls,nanotons,rate,idempotency_key,paid_at,transaction_hash)
+        VALUES ($1::text,$2,'fixture-sender','fixture-recipient','-239',40,1250000000,10,$1::text::uuid,transaction_timestamp(),$1)`, [oldTopupId, buyer]);
+      await client.query("UPDATE roll_wallets SET balance=balance+40 WHERE user_id=$1", [buyer]);
+      const archived = await receipt(buyer, "legacy_topup", oldTopupId);
+      assert.equal(archived.amount, "40");
+      assert.equal(archived.paidWith, undefined);
+      assert.equal(await receipt(other, "legacy_topup", oldTopupId), null);
+    }
   } finally {
     try { await client.query("ROLLBACK"); } finally { client.release(); }
   }

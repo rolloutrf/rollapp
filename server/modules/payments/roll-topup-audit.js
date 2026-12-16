@@ -24,22 +24,10 @@ export const rollTopupSnapshot = `
       WHEN telegram_payment_charge_id IS NOT NULL AND btrim(telegram_payment_charge_id)='' THEN 'invalid_reference'
     END AS evidence_issue
   FROM roll_star_orders
-  UNION ALL
-  SELECT 'ton',id,rolls,nanotons,'nanoton',created_at,expires_at,paid_at,transaction_hash,
-    CASE
-      WHEN paid_at IS NOT NULL THEN 'credited'
-      WHEN expires_at<=transaction_timestamp() THEN 'expired_unconfirmed'
-      ELSE 'awaiting_payment'
-    END,
-    CASE WHEN paid_at IS NOT NULL THEN paid_at WHEN expires_at<=transaction_timestamp() THEN expires_at ELSE created_at END,
-    CASE WHEN (paid_at IS NULL)<>(transaction_hash IS NULL) THEN 'reference_timestamp_mismatch'
-      WHEN transaction_hash IS NOT NULL AND transaction_hash!~'^[0-9a-fA-F]{64}$' THEN 'invalid_reference'
-    END
-  FROM roll_ton_orders
 `;
 
 export async function readRollTopupAudit(client, { provider, id }) {
-  if (!["stars", "ton"].includes(provider) || typeof id !== "string" || !id || id.length > 200) {
+  if (provider !== "stars" || typeof id !== "string" || !id || id.length > 200) {
     throw new RangeError("Укажите поставщика и номер счёта.");
   }
   const { rows: [order] } = await client.query(`

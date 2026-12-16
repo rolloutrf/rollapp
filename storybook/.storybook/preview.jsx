@@ -24,7 +24,7 @@ function Theme({ value, children }) {
 const originalFetch = window.fetch.bind(window);
 window.fetch = (input, options) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
-  if (/^\/(?:api(?:\/|$)|mcp(?:\/|$)|tonconnect-manifest\.json$)/.test(url.pathname)) {
+  if (/^\/(?:api(?:\/|$)|mcp(?:\/|$))/.test(url.pathname)) {
     return Promise.reject(new Error(`Запрос вне UI-стенда: ${url.pathname}`));
   }
   return originalFetch(input, options);

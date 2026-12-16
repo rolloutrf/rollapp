@@ -18,7 +18,7 @@
 | 04 | [Категории](04-categories.md) | Пространства вишлиста и общий выбор категории | [Клиент](../../src/modules/categories/) · [Сервер](../../server/modules/categories/) |
 | 05 | [Карточка](05-card.md) | Сниппеты Вишлиста, витрин, образования и здоровья; детали желаний и товаров | [Клиент](../../src/modules/card/) |
 | 06 | [Доставка](06-delivery.md) | СДЭК, выбор ПВЗ, снимок доставки заказа | [Клиент](../../src/modules/delivery/) · [Сервер](../../server/modules/delivery/) |
-| 08 | [Платежи](08-payments.md) | Роллы, переводы, восстановление счетов Stars и TON, сверка остатков, пополнений и счетов | [Клиент](../../src/modules/payments/) · [Сервер](../../server/modules/payments/) · [Сверка](../rolls-operations.md) · [Общий код](../../shared/modules/payments/) |
+| 08 | [Платежи](08-payments.md) | Роллы, переводы, восстановление счетов Stars, сверка остатков, пополнений и счетов | [Клиент](../../src/modules/payments/) · [Сервер](../../server/modules/payments/) · [Сверка](../rolls-operations.md) · [Общий код](../../shared/modules/payments/) |
 | 09 | [Чекаут](09-checkout.md) | Подтверждение и проверка покупок, персональных счетов и действий по сделкам, резерв и возврат | [Клиент](../../src/modules/checkout/) · [Сервер](../../server/modules/checkout/) · [Общий код](../../shared/modules/checkout/) |
 | 10 | [История операций](10-history.md) | История роллов, заказы, подборки действий и просмотр квитанций | [Клиент](../../src/modules/history/) · [Сервер](../../server/modules/history/) · [Общий код](../../shared/modules/history/) |
 | 12 | [Лояльность](12-loyalty.md) | Приветствие, сертификаты в профиле, выпуск карт и восстановление операций, награды за потребности | [Клиент](../../src/modules/loyalty/) · [Сервер](../../server/modules/loyalty/) |

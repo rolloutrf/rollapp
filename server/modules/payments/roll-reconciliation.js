@@ -137,7 +137,7 @@ function reconciliationSql(sources) {
       SELECT providers.provider,providers.unit,COALESCE(jsonb_object_agg(t.state,jsonb_build_object(
         'count',t.count,'rolls',t.rolls,'externalAmount',t.external_amount,'oldest',t.oldest
       )) FILTER (WHERE t.state IS NOT NULL),'{}'::jsonb) AS states
-      FROM (VALUES ('stars','XTR'),('ton','nanoton')) AS providers(provider,unit)
+      FROM (VALUES ('stars','XTR')) AS providers(provider,unit)
       LEFT JOIN topup_totals t USING (provider) GROUP BY providers.provider,providers.unit
     ),
     issues AS MATERIALIZED (
@@ -187,7 +187,7 @@ function reconciliationSql(sources) {
       SELECT kind,COALESCE(SUM(amount),0) AS total,
         COALESCE(SUM(amount) FILTER (WHERE created_at>cutoff AND created_at<=now),0) AS recent,
         COALESCE(SUM(amount) FILTER (WHERE created_at>previous_cutoff AND created_at<=cutoff),0) AS previous
-      FROM (VALUES ('welcome'),('wish_reward'),('manual_grant'),('stars_topup'),('ton_topup')) AS source(kind)
+      FROM (VALUES ('welcome'),('wish_reward'),('manual_grant'),('stars_topup'),('legacy_topup')) AS source(kind)
       LEFT JOIN entries USING (kind) CROSS JOIN periods GROUP BY kind
     ),
     supply AS (

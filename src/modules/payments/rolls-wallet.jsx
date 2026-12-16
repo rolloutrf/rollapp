@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, Coins, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/modules/runtime/api.js";
@@ -12,7 +12,6 @@ import { DrawerFooter } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { PageActionButton } from "@/components/page-action-button";
-import { readTonIntent, readTrackedTonOrder } from "./ton-topup-intent.js";
 import { RollsTopup, restoreStarTopup } from "@/modules/payments/rolls-topup.jsx";
 import { clearRollTransfer, restoreRollTransfer, rollTransferMatches, rollTransferWasRejected } from "./roll-transfer-intent.js";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -27,8 +26,6 @@ import { useRollReceiptScreen } from "../history/roll-receipt.jsx";
 import { FinanceBalance } from "./finance-overview.jsx";
 import "./finance.css";
 
-const TonOrderStatus = lazy(() => import("./ton-topup.jsx").then((module) => ({ default: module.TonTopup })));
-const TonWallet = lazy(() => import("@/modules/payments/ton-wallet.jsx").then((module) => ({ default: module.TonWallet })));
 
 function PersonAvatar({ person }) {
   return <Avatar className="size-12 shrink-0">
@@ -78,8 +75,6 @@ export function RollsWallet({ user, embedded = false }) {
   const restoreTopupFocus = useRef(false);
   const pendingTopup = restoreStarTopup(user.id);
   const canTopup = wallet?.features?.starsPurchases && !pendingTopup;
-  const hasTonStatus = useRef(false);
-  if (!hasTonStatus.current) hasTonStatus.current = Boolean(readTonIntent(user.id) || readTrackedTonOrder(user.id));
 
   useLayoutEffect(() => {
     if (topupView || !restoreTopupFocus.current) return;
@@ -367,12 +362,6 @@ export function RollsWallet({ user, embedded = false }) {
               </PageActionButton>}
             </>} />
 
-            {wallet?.features?.tonWallet && <Suspense fallback={<p role="status" className="flex items-center gap-2"><Spinner />Загружаем TON Connect</p>}>
-              <TonWallet key={user.id} userId={user.id} onPaid={refresh} />
-            </Suspense>}
-            {wallet && !wallet.features?.tonWallet && hasTonStatus.current && <Suspense fallback={null}>
-              <TonOrderStatus key={user.id} userId={user.id} onPaid={refresh} />
-            </Suspense>}
             {fundraisersEnabled && <FinanceFundraiserAccounts key={user.id} accounts={wallet?.fundraiserAccounts} onChanged={refresh} />}
             <section className="grid min-w-0 gap-4" aria-label="Операции с роллами">
               <h2 className="font-heading text-2xl font-semibold">Операции с роллами</h2>

@@ -90,7 +90,7 @@ test("Stars orders on production PostgreSQL; existing schema, all fixtures rolle
       const order = await makeOrder();
       const valid = checkout(order);
       await reject((c) => approveStarCheckout(c, { ...valid, from: { id: Number(telegramId) + 1 } }), "STAR_PAYER_MISMATCH");
-      await reject((c) => approveStarCheckout(c, { ...valid, currency: "TON" }), "STAR_AMOUNT_MISMATCH");
+      await reject((c) => approveStarCheckout(c, { ...valid, currency: "USD" }), "STAR_AMOUNT_MISMATCH");
       await reject((c) => approveStarCheckout(c, { ...valid, total_amount: 1 }), "STAR_AMOUNT_MISMATCH");
       await transaction((c) => approveStarCheckout(c, valid));
       await transaction((c) => approveStarCheckout(c, valid));

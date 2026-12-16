@@ -7,7 +7,6 @@ COPY *.html vite.config.js ./
 COPY public ./public
 COPY src ./src
 COPY shared ./shared
-COPY contracts ./contracts
 COPY browser-extension ./browser-extension
 RUN npm run build
 
@@ -51,7 +50,6 @@ COPY --from=eve-build --chown=node:node /app/eve ./eve
 COPY server ./server
 RUN PYTHONDONTWRITEBYTECODE=1 /opt/rollapp-ots/bin/python server/reward-proof-codec-test.py
 COPY shared ./shared
-COPY contracts ./contracts
 COPY certs ./certs
 COPY Caddyfile deploy/platform.caddy /etc/caddy/
 COPY deploy/render-caddy.mjs ./deploy/

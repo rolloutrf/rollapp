@@ -17,7 +17,7 @@ export function RollsHistory({ transactions, hasMore, loading, loadingMore, busy
         const reward = item.kind === "wish_reward";
         const grant = item.kind === "manual_grant";
         const giftTopup = item.kind === "gift_topup";
-        const topup = item.kind === "stars_topup" || item.kind === "ton_topup";
+        const topup = item.kind === "stars_topup" || item.kind === "legacy_topup";
         const orderLabel = orderLabels[item.kind];
         const Icon = orderLabel ? ShoppingBag : item.kind === "welcome" ? Gift : reward || grant ? Sparkles : incoming ? ArrowDownLeft : ArrowUpRight;
         const title = item.kind === "fundraiser_reserve" ? `На счёт сбора «${item.fundraiserTitle}»`
@@ -27,7 +27,7 @@ export function RollsHistory({ transactions, hasMore, loading, loadingMore, busy
           : giftTopup ? "Пополнение подарочной карты" : item.kind === "need_reserve" ? "Резерв награды за потребность"
           : item.kind === "need_reward" ? "За закрытую потребность"
           : item.kind === "need_refund" ? "Возврат резерва награды"
-          : reward ? `За желание «${item.wishTitle}»` : grant ? "Начисление роллов" : topup ? (item.kind === "ton_topup" ? "Пополнение за TON" : "Пополнение через Telegram Stars") : `${incoming ? "От " : ""}${item.person?.name || "Участник"}`;
+          : reward ? `За желание «${item.wishTitle}»` : grant ? "Начисление роллов" : topup ? (item.kind === "legacy_topup" ? "Архивное пополнение" : "Пополнение через Telegram Stars") : `${incoming ? "От " : ""}${item.person?.name || "Участник"}`;
         const entryKey = `${item.kind}:${item.id}:${item.direction}`;
         return <li key={entryKey} className="grid min-w-0 gap-2 py-2" data-rolls-transaction={item.kind}>
           <Button data-content-control="" variant="ghost" className="h-auto w-full items-start justify-start gap-3 rounded-xl px-0 py-2 text-start font-normal whitespace-normal"

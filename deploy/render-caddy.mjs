@@ -24,7 +24,7 @@ ${id ? `  handle /api/healthz {
     reverse_proxy ${upstream(id)}
   }` : ""}
 ${ownedApi}
-${id ? `  @platform path /api /api/* /mcp /tonconnect-manifest.json
+${id ? `  @platform path /api /api/* /mcp
   handle @platform {
     reverse_proxy ${upstream()}
   }` : ""}

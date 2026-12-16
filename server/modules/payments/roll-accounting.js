@@ -10,7 +10,8 @@ export async function readRollAccountingSources(client) {
            to_regclass('reward_need_offers') IS NOT NULL AS need_offers,
            to_regclass('reward_need_entries') IS NOT NULL AS need_entries,
            to_regclass('business_personal_offers') IS NOT NULL AS personal_offers,
-           to_regclass('wish_group_fundraiser_reserves') IS NOT NULL AS fundraiser_accounts
+           to_regclass('wish_group_fundraiser_reserves') IS NOT NULL AS fundraiser_accounts,
+           to_regclass('roll_ton_orders') IS NOT NULL AS archived_topups
   `);
   if (sources.cards !== sources.card_events ||
       sources.needs !== sources.need_offers || sources.needs !== sources.need_entries) {
@@ -18,6 +19,7 @@ export async function readRollAccountingSources(client) {
   }
   return {
     gifts: sources.cards, rewards: sources.need_entries, personalOffers: sources.personal_offers,
+    archivedTopups: sources.archived_topups,
     marketplace: await hasMarketplaceSettlementSchema(client), fundraiserAccounts: sources.fundraiser_accounts,
   };
 }
@@ -26,7 +28,8 @@ export async function readRollAccountingSources(client) {
 // post to the card's journal. Only ordinary orders debit the wallet separately.
 const ordinaryOrder = "delivery->>'personalOfferId' IS NULL AND delivery->>'giftCardId' IS NULL";
 
-export function rollWalletEntries({ gifts, rewards, marketplace, fundraiserAccounts }) {
+// Existing credits must still reconcile against balances after the payment provider is retired.
+export function rollWalletEntries({ gifts, rewards, marketplace, fundraiserAccounts, archivedTopups }) {
   return `
     SELECT id,kind,recipient_id AS account_id,sender_id AS person_id,amount,note,
            NULL::text AS subject,created_at,'incoming' AS direction
@@ -43,9 +46,9 @@ export function rollWalletEntries({ gifts, rewards, marketplace, fundraiserAccou
     UNION ALL
     SELECT id,'stars_topup',user_id,NULL,rolls,stars::text || ' Telegram Stars',NULL,paid_at,'incoming'
       FROM roll_star_orders WHERE paid_at IS NOT NULL
-    UNION ALL
-    SELECT id,'ton_topup',user_id,NULL,rolls,nanotons::text,NULL,paid_at,'incoming'
-      FROM roll_ton_orders WHERE paid_at IS NOT NULL
+    ${archivedTopups ? `UNION ALL
+    SELECT id,'legacy_topup',user_id,NULL,rolls,'',NULL,paid_at,'incoming'
+      FROM roll_ton_orders WHERE paid_at IS NOT NULL` : ""}
     UNION ALL
     SELECT 'purchase:' || id,'purchase',user_id,NULL,amount,'',product_title,created_at,'outgoing'
       FROM roll_store_purchases WHERE ${ordinaryOrder}
