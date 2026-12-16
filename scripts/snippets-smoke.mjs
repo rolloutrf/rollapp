@@ -254,11 +254,26 @@ try{
    return Math.abs((avatar.left+avatar.width/2)-(root.left+root.width/2))<=1&&getComputedStyle(card.querySelector('.wish-card__contact-body')).textAlign==='center';
   }),'Telegram channel content must be centred');
   assert(channelGeometry.link.height>=48,'Telegram channel link lost its 48px minimum height');
-  assert.equal(channelGeometry.linkRadius,'24px','Telegram channel link must retain the shared action radius when its label wraps');
+  assert.equal(channelGeometry.linkRadius,'999px','Telegram channel link must retain the contact footer pill radius when its label wraps');
   assert.deepEqual({fontSize:channelGeometry.linkFontSize,lineHeight:channelGeometry.linkLineHeight},{fontSize:'18px',lineHeight:'28px'});
   assert(channelGeometry.linkOverflow<=1,'Telegram channel link label overflows');
   await page.getByText('Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',{exact:true}).waitFor();
-  if(!touch&&[320,1440].includes(width))await page.locator('[data-telegram-channel-reference] .wish-card--contact').screenshot({path:`/tmp/rollapp-snippets/telegram-channel-${width}.png`});
+  const channelRoot=page.locator('[data-telegram-channel-reference] .wish-card--contact');
+  const channelSurface=()=>channelRoot.evaluate(root=>{
+   const {backgroundColor,backgroundImage,borderTopColor}=getComputedStyle(root);
+   return {backgroundColor,backgroundImage,borderTopColor};
+  });
+  for(const dark of [true,false]){
+   if(!touch)await page.mouse.move(0,0);
+   await setTheme(page,dark);
+   const surface=await channelSurface();
+   assert.equal(surface.backgroundImage,'none','Telegram channel surface must be solid');
+   if(!touch){
+    await channelRoot.hover({position:{x:8,y:70}});
+    assert.deepEqual(await channelSurface(),surface,'Hover must preserve the Telegram channel surface and border');
+   }
+   if(!touch&&[320,1440].includes(width))await channelRoot.screenshot({path:`/tmp/rollapp-snippets/telegram-channel-${width}-${height}-${dark?'dark':'light'}.png`});
+  }
   const channelLink=page.getByRole('link',{name:'Перейти в канал'});
   assert.equal(await channelLink.getAttribute('href'),'/snippet-destination');
   const channelPopupReady=page.waitForEvent('popup');await channelLink.focus();await channelLink.press('Enter');
