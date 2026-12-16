@@ -1,0 +1,26 @@
+.contact-marking[data-contact-marking="gold"] {
+  --contact-marking-color: #dba42e;
+}
+
+.contact-marking[data-contact-marking="silver"] {
+  --contact-marking-color: #8f9db6;
+}
+
+.contact-marking[data-contact-marking="bronze"] {
+  --contact-marking-color: #ba7750;
+}
+
+.contact-marking[data-contact-marking] {
+  border-color: color-mix(in oklab, var(--contact-marking-color) 32%, transparent);
+  background-color: color-mix(in oklab, var(--contact-marking-color) 14%, var(--card));
+  color: var(--foreground);
+}
+
+.contact-marking::before {
+  content: "";
+  flex-shrink: 0;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--contact-marking-color);
+}

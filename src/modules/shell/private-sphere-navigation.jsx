@@ -1,9 +1,12 @@
 import { useLocation } from "react-router-dom";
-import { Send, ShoppingBag, Store } from "lucide-react";
+import { Network, Send, ShoppingBag, Store } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
 import { sphereBusinessCatalogPath } from "../../../shared/modules/catalog-marketplace/business-accounts.js";
 import { businessMarketplacePath } from "../../../shared/modules/catalog-marketplace/business-marketplace.js";
 import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
+import { ContactExportButton } from "../contacts/contact-export-button.jsx";
+import { useContactGraphNavigation } from "../contacts/contact-graph-navigation.jsx";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
 import { canAccessSphere } from "./service-navigation.js";
 import { SPHERE_SERVICES } from "./service-menu.jsx";
@@ -12,6 +15,7 @@ import { ProfileSectionNavigation } from "./profile-section-navigation.jsx";
 export function PrivateSphereNavigation({ user }) {
   const { pathname, search } = useLocation();
   const access = useSphereSharing();
+  const graph = useContactGraphNavigation();
   const path = pathname.replace(/\/+$/, "");
   const params = new URLSearchParams(search);
   if (params.has("owner") || !access.isOwner || access.readOnly || access.error || !canAccessSphere(user, access.sphere)) return null;
@@ -29,7 +33,7 @@ export function PrivateSphereNavigation({ user }) {
   const onCatalog = path === catalogPath;
   const onStore = path === store;
   const onOffers = onCatalog && params.get("view") === "offers";
-  if (!catalog && !store) return null;
+  if (!catalog && !store && !graph?.canOpen) return null;
   const links = [
     { to: home, label: onCatalog || onStore ? `К сфере «${label}»` : label, title: label, icon, active: !onCatalog && !onStore },
   ];
@@ -39,5 +43,17 @@ export function PrivateSphereNavigation({ user }) {
     const offers = new URLSearchParams({ tab: section, view: "offers" });
     links.push({ to: `${catalogPath}?${offers}`, label: "Предложения", icon: Send, active: onOffers });
   }
-  return <ProfileSectionNavigation label={`Разделы сферы «${label}»`} links={links} />;
+  return (
+    <ProfileSectionNavigation label={`Разделы сферы «${label}»`} links={links}>
+      {graph?.canOpen && (
+        <Button ref={graph.trigger} type="button" size="icon" variant="outline" data-control-icon=""
+          aria-label="Открыть граф контактов" title="Граф контактов"
+          aria-haspopup={graph.graph === "network" ? "dialog" : undefined}
+          onClick={graph.open}>
+          <Network aria-hidden="true" />
+        </Button>
+      )}
+      {graph?.canOpen && <ContactExportButton key={user.id} />}
+    </ProfileSectionNavigation>
+  );
 }

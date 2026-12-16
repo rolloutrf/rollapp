@@ -147,7 +147,7 @@ import { configuredTrustedOrigins, isTrustedRequestOrigin } from "./modules/runt
 import { canonicalSphereSection, isSphereSection, sphereSectionStorageScope } from "../shared/modules/access/sphere-sharing.js";
 import { BUSINESS_CATEGORIES, BUSINESS_OFFER_SPHERES, canBusinessAccessSection } from "../shared/modules/catalog-marketplace/business-accounts.js";
 import { registrationAccountSchema } from "./modules/catalog-marketplace/business-accounts.js";
-import { readBusinessAccessSnapshot, readSphereSharePeople } from "./modules/access/business-access.js";
+import { readBusinessAccessSnapshot, readSphereSharePeople, resolveSphereShareOwner } from "./modules/access/business-access.js";
 import { brandOfferScope, registerBrandOfferConsentRoutes } from "./modules/access/brand-offer-consent.js";
 import { wishlistProfileGrant, wishlistWishVisibility } from "./modules/wishlist/wishlist-profile-access.js";
 import { getSmsConfig, sendSms } from "./modules/identification/sms.js";
@@ -676,42 +676,10 @@ async function lockBusinessAccess(client, viewerId) {
   }
 }
 
-async function sphereShareOwner(viewer, requestedOwner, sphere, section) {
-  if (!isSphereSection(sphere, section)) return { status: 404, error: "Раздел не найден" };
-  ({ sphere, section } = sphereSectionStorageScope(sphere, section));
-  const ownerUsername = String(requestedOwner || "").trim().toLowerCase();
-  if (!ownerUsername || ownerUsername === viewer.username) {
-    if (!isSphereEnabled(viewer, sphere)) return { status: 403, error: "Включите эту сферу в настройках профиля", code: "SPHERE_DISABLED" };
-    return { owner: viewer, isOwner: true };
-  }
-  const resolved = await findProfileForAddress(query, ownerUsername);
-  if (!resolved.rowCount) return { status: 404, error: "Владелец раздела не найден" };
-  const owner = await query(
-    `SELECT u.* FROM users u
-     WHERE u.id=$1 AND $2=ANY(u.enabled_spheres)`,
-    [resolved.rows[0].id, sphere],
-  );
-  if (!owner.rowCount) return { status: 404, error: "Владелец раздела не найден" };
-  if (owner.rows[0].id === viewer.id) return { owner: owner.rows[0], isOwner: true };
-  if (viewer.account_type !== "business") {
-    return { status: 403, error: "Раздел доступен только бизнес-аккаунтам", code: "BUSINESS_ACCOUNT_REQUIRED" };
-  }
-  if (!canBusinessAccessSection(viewer, sphere, section)) {
-    return { status: 403, error: "Это пространство недоступно для вашей категории бизнеса", code: "BUSINESS_CATEGORY_SCOPE" };
-  }
-  const permission = await query(
-    `SELECT 1 FROM sphere_section_shares
-     WHERE owner_user_id=$1 AND viewer_user_id=$2 AND sphere=$3 AND (section=$4 OR ($3='wishlist' AND section='wishlist'))`,
-    [owner.rows[0].id, viewer.id, sphere, section],
-  );
-  if (!permission.rowCount) return { status: 403, error: "Владелец не открыл вам этот раздел", code: "SPHERE_SHARE_REQUIRED" };
-  return { owner: owner.rows[0], isOwner: false };
-}
-
 function requireSphereReadAccess(sphere, sectionValue) {
   return asyncRoute(async (req, res, next) => {
     const section = typeof sectionValue === "function" ? sectionValue(req) : sectionValue;
-    const access = await sphereShareOwner(req.user, req.query.owner, sphere, section);
+    const access = await resolveSphereShareOwner(query, req.user, req.query.owner, sphere, section);
     if (access.error) return res.status(access.status).json({ error: access.error, code: access.code });
     req.sphereViewer = req.user;
     req.sphereOwner = access.owner;
@@ -2177,7 +2145,7 @@ app.get("/api/sphere-shares/incoming", requireAuth, requireBusinessAccount, asyn
 
 app.get("/api/sphere-shares/context", requireAuth, asyncRoute(async (req, res) => {
   const { sphere, section } = sphereSectionStorageScope(String(req.query.sphere || ""), String(req.query.section || ""));
-  const access = await sphereShareOwner(req.user, req.query.owner, sphere, section);
+  const access = await resolveSphereShareOwner(query, req.user, req.query.owner, sphere, section);
   if (access.error) return res.status(access.status).json({ error: access.error, code: access.code });
   let people = [];
   if (access.isOwner) {

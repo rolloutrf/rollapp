@@ -13,14 +13,11 @@
 //      cloud's centroid only, so it can never collapse the layout (a
 //      per-node spring toward the canvas center does exactly that).
 //
-// The simulation runs with an alpha that decays to ALPHA_FLOOR and pauses
-// there; drags re-heat it. Early energy-based exits freeze under-relaxed
-// layouts, so callers should rely on alpha, not energy thresholds.
-
-export const ALPHA_FLOOR = 0.02;
-export const ALPHA_DECAY = 0.995;
-
-export const DEFAULT_PHYSICS = {
+// Layout runs once, before the canvas is shown. Pointer gestures change the
+// viewport or the selected node without restarting the force calculation.
+const LAYOUT_STEPS = 48;
+const COOLING_FACTOR = Math.pow(0.02, 1 / (LAYOUT_STEPS - 1));
+const DEFAULT_PHYSICS = {
   spring: 0.02,
   springLength: 46,
   repulsionRange: 30,
@@ -48,46 +45,14 @@ function jitter(seed) {
 }
 
 function seedPositions(graphNodes) {
-  // Community-aware seeding: each detected community gets its own disc on a
-  // sunflower spiral sized by membership. Springs then tighten the local
-  // structure and bridge edges pull genuinely connected communities together,
-  // while unrelated communities never intermix (pure force separation cannot
-  // un-mix 490 overlapping communities once the simulation starts).
-  const rand = jitter(0x5eed);
-  const groups = new Map();
-  for (const node of graphNodes) {
-    const key = node.community == null ? `solo:${node.id}` : `c:${node.community}`;
-    let members = groups.get(key);
-    if (!members) {
-      members = [];
-      groups.set(key, members);
-    }
-    members.push(node);
-  }
-  const ordered = [...groups.values()].sort(
-    (a, b) => b.length - a.length || (a[0].id < b[0].id ? -1 : 1),
-  );
-  const GOLDEN_ANGLE = 2.399963229728653;
-  let previousRadius = 0;
-  ordered.forEach((members, index) => {
-    const groupRadius = 30 * Math.sqrt(members.length);
-    // Seed discs overlap heavily on a compact sunflower; the spring/repulsion
-    // pass relaxes overlaps into separated organic blobs (verified visually).
-    // A sqrt(index) or cumulative spiral either empties the centre into a ring
-    // or marches the discs ~100k px apart, which fit-to-view renders invisible.
-    const spiralRadius = index === 0 ? 0 : previousRadius + groupRadius + 34;
-    previousRadius = groupRadius;
-    const angle = index * GOLDEN_ANGLE;
-    const cx = Math.cos(angle) * spiralRadius;
-    const cy = Math.sin(angle) * spiralRadius;
-    for (const node of members) {
-      const localAngle = rand() * Math.PI * 2;
-      const localRadius = Math.sqrt(rand()) * groupRadius * 0.8;
-      node.x = cx + Math.cos(localAngle) * localRadius;
-      node.y = cy + Math.sin(localAngle) * localRadius;
-      node.vx = 0;
-      node.vy = 0;
-    }
+  // Spread the degree-ordered nodes in one even disc. Edge springs and
+  // repulsion then determine where each node sits in the finished graph.
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  graphNodes.forEach((node, index) => {
+    const radius = 17 * Math.sqrt(index);
+    const angle = index * goldenAngle;
+    node.x = Math.cos(angle) * radius;
+    node.y = Math.sin(angle) * radius;
   });
 }
 
@@ -100,11 +65,29 @@ function scatterDirection(link) {
   return { x: Math.cos(angle) * 0.01, y: Math.sin(angle) * 0.01 };
 }
 
-export function buildGraph({ nodes, links }) {
+export function splitGraphTopology({ nodes, links }) {
+  const ids = new Set(nodes.map(({ id }) => id));
+  const connectedIds = new Set();
+  const connectedLinks = links.filter(({ source, target }) => {
+    if (source === target || !ids.has(source) || !ids.has(target)) return false;
+    connectedIds.add(source);
+    connectedIds.add(target);
+    return true;
+  });
+  return {
+    connected: { nodes: nodes.filter(({ id }) => connectedIds.has(id)), links: connectedLinks },
+    isolated: nodes.filter(({ id }) => !connectedIds.has(id)),
+  };
+}
+
+export function buildGraph({ nodes, links }, positions) {
   const rand = jitter(0x51eed);
-  const graphNodes = nodes.map((node) => ({
+  const graphNodes = nodes.map((node, index) => ({
     ...node,
-    x: 0, y: 0, vx: 0, vy: 0,
+    x: positions?.[2 * index] ?? 0,
+    y: positions?.[2 * index + 1] ?? 0,
+    vx: 0,
+    vy: 0,
     r: 2.4 + Math.sqrt(Math.max(1, node.degree || 1)) * 1.35,
   }));
   // byId must reference the graphNode copies, not the raw payload objects:
@@ -118,17 +101,51 @@ export function buildGraph({ nodes, links }) {
     const target = byId.get(link.target);
     if (!source || !target) continue;
     // Random resting length per edge has the same anti-crystal role.
-    graphLinks.push({ source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++ });
+    graphLinks.push({
+      source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++,
+      ...(link.kind === "manual" && { kind: link.kind }),
+    });
     adjacency.get(link.source)?.push(link.target);
     adjacency.get(link.target)?.push(link.source);
   }
-  seedPositions(graphNodes);
+  if (!positions) seedPositions(graphNodes);
   return { nodes: graphNodes, links: graphLinks, adjacency, byId };
 }
 
-export function runTick(graph, width, height, physics = DEFAULT_PHYSICS) {
+export function withOwnerContacts(graph, ownerId) {
+  if (ownerId == null || !graph.byId.has(ownerId)) return graph;
+  const friends = new Set(graph.adjacency.get(ownerId));
+  const contactOnlyIds = new Set(graph.nodes.filter(node => node.contactId && node.id !== ownerId && !friends.has(node.id))
+    .map(node => node.id));
+  return { ...graph, ownerId, contactOnlyIds };
+}
+
+export function contactOnlyNeighbors(graph, id) {
+  if (!graph.contactOnlyIds) return [];
+  if (id === graph.ownerId) return graph.contactOnlyIds;
+  return graph.contactOnlyIds.has(id) ? [graph.ownerId] : [];
+}
+
+export function calculateGraphPositions(topology) {
+  const graph = buildGraph(topology);
+  const positions = new Float32Array(graph.nodes.length * 2);
+  if (!graph.nodes.length) return positions;
+
+  const physics = { ...DEFAULT_PHYSICS };
+  for (let step = 0; step < LAYOUT_STEPS; step += 1) {
+    runTick(graph, physics);
+    physics.alpha *= COOLING_FACTOR;
+  }
+  graph.nodes.forEach(({ x, y }, index) => {
+    positions[2 * index] = x;
+    positions[2 * index + 1] = y;
+  });
+  return positions;
+}
+
+function runTick(graph, physics) {
   const nodes = graph.nodes;
-  const alpha = physics.alpha == null ? 1 : physics.alpha;
+  const { alpha } = physics;
 
   // 1. Edge springs.
   for (const link of graph.links) {
@@ -228,14 +245,10 @@ export function runTick(graph, width, height, physics = DEFAULT_PHYSICS) {
   const corrX = -meanX * physics.centroidGain * alpha;
   const corrY = -meanY * physics.centroidGain * alpha;
 
-  let energy = 0;
   for (const node of nodes) {
     node.vx = (node.vx + corrX) * physics.damping;
     node.vy = (node.vy + corrY) * physics.damping;
     node.x += clamp(node.vx, -physics.maxStep, physics.maxStep);
     node.y += clamp(node.vy, -physics.maxStep, physics.maxStep);
-    energy += node.vx * node.vx + node.vy * node.vy;
   }
-  // Mean squared speed; callers use it to watch the layout settle.
-  return energy / Math.max(1, nodes.length);
 }

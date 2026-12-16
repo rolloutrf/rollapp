@@ -3,6 +3,7 @@ import { decodeHtmlEntities } from "../media-import/metadata.js";
 import { fetchPublicHtml, fetchPublicImage, MetadataFetchError } from "../media-import/metadata-fetch.js";
 
 const FACEBOOK_HOSTS = new Set(["facebook.com", "www.facebook.com", "web.facebook.com", "m.facebook.com"]);
+const facebookProfileHosts = new Set(["facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.com", "www.fb.com"]);
 const SOCIAL_PROFILE_HOSTS = new Set([
   ...FACEBOOK_HOSTS,
   "fb.com", "www.fb.com",
@@ -40,6 +41,20 @@ function isFacebookCdnImage(value) {
   }
 }
 
+export function facebookProfileKey(value) {
+  try {
+    const url = new URL(value);
+    if (!["https:", "http:"].includes(url.protocol) || !facebookProfileHosts.has(url.hostname) || url.username || url.password || url.port) return "";
+    const path = url.pathname.replace(/^\/|\/$/g, "").toLowerCase();
+    const explicitId = path === "profile.php" ? url.searchParams.get("id") : /^(?:people\/[^/]+\/)?(\d+)$/u.exec(path)?.[1];
+    if (/^\d+$/u.test(explicitId || "")) return `id:${explicitId}`;
+    if (path === "profile.php" || !/^[a-z0-9.-]{2,60}$/u.test(path)) return "";
+    return `u:${path}`;
+  } catch {
+    return "";
+  }
+}
+
 export function facebookProfileUrl(contact) {
   const link = contact?.links?.find((item) => item.label === "Facebook")?.url || "";
   try {
@@ -59,6 +74,24 @@ export function facebookAvatarUrlFromHtml(html) {
     if (["og:image", "og:image:secure_url"].includes(property) && isFacebookCdnImage(content)) return content;
   }
   return "";
+}
+
+function normalizedProfileName(value) {
+  return String(value || "").replace(/\s*\|\s*Facebook\s*$/iu, "").normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("ru");
+}
+
+export function verifiedFacebookGraphAvatarUrl(html, profileUrl, name) {
+  const expectedKey = facebookProfileKey(profileUrl);
+  if (!expectedKey || !normalizedProfileName(name)) return "";
+  let canonical = "";
+  let title = "";
+  for (const match of String(html || "").matchAll(/<meta\b([^>]*)>/giu)) {
+    const { property, content } = metaAttributes(match[1]);
+    if (property?.toLocaleLowerCase("en") === "og:url") canonical = content;
+    if (property?.toLocaleLowerCase("en") === "og:title") title = content;
+  }
+  if (facebookProfileKey(canonical) !== expectedKey || normalizedProfileName(title) !== normalizedProfileName(name)) return "";
+  return facebookAvatarUrlFromHtml(html);
 }
 
 export function socialProfileUrl(link) {
@@ -147,6 +180,7 @@ function createLimiter(limit) {
 export function createContactAvatarLoader({
   fetchHtml = fetchPublicHtml,
   fetchImage = fetchPublicImage,
+  resolvePhotoUrl = ({ html }) => facebookAvatarUrlFromHtml(html),
   concurrency = 8,
   maxEntries = 2048,
   ttlMs = 24 * 60 * 60 * 1_000,
@@ -177,7 +211,7 @@ export function createContactAvatarLoader({
 
     const request = schedule(async () => {
       const { html } = await fetchHtml(profileUrl, { timeoutMs: 12_000, maxBytes: 1_000_000, maxRedirects: 3 });
-      const avatarUrl = facebookAvatarUrlFromHtml(html);
+      const avatarUrl = resolvePhotoUrl({ html, profileUrl, contact });
       if (!avatarUrl) throw avatarError();
       const image = await fetchImage(avatarUrl, { timeoutMs: 12_000, maxBytes: 3_000_000, maxRedirects: 2 });
       const value = {
@@ -199,6 +233,20 @@ export function createContactAvatarLoader({
 
 const loadRemoteContactAvatar = createContactAvatarLoader();
 export const resolveContactSocialAvatar = createContactSocialAvatarResolver();
+
+const loadRemoteFacebookGraphAvatar = createContactAvatarLoader({
+  concurrency: 3,
+  maxEntries: 128,
+  resolvePhotoUrl: ({ html, profileUrl, contact }) => verifiedFacebookGraphAvatarUrl(html, profileUrl, contact.name),
+});
+
+export function loadFacebookGraphAvatar(node) {
+  if (!facebookProfileKey(node.url)) throw avatarError();
+  const url = new URL(node.url);
+  url.protocol = "https:";
+  url.hostname = "www.facebook.com";
+  return loadRemoteFacebookGraphAvatar({ id: node.id, name: node.name, links: [{ label: "Facebook", url: url.href }] });
+}
 
 export async function loadContactAvatar(contact) {
   return loadRemoteContactAvatar(contact);

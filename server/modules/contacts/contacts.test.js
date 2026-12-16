@@ -32,6 +32,29 @@ test("owner records paginate, search notes privately and calculate owner-only fa
   assert.equal(listContacts({}, [rows[1]]).contacts[0].id, rows[1].contact_id);
 });
 
+test("reviewed Facebook pages are omitted before search, favorites and facet counts", () => {
+  const card = (id, name, url) => ({
+    ...rows[0], contact_id: id, name, links_json: url ? [{ url }] : [],
+  });
+  const brand = card("brand", "Think with Google", "https://m.facebook.com/ThinkWithGoogleRU/?ref=app");
+  const reviewed = card("reviewed", "Renamed Page", "https://facebook.com/people/renamed-page/123456/");
+  const group = card("group", "Пример", "https://facebook.com/groups/example");
+  const person = card("person", "Think with Google", "https://facebook.com/person-example");
+  person.links_json.push({ url: "https://facebook.com/thinkwithgoogleru" });
+  const manual = card("manual", "Think with Google", null);
+  const similar = card("similar", "Другой человек", "https://facebook.com/thinkwithgoogleru-fan");
+  const reviewedCard = card("organization", "Example Studio", null);
+  const book = [brand, reviewed, group, person, manual, similar, reviewedCard];
+  const options = { reviewedNonPersonProfiles: new Set(["id:123456", "contact-card:organization"]) };
+  const list = listContacts(options, book, ["brand", "reviewed", "person"]);
+  assert.deepEqual(list.contacts.map(({ id }) => id), ["person", "manual", "similar"]);
+  assert.equal(list.allTotal, 3);
+  assert.equal(list.favoriteTotal, 1);
+  assert.equal(list.facets.companies[0].count, 3);
+  assert.equal(listContacts({ ...options, search: "Renamed Page" }, book).total, 0);
+  assert.equal(listContacts({}, book).total, book.length);
+});
+
 test("source pagination remains stable when favorites change", () => {
   const options = { order: "source" };
   const favorites = ["synthetic-61", "synthetic-102"];
