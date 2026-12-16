@@ -129,9 +129,6 @@ struct NativeDeviceApprovalScreen: View {
                     }
                 Text("Код действует десять минут и подходит только для одной попытки входа.")
                     .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                Button(submitting ? "Подтверждаем…" : "Подтвердить подключение") { Task { await approve() } }
-                    .buttonStyle(RollappPageActionStyle(filled: true))
-                    .disabled(code.count != 12 || enabled != true || submitting || store.isSaving || store.isRefreshing)
                 if approved { Text("Устройство подтверждено. Rollapp завершит вход автоматически.") }
             }
             .font(RollappStyle.font(18))
@@ -139,6 +136,13 @@ struct NativeDeviceApprovalScreen: View {
             .frame(maxWidth: 576, alignment: .leading)
             .padding(16)
             .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            RollappSheetFooter(maximumWidth: 576) {
+                Button(submitting ? "Подтверждаем…" : "Подтвердить подключение") { Task { await approve() } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                    .disabled(code.count != 12 || enabled != true || submitting || store.isSaving || store.isRefreshing)
+            }
         }
         .background(RollappStyle.background.ignoresSafeArea())
         .navigationTitle("Приложение iPhone")

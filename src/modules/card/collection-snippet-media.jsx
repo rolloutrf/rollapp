@@ -11,7 +11,7 @@ function CollectionSnippetImage({ candidates, icon: Icon }) {
     {!loaded && <span className="collection-snippet__placeholder" aria-hidden="true">{Icon && <Icon />}</span>}
     {candidate && <img
       key={candidate}
-      className={`absolute inset-0 min-h-0 min-w-0 ${loaded ? "opacity-100" : "opacity-0"}`}
+      className={`min-h-0 min-w-0 ${loaded ? "opacity-100" : "opacity-0"}`}
       src={candidate}
       alt=""
       loading="lazy"

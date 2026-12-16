@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Button } from "../shell/page-feedback.jsx";
 import { Button as UiButton, buttonVariants } from "@/components/ui/button";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader,
 } from "@/components/form-surface";
 import { cn } from "@/lib/utils";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -388,39 +388,19 @@ function ContactFbGraphCanvas({ graph, meta, highlight, communitySizes }) {
           onOpenChange={(open) => { if (!open) setSelected(null); }}
         >
           <DrawerContent className="rollapp-body fb-graph__card">
-            <DrawerClose
-              render={<UiButton className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" />}
-              aria-label="Закрыть карточку"
-            >
-              <X aria-hidden="true" />
-            </DrawerClose>
-            <DrawerHeader className="pr-16 text-left!">
-              <div className="fb-graph__drawer-head">
-                {selected.photoUrl ? (
-                  <img
-                    className="fb-graph__drawer-photo"
-                    src={selected.photoUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={(event) => { event.currentTarget.style.display = "none"; }}
-                  />
-                ) : (
-                  <span
-                    className="fb-graph__drawer-avatar"
-                    style={{ background: `hsl(${avatarHue} 65% 45%)` }}
-                    aria-hidden="true"
-                  >
-                    {initials}
-                  </span>
-                )}
-                <div className="fb-graph__drawer-title">
-                  <DrawerTitle className="wrap-anywhere">{selected.name}</DrawerTitle>
-                  <DrawerDescription>
-                    {selected.mutual != null ? `${selected.mutual} общих ${selected.mutual === 1 ? "друг" : selected.mutual < 5 ? "друга" : "друзей"}` : "Друг Facebook"}
-                  </DrawerDescription>
-                </div>
-              </div>
-            </DrawerHeader>
+            <DrawerSectionHeader title={selected.name}
+              description={selected.mutual != null ? `${selected.mutual} общих ${selected.mutual === 1 ? "друг" : selected.mutual < 5 ? "друга" : "друзей"}` : "Друг Facebook"}
+              startAction={selected.photoUrl ? (
+                <img className="fb-graph__drawer-photo" src={selected.photoUrl} alt="" referrerPolicy="no-referrer"
+                  onError={(event) => { event.currentTarget.style.display = "none"; }} />
+              ) : (
+                <span className="fb-graph__drawer-avatar" style={{ background: `hsl(${avatarHue} 65% 45%)` }} aria-hidden="true">
+                  {initials}
+                </span>
+              )}
+              endAction={<DrawerClose render={<UiButton variant="outline" size="icon" type="button" />} aria-label="Закрыть карточку">
+                <X aria-hidden="true" />
+              </DrawerClose>} />
             <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
               <dl className="fb-graph__drawer-facts">
                 <div className="fb-graph__drawer-fact">

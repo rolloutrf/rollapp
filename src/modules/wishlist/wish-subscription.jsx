@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
 import { useAsync } from "@/modules/shell/use-async";
@@ -206,13 +206,11 @@ export function WishSubscription({ id, onClose, onSaved }) {
       : screen === "edit" ? (id ? "Изменить подписку" : "Новая подписка") : subscription?.title || "Подписка";
   return <Drawer open disablePointerDismissal={busy} onOpenChange={(open) => { if (!open && !saving.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerHeader className="min-w-0 pr-16 text-left!">
-        <DrawerTitle className="wrap-anywhere">{title}</DrawerTitle>
-        <DrawerDescription>{screen === "stop" ? "Управление подпиской и её отмена остаются в самом сервисе. История списаний сохранится."
+      <DrawerSectionHeader title={title}
+        description={screen === "stop" ? "Управление подпиской и её отмена остаются в самом сервисе. История списаний сохранится."
           : screen === "paid" ? "Запись попадёт в историю покупок. Напоминание перейдёт на следующий период."
-            : "Напоминание о продлении в To Do."}</DrawerDescription>
-      </DrawerHeader>
-      <DrawerClose render={<Button variant="ghost" type="button" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
+            : "Напоминание о продлении в To Do."}
+        endAction={<DrawerClose render={<Button variant="outline" type="button" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       {id && (loading || loadError) ? <div className="app-drawer-body grid gap-3 overflow-y-auto p-4">
         {loadError ? <><Alert variant="destructive"><AlertDescription>{loadError.message}</AlertDescription></Alert>
           <Button type="button" variant="outline" className="min-h-12 justify-self-start rounded-full" onClick={() => reload().catch(() => {})}>Повторить</Button></>

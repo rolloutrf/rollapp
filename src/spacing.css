@@ -133,13 +133,34 @@
     border: 0;
   }
 
-  [data-control-bar].app-drawer-section-header {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--layout-inline-gap);
-    padding: var(--layout-item-gap);
-  }
   [data-slot="drawer-header"].app-drawer-section-header:not([data-borderless]) { border-block-end: 1px solid var(--border); }
+
+  /* Use the field's inset for both the option text and its selection mark. */
+  [data-slot="select-content"]:not(.space-select__content, .contacts-sphere__select-content) {
+    --select-popup-inset: calc(var(--layout-inline-gap) / 2);
+    --select-item-inset: calc(var(--layout-item-gap) - var(--select-popup-inset));
+    padding: var(--select-popup-inset);
+    border: 1px solid transparent;
+
+    & [data-slot="select-group"] { padding: 0; }
+    & :is([data-slot="select-item"], [data-slot="select-label"]) {
+      padding-inline-start: var(--select-item-inset);
+    }
+    & [data-slot="select-item"] {
+      padding-inline-end: calc(var(--select-item-inset) + var(--layout-control-icon-size) + var(--layout-inline-gap));
+    }
+    & [data-slot="select-item"] > :first-child {
+      min-inline-size: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & [data-slot="select-item"] > [class~="absolute"] {
+      right: auto;
+      inset-inline-end: var(--select-item-inset);
+      inline-size: var(--layout-control-icon-size);
+      block-size: var(--layout-control-icon-size);
+    }
+  }
 
   /* One navigation size everywhere. These dimensions intentionally outrank
      primitive sizes and caller utilities; changing a screen cannot silently
@@ -187,6 +208,11 @@
     gap: var(--layout-inline-gap);
   }
   [data-control-bar] .space-select > svg { color: inherit; }
+  [data-control-bar] .space-select[data-control-icon] {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  [data-control-bar] .space-select[data-control-icon] > svg { display: none; }
   .space-select__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   @media (max-width: 767px) {
@@ -258,6 +284,7 @@
     }
     .mobile-app-navigation > * { pointer-events: auto; }
     .mobile-app-navigation__section { min-width: 0; }
+    .mobile-app-navigation__section:has(> [data-control-icon]) { justify-self: center; }
     .mobile-app-navigation .space-select {
       width: 100%;
       max-width: none;

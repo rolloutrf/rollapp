@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, MoreHorizontal, Replace, RotateCcw, SkipForward, X } from "lucide-react";
 import { toast } from "sonner";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -170,11 +170,9 @@ export function WishPurchaseReview({ purchase, onClose, onSaved, onPriceChecked,
   const budget = plan ? formatPurchaseBudget({ minor: plan.budgetMinor, currency: plan.currency }) : formatPurchaseBudget(purchase.purchaseBudget);
   return <Drawer open disablePointerDismissal={busy} onOpenChange={(open) => { if (!open && !saving.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form" aria-label="Пересмотр покупки">
-      <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle className="wrap-anywhere">{title}</DrawerTitle>
-        <DrawerDescription>Бюджет {budget}{plan?.dueOn && ` · ${formatEventDate(plan.dueOn)}`}{replenishment && ` · Интервал ${replenishment.intervalDays} дн.`}</DrawerDescription>
-      </DrawerHeader>
-      <DrawerClose render={<Button type="button" variant="outline" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
+      <DrawerSectionHeader title={title}
+        description={<>Бюджет {budget}{plan?.dueOn && ` · ${formatEventDate(plan.dueOn)}`}{replenishment && ` · Интервал ${replenishment.intervalDays} дн.`}</>}
+        endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
         <div className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
           {error && <Alert variant="destructive"><AlertDescription>{error.message || "Не удалось открыть план покупки"}</AlertDescription></Alert>}

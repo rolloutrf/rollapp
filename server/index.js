@@ -147,7 +147,7 @@ import { configuredTrustedOrigins, isTrustedRequestOrigin } from "./modules/runt
 import { canonicalSphereSection, isSphereSection, sphereSectionStorageScope } from "../shared/modules/access/sphere-sharing.js";
 import { BUSINESS_CATEGORIES, BUSINESS_OFFER_SPHERES, canBusinessAccessSection } from "../shared/modules/catalog-marketplace/business-accounts.js";
 import { registrationAccountSchema } from "./modules/catalog-marketplace/business-accounts.js";
-import { readBusinessAccessSnapshot } from "./modules/access/business-access.js";
+import { readBusinessAccessSnapshot, readSphereSharePeople } from "./modules/access/business-access.js";
 import { brandOfferScope, registerBrandOfferConsentRoutes } from "./modules/access/brand-offer-consent.js";
 import { wishlistProfileGrant, wishlistWishVisibility } from "./modules/wishlist/wishlist-profile-access.js";
 import { getSmsConfig, sendSms } from "./modules/identification/sms.js";
@@ -2181,15 +2181,7 @@ app.get("/api/sphere-shares/context", requireAuth, asyncRoute(async (req, res) =
   if (access.error) return res.status(access.status).json({ error: access.error, code: access.code });
   let people = [];
   if (access.isOwner) {
-    const result = await query(
-      `SELECT u.id,u.username,u.name,u.avatar_url,u.account_type,u.business_category,u.seller_space,s.section AS grant_section
-       FROM sphere_section_shares s
-       JOIN users u ON u.id=s.viewer_user_id
-       WHERE s.owner_user_id=$1 AND s.sphere=$2 AND (s.section=$3 OR ($2='wishlist' AND s.section='wishlist'))
-         AND u.account_type='business'
-       ORDER BY u.name,u.username,s.section`,
-      [access.owner.id, sphere, section],
-    );
+    const result = await readSphereSharePeople(query, access.owner.id, sphere, section);
     people = result.rows.filter((row) => canBusinessAccessSection(row, sphere, section))
       .map((row) => ({ ...shareUser(row), grantSection: row.grant_section }));
   }
@@ -2203,17 +2195,23 @@ app.get("/api/business-catalog/:sphere", requireAuth, requirePrivateSphereOwner,
   if (req.user.account_type !== "personal") return res.status(403).json({ error: "Каталог доступен личным аккаунтам" });
   if (!BUSINESS_OFFER_SPHERES.includes(sphere)) return res.status(404).json({ error: "Каталог не найден" });
   const category = BUSINESS_CATEGORIES.find(item => item.sphere === sphere);
-  const { rows } = await query(
-    `SELECT u.id,u.username,u.name,u.avatar_url AS "avatarUrl", (s.owner_user_id IS NOT NULL) AS "offerConsent"
-     FROM users u
-     LEFT JOIN sphere_section_shares s ON s.owner_user_id=$1 AND s.viewer_user_id=u.id
-       AND s.sphere='brand-offers' AND s.section='needs'
-     WHERE u.account_type='business' AND u.business_category=$2 AND u.id<>$1
-     ORDER BY lower(u.name),u.username`,
-    [req.user.id, category.id],
-  );
-  const { addresses } = await profileDirectory(query);
-  res.set("Cache-Control", "private, no-store").json({ accounts: rows.map(({ id, ...row }) => ({ ...row, profileSlug: addresses.get(id) })) });
+  const [catalog, { addresses }, identityShares] = await Promise.all([
+    query(
+      `SELECT u.id,u.username,u.name,u.avatar_url AS "avatarUrl", (s.owner_user_id IS NOT NULL) AS "offerConsent"
+       FROM users u
+       LEFT JOIN sphere_section_shares s ON s.owner_user_id=$1 AND s.viewer_user_id=u.id
+         AND s.sphere='brand-offers' AND s.section='needs'
+       WHERE u.account_type='business' AND u.business_category=$2 AND u.id<>$1
+       ORDER BY lower(u.name),u.username`,
+      [req.user.id, category.id],
+    ),
+    profileDirectory(query),
+    sphere === "identity" ? readSphereSharePeople(query, req.user.id, sphere, null) : null,
+  ]);
+  const accounts = catalog.rows.map(({ id, ...row }) => ({ ...row, profileSlug: addresses.get(id) }));
+  const grants = identityShares?.rows.filter(row => canBusinessAccessSection(row, sphere, row.grant_section))
+    .map(row => ({ ...shareUser(row, addresses), grantSection: row.grant_section }));
+  res.set("Cache-Control", "private, no-store").json({ accounts, grants });
 }));
 
 function retiredBusinessShare(_req, res) {

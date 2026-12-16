@@ -37,6 +37,16 @@ The contextual italic control reflects the effective authored/inherited style.
 
 Headings use the semantic scale in `src/typeset.css`. Captions and secondary microcopy use the shared `--text-xs` role. Primary controls and menu or select rows use the primary `18px/28px` text with the product Large geometry defined in `src/index.css`.
 
+Web drawer headings and their mobile form-page counterparts use the shared
+`DrawerTitle` role from `form-surface`. It uses Geist 24px/32px at weight 600
+and the active theme's foreground color. Long titles wrap within the heading rail.
+
+Prose headings wrap with `text-wrap: pretty` and `white-space: pre-wrap`.
+They use the full text rail in reading and editing while preserving authored
+spaces and line breaks. The heading wrap check measures the actual glyph
+lines of a Russian question at desktop document width and checks text bounds
+on mobile and short windows.
+
 Rich image captions use semantic `figcaption` and the shared13px/16px caption
 role in reading/editing, without a field frame or separate editor. The figure
 measures actual image width for the caption; this transient layout is not saved

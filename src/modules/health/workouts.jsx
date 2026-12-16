@@ -1,8 +1,5 @@
-import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
-import { CardDragHandle } from "@/components/card-drag-handle";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
@@ -15,8 +12,10 @@ import {
   Flame,
   Footprints,
   Gauge,
+  MoreHorizontal,
   Route,
   Timer,
+  Trash2,
   Trophy,
   Waves,
   X,
@@ -31,26 +30,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ControlBar } from "@/components/control-bar";
 import { Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldLabel, FieldSet } from "@/components/ui/field";
 import { HealthDayNavigation } from "@/components/health-day-navigation";
 import { Input } from "@/components/ui/input";
 import { PageActionButton } from "@/components/page-action-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { canAutofocusForm } from "@/hooks/use-mobile";
-import { useCardReorder } from "@/hooks/use-card-reorder";
 import { useSphereSharing } from "@/modules/access/sphere-sharing.jsx";
-import {
-  EducationItemListMenu, EducationListDrawer, EducationListNavigation, EducationSectionHeader,
-} from "@/modules/education/education-lists.jsx";
-import {
-  educationApiListId, educationItemsInList, educationListSelection,
-  mergeEducationListOrder, UNLISTED_EDUCATION_LIST_ID,
-} from "@/modules/education/education-lists.js";
 import { localDateInputValue, sortWorkouts } from "@/modules/health/workouts.js";
 import { HealthDayEmpty, useHealthDay } from "./health-day.jsx";
 
@@ -77,7 +67,7 @@ const WORKOUT_INTENSITY = {
   high: "Высокая",
 };
 
-function emptyWorkout(initialListId = "") {
+function emptyWorkout() {
   return {
     title: "",
     workoutType: "strength",
@@ -89,13 +79,13 @@ function emptyWorkout(initialListId = "") {
     distanceKm: "",
     calories: "",
     notes: "",
-    listId: initialListId,
+    listId: "",
   };
 }
 
-function workoutForm(workout, initialListId, day) {
+function workoutForm(workout, day) {
   if (!workout) {
-    const form = emptyWorkout(initialListId);
+    const form = emptyWorkout();
     return day ? { ...form, workoutOn: day } : form;
   }
   return {
@@ -109,6 +99,7 @@ function workoutForm(workout, initialListId, day) {
     distanceKm: workout.distanceKm == null ? "" : String(workout.distanceKm),
     calories: workout.calories == null ? "" : String(workout.calories),
     notes: workout.notes || "",
+    // The update payload retains membership for workouts created in a list.
     listId: workout.listId || "",
   };
 }
@@ -125,10 +116,7 @@ function formatDistance(value) {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 }
 
-function WorkoutCard({
-  workout, dragDescriptionId, lists, moveDisabled, moving, onCreateList, onDelete, onEdit, onMove, onMoveToList,
-  draggable = true,
-}) {
+function WorkoutCard({ workout, deleteBusy, onDelete, onEdit }) {
   const status = WORKOUT_STATUS[workout.status] || WORKOUT_STATUS.completed;
   const type = WORKOUT_TYPES[workout.workoutType] || WORKOUT_TYPES.other;
   const StatusIcon = status.icon;
@@ -139,38 +127,23 @@ function WorkoutCard({
       media={{ icon: TypeIcon }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
       openButton={onEdit && {
-        "data-card-drag-trigger": draggable ? "" : undefined,
-        "aria-describedby": dragDescriptionId,
-        className: draggable ? "cursor-grab active:cursor-grabbing" : undefined,
         "aria-haspopup": "dialog",
-        "aria-label": draggable ? `Открыть и переместить тренировку «${workout.title}»` : `Открыть тренировку «${workout.title}»`,
-        title: draggable ? "Нажмите, чтобы редактировать. Перетащите, чтобы изменить порядок" : undefined,
+        "aria-label": `Открыть тренировку «${workout.title}»`,
         onClick: () => onEdit(workout),
-        onKeyDown: (event) => {
-          if (!draggable) return;
-          if (["ArrowLeft", "ArrowUp"].includes(event.key)) {
-            event.preventDefault();
-            onMove(workout.id, -1);
-          }
-          if (["ArrowRight", "ArrowDown"].includes(event.key)) {
-            event.preventDefault();
-            onMove(workout.id, 1);
-          }
-        },
       }}
-      menu={
-        <EducationItemListMenu
-          currentListId={workout.listId}
-          disabled={moveDisabled}
-          itemLabel="тренировку"
-          itemTitle={workout.title}
-          lists={lists}
-          moving={moving}
-          onCreateList={onCreateList}
-          onDelete={() => onDelete(workout)}
-          onMove={(listId) => onMoveToList(workout, listId)}
-        />
-      }
+      menu={onDelete && <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button type="button" variant="ghost" size="icon-lg" className="pointer-events-auto relative z-20 size-(--layout-control-size) rounded-full" disabled={deleteBusy} />}
+          aria-label={`Действия: ${workout.title}`}
+        >
+          <MoreHorizontal className="size-5" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" sideOffset={8}>
+          <DropdownMenuItem variant="destructive" className="app-destructive-menu-item" aria-haspopup="dialog" onClick={() => onDelete(workout)}>
+            <Trash2 aria-hidden="true" />Удалить
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>}
     >
       <div className="flex items-center gap-2">
         <TypeIcon className="size-4" aria-hidden="true" />
@@ -209,7 +182,7 @@ function WorkoutCard({
   );
 }
 
-function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onOpenChange, onSaved }) {
+function WorkoutDrawer({ day, open, workout, onOpenChange, onSaved }) {
   const formId = useId();
   const [form, setForm] = useState(() => emptyWorkout());
   const [saving, setSaving] = useState(false);
@@ -218,10 +191,10 @@ function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onO
 
   useEffect(() => {
     if (!open) return;
-    setForm(workoutForm(workout, initialListId, day));
+    setForm(workoutForm(workout, day));
     setSaving(false);
     setError("");
-  }, [day, initialListId, open, workout]);
+  }, [day, open, workout]);
 
   const update = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
@@ -280,7 +253,7 @@ function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onO
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-type`}>
                     <SelectValue>{(value) => WORKOUT_TYPES[value]?.label || "Выберите тип"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     {Object.entries(WORKOUT_TYPES).map(([value, type]) => <SelectItem key={value} value={value}>{type.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -291,25 +264,8 @@ function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onO
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-status`}>
                     <SelectValue>{(value) => WORKOUT_STATUS[value]?.label || "Выберите статус"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     {Object.entries(WORKOUT_STATUS).map(([value, status]) => <SelectItem key={value} value={value}>{status.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-list`}>Список</FieldLabel>
-                <Select
-                  value={form.listId || UNLISTED_EDUCATION_LIST_ID}
-                  onValueChange={(value) => update("listId", educationApiListId(value))}
-                >
-                  <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-list`}>
-                    <SelectValue>{(value) => value === UNLISTED_EDUCATION_LIST_ID
-                      ? "Не отсортированные"
-                      : lists.find((list) => list.id === value)?.title || "Выберите список"}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
-                    <SelectItem value={UNLISTED_EDUCATION_LIST_ID}>Не отсортированные</SelectItem>
-                    {lists.map((list) => <SelectItem value={list.id} key={list.id}>{list.title}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
@@ -373,7 +329,7 @@ function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onO
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-intensity`}>
                     <SelectValue>{(value) => WORKOUT_INTENSITY[value] || "Выберите интенсивность"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     {Object.entries(WORKOUT_INTENSITY).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -442,107 +398,29 @@ function WorkoutDrawer({ day, initialListId = "", lists = [], open, workout, onO
   );
 }
 
-function WorkoutSection({
-  cardOrder, deleteBusy, hideTitle = false, id, lists, moveState, onCreateList, onDelete, onEdit, onMoveToList, title, workouts,
-}) {
-  if (!workouts.length) return null;
-  const draggable = Boolean(cardOrder && onEdit);
-  return (
-    <section className="flex min-w-0 flex-col gap-4" aria-labelledby={id}>
-      <h3 className={hideTitle ? "sr-only" : "m-0 font-heading text-lg leading-7 font-semibold"} id={id}>{title}</h3>
-      <ul className="snippet-grid list-none p-0">
-        {workouts.map((workout) => (
-          <li
-            className={draggable ? `education-card is-draggable min-w-0 rounded-xl ${cardOrder.draggedId === workout.id ? "is-dragging" : ""}` : "min-w-0"}
-            data-sortable-card-id={draggable ? workout.id : undefined}
-            key={workout.id}
-            onPointerDown={draggable ? (event) => cardOrder.beginPointerDrag(event, workout.id) : undefined}
-          >
-            {draggable && <CardDragHandle title={workout.title} disabled={cardOrder.orderBusy} />}
-            <WorkoutCard
-              workout={workout}
-              dragDescriptionId={draggable ? cardOrder.descriptionId : undefined}
-              lists={lists}
-              moveDisabled={Boolean(moveState.itemId) || cardOrder?.orderBusy || deleteBusy}
-              moving={moveState.itemId === workout.id}
-              onCreateList={() => onCreateList(workout)}
-              onDelete={onDelete}
-              onEdit={onEdit}
-              onMove={cardOrder?.moveByOffset}
-              onMoveToList={onMoveToList}
-              draggable={draggable}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 export function Workouts() {
   const { readOnly } = useSphereSharing();
   const { date, today, setDate } = useHealthDay();
-  const [search, setSearch] = useSearchParams();
-  const view = search.get("sportView") === "lists" ? "lists" : "day";
-  const showLists = view === "lists";
-  const changeView = (value) => setSearch((current) => {
-    const next = new URLSearchParams(current);
-    if (value === "lists") next.set("sportView", value); else next.delete("sportView");
-    return next;
-  }, { replace: true });
   const [drawerState, setDrawerState] = useState(null);
-  const [selectedListId, setSelectedListId] = useState(UNLISTED_EDUCATION_LIST_ID);
-  const [listDrawer, setListDrawer] = useState({ open: false, list: null, moveItem: null });
-  const [moveState, setMoveState] = useState({ itemId: "", error: "", announcement: "" });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteState, setDeleteState] = useState({ busy: false, error: "" });
   const [requestVersion, setRequestVersion] = useState(0);
-  const [requestState, setRequestState] = useState({ loading: true, workouts: [], lists: [], error: null });
-  const resolvedListId = educationListSelection(selectedListId, requestState.lists, requestState.workouts);
-  const visibleWorkouts = educationItemsInList(requestState.workouts, resolvedListId);
-  const cardOrder = useCardReorder({
-    scopeKey: resolvedListId,
-    disabled: readOnly || !showLists,
-    items: visibleWorkouts,
-    onItemsChange: (workouts) => setRequestState((state) => ({
-      ...state,
-      workouts: mergeEducationListOrder(state.workouts, workouts, resolvedListId),
-    })),
-    persistOrder: (workoutIds) => api.patch("/health/workouts/reorder", {
-      workoutIds,
-      listId: educationApiListId(resolvedListId),
-    }),
-    getItemLabel: (workout) => `Тренировка «${workout.title}»`,
-    collectionLabel: "тренировок",
-    movedVerb: "перемещена",
-  });
+  const [requestState, setRequestState] = useState({ loading: true, workouts: [], error: null });
 
   useEffect(() => {
     let current = true;
     setRequestState((state) => ({ ...state, loading: true, error: null }));
-    api.get("/health/workouts").then(({ workouts, lists }) => {
-      if (current) setRequestState({ loading: false, workouts: sortWorkouts(workouts || []), lists: lists || [], error: null });
+    api.get("/health/workouts").then(({ workouts }) => {
+      if (current) setRequestState({ loading: false, workouts: sortWorkouts(workouts || []), error: null });
     }).catch((error) => {
       if (current) setRequestState((state) => ({ ...state, loading: false, error }));
     });
     return () => { current = false; };
   }, [requestVersion]);
 
-  useEffect(() => {
-    if (selectedListId !== resolvedListId) setSelectedListId(resolvedListId);
-  }, [resolvedListId, selectedListId]);
+  const openNewWorkout = () => setDrawerState({ workout: null, day: date });
 
-  const openNewWorkout = () => setDrawerState({
-    workout: null,
-    day: showLists ? undefined : date,
-    initialListId: showLists ? educationApiListId(resolvedListId) : "",
-  });
-
-  const openWorkout = (workout) => {
-    if (readOnly) return;
-    if (showLists && cardOrder.shouldSuppressClick()) return;
-    setDrawerState({ workout, day: showLists ? undefined : date });
-  };
+  const openWorkout = (workout) => setDrawerState({ workout });
 
   const saveWorkout = (workout) => {
     setRequestState((state) => {
@@ -575,61 +453,13 @@ export function Workouts() {
     }
   };
 
-  const saveList = (list) => {
-    setRequestState((state) => ({
-      ...state,
-      lists: state.lists.some((current) => current.id === list.id)
-        ? state.lists.map((current) => current.id === list.id ? list : current)
-        : [...state.lists, list],
-    }));
-    if (!listDrawer.list) setSelectedListId(list.id);
-    if (listDrawer.moveItem) void moveWorkoutToList(listDrawer.moveItem, list.id, list.title);
-  };
-
-  const deleteList = () => {
-    const deletedListId = listDrawer.list?.id;
-    setRequestState((state) => ({
-      ...state,
-      lists: state.lists.filter((list) => list.id !== deletedListId),
-      workouts: state.workouts.map((workout) => workout.listId === deletedListId ? { ...workout, listId: null } : workout),
-    }));
-    if (deletedListId === resolvedListId) setSelectedListId(UNLISTED_EDUCATION_LIST_ID);
-  };
-
-  const moveWorkoutToList = async (workout, targetListId, targetTitleOverride = "") => {
-    const listId = educationApiListId(targetListId);
-    if ((workout.listId || "") === listId || moveState.itemId) return;
-    setMoveState({ itemId: workout.id, error: "", announcement: "" });
-    try {
-      const result = await api.patch(`/health/workouts/${encodeURIComponent(workout.id)}/list`, { listId });
-      saveWorkout(result.workout);
-      const targetTitle = targetListId === UNLISTED_EDUCATION_LIST_ID
-        ? "Не отсортированные"
-        : targetTitleOverride || requestState.lists.find((list) => list.id === targetListId)?.title || "выбранный список";
-      setMoveState({ itemId: "", error: "", announcement: `Тренировка «${workout.title}» перемещена в список «${targetTitle}».` });
-    } catch (error) {
-      setMoveState({ itemId: "", error: error.message, announcement: "" });
-    }
-  };
-
   const dayWorkouts = requestState.workouts.filter((workout) => workout.workoutOn === date)
     .sort((left, right) => (left.startTime || "24:00").localeCompare(right.startTime || "24:00"));
   const recordedDays = new Set(requestState.workouts.map((workout) => workout.workoutOn));
   const ready = !requestState.loading && !requestState.error;
-  const sectionProps = {
-    deleteBusy: deleteState.busy,
-    lists: requestState.lists,
-    moveState,
-    onCreateList: (workout) => setListDrawer({ open: true, list: null, moveItem: workout }),
-    onDelete: requestDeleteWorkout,
-    onEdit: readOnly ? undefined : openWorkout,
-    onMoveToList: moveWorkoutToList,
-  };
   return (
     <article className="not-typeset rollapp-body page-stack mx-auto w-full max-w-(--layout-collection-width)" aria-labelledby="workouts-title">
-      {showLists ? <EducationSectionHeader title="Спорт" titleId="workouts-title" addLabel="Добавить тренировку" onAdd={openNewWorkout}
-        onCreateList={ready ? () => setListDrawer({ open: true, list: null, moveItem: null }) : undefined} />
-        : <h2 className="sr-only" id="workouts-title">Спорт</h2>}
+      <h2 className="sr-only" id="workouts-title">Спорт</h2>
 
       {requestState.error && (
         <Alert variant="destructive">
@@ -644,22 +474,6 @@ export function Workouts() {
         </Alert>
       )}
 
-      {cardOrder.orderError && (
-        <Alert variant="destructive">
-          <AlertTriangle aria-hidden="true" />
-          <AlertTitle>Не удалось изменить порядок тренировок</AlertTitle>
-          <AlertDescription>{cardOrder.orderError}</AlertDescription>
-        </Alert>
-      )}
-
-      {moveState.error && (
-        <Alert variant="destructive">
-          <AlertTriangle aria-hidden="true" />
-          <AlertTitle>Не удалось переместить тренировку</AlertTitle>
-          <AlertDescription>{moveState.error}</AlertDescription>
-        </Alert>
-      )}
-
       {requestState.loading && (
         <Card>
           <CardContent className="flex min-h-48 flex-col items-center justify-center gap-3 text-center" aria-live="polite">
@@ -669,70 +483,30 @@ export function Workouts() {
         </Card>
       )}
 
-      {ready && <Tabs value={view} onValueChange={changeView} className="page-stack">
-        <ControlBar className="self-center">
-          <TabsList variant="line" aria-label="Представление тренировок">
-            <TabsTrigger value="day">По дням</TabsTrigger>
-            <TabsTrigger value="lists">Списки</TabsTrigger>
-          </TabsList>
-        </ControlBar>
-        <TabsContent value="day" className="page-stack">
-          <HealthDayNavigation selected={date} today={today} onDateChange={setDate} label="День тренировки"
-            addLabel="Записать тренировку" onAdd={readOnly ? undefined : openNewWorkout}
-            dayStatus={(day) => recordedDays.has(day) ? "Есть тренировки" : undefined} />
-          {dayWorkouts.length ? <>
-            <WorkoutSection {...sectionProps} hideTitle id="workout-day-title" title="Тренировки за выбранный день" workouts={dayWorkouts} />
-            {!readOnly && <PageActionButton className="hidden self-center md:inline-flex" onClick={openNewWorkout}>Записать тренировку</PageActionButton>}
-          </> : <HealthDayEmpty icon={Dumbbell} title={readOnly ? "Нет тренировок" : "Была тренировка?"}
-            text={readOnly ? "На этот день тренировки не добавлены." : "Нажмите, чтобы записать тренировку."}
-            actionLabel={`Записать тренировку: ${date}`} onAction={readOnly ? undefined : openNewWorkout} />}
-        </TabsContent>
-        <TabsContent value="lists" className="page-stack">
-          {!readOnly && <p className="sr-only" id={cardOrder.descriptionId}>
-            Нажмите, чтобы редактировать. Перетащите карточку мышью, используйте ручку перетаскивания на сенсорном экране или клавиши со стрелками.
-          </p>}
-          <EducationListNavigation
-            items={requestState.workouts}
-            lists={requestState.lists}
-            selectedListId={resolvedListId}
-            ariaLabel="Списки тренировок"
-            section="workouts"
-            onEditList={(list, opener) => setListDrawer({ open: true, list, opener, moveItem: null })}
-            onSelectList={setSelectedListId}
-          />
-          {visibleWorkouts.length ? (
-            <div ref={cardOrder.listRef} className="flex min-w-0 flex-col gap-6" role="group" aria-label="Порядок тренировок" aria-busy={cardOrder.orderBusy}>
-              <WorkoutSection {...sectionProps} cardOrder={cardOrder} id="planned-workouts-title" title="Предстоящие" workouts={visibleWorkouts.filter((workout) => workout.status === "planned")} />
-              <WorkoutSection {...sectionProps} cardOrder={cardOrder} hideTitle id="workout-history-title" title="История" workouts={visibleWorkouts.filter((workout) => workout.status !== "planned")} />
-            </div>
-          ) : <EmptyState icon={Dumbbell} title={requestState.workouts.length ? "В этом списке пока пусто" : "Тренировок пока нет"}
-            text={readOnly ? "Владелец пока не добавил сюда записи." : "Добавьте тренировку, чтобы запланировать занятие или сохранить результат."} />}
-        </TabsContent>
-      </Tabs>}
-
-      <p className="sr-only" aria-live="polite">{cardOrder.announcement}</p>
-      <p className="sr-only" aria-live="polite">{moveState.announcement}</p>
+      {ready && <>
+        <HealthDayNavigation selected={date} today={today} onDateChange={setDate} label="День тренировки"
+          addLabel="Записать тренировку" onAdd={readOnly ? undefined : openNewWorkout}
+          dayStatus={(day) => recordedDays.has(day) ? "Есть тренировки" : undefined} />
+        {dayWorkouts.length ? <>
+          <ul className="snippet-grid list-none p-0" aria-label="Тренировки за выбранный день">
+            {dayWorkouts.map((workout) => <li className="min-w-0" key={workout.id}>
+              <WorkoutCard workout={workout} deleteBusy={deleteState.busy}
+                onEdit={readOnly ? undefined : openWorkout}
+                onDelete={readOnly ? undefined : requestDeleteWorkout} />
+            </li>)}
+          </ul>
+          {!readOnly && <PageActionButton className="hidden self-center md:inline-flex" onClick={openNewWorkout}>Записать тренировку</PageActionButton>}
+        </> : <HealthDayEmpty icon={Dumbbell} title={readOnly ? "Нет тренировок" : "Была тренировка?"}
+          text={readOnly ? "На этот день тренировки не добавлены." : "Нажмите, чтобы записать тренировку."}
+          actionLabel={`Записать тренировку: ${date}`} onAction={readOnly ? undefined : openNewWorkout} />}
+      </>}
 
       {!readOnly && <WorkoutDrawer
         day={drawerState?.day}
-        initialListId={drawerState?.initialListId}
-        lists={requestState.lists}
         open={Boolean(drawerState)}
         workout={drawerState?.workout || null}
         onOpenChange={(open) => { if (!open) setDrawerState(null); }}
         onSaved={saveWorkout}
-      />}
-      {!readOnly && <EducationListDrawer
-        list={listDrawer.list}
-        open={listDrawer.open}
-        opener={listDrawer.opener}
-        section="workouts"
-        itemPlural="тренировки"
-        onOpenChange={(open) => setListDrawer((current) => open
-          ? { ...current, open: true }
-          : { ...current, open: false })}
-        onSaved={saveList}
-        onDeleted={deleteList}
       />}
       {deleteTarget && (
         <AlertDialog

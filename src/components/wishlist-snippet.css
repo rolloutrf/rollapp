@@ -221,10 +221,13 @@
 
   .collection-snippet--contact .wish-card__contact-avatar > img {
     position: absolute;
-    inset: 5px;
-    width: calc(100% - 10px);
-    height: calc(100% - 10px);
+    inset: 0;
+    margin: auto;
+    /* Fit the logo's square inside the circle, including its corners. */
+    width: 70%;
+    height: 70%;
     object-fit: contain;
+    object-position: center;
   }
 
   .collection-snippet--contact .wish-card__contact-avatar .collection-snippet__placeholder {

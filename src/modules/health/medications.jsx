@@ -31,7 +31,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -396,17 +396,16 @@ function MedicationDrawer({ open, medication, groups, initialGroupId, onOpenChan
       <DrawerContent
         className="rollapp-body app-drawer--form"
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving || uploading} />}
-          aria-label="Закрыть форму препарата"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{medication ? "Редактировать препарат" : "Добавить препарат"}</DrawerTitle>
-            <DrawerDescription>Сохраните назначение, схему и период приёма. Медицинские решения согласуйте со специалистом.</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader title={medication ? "Редактировать препарат" : "Добавить препарат"}
+            description="Сохраните назначение, схему и период приёма. Медицинские решения согласуйте со специалистом."
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving || uploading} />}
+              aria-label="Закрыть форму препарата"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
 
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
@@ -698,17 +697,16 @@ function MedicationGroupDrawer({ open, group, opener, onOpenChange, onSaved, onD
           className="rollapp-body app-drawer--form"
           finalFocus={() => opener?.isConnected ? opener : true}
         >
-          <DrawerClose
-            render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={busy} />}
-            aria-label="Закрыть настройки группы"
-          >
-            <X aria-hidden="true" />
-          </DrawerClose>
           <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-            <DrawerHeader className="pr-16 text-left!">
-              <DrawerTitle>{group ? "Настройки группы" : "Новая группа"}</DrawerTitle>
-              <DrawerDescription>Объедините препараты по курсу, назначению или удобному для вас признаку.</DrawerDescription>
-            </DrawerHeader>
+            <DrawerSectionHeader title={group ? "Настройки группы" : "Новая группа"}
+              description="Объедините препараты по курсу, назначению или удобному для вас признаку."
+              endAction={<DrawerClose
+                render={<Button variant="outline" size="icon" type="button" disabled={busy} />}
+                aria-label="Закрыть настройки группы"
+              >
+                <X aria-hidden="true" />
+              </DrawerClose>}
+            />
             <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
               {error && (
                 <Alert variant="destructive">

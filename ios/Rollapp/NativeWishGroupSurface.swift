@@ -73,7 +73,9 @@ struct NativeWishGroupSurface<Content: View>: View {
     @AccessibilityFocusState private var closeFocused: Bool
 
     private var name: String { group.name }
-    private var hasFundraiser: Bool { group.space == WishSpace.products.rawValue }
+    private var hasFundraiser: Bool {
+        group.space == WishSpace.products.rawValue || group.space == WishSpace.transport.rawValue
+    }
     private var context: NativeWishFundraiserContext {
         let accountID: String?
         if case let .signedIn(account) = store.session { accountID = account.id } else { accountID = nil }

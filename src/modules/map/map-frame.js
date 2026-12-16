@@ -96,10 +96,10 @@ async function render({ apiKey, markers = [], fit = false }) {
       return entity;
     });
     if (markers.length && (!fitted || fit)) { fitMarkers(markers); fitted = true; }
-    showStatus(markers.length ? "" : "На карте пока нет друзей.");
+    showStatus();
     post("rendered", { markerCount: markers.length });
   } catch (error) {
-    showStatus(error?.message || "Не удалось открыть карту");
+    showStatus();
     post("error", { message: error?.message || "Не удалось открыть карту" });
   }
 }

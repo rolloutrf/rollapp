@@ -30,7 +30,7 @@ import {
   Card, CardAction, CardContent, CardHeader, CardTitle,
 } from "@/components/ui/card";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter,
 } from "@/components/form-surface";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub,
@@ -595,21 +595,18 @@ function CourseDrawer({ course, initialListId = "", lists = [], open, onOpenChan
         className="rollapp-body app-drawer--form"
         finalFocus={educationGroupReturnFocus}
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving || logoUploading} />}
-          aria-label="Закрыть форму курса"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{editing ? "Редактировать курс" : "Добавить курс"}</DrawerTitle>
-            <DrawerDescription>
-              {editing
+          <DrawerSectionHeader title={editing ? "Редактировать курс" : "Добавить курс"}
+            description={editing
                 ? "Измените сведения о курсе, логотип, статус и материалы."
                 : "Сохраните программу обучения, логотип, статус и ссылку на материалы."}
-            </DrawerDescription>
-          </DrawerHeader>
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving || logoUploading} />}
+              aria-label="Закрыть форму курса"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
 
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
@@ -658,7 +655,7 @@ function CourseDrawer({ course, initialListId = "", lists = [], open, onOpenChan
                     <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-status`}>
                       <SelectValue>{(value) => COURSE_STATUS[value]?.label || "Выберите статус"}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                    <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                       <SelectItem value="planned">Запланирован</SelectItem>
                       <SelectItem value="in_progress">В процессе</SelectItem>
                       <SelectItem value="completed">Завершён</SelectItem>
@@ -675,7 +672,7 @@ function CourseDrawer({ course, initialListId = "", lists = [], open, onOpenChan
                       ? "Не отсортированные"
                       : lists.find((list) => list.id === value)?.title || "Выберите список"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value={UNLISTED_EDUCATION_LIST_ID}>Не отсортированные</SelectItem>
                     {lists.map((list) => <SelectItem value={list.id} key={list.id}>{list.title}</SelectItem>)}
                   </SelectContent>

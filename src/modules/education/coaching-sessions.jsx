@@ -20,7 +20,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter,
 } from "@/components/form-surface";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -232,21 +232,18 @@ function CoachingSessionDrawer({ initialListId = "", lists = [], open, session, 
         className="rollapp-body app-drawer--form"
         finalFocus={educationGroupReturnFocus}
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving} />}
-          aria-label="Закрыть форму коучинг-сессии"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{editing ? "Редактировать коучинг-сессию" : "Добавить коучинг-сессию"}</DrawerTitle>
-            <DrawerDescription>
-              {editing
+          <DrawerSectionHeader title={editing ? "Редактировать коучинг-сессию" : "Добавить коучинг-сессию"}
+            description={editing
                 ? "Измените сведения о встрече, договорённостях и следующих шагах."
                 : "Сохраните встречу, её цель и ключевые договорённости."}
-            </DrawerDescription>
-          </DrawerHeader>
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving} />}
+              aria-label="Закрыть форму коучинг-сессии"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
 
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
@@ -289,7 +286,7 @@ function CoachingSessionDrawer({ initialListId = "", lists = [], open, session, 
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-status`}>
                     <SelectValue>{(value) => SESSION_STATUS[value]?.label || "Выберите статус"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value="scheduled">Запланирована</SelectItem>
                     <SelectItem value="completed">Проведена</SelectItem>
                     <SelectItem value="cancelled">Отменена</SelectItem>
@@ -305,7 +302,7 @@ function CoachingSessionDrawer({ initialListId = "", lists = [], open, session, 
                     ? "Не отсортированные"
                     : lists.find((list) => list.id === value)?.title || "Выберите список"}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                   <SelectItem value={UNLISTED_EDUCATION_LIST_ID}>Не отсортированные</SelectItem>
                   {lists.map((list) => <SelectItem value={list.id} key={list.id}>{list.title}</SelectItem>)}
                 </SelectContent>
@@ -318,7 +315,7 @@ function CoachingSessionDrawer({ initialListId = "", lists = [], open, session, 
                   <SelectTrigger className="min-h-12 w-full text-base" id={`${formId}-format`}>
                     <SelectValue>{(value) => SESSION_FORMAT[value] || "Выберите формат"}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="education-form-select-content rollapp-body" align="start" alignItemWithTrigger={false}>
+                  <SelectContent className="rollapp-body" align="start" alignItemWithTrigger={false}>
                     <SelectItem value="online">Онлайн</SelectItem>
                     <SelectItem value="offline">Офлайн</SelectItem>
                   </SelectContent>

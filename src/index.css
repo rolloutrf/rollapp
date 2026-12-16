@@ -494,7 +494,7 @@
   }
 
   :is([data-slot="input"]:not(.sr-only), [data-slot="native-select"], [data-slot="select-trigger"]:not(.space-select)) {
-    padding-inline: 1rem;
+    padding-inline: var(--layout-item-gap);
   }
 
   /* iOS RenderTheme's native time appearance forces content-box sizing for
@@ -596,14 +596,6 @@
   ) svg:not([class*="size-"]) {
     width: 1.25rem;
     height: 1.25rem;
-  }
-
-  .education-form-select-content {
-    padding: 0.25rem;
-  }
-
-  .education-form-select-content [data-slot="select-item"] {
-    padding-inline: 0.75rem 2.5rem;
   }
 
   [data-slot="switch"] {
@@ -858,6 +850,10 @@
       box-shadow:
         inset 0 0 0 1px oklch(from var(--list-tile-accent) 0.76 calc(0.12 * var(--list-tile-saturation)) h / var(--list-tile-edge-alpha)),
         inset 0 -2px 8px oklch(from var(--list-tile-accent) 0.72 calc(0.17 * var(--list-tile-saturation)) h / var(--list-tile-edge-alpha));
+    }
+
+    [data-list-tile-palette] [data-list-tile][aria-pressed="true"] [data-slot="list-tile-detail"] {
+      color: rgb(255 255 255 / 85%);
     }
   }
 

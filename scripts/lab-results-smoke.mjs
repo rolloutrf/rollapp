@@ -73,6 +73,11 @@ try {
         const previous = '10 августа 2025';
         const oldest = '7 июля 2025';
         await tile(latest).waitFor();
+        const detailColor = report => tile(report).locator('[data-slot="list-tile-detail"]').evaluate(caption => getComputedStyle(caption).color);
+        const selectedDetail = 'rgba(255, 255, 255, 0.85)';
+        const idleDetail = await detailColor(previous);
+        assert.equal(await detailColor(latest), selectedDetail);
+        assert.notEqual(idleDetail, selectedDetail);
         const detailGeometry = report => tile(report).evaluate(el => {
           const caption = el.querySelector('[data-slot="list-tile-detail"]');
           const label = el.querySelector('[data-slot="list-tile-label"]').getBoundingClientRect();
@@ -122,6 +127,10 @@ try {
         assert.equal(await page.evaluate(() => window.labDeletes.at(-1)), '/health/lab-results/2025-08-10');
         await tile(oldest).click();
         await page.getByRole('button', { name: /Показатели 3/ }).waitFor();
+        await page.waitForFunction(({ oldest, latest, selectedDetail, idleDetail }) => {
+          const caption = date => document.querySelector(`[data-list-tile][title="${date}"] [data-slot="list-tile-detail"]`);
+          return getComputedStyle(caption(oldest)).color === selectedDetail && getComputedStyle(caption(latest)).color === idleDetail;
+        }, { oldest, latest, selectedDetail, idleDetail });
         await menu(oldest).click();
         await page.getByRole('menuitem', { name: 'Удалить анализ' }).click();
         await page.getByRole('button', { name: 'Удалить', exact: true }).click();

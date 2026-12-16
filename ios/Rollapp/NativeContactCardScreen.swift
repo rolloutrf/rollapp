@@ -133,10 +133,6 @@ struct NativeContactCardScreen: View {
                 AccessibilityNotification.Announcement("Ссылка на профиль скопирована").post()
             }
             .buttonStyle(RollappPageActionStyle(stretches: true))
-            ShareLink(item: card.url, subject: Text("Визитка \(card.name)")) {
-                Text("Поделиться")
-            }
-            .buttonStyle(RollappPageActionStyle(stretches: true))
             Button("Скачать JSON") { export(.json) }
                 .buttonStyle(RollappPageActionStyle(stretches: true))
         }
@@ -147,9 +143,22 @@ struct NativeContactCardScreen: View {
             Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fromSettings ? "Назад" : "Закрыть визитку")
-            Button("Скачать vCard") { export(.vCard) }
+            if let card {
+                ShareLink(item: card.url, subject: Text("Визитка \(card.name)")) {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Поделиться ссылкой").fixedSize(horizontal: true, vertical: false)
+                        Text("Поделиться").lineLimit(1)
+                    }
+                }
                 .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                .disabled(card == nil)
+                .accessibilityLabel("Поделиться ссылкой")
+                Menu {
+                    Button("Сохранить контакт") { export(.vCard) }
+                } label: {
+                    RollappControl(symbol: "ellipsis", glass: true)
+                }
+                .accessibilityLabel("Ещё действия с визиткой")
+            }
         }
         .frame(maxWidth: 688)
         .padding(.horizontal, 16)

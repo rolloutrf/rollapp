@@ -15,6 +15,30 @@ await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser=await chromium.launch(browserLaunchOptions());
 
+async function checkCollectionListOrder(page, variant) {
+ const tiles = page.locator('[data-wish-list-tile]');
+ const order = () => tiles.evaluateAll(nodes => nodes.map(node => node.dataset.wishListTile));
+ const initial = await order();
+ assert.deepEqual(initial, ['first', 'second']);
+ const selected = await page.locator('[data-list-tile][aria-pressed="true"]').getAttribute('aria-label');
+ await tiles.first().scrollIntoViewIfNeeded();
+ const [start, end] = await Promise.all([tiles.nth(0).boundingBox(), tiles.nth(1).boundingBox()]);
+ await page.mouse.move(start.x + 30, start.y + 50);
+ await page.mouse.down();
+ await page.mouse.move(start.x + 42, start.y + 50);
+ const preview = page.locator('.wish-list-tile--preview');
+ await preview.waitFor({timeout: 2000});
+ await page.mouse.move(end.x + 30, end.y + 50);
+ await page.mouse.up();
+ await preview.waitFor({state: 'detached'});
+ assert.deepEqual(await order(), ['second', 'first']);
+ assert.equal(await page.locator('[data-list-tile][aria-pressed="true"]').getAttribute('aria-label'), selected);
+ assert.equal(await page.evaluate(() => window.collectionWrites?.length ?? 0), 0);
+ await page.reload();
+ await tiles.first().waitFor();
+ assert.deepEqual(await order(), ['second', 'first'], `${variant} preserves the new list order on reload`);
+}
+
 async function checkIdentitySelections(page, width) {
  for (const [section, labels, retained] of [
   ['values', ['Принятие другими', 'Точность'], []],
@@ -187,10 +211,14 @@ try{
    assertCentered(afterScroll);
    console.log(`PASS ${width} ${variant}: rail geometry, controls, scroll edges`);
   }
-  for (const variant of ['sport', 'courses', 'conferences', 'coaching', 'medications', 'performance']) {
-   const path = `${origin}/__action-rails?variant=${variant}${variant === 'sport' ? '&sportView=lists' : ''}`;
+  for (const variant of ['courses', 'conferences', 'coaching', 'medications', 'performance']) {
+   const path = `${origin}/__action-rails?variant=${variant}`;
    await page.goto(path);
    const performance = variant === 'performance';
+   if (!performance) {
+    await page.locator('[data-wish-list-tile]').first().waitFor();
+    await checkCollectionListOrder(page, variant);
+   }
    const medication = variant === 'medications';
    const label = performance ? 'Редактировать цикл «Осень 2024»' : `Настройки ${medication ? 'группы' : 'списка'} «Второй»`;
    const settings = page.getByRole('button', { name: label, exact: true });
@@ -225,17 +253,6 @@ try{
     await settings.waitFor({ state: 'detached' });
     await page.waitForFunction(() => !location.search.includes('formScreen'));
     assert.equal(await selected.getAttribute('aria-label'), initial);
-   }
-   if (variant === 'sport') {
-    const first = page.locator('[data-wish-list-tile="first"]');
-    await first.focus();
-    await page.keyboard.press('Alt+ArrowRight');
-    await page.reload();
-    const sortables = page.locator('[data-wish-list-tile]');
-    await sortables.first().waitFor();
-    assert.equal(await sortables.first().getAttribute('data-wish-list-tile'), 'second');
-    await page.evaluate(() => localStorage.removeItem('rollapp:wishlist-list-order:fixture-owner:lists:workouts'));
-    if ([390,1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-sport-list-tiles-${width}.png` });
    }
    await page.goto(`${path}&readonly`);
    await selected.waitFor();

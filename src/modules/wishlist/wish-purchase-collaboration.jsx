@@ -7,7 +7,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { cn } from "@/lib/utils";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
@@ -198,11 +198,9 @@ export function WishPurchaseCollaboration({ entry, viewerId, onClose, onChanged,
     {busy && <p className="flex items-center gap-2" role="status"><Spinner />Сохраняем…</p>}<PurchaseContext record={record || entry} /></>;
   return <Drawer open disablePointerDismissal={busy} onOpenChange={(open) => { if (!open && !pending.current) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerHeader className="min-w-0 pr-16 text-left!">
-        <DrawerTitle className="wrap-anywhere">{record?.title || entry.title || "Общая покупка"}</DrawerTitle>
-        <DrawerDescription>{record?.role === "seller" ? "Ответ на запрос покупателя" : "Общая покупка и предложения продавцов"}</DrawerDescription>
-      </DrawerHeader>
-      <DrawerClose render={<Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
+      <DrawerSectionHeader title={record?.title || entry.title || "Общая покупка"}
+        description={record?.role === "seller" ? "Ответ на запрос покупателя" : "Общая покупка и предложения продавцов"}
+        endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       {loading || loadError ? <div className="app-drawer-body grid min-w-0 gap-2 overflow-y-auto p-4">
         {loadError ? <><Alert variant="destructive"><AlertDescription>{loadError.message}</AlertDescription></Alert><Button type="button" variant="outline" className="min-h-12 justify-self-start rounded-full" onClick={() => reload().catch(() => {})}>Повторить</Button></>
           : <p className="flex items-center gap-2" role="status"><Spinner />Загружаем покупку…</p>}

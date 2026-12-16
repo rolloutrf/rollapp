@@ -171,7 +171,7 @@ function ContactIdentity({ avatar, name, company }) {
     <header className="contact-detail__identity">
       {avatar}
       <div className="grid min-w-0 w-full gap-1">
-        <h2 className="font-heading text-2xl font-semibold text-balance wrap-anywhere">{name}</h2>
+        <DrawerTitle as="h2" className="text-center text-balance">{name}</DrawerTitle>
         {company && <p className="text-muted-foreground text-pretty wrap-anywhere">{company}</p>}
       </div>
     </header>

@@ -11,7 +11,7 @@ import { InlineTextField } from "@/modules/rich-documents/inline-text-field.jsx"
 import { InlineSaveStatus, useDocumentDraft } from "@/modules/rich-documents/inline-document.jsx";
 import { NotesLibrary } from "@/modules/planning/notes-library.jsx";
 import { buildNoteLibrary } from "@/modules/planning/note-layout.js";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -133,9 +133,10 @@ function AssistantNoteForm({ draft, client, onClose, onCreated }) {
     if (createdId.current) onCreated(createdId.current);
   }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerClose render={<Button variant="outline" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть заметку"><X aria-hidden="true" /></DrawerClose>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
-        <DrawerHeader className="pr-16 text-left!"><DrawerTitle>Новая заметка</DrawerTitle><DrawerDescription>Проверьте черновик ассистента перед сохранением.</DrawerDescription></DrawerHeader>
+        <DrawerSectionHeader title="Новая заметка"
+          description="Проверьте черновик ассистента перед сохранением."
+          endAction={<DrawerClose render={<Button variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть заметку"><X aria-hidden="true" /></DrawerClose>} />
         <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           <NoteError error={error} />
           <FieldGroup>

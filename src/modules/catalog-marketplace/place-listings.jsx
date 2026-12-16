@@ -4,7 +4,7 @@ import { Clock3, Globe, MapPin, Phone, Star, X } from "lucide-react";
 import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
 import { ControlBar } from "@/components/control-bar";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { PageActionButton } from "@/components/page-action-button";
 import { BusinessCatalogContext } from "@/modules/catalog-marketplace/catalog-brands.jsx";
 import { Avatar as ProfileAvatar } from "@/modules/profile/profile-avatar.jsx";
@@ -125,13 +125,11 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
   const title = place?.name || "Место рядом";
   return <Drawer open mobileDrawer onOpenChange={(open) => { if (!open) onClose?.(); }}>
     <DrawerContent className="place-listing-details app-drawer--compact rollapp-body" finalFocus={returnFocusRef}>
-      <DrawerClose render={<ShadcnButton type="button" variant="ghost" size="icon-sm" className="absolute top-2 right-2 z-10" />}>
-        <X aria-hidden="true" /><span className="sr-only">Закрыть</span>
-      </DrawerClose>
-      <DrawerHeader className="pr-16 text-left!">
-        <DrawerTitle className="text-2xl font-semibold"><span className="sr-only">Место: </span>{title}</DrawerTitle>
-        <DrawerDescription className="sr-only">{loaded ? "Карточка места" : "Загружаем карточку места"}</DrawerDescription>
-      </DrawerHeader>
+      <DrawerSectionHeader title={<><span className="sr-only">Место: </span>{title}</>}
+        description={loaded ? "Карточка места" : "Загружаем карточку места"} descriptionClassName="sr-only"
+        endAction={<DrawerClose render={<ShadcnButton type="button" variant="outline" size="icon" />} aria-label="Закрыть">
+          <X aria-hidden="true" />
+        </DrawerClose>} />
       <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
         {!loaded ? <LoadingScreen /> : result.error ? <EmptyState icon={MapPin} title="Не удалось загрузить место" text={result.error.message} /> : !place ? (
           <EmptyState icon={MapPin} title="Место не найдено" text="Возможно, карточку уже убрали из каталога." />

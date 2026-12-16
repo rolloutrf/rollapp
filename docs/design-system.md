@@ -34,6 +34,7 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 | Видимость разделов профиля | `ProfileSectionSwitches`, shadcn `FieldGroup`, `Field`, `Switch` | Общие строки для сфер, планирования и финансовых функций. Сохранение через `DrawerFooter`, `test:profile` |
 | Счета сборов и тестовая карта | shadcn `Carousel`, `ControlBar`, `Progress`, `Card`, `Badge`, `Field` | В «Финансах» пролистывание счёта переключает баланс и журнал. `Progress` показывает сумму и цель сбора. `Card` содержит пробные покупки. [Сборы групп](wish-group-fundraising.md), `test:wish-groups` |
 | Формы и их действия | `form-surface`, `MobileFormPages`, `MobileFormFooter` | `docs/mobile-overlays.md`; `test:form-pages`, `test:form-actions`, `test:drawers` |
+| Заголовки веб-штор и страниц форм | `DrawerSectionHeader`, `DrawerTitle` из `form-surface` | Geist 24/32 px, вес 600, отступ 16 px, зазор 8 px. `test:drawers`, `test:purchase-plan` |
 | Название товара с внешними подсказками | `ProductTitleInput`, shadcn `Combobox` | `docs/product-suggestions.md`; `test:product-suggestions`, `test:business-accounts`, формы |
 | Действия в деталях | `ContentPageActions` на странице, `DrawerFooter` в шторе | Одна строка с основным действием и меню «…». Проверяет `test:details`. |
 | Safe area, клавиатура, порталы | `src/overlays.css`, `use-visual-viewport.js` | `docs/mobile-overlays.md`; формы и короткие экраны |
@@ -150,6 +151,8 @@ registry menu/RTL placeholders разрешены конфигурацией neu
 отдельного магазина за роллы.
 
 Дневные плитки To Do/питания также используют ListTileContent. Их геометрия, подписи и приглушённый цвет числа (включая выбранное состояние) совпадают с главной Wishlist. Общий horizontal-tile-scroller владеет flex/gap8 и нулевыми вертикальными полями: одна строка стандартных плиток имеет высоту100px. Семантика выбора дня/центрирования и точка «сегодня» остаются в PlanningDayRibbon.
+
+Подпись выбранной плитки с градиентом использует белый с непрозрачностью 85%. Подписи на нейтральном фоне используют цвет вторичного текста темы. Цвет выбранной плитки в режиме высокой контрастности задаёт система.
 
 Все страничные горизонтальные ленты используют общий viewport-edge contract spacing.css на каждой ширине экрана. Родительская ширина текста/коллекции не обрезает скроллер. Это включает Wishlist/публичные списки, образование/препараты, дни To Do/питания, тесты личности, даты анализов/перфоманса и action rails. Обычные вкладки содержимого остаются переносимыми, а таблицы/код/меню/формы сохраняют локальные границы.
 

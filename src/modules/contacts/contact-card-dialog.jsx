@@ -4,14 +4,14 @@ import { MoreHorizontal, QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
 import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
 import { ControlBar } from "@/components/control-bar";
-import { DrawerFooter } from "@/components/form-surface";
+import { DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { Drawer, DrawerClose, DrawerContent } from "@/components/ui/drawer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 
-function downloadCardData(card) {
-  const file = contactCardDownload(card, "json");
+function downloadCard(card, format) {
+  const file = contactCardDownload(card, format);
   const url = URL.createObjectURL(new Blob([file.content], { type: file.type }));
   const link = document.createElement("a");
   link.href = url;
@@ -43,17 +43,13 @@ function ContactCardDialog({ profile, onClose }) {
   const [open, setOpen] = useState(true);
   return <Drawer open={open} swipeDirection="right" onOpenChange={setOpen} onOpenChangeComplete={(open) => { if (!open) onClose(); }}>
     <DrawerContent className="app-drawer--form rollapp-body">
-      <DrawerHeader className="flex-row items-start gap-2 pt-[max(1rem,env(safe-area-inset-top))]">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <DrawerTitle>Цифровая визитка</DrawerTitle>
-          <DrawerDescription className="sr-only">Ссылка и QR-код публичного профиля.</DrawerDescription>
-        </div>
-        <ControlBar>
+      <DrawerSectionHeader title="Цифровая визитка" description="Ссылка и QR-код публичного профиля."
+        descriptionClassName="sr-only" className="pt-[max(var(--layout-item-gap),env(safe-area-inset-top))]"
+        endAction={
           <DrawerClose render={<Button data-control-icon variant="outline" size="icon" />} aria-label="Закрыть визитку">
             <X aria-hidden="true" />
           </DrawerClose>
-        </ControlBar>
-      </DrawerHeader>
+        } />
       <ContactCardContent profile={profile} />
     </DrawerContent>
   </Drawer>;
@@ -123,7 +119,8 @@ export function ContactCardContent({ profile }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-64 max-w-(--available-width)">
             {canShare && <DropdownMenuItem onClick={copyLink}>Скопировать ссылку</DropdownMenuItem>}
-            <DropdownMenuItem onClick={() => run(() => downloadCardData(card))}>Скачать данные профиля (JSON)</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => run(() => downloadCard(card, "vcard"))}>Сохранить контакт</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => run(() => downloadCard(card, "json"))}>Скачать данные профиля (JSON)</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </DrawerFooter>

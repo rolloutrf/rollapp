@@ -111,6 +111,7 @@ export function useWishListDrag(viewportRef, { enabled, orderKey, scope, value, 
     }
 
     function lift(drag) {
+      clearTimeout(drag.timer);
       try {
         viewport.setPointerCapture(drag.pointerId);
       } catch {
@@ -160,6 +161,7 @@ export function useWishListDrag(viewportRef, { enabled, orderKey, scope, value, 
       const from = tiles.indexOf(source);
       const drag = {
         source, tiles, from, to: from, pointerId: event.pointerId,
+        pointerType: event.pointerType,
         x: event.clientX, y: event.clientY, pressX: event.clientX, pressY: event.clientY,
         scrollLeft: viewport.scrollLeft,
       };
@@ -170,8 +172,14 @@ export function useWishListDrag(viewportRef, { enabled, orderKey, scope, value, 
       const drag = gesture;
       if (!drag || drag.pointerId !== event.pointerId) return;
       if (!drag.preview) {
-        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > HOLD_SLOP) finish();
-        return;
+        const distance = Math.hypot(event.clientX - drag.pressX, event.clientY - drag.pressY);
+        if (drag.pointerType === "touch") {
+          if (distance > HOLD_SLOP) finish();
+          return;
+        }
+        if (distance < DRAG_SLOP) return;
+        lift(drag);
+        if (!drag.preview) return;
       }
       follow(drag, event, viewport.getBoundingClientRect());
     }, { capture: true });

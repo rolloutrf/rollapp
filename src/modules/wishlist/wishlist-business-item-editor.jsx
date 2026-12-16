@@ -4,7 +4,7 @@ import { Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/modules/runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -303,22 +303,10 @@ export function WishlistBusinessItemEditor({ item, space, spaceLabel, onClose, o
           aria-label={heading}
           initialFocus={headingRef}
         >
-          <DrawerHeader className="shrink-0 border-b px-(--layout-page-inset) py-4 md:px-6">
-            <div className="flex items-start gap-2">
-              <div className="grid min-w-0 flex-1 gap-1">
-                <DrawerDescription className="text-xs text-muted-foreground">{sale ? "Мои продажи" : "Витрина"} · {spaceLabel}</DrawerDescription>
-                <DrawerTitle ref={headingRef} tabIndex={-1} className="font-heading text-2xl font-semibold">
-                  {heading}
-                </DrawerTitle>
-              </div>
-              <DrawerClose
-                render={<Button type="button" variant="outline" size="icon" disabled={Boolean(phase)} />}
-                aria-label="Закрыть редактор"
-              >
-                <X aria-hidden="true" />
-              </DrawerClose>
-            </div>
-          </DrawerHeader>
+          <DrawerSectionHeader title={heading} titleRef={headingRef} description={`${sale ? "Мои продажи" : "Витрина"} · ${spaceLabel}`}
+            endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={Boolean(phase)} />} aria-label="Закрыть редактор">
+              <X aria-hidden="true" />
+            </DrawerClose>} />
           <form onSubmit={save} noValidate className="form-surface flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="app-drawer-body flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-(--layout-page-inset) py-5 md:px-6">
               <ItemPhoto

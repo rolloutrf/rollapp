@@ -129,8 +129,6 @@ struct NativeProfileMoodScreen: View {
 
     private var scale: some View {
         VStack(alignment: .leading, spacing: 4) {
-            title("Как вы сейчас?")
-                .padding(.bottom, 12)
             HStack(spacing: 0) {
                 ForEach(NativeProfileMood.allCases, id: \.self) { mood in
                     Button {
@@ -183,7 +181,6 @@ struct NativeProfileMoodScreen: View {
 
     private func history(_ journal: NativeMoodJournal) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            title("Журнал настроения")
             if journal.entries.isEmpty {
                 Text("Здесь появятся ваши отметки с датой и временем.")
                     .font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
@@ -237,10 +234,6 @@ struct NativeProfileMoodScreen: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-    }
-
-    private func title(_ title: String) -> some View {
-        Text(title).font(RollappStyle.font(20, weight: 600)).accessibilityAddTraits(.isHeader)
     }
 
     private func errorMessage(_ message: String) -> some View {

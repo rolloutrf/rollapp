@@ -6,7 +6,7 @@ import { CareerContentError, useCareerContent } from "@/modules/career/career-co
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle,
+  Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter,
 } from "@/components/form-surface";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -61,17 +61,16 @@ function FourQuestionEditor({ onOpenChange, onSave, open, question, questionInde
       <DrawerContent
         className="rollapp-body app-drawer--document"
       >
-        <DrawerClose
-          render={<Button className="absolute top-2 right-2 z-10 size-12" variant="ghost" size="icon" type="button" disabled={saving} />}
-          aria-label="Закрыть редактирование ответа"
-        >
-          <X aria-hidden="true" />
-        </DrawerClose>
         <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={submit}>
-          <DrawerHeader className="pr-16 text-left!">
-            <DrawerTitle>{questionTitle}</DrawerTitle>
-            <DrawerDescription>Измените ответ на выбранный вопрос.</DrawerDescription>
-          </DrawerHeader>
+          <DrawerSectionHeader title={questionTitle}
+            description="Измените ответ на выбранный вопрос."
+            endAction={<DrawerClose
+              render={<Button variant="outline" size="icon" type="button" disabled={saving} />}
+              aria-label="Закрыть редактирование ответа"
+            >
+              <X aria-hidden="true" />
+            </DrawerClose>}
+          />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {error && (
               <Alert variant="destructive">

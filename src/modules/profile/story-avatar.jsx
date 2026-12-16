@@ -5,7 +5,7 @@ import { useUserStories } from '@/hooks/use-user-stories';
 import { Button } from '@/components/ui/button';
 import { AvatarButton } from './profile-avatar.jsx';
 import { StoryPlayer } from './story-player.jsx';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from '@/components/form-surface';
+import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from '@/components/form-surface';
 import '../../components/stories.css';
 
 const MAX_SECONDS = 60;
@@ -153,10 +153,10 @@ export function StoryAvatar({ user, own = false, onEditProfile, children, classN
           else if (blob) publish();
           else start();
         }}>
-        <DrawerHeader className="story-header">
-          <DrawerTitle className="text-2xl wrap-anywhere">{viewing ? `Сторис · ${user.name}` : 'Новая сторис'}</DrawerTitle>
-          <DrawerDescription className={viewing ? 'sr-only' : 'text-xs'}>{viewing ? 'Доступна в течение 24 часов после публикации' : 'Публичная · на 24 часа'}</DrawerDescription>
-        </DrawerHeader>
+        <DrawerSectionHeader
+          title={mode === 'view' ? `Сторис · ${user.name}` : 'Новая сторис'}
+          description={mode === 'view' ? 'Доступна в течение 24 часов после публикации' : 'До 60 секунд · исчезнет через 24 часа · видна всем'}
+        />
         <div className="story-body">
           {(viewing ? loadError : error) && <p className="story-error" role="alert">{viewing ? loadError : error}</p>}
           {viewing ? stories.length > 0 ? open && <StoryPlayer stories={stories} index={index} onNavigate={direction => {

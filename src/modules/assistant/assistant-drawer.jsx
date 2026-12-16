@@ -10,9 +10,9 @@ import { AssistantPresets } from './assistant-presets.jsx';
 import { AssistantWishAction } from './assistant-wish-action.jsx';
 import { AssistantWishlistSort } from './assistant-wishlist-sort.jsx';
 import { ControlBar } from '../../components/control-bar';
-import { MessageComposer, MessageDrawer, MessageDrawerBack, MessageDrawerClose, MessageListRow, MessengerAvatar } from '../../components/messenger';
+import { MessageComposer, MessageDrawer, MessageDrawerBack, MessageDrawerClose, MessageDrawerHeading, MessageListRow, MessengerAvatar } from '../../components/messenger';
 import { Button, buttonVariants } from '../../components/ui/button';
-import { DrawerTitle } from '../../components/ui/drawer';
+import { DrawerTitle } from '../../components/form-surface';
 import { cn } from '@/lib/utils';
 import { useAssistantDictation } from '@/modules/assistant/use-assistant-dictation.js';
 import '../../components/assistant-drawer.css';
@@ -221,10 +221,7 @@ export function AssistantDrawer({ open, onOpenChange, onAfterClose, onReviewWish
     {chat ? <AssistantConversation key={chat.id} open={open} heading={heading} onReviewWish={onReviewWish}
       onWishlistChanged={onWishlistChanged} noteId={noteId} onReviewNoteTasks={onReviewNoteTasks}
       enabledSpheres={enabledSpheres} workspace={workspace} /> : <section className="messenger-directory">
-      <ControlBar as="header" className="messenger-heading">
-        <DrawerTitle ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{ASSISTANT_NAME}</DrawerTitle>
-        <MessageDrawerClose label="Закрыть ассистента" />
-      </ControlBar>
+      <MessageDrawerHeading title={ASSISTANT_NAME} heading={heading} closeLabel="Закрыть ассистента" />
       <AssistantChatList {...workspace} />
     </section>}
   </MessageDrawer>;
@@ -248,7 +245,7 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
       <ControlBar as="header" className="messenger-heading assistant-drawer__header">
         <DrawerTitle className="sr-only">{ASSISTANT_NAME}</DrawerTitle>
         <MessageDrawerBack onClick={workspace.showList} />
-        <h2 ref={heading} tabIndex={-1} title={chat.title} className="min-w-0 flex-1 truncate text-lg font-semibold outline-none">{chat.title}</h2>
+        <DrawerTitle as="h2" ref={heading} tabIndex={-1} title={chat.title} className="flex-1 truncate">{chat.title}</DrawerTitle>
         {menu}
         <MessageDrawerClose label="Закрыть ассистента" />
       </ControlBar>

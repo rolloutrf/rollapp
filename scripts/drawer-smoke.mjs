@@ -68,10 +68,11 @@ async function checkFormActions(page, surface, name) {
   const footer = surface.locator('.app-form-actions, [data-native-form-actions]').first();
   assert.equal(await footer.count(), 1, `${name}: shared form actions missing`);
   assert(await footer.evaluate(el => el.hasAttribute('data-control-bar')), `${name}: footer bypasses ControlBar`);
-  const footerPaint = await footer.evaluate(el => { const s=getComputedStyle(el); return {background:s.backgroundColor,image:s.backgroundImage,blur:s.backdropFilter}; });
+  const footerPaint = await footer.evaluate(el => { const s=getComputedStyle(el); return {background:s.backgroundColor,image:s.backgroundImage,blur:s.backdropFilter,wrap:s.flexWrap}; });
   assert(['transparent','rgba(0, 0, 0, 0)'].includes(footerPaint.background), `${name}: footer must be transparent`);
   assert.equal(footerPaint.image, 'none', `${name}: footer gradient`);
   assert.equal(footerPaint.blur, 'none', `${name}: footer backdrop`);
+  assert.equal(footerPaint.wrap, 'nowrap', `${name}: actions must stay in a single row`);
   const buttons = await footer.locator('button').evaluateAll(elements => elements.map(el => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
@@ -93,14 +94,10 @@ async function checkFormActions(page, surface, name) {
     if (button.icon) assert.equal(button.width, 48, `${name}/${button.name}: icon width`);
     assert(button.glyphs.every(([w,h]) => w === 20 && h === 20), `${name}/${button.name}: glyph size`);
   }
-  if (buttons.some(button => button.icon)) {
-    assert(buttons.every(button => Math.abs(button.y - buttons[0].y) < 1), `${name}: icon controls must stay on the main action row`);
-  }
+  assert(buttons.every(button => Math.abs(button.y - buttons[0].y) < 1), `${name}: all controls must share the same row`);
   for (let i = 1; i < buttons.length; i++) {
-    if (Math.abs(buttons[i].y - buttons[i-1].y) < 1) {
-      const [left,right] = [buttons[i-1],buttons[i]].sort((a,b) => a.x-b.x);
-      assert(Math.abs(right.x-left.right-8) < 1, `${name}: action gap`);
-    }
+    const [left,right] = [buttons[i-1],buttons[i]].sort((a,b) => a.x-b.x);
+    assert(Math.abs(right.x-left.right-8) < 1, `${name}: action gap`);
   }
 }
 async function checkEducationLogoPicker(page, surface, name, viewport) {
@@ -122,6 +119,25 @@ async function checkEducationLogoPicker(page, surface, name, viewport) {
   await chooser.setFiles({ name: "not-an-image.txt", mimeType: "text/plain", buffer: Buffer.from("invalid image") });
   await surface.getByRole("alert").getByText("Подойдёт изображение JPG, PNG или WEBP.").waitFor();
   assert.equal(await chooser.element().evaluate((input) => input.value), "");
+}
+
+async function checkFormHeading(surface, name) {
+  const heading = name === 'contact'
+    ? surface.getByRole('heading', { name: 'Новый контакт', exact: true })
+    : surface.locator('.app-drawer-section-header').getByRole('heading').first();
+  const result = await heading.evaluate(node => {
+    const style = getComputedStyle(node);
+    const row = node.closest('.app-drawer-section-header');
+    const text = node.getBoundingClientRect();
+    const separated = !row || [...row.querySelectorAll('[data-control-icon]')].every(control => {
+      const box = control.getBoundingClientRect();
+      return !box.width || text.right <= box.left - 7.5 || text.left >= box.right + 7.5;
+    });
+    return { font: style.fontFamily, type: [style.fontSize, style.lineHeight, style.fontWeight], separated };
+  });
+  assert.match(result.font, /Geist Variable/, name);
+  assert.deepEqual(result.type, ['24px', '32px', '600'], name);
+  assert(result.separated, `${name}: heading and header controls overlap`);
 }
 
 try {
@@ -249,6 +265,7 @@ try {
           await screen.waitFor();
           await page.waitForURL(url => url.searchParams.has('formScreen'));
           await page.evaluate(() => document.fonts.ready);
+          await checkFormHeading(screen, name);
           await checkFormActions(page, screen, name);
           await checkEducationLogoPicker(page, screen, name, viewport);
           if (['todo-list','planning-event','planning-event-edit','thesis','medication-group'].includes(name)) await page.screenshot({path:`/tmp/rollapp-form-consistency-${name}-${viewport.width}-${viewport.height}.png`});
@@ -268,6 +285,7 @@ try {
         await page.waitForTimeout(450);
         if (viewport.width < 1000) assert(!await page.evaluate(() => document.activeElement?.matches('input,textarea')), `${name}: touch form autofocus opens the keyboard`);
         await page.evaluate(() => document.fonts.ready);
+        await checkFormHeading(popup, name);
         await checkFormActions(page, popup, name);
         await checkEducationLogoPicker(page, popup, name, viewport);
         if (['todo-list','planning-event','planning-event-edit','thesis','medication-group'].includes(name)) await page.screenshot({path:`/tmp/rollapp-form-consistency-${name}-${viewport.width}-${viewport.height}.png`});

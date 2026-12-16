@@ -94,10 +94,9 @@ export function ProfileMoodSettings({ onSaved, onBusyChange, transport = moodApi
           <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
           <Button type="button" variant="outline" onClick={() => { setError(null); setRetry((value) => value + 1); }}>Повторить</Button>
         </div> : <p className="flex items-center gap-2" role="status"><Spinner aria-hidden="true" />Загружаем настроение…</p> : <>
-          <section className="grid gap-4" aria-labelledby="profile-mood-question">
-            <h2 id="profile-mood-question" className="font-heading text-xl font-semibold">Как вы сейчас?</h2>
+          <section className="grid gap-4" aria-label="Шкала настроения">
             <div className="grid gap-1">
-              <RadioGroup aria-labelledby="profile-mood-question" value={level === null ? "" : String(level)} onValueChange={(value) => { setLevel(Number(value)); setStatus(""); }} className="mood-settings__scale" style={{ "--mood-spectrum": spectrum }} disabled={!!busy}>
+              <RadioGroup aria-label="Как вы сейчас?" value={level === null ? "" : String(level)} onValueChange={(value) => { setLevel(Number(value)); setStatus(""); }} className="mood-settings__scale" style={{ "--mood-spectrum": spectrum }} disabled={!!busy}>
                 {MOOD_LEVELS.map((mood) => <RadioGroupItem
                   key={mood.level}
                   value={String(mood.level)}
@@ -115,8 +114,7 @@ export function ProfileMoodSettings({ onSaved, onBusyChange, transport = moodApi
             {error?.operation === "save" && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
             <div className="sr-only" role="status">{status}</div>
           </section>
-          <section className="grid gap-2 border-t pt-4" aria-labelledby="profile-mood-journal">
-            <h2 id="profile-mood-journal" className="font-heading text-xl font-semibold">Журнал настроения</h2>
+          <section className="grid gap-2 border-t pt-4" aria-label="Журнал настроения">
             {journal.entries.length === 0 ? <p className="text-muted-foreground">Здесь появятся ваши отметки с датой и временем.</p> : <ol className="mood-settings__history grid list-none p-0" aria-label="Отметки настроения">
               {journal.entries.map((entry) => {
                 const mood = moodAt(entry.level);

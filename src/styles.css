@@ -2945,11 +2945,6 @@ html .wish-editor-drawer .wish-editor-screen--drawer {
   background: transparent;
   animation: none;
 }
-html .wish-editor-drawer .wish-editor-screen--drawer .wish-editor-screen__close {
-  top: 8px;
-  right: 8px;
-  position: absolute;
-}
 html .wish-editor-drawer .wish-editor-screen--drawer .wish-editor {
   max-width: none;
   min-height: 0;

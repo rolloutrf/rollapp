@@ -17,7 +17,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { WishlistBusinessItemEditor } from "@/modules/wishlist/wishlist-business-item-editor.jsx";
 import { WishlistOfferComposer } from "@/modules/wishlist/wishlist-offer-composer.jsx";
 import { ControlBar } from "@/components/control-bar";
@@ -147,8 +147,9 @@ function ItemDetails({item,space,onClose,owner,onEdit,onOffer,open=true,onAfterC
    } else onAfterClose?.();
  };
  return <Drawer open={open && !conversationId} onAfterClose={afterClose} onOpenChange={open=>{if(!open&&!busy)onClose();}}><DrawerContent className="rollapp-body app-drawer--form">
- <DrawerClose render={<Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
- <DrawerHeader className="wrap-anywhere pr-16"><DrawerTitle>{item.title}</DrawerTitle><DrawerDescription>{item.brand || (storefront ? item.business.name : item.business.pageTitle)} · {labelFor(space)}</DrawerDescription></DrawerHeader>
+ <DrawerSectionHeader title={item.title}
+   description={<>{item.brand || (storefront ? item.business.name : item.business.pageTitle)} · {labelFor(space)}</>}
+   endAction={<DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
  <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto wrap-anywhere p-6">
  {item.imageUrl&&<img src={item.imageUrl} alt={item.title} className="max-h-96 w-full object-contain"/>}
  {item.description && <p className="whitespace-pre-wrap">{item.description}</p>}{item.price&&<p>{item.price}</p>}

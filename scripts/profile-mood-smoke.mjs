@@ -101,7 +101,7 @@ try {
     const open = owner.getByRole("button", { name: "Редактировать профиль Александра" });
     const submit = page.getByRole("button", { name: "Сохранить настроение" });
     const visible = page.getByRole("switch", { name: "Показывать посетителям профиля" });
-    const question = page.getByRole("region", { name: "Как вы сейчас?", exact: true });
+    const question = page.getByRole("region", { name: "Шкала настроения", exact: true });
     const ownerTiles = page.locator("[data-wishlist-list-navigation]");
     const ownerPortrait = owner.locator(".wishes-page__hero-avatar");
     const list = page.getByRole("list", { name: "Отметки настроения" });
@@ -119,6 +119,8 @@ try {
       await page.getByText("Здесь появятся ваши отметки с датой и временем.").waitFor();
     }
     const scale = question.getByRole("radiogroup", { name: "Как вы сейчас?", exact: true });
+    await page.getByRole("region", { name: "Журнал настроения", exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: /^(Как вы сейчас\?|Журнал настроения)$/ }).count(), 0);
     const radios = scale.getByRole("radio");
     assert.equal(await radios.count(), 5);
     assert.equal(await visible.count(), 0);

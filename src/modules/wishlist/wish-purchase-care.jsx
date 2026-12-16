@@ -6,7 +6,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerFooter } from "@/components/form-surface";
 import { cn } from "@/lib/utils";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker";
 import { api } from "@/modules/runtime/api";
@@ -196,11 +196,9 @@ export function WishPurchaseCare({ purchaseId, onClose, onChanged }) {
   const amount = purchase?.amountMinor == null ? "Сумма не указана" : formatPurchaseBudget({ minor: purchase.amountMinor, currency: purchase.currency });
   return <Drawer open disablePointerDismissal={busy} onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
     <DrawerContent className="rollapp-body app-drawer--form">
-      <DrawerHeader className="min-w-0 pr-16 text-left!">
-        <DrawerTitle className="wrap-anywhere">{purchase?.title || "Покупка"}</DrawerTitle>
-        <DrawerDescription>{purchase ? `${date} · ${amount}` : "Детали покупки"}</DrawerDescription>
-      </DrawerHeader>
-      <DrawerClose render={<Button variant="ghost" type="button" size="icon" className="absolute top-2 right-2 z-10" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>
+      <DrawerSectionHeader title={purchase?.title || "Покупка"}
+        description={purchase ? `${date} · ${amount}` : "Детали покупки"}
+        endAction={<DrawerClose render={<Button variant="outline" type="button" size="icon" disabled={busy} />} aria-label="Закрыть"><X aria-hidden="true" /></DrawerClose>} />
       {loading || error ? <div className="app-drawer-body grid gap-3 overflow-y-auto p-4">
         {error ? <><Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
           <Button type="button" variant="outline" className="min-h-12 justify-self-start rounded-full" onClick={() => reload().catch(() => {})}>Повторить</Button></>

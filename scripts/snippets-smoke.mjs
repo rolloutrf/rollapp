@@ -6,7 +6,10 @@ import { chromium } from 'playwright-core';
 import { browserLaunchOptions } from './browser-runtime.mjs';
 import { listenSmokeServer, smokePort, smokeOrigin } from './smoke-server.mjs';
 const diagnostic=process.argv.includes('--diagnostic');
-assert(process.argv.slice(2).every(arg=>arg==='--diagnostic'),'Unknown snippets smoke mode');
+const educationOnly=process.argv.includes('--education-only');
+assert(process.argv.slice(2).every(arg=>['--diagnostic','--education-only'].includes(arg)),'Unknown snippets smoke mode');
+const educationFamilies=['courses','conferences','coaching'];
+const families=educationOnly?educationFamilies:[...educationFamilies,'workouts','medications'];
 const exportsByFile = {courses:['CourseCard','COURSE_STATUS'],conferences:['ConferenceCard','CONFERENCE_STATUS'],'coaching-sessions':['CoachingSessionCard','SESSION_STATUS'],workouts:['WorkoutCard','WORKOUT_STATUS'],medications:['MedicationCard','MEDICATION_STATUS']};
 const server = await createServer({cacheDir:'node_modules/.vite-snippets-smoke',server:{host:'127.0.0.1',port:smokePort(),strictPort:true,hmr:false,watch:null},plugins:[{
  name:'snippet-audit',enforce:'pre',transform(source,id){
@@ -23,8 +26,11 @@ const viewports=diagnostic?[[320,844]]:[[320,844],[390,844],[640,844],[767,844],
 let activeCase={};
 const records=[],failures=[];await mkdir('/tmp/rollapp-snippets',{recursive:true});
 const output=process.env.SNIPPET_CHECK_OUTPUT||`/tmp/rollapp-snippets/check-${Date.now()}.json`;
-const report={coverage:{themes:['dark','light'],families:['courses','conferences','coaching','workouts','medications']},commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:!!execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),diagnostic,records,failures};
-const svg=name=>`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="${name.includes('b')?'#116644':'#eee'}"/><text x="30" y="140" fill="${name.includes('b')?'white':'black'}" font-size="60">${name.includes('b')?'PS':'GO'}</text></svg>`;
+const report={coverage:{themes:['dark','light'],families},commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:!!execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),diagnostic,educationOnly,records,failures};
+const svg=name=>{
+ const width=name.includes('tall')?80:240, height=name.includes('wide')?80:240;
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${name.includes('b')?'#116644':'#eee'}"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="${name.includes('b')?'white':'black'}" font-size="40">${name.includes('b')?'PS':'GO'}</text></svg>`;
+};
 async function setTheme(page,dark){
  await page.evaluate(async value=>{
   document.documentElement.classList.toggle('dark',value);
@@ -48,6 +54,18 @@ async function measure(page){return page.locator('[data-audit-card]').evaluateAl
  const columns=getComputedStyle(card.parentElement).gridTemplateColumns;
  const titleMetrics=el=>{const style=getComputedStyle(el);return [style.fontSize,style.lineHeight,style.fontWeight,style.textOverflow];};
   const contact=card.querySelector('[data-contact-card]'),avatar=contact?.querySelector('.wish-card__contact-avatar'),contactLink=contact?.querySelector('footer [data-slot="button"], footer a');
+  const logo=avatar?.querySelector('img');
+  let logoGeometry;
+  if(logo){
+   const frame=rect(avatar), image=rect(logo);
+   logoGeometry={
+    offsetX:(image.left+image.right-frame.left-frame.right)/2,
+    offsetY:(image.top+image.bottom-frame.top-frame.bottom)/2,
+    corner:Math.hypot(image.width/2,image.height/2),
+    radius:avatar.clientWidth/2,
+    position:getComputedStyle(logo).objectPosition,
+   };
+  }
   const contactReference=document.querySelector('[data-telegram-channel-reference] .wish-card__contact-title');
   const businessCard=document.querySelector('[data-business-card-reference] .business-catalog-card');
   const surface=element=>{
@@ -63,7 +81,7 @@ async function measure(page){return page.locator('[data-audit-card]').evaluateAl
   };
   return {id:card.dataset.auditCard,card:rect(card),media:mediaFrame?rect(mediaFrame):null,mediaGeometry:mediaFrame?square(mediaFrame):null,referenceGeometry:square(reference),contact:contact&&rect(contact),avatar:avatar&&square(avatar),contactLink:contactLink&&rect(contactLink),columns,referenceColumns:getComputedStyle(reference.closest('.snippet-grid')).gridTemplateColumns,title:titleMetrics(card.querySelector('h3')),referenceTitle:titleMetrics(reference.parentElement.querySelector('h3')),contactReferenceTitle:contactReference&&titleMetrics(contactReference),badge:rect(badge),glyphs:[...range.getClientRects()].map(r=>({left:r.left,right:r.right,top:r.top,bottom:r.bottom})),handle:handle&&getComputedStyle(handle).display!=='none'?rect(handle):null,menu:menu?rect(menu):null,handleIcon:handle?getComputedStyle(handle.querySelector("svg")).width:null,menuIcon:menu?getComputedStyle(menu.querySelector("svg")).width:null,accessibleBadge:!badge.closest('[aria-hidden="true"]'),imageFit:card.querySelector('.wish-card__contact-avatar img, .collection-snippet__media img')?getComputedStyle(card.querySelector('.wish-card__contact-avatar img, .collection-snippet__media img')).objectFit:null,
  overflow:[...card.querySelectorAll('*')].filter(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return r.width&&s.overflowX==='visible'&&el.scrollWidth>el.clientWidth+1&&s.position!=='absolute'&&s.display!=='inline'&&s.display!=='contents';}).map(el=>({tag:el.tagName,classes:el.className,width:el.clientWidth,scroll:el.scrollWidth})),
-    neutral,links:[...card.querySelectorAll('footer a')].map(rect)};
+    neutral,logoGeometry,links:[...card.querySelectorAll('footer a')].map(rect)};
 }));}
 try{
  for(const [width,height] of viewports) for(const touch of [false,true]){
@@ -93,8 +111,8 @@ try{
   });
   await page.goto(`${origin}/__snippets`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.waitForFunction(() => typeof window.snippetAudit?.load === 'function');
-  for(const kind of ['courses','conferences','coaching','workouts','medications']) for(const readOnly of [false,true]){
-   const education = ['courses','conferences','coaching'].includes(kind);
+  for(const kind of families) for(const readOnly of [false,true]){
+   const education = educationFamilies.includes(kind);
    activeCase={kind,width,height,touch,readOnly,phase:'cards'};
    await page.evaluate(search => window.snippetAudit.load(search), `kind=${kind}${readOnly?'&readonly':''}`);
    await page.mouse.move(1,1);
@@ -127,6 +145,11 @@ try{
        assert(item.card.width<item.neutral.grid.width/2,'Wide education view must retain multiple columns');
       }
       assert(Math.abs(item.avatar.width-item.avatar.height)<.1&&parseFloat(item.avatar.radius)>=item.avatar.width/2-1,'Education logo must be circular');
+      if(item.logoGeometry){
+       const {offsetX,offsetY,corner,radius,position}=item.logoGeometry;
+       assert(Math.abs(offsetX)<.5&&Math.abs(offsetY)<.5,`${kind} ${width}: logo is offset by ${offsetX}, ${offsetY}`);
+       assert(corner<=radius&&position==='50% 50%',`${kind} ${width}: circular frame crops the logo`);
+      }
       if(item.contactLink)assert(item.contactLink.height>=48,'Education link must retain the 48px control role');
      }else{
       assert(Math.abs(item.mediaGeometry.width-item.referenceGeometry.width)<.1&&Math.abs(item.mediaGeometry.height-item.referenceGeometry.height)<.1,'Media geometry differs from a single Wishlist item');
@@ -151,7 +174,11 @@ try{
     const tooltips=await page.locator('[data-audit-card] .truncate').evaluateAll(nodes=>nodes.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>({text:el.textContent,title:el.title})));
     for(const entry of tooltips)assert.equal(entry.title,entry.text,'Truncated text must remain available in title');
    }
-   if(readOnly){const open=page.locator('[data-audit-card]').first().locator('.collection-snippet__open');assert(!/редактировать|переместить/i.test(await open.getAttribute('aria-label')),'Read-only card must advertise opening instead of editing');}
+   if(readOnly){
+    const open=page.locator('[data-audit-card]').first().locator('.collection-snippet__open');
+    if(kind==='workouts')assert.equal(await open.count(),0,'Read-only workouts must render a plain card');
+    else assert(!/редактировать|переместить/i.test(await open.getAttribute('aria-label')),'Read-only card must advertise opening instead of editing');
+   }
    if(!readOnly){
     const first=page.locator('[data-audit-card]').first(),open=first.locator('.collection-snippet__open');
     await open.focus();await page.keyboard.press('Enter');
@@ -165,8 +192,8 @@ try{
      const popupReady=page.waitForEvent('popup');await link.click();const popup=await popupReady;await popup.close();
      assert.equal(await page.evaluate(()=>window.snippetAudit.calls.filter(c=>c.action==='open').length),1,'External link must not open the card');
     }
-    if(kind!=='medications'){
-     const dragSurface=first.locator(touch?'[data-card-drag-handle]':education?'.collection-snippet__open':'.collection-snippet__media');
+    if(education){
+     const dragSurface=first.locator(touch?'[data-card-drag-handle]':'.collection-snippet__open');
      await dragSurface.scrollIntoViewIfNeeded();
      const source=await first.boundingBox(),sourceTag=await first.locator('.collection-snippet__badge').boundingBox(),dragBox=await dragSurface.boundingBox();
      const x=dragBox.x+dragBox.width/2,y=dragBox.y+dragBox.height/2;
@@ -194,7 +221,8 @@ try{
     const mediaSelector=education?'.wish-card__contact-avatar':'.collection-snippet__media';
     await page.waitForFunction(selector=>{const img=document.querySelector(`[data-audit-card] ${selector} img`);return img?.complete&&img.naturalWidth>0;},mediaSelector);
     const second=page.locator('[data-audit-card]').nth(1);await second.scrollIntoViewIfNeeded();await second.locator(`${mediaSelector} .collection-snippet__placeholder`).waitFor();
-    await page.evaluate(id=>window.snippetAudit.changeMedia(id,'/__snippet-assets/good-b.svg'),`${kind}-1`);
+    const replacement=education?'/__snippet-assets/good-b-tall.svg':'/__snippet-assets/good-b.svg';
+    await page.evaluate(({id,replacement})=>window.snippetAudit.changeMedia(id,replacement),{id:`${kind}-1`,replacement});
     await second.locator(`${mediaSelector} img`).waitFor();
     await second.locator(`${mediaSelector} img`).evaluate(img=>img.decode());
     await page.waitForFunction(id=>!document.querySelector(`[data-audit-card="${id}"] .collection-snippet__placeholder`),`${kind}-1`);
@@ -202,6 +230,10 @@ try{
    const record={kind,width,height,touch,readOnly};records.push(record);console.log('PASS snippet',JSON.stringify(record));
    if(kind==='courses'&&!readOnly&&[390,1440].includes(width)) {await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));for(const dark of [true,false]){await setTheme(page,dark);await page.screenshot({path:`/tmp/rollapp-snippets/${kind}-${width}-${height}-${touch?'touch':'mouse'}-${dark?'dark':'light'}.png`});}}
    assert.deepEqual(errors,[]);
+  }
+  if(educationOnly){
+   await context.close();
+   continue;
   }
   activeCase={width,height,touch,phase:'telegram-channel'};
   const channelCard=page.locator('[data-telegram-channel-reference] [data-telegram-channel-card]');
@@ -238,8 +270,6 @@ try{
   await expectLoadedAvatar('https://t.me/i/userpic/320/fallbackchannel.jpg');
   await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/unavailable'}));
   assert.equal(await channelCard.locator('.wish-card__contact-avatar-text').textContent(),'ГП','Telegram fallback avatar must use the channel title');
-  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/devspotting'}));
-  await expectLoadedAvatar('/api/media/telegram-avatar/devspotting');
   const mediaGrid = await page.locator('[data-telegram-channel-reference]').boundingBox();
   const neighbor = await page.locator('[data-media-neighbor]').boundingBox();
   if(width<768) {
@@ -254,26 +284,39 @@ try{
    return Math.abs((avatar.left+avatar.width/2)-(root.left+root.width/2))<=1&&getComputedStyle(card.querySelector('.wish-card__contact-body')).textAlign==='center';
   }),'Telegram channel content must be centred');
   assert(channelGeometry.link.height>=48,'Telegram channel link lost its 48px minimum height');
-  assert.equal(channelGeometry.linkRadius,'999px','Telegram channel link must retain the contact footer pill radius when its label wraps');
+  assert.equal(channelGeometry.linkRadius,'999px','Telegram channel link must retain the shared contact footer pill when its label wraps');
   assert.deepEqual({fontSize:channelGeometry.linkFontSize,lineHeight:channelGeometry.linkLineHeight},{fontSize:'18px',lineHeight:'28px'});
   assert(channelGeometry.linkOverflow<=1,'Telegram channel link label overflows');
   await page.getByText('Владимир Гриненко — ex-CTO Яндекс ID про эти наши нейронки.',{exact:true}).waitFor();
   const channelRoot=page.locator('[data-telegram-channel-reference] .wish-card--contact');
   const channelSurface=()=>channelRoot.evaluate(root=>{
-   const {backgroundColor,backgroundImage,borderTopColor}=getComputedStyle(root);
-   return {backgroundColor,backgroundImage,borderTopColor};
+   const style=getComputedStyle(root);
+   const avatar=getComputedStyle(root.querySelector('.wish-card__contact-avatar'));
+   const initials=getComputedStyle(root.querySelector('.wish-card__contact-avatar-placeholder'));
+   return {
+    background:style.backgroundColor,gradient:style.backgroundImage,border:style.borderTopColor,
+    avatar:avatar.backgroundColor,initials:initials.color,
+    cardColor:style.getPropertyValue('--card').trim(),
+    avatarColor:style.getPropertyValue('--muted').trim(),
+    initialsColor:style.getPropertyValue('--muted-foreground').trim(),
+   };
   });
   for(const dark of [true,false]){
    if(!touch)await page.mouse.move(0,0);
    await setTheme(page,dark);
    const surface=await channelSurface();
-   assert.equal(surface.backgroundImage,'none','Telegram channel surface must be solid');
+   assert.equal(surface.gradient,'none','Telegram card surface must be solid');
+   assert.equal(surface.background,surface.cardColor,'Telegram card must use the shared card surface');
+   assert.equal(surface.avatar,surface.avatarColor,'Telegram avatar must use the shared muted surface');
+   assert.equal(surface.initials,surface.initialsColor,'Telegram initials must use the shared muted foreground');
    if(!touch){
     await channelRoot.hover({position:{x:8,y:70}});
-    assert.deepEqual(await channelSurface(),surface,'Hover must preserve the Telegram channel surface and border');
+    assert.deepEqual(await channelSurface(),surface,'Hover must preserve the Telegram card and avatar colors');
    }
    if(!touch&&[320,1440].includes(width))await channelRoot.screenshot({path:`/tmp/rollapp-snippets/telegram-channel-${width}-${height}-${dark?'dark':'light'}.png`});
   }
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/devspotting'}));
+  await expectLoadedAvatar('/api/media/telegram-avatar/devspotting');
   const channelLink=page.getByRole('link',{name:'Перейти в канал'});
   assert.equal(await channelLink.getAttribute('href'),'/snippet-destination');
   const channelPopupReady=page.waitForEvent('popup');await channelLink.focus();await channelLink.press('Enter');

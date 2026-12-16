@@ -401,13 +401,15 @@ for (const component of ["Alert", "CollectionSnippetBadge", "Button", "Card", "F
   assert(new RegExp(`<${component}\\b`).test(medicationsSource), `Medications must compose the official shadcn ${component}`);
   assert(new RegExp(`<${component}\\b`).test(workoutsSource), `Workouts must compose the official shadcn ${component}`);
 }
-for (const [source, name] of [[coachingSessionsSource, "CoachingSessions"], [coursesSource, "Courses"], [conferencesSource, "Conferences"], [workoutsSource, "Workouts"], [medicationsSource, "Medications"], [labResultsSource, "LabResults"]]) {
+for (const [source, name] of [[coachingSessionsSource, "CoachingSessions"], [coursesSource, "Courses"], [conferencesSource, "Conferences"], [medicationsSource, "Medications"], [labResultsSource, "LabResults"]]) {
   assert.match(source, /<EmptyState\b/, `${name} must use the shared empty section`);
   assert.doesNotMatch(source, /<Empty\b/, `${name} must not duplicate the shared empty section`);
 }
-for (const [source, name] of [[coachingSessionsSource, "CoachingSessions"], [coursesSource, "Courses"], [conferencesSource, "Conferences"], [workoutsSource, "Workouts"]]) {
+for (const [source, name] of [[coachingSessionsSource, "CoachingSessions"], [coursesSource, "Courses"], [conferencesSource, "Conferences"]]) {
   assert(/<EducationSectionHeader\b/.test(source), `${name} must expose the shared primary section actions`);
 }
+assert.match(workoutsSource, /<HealthDayEmpty\b/, "Workouts must use the shared day empty state");
+assert.match(workoutsSource, /<HealthDayNavigation\b/, "Workouts must expose the shared day actions");
 for (const source of [coachingSessionsSource, coursesSource, conferencesSource, medicationsSource, workoutsSource]) {
   assert(/<Drawer\b/.test(source), "Data cards must create and edit in the official shadcn Drawer");
 }
@@ -806,7 +808,7 @@ assert(/Убрать из вишлиста/.test(catalogWishDetailsSource) && /�
 assert(!/onLike|likedByMe|likeLabel/.test(catalogWishDetailsSource), "Catalog details must not expose an independent Like action");
 assert(!/useWishActions|\breserve\b|\bfulfilled\b|\bremove\b|\brepeat\b|WishDeleteAlert|MediaNotesPanel|DropdownMenu|\bapi\./.test(catalogWishDetailsSource), "Catalog details must remain read-only apart from the delegated Wishlist toggle");
 const placeDetailsDrawerSource = appComponentSource("src/modules/catalog-marketplace/place-listings.jsx", "PlaceListingDetailsDrawer", "PlaceListingsList");
-for (const component of ["Drawer", "DrawerContent", "DrawerHeader", "DrawerTitle", "DrawerDescription", "DrawerFooter"]) {
+for (const component of ["Drawer", "DrawerContent", "DrawerSectionHeader", "DrawerFooter"]) {
   assert(new RegExp(`<${component}\\b`).test(placeDetailsDrawerSource), `Place details must compose the shared ${component}`);
 }
 assert(/<Drawer open mobileDrawer\b/.test(placeDetailsDrawerSource), "Place details must use a real bottom drawer on mobile and side drawer on desktop");
@@ -915,8 +917,8 @@ const wishMediaImageTag = primaryWishDetailsDialog.match(/<WishlistSnippetImage\
 assert(wishMediaTag && !/aspect-\[/.test(wishMediaTag), "WishDetailsModal must not force photos into a fixed aspect ratio");
 assert(/\bw-full\b/.test(wishMediaImageTag) && /\bh-auto\b/.test(wishMediaImageTag), "WishDetailsModal photos must fill the container width and keep their intrinsic height");
 const listModalSource = appComponentSource("src/modules/wishlist/wish-editor.jsx", "ListModal", "WishModal");
-for (const component of ["Drawer", "DrawerContent", "DrawerHeader", "DrawerTitle", "DrawerDescription", "DrawerFooter", "Field", "FieldLabel", "FieldDescription", "Switch"]) {
-  assert(new RegExp(`<${component}\\b`).test(listModalSource), `ListModal must compose the official shadcn ${component} directly`);
+for (const component of ["Drawer", "DrawerContent", "DrawerSectionHeader", "DrawerFooter", "Field", "FieldLabel", "FieldDescription", "Switch"]) {
+  assert(new RegExp(`<${component}\\b`).test(listModalSource), `ListModal must compose the shared ${component}`);
 }
 assert(/<DrawerClose\b/.test(listModalSource), "ListModal must render an explicit DrawerClose action (the shadcn Drawer has no built-in close button)");
 assert(/<Drawer open\b[^>]*onOpenChange=\{\(open\) => \{ if \(!open && !loading && !deleting\) onClose\(\); \}\}/.test(listModalSource), "ListModal must keep its Drawer close guard while saving or deleting");
@@ -974,8 +976,8 @@ for (const file of sourceFiles) {
       assert(["src/components/form-surface.jsx", "src/components/messenger.jsx", "src/components/wish-group-fundraiser.jsx", "src/modules/contacts/contact-card-dialog.jsx"].includes(relativeFile), `${relativeFile}: use the responsive form-surface composition for mobile form pages`);
     }
     if (relativeFile !== "src/components/form-surface.jsx") {
-      assert(!/import\s*\{[^}]*\bDrawerFooter\b[^}]*\}\s*from\s*["'][^"']*\/ui\/drawer(?:\.jsx)?["']/.test(source),
-        `${relativeFile}: use the product DrawerFooter from form-surface for shared action geometry`);
+      assert(!/import\s*\{[^}]*\b(?:DrawerHeader|DrawerTitle|DrawerDescription|DrawerFooter)\b[^}]*\}\s*from\s*["'][^"']*\/ui\/drawer(?:\.jsx)?["']/.test(source),
+        `${relativeFile}: use product drawer headings and actions from form-surface`);
     }
     assert(!source.includes("@base-ui/react"), `Base UI must only be imported by owned shadcn components: ${relativeFile}`);
   }

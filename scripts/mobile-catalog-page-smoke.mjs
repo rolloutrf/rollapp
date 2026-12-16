@@ -75,14 +75,46 @@ async function checkBusinessDirectory(page, width) {
   assert.equal(await cardCount(page), 0);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const selector = page.getByRole('combobox', { name: 'Разделы каталога бизнес-аккаунтов', exact: true });
-  assert.equal((await selector.boundingBox()).height, 48);
+  const measureControl = () => selector.evaluate(node => {
+    const button = node.getBoundingClientRect();
+    const icon = node.querySelector('[data-slot="select-value"] svg').getBoundingClientRect();
+    return {
+      box: [button.width, button.height],
+      icon: [icon.width, icon.height],
+      inset: [icon.left - button.left, button.right - icon.right],
+      radius: getComputedStyle(node).borderRadius,
+      text: node.innerText.trim(),
+      chevron: getComputedStyle(node.querySelector(':scope > svg')).display,
+    };
+  });
+  const control = { box: [48, 48], icon: [20, 20], inset: [14, 14], radius: '24px', text: '', chevron: 'none' };
+  assert.deepEqual(await measureControl(), control);
+  if (width === 390 || width === 1440) {
+    await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    assert.deepEqual(await measureControl(), control);
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+  }
+  if (width < 768) {
+    const cell = await selector.evaluate(node => {
+      const wrapper = node.parentElement;
+      return [wrapper.getBoundingClientRect().width, getComputedStyle(wrapper).justifySelf];
+    });
+    assert.deepEqual(cell, [48, 'center']);
+  }
   await seller.click();
   await page.getByRole('heading', { name: 'Профиль продавца' }).waitFor();
   await page.goBack();
 
-  await selector.click();
+  await selector.press('Enter');
   const events = page.getByRole('option', { name: 'События', exact: true });
   await events.waitFor();
+  const menu = page.locator('.global-service-select__content');
+  await menu.evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished)); });
+  const popup = await menu.boundingBox();
+  const trigger = await selector.boundingBox();
+  assert(popup.x >= 0 && popup.x + popup.width <= width + 1, 'Catalog section menu must stay within the viewport');
+  assert(width < 768 ? popup.y + popup.height <= trigger.y + 1 : popup.y >= trigger.y + trigger.height - 1,
+    `Section menu opens on the wrong side at ${width}px: ${JSON.stringify({ popup, trigger })}`);
   assert.equal(await page.getByRole('option', { name: 'Аккаунт продавца' }).count(), 0);
   assert.equal(await page.getByRole('option', { name: 'Рекомендации' }).count(), 0);
   if ((width === 390 && page.viewportSize().height > 400) || width === 1440) await page.screenshot({ path: `/tmp/rollapp-business-directory-${width}.png` });

@@ -88,11 +88,13 @@ export function GlobalAppChrome() {
     ? <div className="planning-fab-space global-service-select"><PlanningSpaceSwitcher /></div>
     : current && (
         <Select value={current.id} onValueChange={selectTab}>
-          <SelectTrigger className="space-select global-service-select" aria-label={brandCatalog ? "Разделы каталога бизнес-аккаунтов" : `Раздел сервиса ${service.label}`} title={`Разделы: ${service.label}`}>
+          <SelectTrigger className="space-select global-service-select" data-control-icon={brandCatalog ? "" : undefined}
+            aria-label={brandCatalog ? "Разделы каталога бизнес-аккаунтов" : `Раздел сервиса ${service.label}`} title={`Разделы: ${service.label}`}>
             <SelectValue>{(selected) => {
+              if (brandCatalog) return <Building2 aria-hidden="true" />;
               const option = options.find((item) => item.id === selected) || current;
-              const Icon = brandCatalog ? Building2 : option.icon;
-              return <>{Icon && <Icon aria-hidden="true" />}<span className="space-select__label">{brandCatalog ? "Бизнес-аккаунты" : option.label}</span></>;
+              const Icon = option.icon;
+              return <>{Icon && <Icon aria-hidden="true" />}<span className="space-select__label">{option.label}</span></>;
             }}</SelectValue>
           </SelectTrigger>
           <SelectContent className="space-select__content global-service-select__content app-navigation-popup" side={isMobile ? "top" : "bottom"} align={isMobile && !user ? "end" : "center"} alignItemWithTrigger={false}>

@@ -5,7 +5,7 @@ import { CareerContentError } from "@/modules/career/career-content.jsx";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/form-surface";
+import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { PERSONAL_VALUE_GROUPS, PERSONAL_VALUES } from "@/modules/identity/personal-values.js";
 import { useSphereSharing } from "@/modules/access/sphere-sharing.jsx";
@@ -166,7 +166,7 @@ export function Values() {
       }}>
         <DrawerContent className="rollapp-body app-drawer--form">
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={addCustom}>
-            <DrawerHeader><DrawerTitle>Добавить ценность</DrawerTitle><DrawerDescription>Добавьте свою формулировку.</DrawerDescription></DrawerHeader>
+            <DrawerSectionHeader title="Добавить ценность" description="Добавьте свою формулировку." />
             <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
               <Input aria-label="Название" value={customValue} onChange={event => setCustomValue(event.target.value)} disabled={editingDisabled} required maxLength={80} />
               <Input aria-label="Описание" value={customDescription} onChange={event => setCustomDescription(event.target.value)} disabled={editingDisabled} required maxLength={240} />

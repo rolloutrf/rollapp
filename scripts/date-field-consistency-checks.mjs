@@ -16,6 +16,14 @@ export async function selectCalendarOption(page, trigger, name) {
   });
   const option = popup.getByRole('option', { name, exact: true });
   await option.scrollIntoViewIfNeeded();
+  const spacing = await option.evaluate(row => {
+    const popup = row.closest('[data-slot="select-content"]');
+    const group = row.closest('[data-slot="select-group"]');
+    const menu = getComputedStyle(popup);
+    const item = getComputedStyle(row);
+    return [menu.paddingInlineStart, getComputedStyle(group).paddingInlineStart, item.paddingInlineStart, item.paddingInlineEnd];
+  });
+  assert.deepEqual(spacing, ['4px', '0px', '12px', '40px'], 'Grouped calendar options must use the common inset once');
   await option.click();
   await popup.waitFor({ state: 'hidden' });
 }

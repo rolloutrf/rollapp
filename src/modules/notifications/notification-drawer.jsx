@@ -3,6 +3,7 @@ import { AlarmClock, Bell, CalendarCheck, CalendarDays, CreditCard, MapPin, Pill
 import { Link } from 'react-router-dom';
 import { MessageDrawer, MessageDrawerHeading } from '@/components/messenger';
 import { ControlBar } from '@/components/control-bar';
+import { EditorDeleteAction } from '@/components/editor-delete-action';
 import { DrawerBody, DrawerFooter } from '@/components/form-surface';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -226,9 +227,9 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
                 {!reminders.length ? <EmptyState compact icon={AlarmClock} title="Нет активных напоминаний"
                   text="Добавьте разовое напоминание или расписание на каждый день." /> :
                   <ItemGroup>
-                    {reminders.map(reminder => <div key={reminder.id} role="listitem" className="min-w-0">
-                      <Item size="sm" variant="outline" className="h-auto min-h-12 flex-nowrap justify-start text-start whitespace-normal"
-                        render={<Button type="button" variant="ghost" data-content-control="" />} onClick={() => editReminder(reminder)}
+                    {reminders.map(reminder => <div key={reminder.id} role="listitem" className="flex min-w-0 items-center gap-2">
+                      <Item size="sm" variant="outline" className="h-auto min-h-12 min-w-0 flex-1 flex-nowrap justify-start text-start whitespace-normal"
+                        render={<Button type="button" variant="ghost" data-content-control="" disabled={busy} />} onClick={() => editReminder(reminder)}
                         aria-label={`Редактировать напоминание ${reminder.title}`}>
                         <ItemMedia variant="icon" className="text-muted-foreground"><AlarmClock aria-hidden="true" /></ItemMedia>
                         <ItemContent className="min-w-0">
@@ -236,6 +237,16 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
                           <ItemDescription className="line-clamp-none">{formatReminderSchedule(reminder)}</ItemDescription>
                         </ItemContent>
                       </Item>
+                      <ControlBar className="shrink-0">
+                        <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
+                          triggerLabel={`Удалить напоминание «${reminder.title}»`}
+                          description={<span className="wrap-anywhere">«{reminder.title}» больше не будет срабатывать.</span>}
+                          disabled={busy} onBusyChange={setBusy}
+                          onDelete={() => api.delete(`${path}/reminders/${reminder.id}`)}
+                          onDeleted={() => setInbox(current => ({
+                            ...current, reminders: current.reminders.filter(item => item.id !== reminder.id),
+                          }))} />
+                      </ControlBar>
                     </div>)}
                   </ItemGroup>}
               </section>
@@ -272,7 +283,7 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
       {error && !inbox ? <DrawerFooter>
         <Button type="button" variant="outline" onClick={() => setReload(value => value + 1)}>Повторить</Button>
       </DrawerFooter> : inbox && section === 'settings' ? <DrawerFooter>
-        <Button type="button" onClick={() => editReminder(null)}>Добавить напоминание</Button>
+        <Button type="button" disabled={busy} onClick={() => editReminder(null)}>Добавить напоминание</Button>
       </DrawerFooter> : inbox && section === 'inbox' && Boolean(unread.length) ? <DrawerFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>
       </DrawerFooter> : null}
