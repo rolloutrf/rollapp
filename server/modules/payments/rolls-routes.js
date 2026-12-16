@@ -13,7 +13,6 @@ import { registerStarInvoiceWorkerRoutes } from "./star-invoice-worker-routes.js
 export function registerRollsRoutes(app, { requireAuth, query, transaction, starsConfig = getStarsConfig, createInvoice = createStarInvoice, env = process.env }) {
   const features = () => ({
     starsPurchases: starsConfig().enabled,
-    tonWallet: env.TON_WALLET_ENABLED === "true",
     needRewards: env.ROLLAPP_NEED_REWARDS_ENABLED === "true",
   });
   registerStarInvoiceWorkerRoutes(app, { query, starsConfig });

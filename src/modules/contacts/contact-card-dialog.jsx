@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { MoreHorizontal, QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
@@ -9,8 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { SignedCardVerifier } from "@/components/signed-card-verifier";
-const TonCardSigner = lazy(() => import("@/components/ton-card-signer"));
 
 function downloadCardData(card) {
   const file = contactCardDownload(card, "json");
@@ -23,7 +21,7 @@ function downloadCardData(card) {
   finally { link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export function ContactCardButton({ profile, canSign = false }) {
+export function ContactCardButton({ profile }) {
   const [open, setOpen] = useState(false);
   return <>
     <Button
@@ -37,11 +35,11 @@ export function ContactCardButton({ profile, canSign = false }) {
     >
       <QrCode aria-hidden="true" />
     </Button>
-    {open && <ContactCardDialog key={profile.username} profile={profile} canSign={canSign} onClose={() => setOpen(false)} />}
+    {open && <ContactCardDialog key={profile.username} profile={profile} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function ContactCardDialog({ profile, onClose, canSign }) {
+function ContactCardDialog({ profile, onClose }) {
   const [open, setOpen] = useState(true);
   return <Drawer open={open} swipeDirection="right" onOpenChange={setOpen} onOpenChangeComplete={(open) => { if (!open) onClose(); }}>
     <DrawerContent className="app-drawer--form rollapp-body">
@@ -56,23 +54,18 @@ function ContactCardDialog({ profile, onClose, canSign }) {
           </DrawerClose>
         </ControlBar>
       </DrawerHeader>
-      <ContactCardContent profile={profile} canSign={canSign} />
+      <ContactCardContent profile={profile} />
     </DrawerContent>
   </Drawer>;
 }
 
-// Wallet code is loaded only after the owner explicitly opens signing.
-export function ContactCardContent({ profile, canSign = false }) {
+export function ContactCardContent({ profile }) {
   const card = publicContactCard(profile, `https://${PLATFORM_HOST}`);
   const [qr, setQr] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
-  const [signingOpen, setSigningOpen] = useState(false);
-  const [previous, setPrevious] = useState(null);
-  const signingSection = useRef(null);
-  const signedFile = useRef(null);
   const canShare = typeof navigator.share === "function";
   const currentQr = qr?.url === card.url ? qr : null;
   useEffect(() => {
@@ -83,9 +76,6 @@ export function ContactCardContent({ profile, canSign = false }) {
       .catch(() => { if (current) setQr({ url: card.url, error: true }); });
     return () => { current = false; };
   }, [card.url, attempt]);
-  useEffect(() => {
-    if (signingOpen) signingSection.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [signingOpen, previous]);
   const run = async (action) => {
     setError(""); setMessage("");
     try { await action(); }
@@ -121,10 +111,6 @@ export function ContactCardContent({ profile, canSign = false }) {
           {message && <p role="status">{message}</p>}
           {error && <p role="alert">{error}</p>}
         </div>
-        {canSign && signingOpen && <div ref={signingSection}>
-          <Suspense fallback={<p role="status">Загружаем подключение TON…</p>}><TonCardSigner key={`${card.username}:${card.name}`} profile={card} previous={previous} /></Suspense>
-        </div>}
-        <SignedCardVerifier key={`${card.username}:${card.name}`} profile={card} inputRef={signedFile} onUpdate={canSign ? (bundle) => { setPrevious(bundle); setSigningOpen(true); } : undefined} />
       </div>
       <DrawerFooter aria-label="Действия с визиткой">
         <Button type="button" aria-label="Поделиться ссылкой" disabled={sharing} onClick={share}>
@@ -138,8 +124,6 @@ export function ContactCardContent({ profile, canSign = false }) {
           <DropdownMenuContent side="top" align="end" className="w-64 max-w-(--available-width)">
             {canShare && <DropdownMenuItem onClick={copyLink}>Скопировать ссылку</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => run(() => downloadCardData(card))}>Скачать данные профиля (JSON)</DropdownMenuItem>
-            {canSign && !signingOpen && <DropdownMenuItem onClick={() => { setPrevious(null); setSigningOpen(true); }}>Подписать в TON Testnet</DropdownMenuItem>}
-            <DropdownMenuItem onClick={() => signedFile.current?.click()}>Проверить подпись файла</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </DrawerFooter>

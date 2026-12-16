@@ -74,12 +74,10 @@ export function MemberNumberPage({ user, onDrawn }) {
   useEffect(() => {
     if (!number) return undefined;
     let active = true;
-    const read = () => api.get("/me/member-number").then(result => {
+    api.get("/me/member-number").then(result => {
       if (active) setReceipt(result);
     }).catch(() => {});
-    void read();
-    const timer = window.setInterval(read, 10_000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { active = false; };
   }, [number]);
 
   const requestNumber = async () => {
@@ -110,8 +108,6 @@ export function MemberNumberPage({ user, onDrawn }) {
       </p>
       {number && memberReceipt?.receiptHash && <div className="grid min-w-0 gap-2">
         <p data-typography="caption">SHA-256 записи: <code className="break-all">{memberReceipt.receiptHash}</code></p>
-        <p data-typography="caption">TON: {memberReceipt.chainStatus === "confirmed" ? "подтверждено" : memberReceipt.chainStatus === "failed" ? "требуется проверка" : "ожидает подтверждения"}</p>
-        {memberReceipt.chainTransaction && <p data-typography="caption">Транзакция: <code className="break-all">{memberReceipt.chainTransaction}</code></p>}
       </div>}
       {!number && <PageActionButton type="button" disabled={drawing} onClick={requestNumber}>{drawing ? "Подбираем номер…" : "Получить номер"}</PageActionButton>}
       {error && <p role="alert">{error}</p>}

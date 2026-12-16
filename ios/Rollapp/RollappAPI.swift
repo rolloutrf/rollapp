@@ -1023,22 +1023,6 @@ final class RollappStore: ObservableObject {
         return response.fundraiser
     }
 
-    func nativeContactCardSigning(_ action: NativeContactCardSigner.Action, fields: [String: Any], accountID: String) async throws -> Data {
-        let body = try JSONSerialization.data(withJSONObject: fields)
-        return try await read { cookie, account in
-            guard account.id == accountID else { throw CancellationError() }
-            return try await api.nativeJSON(path: "/api/contact-cards/ton/native/" + action.rawValue, method: "POST",
-                                            body: body, cookie: cookie, accountID: account.id)
-        }
-    }
-
-    func checkNativeSignedContactCard(_ body: Data, registry: Bool) async throws -> Data {
-        try await read { cookie, account in
-            let path = "/api/contact-cards/ton/" + (registry ? "registry/check" : "verify")
-            return try await api.nativeJSON(path: path, method: "POST", body: body, cookie: cookie, accountID: account.id)
-        }
-    }
-
     func nativeProfileMood(before: String?, accountID: String) async throws -> NativeMoodJournal {
         try await read { cookie, account in
             guard account.id == accountID else { throw CancellationError() }

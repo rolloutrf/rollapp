@@ -49,11 +49,6 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import { registerAndroidAssetLinks } from "./android-asset-links.js";
 import helmet from "helmet";
-import { registerTonConnectRoutes, TON_CONNECT_BRIDGE_ORIGINS } from "./modules/payments/ton-connect.js";
-import { registerTonContactCardRoutes } from "./modules/contacts/ton-contact-cards.js";
-import { registerTonBalanceRoutes } from "./modules/payments/ton-balance.js";
-import { registerTonRollsRoutes } from "./modules/payments/roll-ton.js";
-import { startTonPaymentPolling } from "./modules/payments/ton-payment-poller.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -94,7 +89,6 @@ import {
   accountInviteShareToken, canRegisterInvitedAccount, confirmAccountInviteDelivery, drawAvailableNumber, findActiveAccountInvite, formatMemberNumber,
   INVITE_DELIVERY_WINDOW_MS, isAccountInviteToken, lockMembership, prepareAccountInvite, readRegistrationInvite, requireMemberNumberAccount,
 } from "./modules/auth/invites.js";
-import { startMemberTonAnchor } from "./member-ton-anchor.js";
 
 import { externalCatalogItemFromRow } from "./modules/catalog-marketplace/external-catalog.js";
 
@@ -198,7 +192,6 @@ const wakeDiskSync = () => diskSyncWorker?.wake();
 const moodColumns = () => profileMoodAvailable ? ",u.account_type,u.mood_level,u.mood_public" : "";
 const trustedAppOrigins = configuredTrustedOrigins(process.env.APP_ORIGIN);
 const mcpHttp = createRollappMcpHttp({ applicationId, query, trustedOrigins: trustedAppOrigins, publicHost: process.env.PUBLIC_HOST });
-let memberAnchor = { kick() {} };
 const domainCookies = applicationSessionCookies(process.env);
 const { setAuthenticatedSession, registerAccountRoutes, promoteLegacySession, clearActiveSession } =
   createAccountSessions({ query, sessionCookieOptions, domainCookies });
@@ -273,7 +266,7 @@ app.use(helmet({
       imgSrc: ["'self'", "data:", "https:"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'", "https://telegram.org"],
-      connectSrc: ["'self'", ...TON_CONNECT_BRIDGE_ORIGINS],
+      connectSrc: ["'self'"],
       fontSrc: ["'self'", "data:"],
       frameSrc: ["'self'", "https://yandex.ru"],
       frameAncestors: ["'self'", "https://web.telegram.org", "https://*.telegram.org"],
@@ -294,14 +287,12 @@ app.post("/api/profile/:username/calendar", express.json({ limit: "512kb" }));
 app.use(express.json({ limit: "256kb" }));
 app.use(cookieParser());
 if (domainCookies) app.use(readBrowserSessionCookies(domainCookies));
-registerTonConnectRoutes(app);
 registerYouTubeThumbnailRoutes(app);
 
 const authRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 const waitlistRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 10 });
 const inviteRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 20, key: (req) => req.user.id });
 const inviteValidationRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 60 });
-const contactCardRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 30 });
 const passwordResetRequestRateLimit = createRateLimit({
   windowMs: Math.min(60 * 60, Math.max(60, Number.parseInt(process.env.PASSWORD_RESET_IP_WINDOW_SECONDS || "900", 10) || 900)) * 1_000,
   max: Math.min(1_000, Math.max(1, Number.parseInt(process.env.PASSWORD_RESET_IP_REQUEST_LIMIT || "20", 10) || 20)),
@@ -758,9 +749,6 @@ mcpHttp?.registerRoutes(app, { asyncRoute, requireAuth, transaction });
 
 if (!sphereApplication) registerCommerceMcp(app, { query, transaction, asyncRoute, requireAuth });
 registerRollsRoutes(app, { requireAuth, query, transaction });
-registerTonBalanceRoutes(app, { requireAuth });
-registerTonContactCardRoutes(app, { requireAuth, rateLimit: contactCardRateLimit });
-registerTonRollsRoutes(app, { requireAuth, query, transaction });
 registerCdekRoutes(app, { requireAuth, query });
 registerBusinessMarketplaceRoutes(app, { requireAuth, query, transaction });
 registerPlaceListingRoutes(app, { requireAuth, query, transaction });
@@ -2025,24 +2013,20 @@ app.post("/api/me/member-number/draw", requireAuth, requireMemberNumberAccount, 
     const nonce = randomBytes(32).toString("hex");
     const receiptHash = createHash("sha256").update(`rollapp-member-v1:${req.user.id}:${number}:${nonce}`).digest("hex");
     await client.query("INSERT INTO membership_receipts (user_id,member_number,nonce,receipt_hash) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id) DO NOTHING", [req.user.id, number, nonce, receiptHash]);
-    const saved = await client.query("SELECT member_number,nonce,receipt_hash,chain,chain_transaction,chain_status FROM membership_receipts WHERE user_id=$1", [req.user.id]);
+    const saved = await client.query("SELECT member_number,nonce,receipt_hash FROM membership_receipts WHERE user_id=$1", [req.user.id]);
     if (Number(saved.rows[0]?.member_number) !== Number(number)) throw new Error("Номер участника и квитанция не совпадают");
-    return { number: formatMemberNumber(number), nonce: saved.rows[0]?.nonce || null, receiptHash: saved.rows[0]?.receipt_hash || null,
-      chain: saved.rows[0]?.chain || null, chainTransaction: saved.rows[0]?.chain_transaction || null,
-      chainStatus: saved.rows[0]?.chain_status || "pending" };
+    return { number: formatMemberNumber(number), nonce: saved.rows[0].nonce, receiptHash: saved.rows[0].receipt_hash };
   });
   if (!drawn) return res.status(404).json({ error: "Аккаунт не найден" });
   if (drawn.full) return res.status(409).json({ error: "Свободных номеров больше нет" });
-  memberAnchor.kick();
   res.set("Cache-Control", "no-store").json(drawn);
 }));
 
 app.get("/api/me/member-number", requireAuth, requireMemberNumberAccount, asyncRoute(async (req, res) => {
-  const found = await query("SELECT member_number,nonce,receipt_hash,chain,chain_transaction,chain_status FROM membership_receipts WHERE user_id=$1", [req.user.id]);
+  const found = await query("SELECT member_number,nonce,receipt_hash FROM membership_receipts WHERE user_id=$1", [req.user.id]);
   const row = found.rows[0];
   res.set("Cache-Control", "no-store").json(row ? {
     number: formatMemberNumber(row.member_number), nonce: row.nonce, receiptHash: row.receipt_hash,
-    chain: row.chain, chainTransaction: row.chain_transaction, chainStatus: row.chain_status,
   } : { number: null });
 }));
 
@@ -3518,14 +3502,11 @@ if (!process.env.TELEGRAM_PAYMENT_SUPPORT_URL && runtimeSettings.rowCount) proce
 if (databaseInitialization === "verify") console.log("Existing PostgreSQL schema verified without migrations or data cleanup.");
 
 let telegramPoller;
-let tonPaymentPoller;
 let rewardProofWorker;
 let needRewardSettlementWorker;
 if (!sphereApplication) {
   await checkRewardProofRuntime();
-  if (!isMemoryDatabase) memberAnchor = await startMemberTonAnchor({ pool });
   telegramPoller = startTelegramBotPolling(getTelegramBotRuntimeConfig(), { handleUpdate: handleStarsUpdate });
-  tonPaymentPoller = startTonPaymentPolling({ query, transaction });
   rewardProofWorker = startRewardProofWorker({ transaction });
   needRewardSettlementWorker = startNeedRewardSettlementWorker({ query, transaction });
   if (isProduction && diskSyncAvailable) diskSyncWorker = startYandexDiskSync({ query, transaction, track: trackBackgroundTask });
@@ -3541,9 +3522,7 @@ const server = app.listen(port, "0.0.0.0", () => {
 });
 
 async function shutdown() {
-  memberAnchor.stop?.();
   telegramPoller?.stop();
-  tonPaymentPoller?.stop();
   rewardProofWorker?.stop();
   needRewardSettlementWorker?.stop();
   diskSyncWorker?.stop();

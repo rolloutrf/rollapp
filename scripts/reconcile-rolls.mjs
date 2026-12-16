@@ -12,9 +12,9 @@ if ((values.limit !== undefined && !values.details) ||
   throw new Error("Используйте --details с необязательным --limit от 1 до 100.");
 }
 
-const lookup = values.topup?.match(/^(stars|ton):([^\s:]{1,200})$/);
+const lookup = values.topup?.match(/^(stars):([^\s:]{1,200})$/);
 if (values.topup !== undefined && (!lookup || values.details || values.limit !== undefined)) {
-  throw new Error("Для поиска одного счёта используйте --topup=stars:ID или --topup=ton:ID.");
+  throw new Error("Для поиска одного счёта используйте --topup=stars:ID.");
 }
 
 if (values.invoice !== undefined && (!z.uuid().safeParse(values.invoice).success ||

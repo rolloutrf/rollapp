@@ -122,15 +122,6 @@ async function loadUserCredentialsLockboxSecret() {
   console.log("Runtime user credential encryption secret loaded from Yandex Lockbox");
 }
 
-async function loadMembershipTonLockboxSecret() {
-  const secretId = process.env.YC_TON_MEMBERSHIP_LOCKBOX_SECRET_ID;
-  if (!secretId || process.env.TON_MEMBERSHIP_ENABLED !== "true") return;
-  process.env.TON_MEMBERSHIP_MNEMONIC = await loadLockboxValue(
-    secretId, process.env.YC_TON_MEMBERSHIP_MNEMONIC_KEY || "mnemonic",
-  );
-  console.log("Runtime TON membership wallet loaded from Yandex Lockbox");
-}
-
 await loadDatabaseLockboxSecret();
 await loadAutoDatabaseLockboxSecret();
 await loadPhoneAuthLockboxSecret();
@@ -141,7 +132,6 @@ await loadYandexMapsApiKey();
 await loadOpenRouterLockboxSecret();
 await loadOpenRouterProxyLockboxSecret();
 await loadUserCredentialsLockboxSecret();
-await loadMembershipTonLockboxSecret();
 if (!process.env.ROLLAPP_APPLICATION || process.env.ROLLAPP_APPLICATION === "platform") {
   await loadNotificationWorkerToken();
   await loadNotificationDeliverySecrets();

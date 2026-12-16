@@ -98,10 +98,8 @@ test("reconciliation on configured PostgreSQL, using rollback-only fixtures", { 
         const id = randomUUID();
         await client.query(`INSERT INTO roll_star_orders(id,user_id,telegram_user_id,package_id,rolls,stars,idempotency_key,terms_version,paid_at,telegram_payment_charge_id)
           VALUES ($1,$2,'123456','fixture',30,10,$1,'fixture',CASE WHEN $3 THEN transaction_timestamp() END,CASE WHEN $3 THEN $1 END)`, [id, owner, paid]);
-        await client.query(`INSERT INTO roll_ton_orders(id,user_id,sender,recipient,chain,rolls,nanotons,rate,idempotency_key,paid_at,transaction_hash)
-          VALUES ($1::text,$2,'fixture-sender','fixture-recipient','-239',40,1000,10,$1::text::uuid,CASE WHEN $3 THEN transaction_timestamp() END,CASE WHEN $3 THEN repeat(replace($1,'-',''),2) END)`, [id, owner, paid]);
       }
-      await client.query("UPDATE roll_wallets SET balance=balance+70 WHERE user_id=$1", [owner]);
+      await client.query("UPDATE roll_wallets SET balance=balance+30 WHERE user_id=$1", [owner]);
 
       const settled = await makeOffer();
       const beforeReserve = await inspect();
@@ -130,15 +128,15 @@ test("reconciliation on configured PostgreSQL, using rollback-only fixtures", { 
         assert.equal(BigInt(forecast.issuanceImpact.current.recipientHoldingRolls), BigInt(forecast.account.balance) + additional);
         assert.equal(forecast.issuanceImpact.current.heldRolls, report.circulation.heldRolls);
       }
-      assert.equal(difference(before, report, "issuedRolls"), 494n);
-      for (const [source, total, recent] of [["welcome", 300n, 300n], ["wish_reward", 100n, 100n], ["manual_grant", 24n, 17n], ["stars_topup", 30n, 30n], ["ton_topup", 40n, 40n]]) {
+      assert.equal(difference(before, report, "issuedRolls"), 454n);
+      for (const [source, total, recent] of [["welcome", 300n, 300n], ["wish_reward", 100n, 100n], ["manual_grant", 24n, 17n], ["stars_topup", 30n, 30n]]) {
         assert.equal(difference(before.issuedBySource, report.issuedBySource, source), total);
         assert.equal(difference(before.issuedLast30DaysBySource, report.issuedLast30DaysBySource, source), recent);
         assert.equal(difference(before.issuedPrevious30DaysBySource, report.issuedPrevious30DaysBySource, source), total - recent);
       }
-      assert.equal(difference(before.circulation, report.circulation, "heldRolls"), 494n);
+      assert.equal(difference(before.circulation, report.circulation, "heldRolls"), 454n);
       assert.equal(report.circulation.participantsWithHoldings, before.circulation.participantsWithHoldings + 3);
-      assert.equal(difference(before.circulation, report.circulation, "netSupplyChangeLast30Days"), 487n);
+      assert.equal(difference(before.circulation, report.circulation, "netSupplyChangeLast30Days"), 447n);
       assert.equal(difference(before.circulation, report.circulation, "netSupplyChangePrevious30Days"), 7n);
       for (const participant of [owner, other, business]) {
         assert.equal(JSON.stringify(report.circulation).includes(participant), false);
@@ -217,15 +215,8 @@ test("reconciliation on configured PostgreSQL, using rollback-only fixtures", { 
         const expiredCheckout = await createStars({ age: 4000, expires: 0, linked: true, checkout: true });
         const expiredInvoice = await createStars({ age: 4000, expires: 0 });
         const expiredPayable = await createStars({ age: 4000, expires: 0, linked: true });
-        const ton = randomUUID();
-        const amount = "123456789012345678901";
-        await client.query(`INSERT INTO roll_ton_orders(id,user_id,sender,recipient,chain,rolls,nanotons,rate,idempotency_key,created_at,expires_at)
-          VALUES ($1,$2,'fixture-sender','fixture-recipient','-239',75,$3,10,$1::text::uuid,
-            transaction_timestamp()-INTERVAL '15 minutes',transaction_timestamp())`, [ton, owner, amount]);
-
         const after = await inspect(1);
         assert.equal(after.topups.stars.unit, "XTR");
-        assert.equal(after.topups.ton.unit, "nanoton");
         assert.equal(after.topupMismatches, baseline.topupMismatches);
         assert.equal(after.issuedRolls, baseline.issuedRolls);
         assert.equal(rollAccountingMatches(after), rollAccountingMatches(baseline));
@@ -253,37 +244,15 @@ test("reconciliation on configured PostgreSQL, using rollback-only fixtures", { 
         const aggregate = await inspect();
         assert.equal(aggregate.attention.stars_invoice_delivery_due.sample, null);
         assert.equal(JSON.stringify(aggregate).includes(due), false);
-        assert.equal(JSON.stringify(aggregate).includes(ton), false);
-        const tonStatus = await readRollTopupAudit(client, { provider: "ton", id: ton });
-        assert.equal(tonStatus.state, "expired_unconfirmed");
-        assert.equal(tonStatus.externalAmount, amount);
-        assert.equal(tonStatus.creditedAt, null);
-        assert.equal(await readRollTopupAudit(client, { provider: "stars", id: ton }), null);
 
-        await client.query("UPDATE roll_ton_orders SET transaction_hash=$2 WHERE id=$1", [ton, "a9".repeat(32)]);
+        await client.query("UPDATE roll_star_orders SET telegram_payment_charge_id='',paid_at=transaction_timestamp() WHERE id=$1", [expiredPayable]);
+        await client.query("UPDATE roll_wallets SET balance=balance+50 WHERE user_id=$1", [owner]);
         const damaged = await inspect(100);
-        assert.equal(damaged.issuedRolls, baseline.issuedRolls);
+        assert.equal(difference(baseline, damaged, "issuedRolls"), 50n);
         assert.equal(damaged.unaccountedRolls, baseline.unaccountedRolls);
         assert.equal(damaged.topupMismatches, baseline.topupMismatches + 1);
         assert.equal(rollAccountingMatches(damaged), false);
-        assert.deepEqual(damaged.details.topups.find(({ id }) => id === ton), {
-          id: ton, provider: "ton", state: "expired_unconfirmed", evidenceIssue: "reference_timestamp_mismatch",
-        });
-        const exact = await readRollTopupAudit(client, { provider: "ton", id: ton });
-        assert.equal(exact.providerReference, "a9".repeat(32));
-        assert.equal(exact.evidenceIssue, "reference_timestamp_mismatch");
-        assert.equal(JSON.stringify(damaged).includes("a9".repeat(32)), false);
-
-        await client.query("UPDATE roll_ton_orders SET transaction_hash='fixture-invalid',paid_at=transaction_timestamp() WHERE id=$1", [ton]);
-        await client.query("UPDATE roll_wallets SET balance=balance+75 WHERE user_id=$1", [owner]);
-        const invalid = await inspect(100);
-        assert.equal(invalid.unaccountedRolls, baseline.unaccountedRolls);
-        assert.equal(invalid.details.topups.find(({ id }) => id === ton).evidenceIssue, "invalid_reference");
-        await client.query("UPDATE roll_ton_orders SET transaction_hash=$2 WHERE id=$1", [ton, "a9".repeat(32)]);
-        const reconciled = await inspect();
-        assert.equal(reconciled.topupMismatches, baseline.topupMismatches);
-        assert.equal(rollAccountingMatches(reconciled), rollAccountingMatches(baseline));
-        assert.equal((await readRollTopupAudit(client, { provider: "ton", id: ton })).state, "credited");
+        assert.equal((await readRollTopupAudit(client, { provider: "stars", id: expiredPayable })).evidenceIssue, "invalid_reference");
       } finally { await client.query("ROLLBACK TO SAVEPOINT topup_audit"); }
     });
 

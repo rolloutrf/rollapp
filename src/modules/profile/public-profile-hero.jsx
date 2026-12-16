@@ -67,7 +67,7 @@ export function PublicProfileHero({
           aria-pressed={isFollowing}
           onClick={onFollow}
         >{isFollowing ? "Отписаться" : "Подписаться"}</PageActionButton>}
-        <ContactCardButton key={profile.username} profile={profile} canSign={isOwner} />
+        <ContactCardButton key={profile.username} profile={profile} />
         {!shared && <ProfilePublicationLinks activeSection={publication}
           toSection={section => `${publicPublicationPath(profile, section)}?${tab}`}
           state={{ publicationListId }}

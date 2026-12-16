@@ -33,7 +33,6 @@ if (process.argv.includes("--list")) {
   if (concurrency !== undefined && !/^[1-9]\d*$/.test(concurrency)) throw new Error("ROLLAPP_TEST_CONCURRENCY must be a positive integer");
   const child = spawn(process.execPath, ["--test", ...(concurrency ? [`--test-concurrency=${concurrency}`] : []), ...selected], {
     stdio: "inherit",
-    env: { ...process.env, ROLLAPP_TEST_TON: "0" },
   });
   child.on("error", (error) => { console.error(error.message); process.exitCode = 1; });
   child.on("exit", (code) => { process.exitCode = code ?? 1; });

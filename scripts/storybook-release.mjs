@@ -13,7 +13,7 @@ const site = "https://xn--90anhnkehm.xn--80avakiab.xn--p1ai/";
 const s3 = "s3://xn--90anhnkehm.xn--80avakiab.xn--p1ai/";
 const manifestName = "storybook-release.json";
 const entrypoints = ["iframe.html", "project.json", "index.json", "index.html"];
-const privateFiles = /(?:^|\/)(?:\.[^/]*|.*\.(?:map|zip)|tonconnect-(?:wallets|manifest)\.json)$/i;
+const privateFiles = /(?:^|\/)(?:\.[^/]*|.*\.(?:map|zip))$/i;
 
 assert((await lstat(root)).isDirectory(), "Expected a static build directory");
 for (const key of entrypoints) {

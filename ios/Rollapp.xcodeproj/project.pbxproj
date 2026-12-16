@@ -91,8 +91,6 @@
 		A410000000000000000000BA /* NativeDiskNoteScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BA /* NativeDiskNoteScreen.swift */; };
 		A41000000000000000000040 /* NativeContactCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000043 /* NativeContactCard.swift */; };
 		A41000000000000000000041 /* NativeContactCardScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000044 /* NativeContactCardScreen.swift */; };
-		A41000000000000000000042 /* NativeSignedContactCardVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000045 /* NativeSignedContactCardVerifier.swift */; };
-		A41000000000000000000043 /* NativeContactCardSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000046 /* NativeContactCardSigner.swift */; };
 		A41000000000000000000044 /* NativeExternalWishlists.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000047 /* NativeExternalWishlists.swift */; };
 		A41000000000000000000045 /* NativeExternalWishlistsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000048 /* NativeExternalWishlistsScreen.swift */; };
 		A41000000000000000000046 /* NativeFriendLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000049 /* NativeFriendLocation.swift */; };
@@ -261,8 +259,6 @@
 		A420000000000000000000BA /* NativeDiskNoteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeDiskNoteScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000043 /* NativeContactCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactCard.swift"; sourceTree = "<group>"; };
 		A42000000000000000000044 /* NativeContactCardScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactCardScreen.swift"; sourceTree = "<group>"; };
-		A42000000000000000000045 /* NativeSignedContactCardVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeSignedContactCardVerifier.swift"; sourceTree = "<group>"; };
-		A42000000000000000000046 /* NativeContactCardSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactCardSigner.swift"; sourceTree = "<group>"; };
 		A42000000000000000000047 /* NativeExternalWishlists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeExternalWishlists.swift"; sourceTree = "<group>"; };
 		A42000000000000000000048 /* NativeExternalWishlistsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeExternalWishlistsScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000049 /* NativeFriendLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeFriendLocation.swift"; sourceTree = "<group>"; };
@@ -424,8 +420,6 @@
 				A420000000000000000000BA /* NativeDiskNoteScreen.swift */,
 				A42000000000000000000043 /* NativeContactCard.swift */,
 				A42000000000000000000044 /* NativeContactCardScreen.swift */,
-				A42000000000000000000045 /* NativeSignedContactCardVerifier.swift */,
-				A42000000000000000000046 /* NativeContactCardSigner.swift */,
 				A42000000000000000000047 /* NativeExternalWishlists.swift */,
 				A42000000000000000000048 /* NativeExternalWishlistsScreen.swift */,
 				A42000000000000000000049 /* NativeFriendLocation.swift */,
@@ -680,8 +674,6 @@
 				A410000000000000000000BA /* NativeDiskNoteScreen.swift in Sources */,
 				A41000000000000000000040 /* NativeContactCard.swift in Sources */,
 				A41000000000000000000041 /* NativeContactCardScreen.swift in Sources */,
-				A41000000000000000000042 /* NativeSignedContactCardVerifier.swift in Sources */,
-				A41000000000000000000043 /* NativeContactCardSigner.swift in Sources */,
 				A41000000000000000000044 /* NativeExternalWishlists.swift in Sources */,
 				A41000000000000000000045 /* NativeExternalWishlistsScreen.swift in Sources */,
 				A41000000000000000000046 /* NativeFriendLocation.swift in Sources */,

@@ -537,7 +537,7 @@ struct NativeBusinessItemDetails: View {
     var body: some View {
         NativeStorefrontPanel(title: item.title, subtitle: item.detailSubtitle(in: space, storefront: storefront),
             backLabel: "Закрыть объявление", prefix: "native-listing-detail", busy: request != nil,
-            close: { dismiss() }, hasActions: contact != nil) { _, _ in
+            close: { dismiss() }) { _, _ in
             NativeBusinessItemSummary(item: item, seller: sellerAction).disabled(request != nil)
             if let contactError {
                 Text(contactError).font(RollappStyle.font(13)).foregroundStyle(.red)

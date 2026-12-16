@@ -30,12 +30,12 @@ struct NativeRollReceiptChecks {
         precondition(NativeRollAmount(2).text == "2 ролла" && NativeRollAmount(14).text == "14 роллов")
 
         let topup = Data(#"""
-        {"receipt":{"version":1,"id":"ton-order","kind":"ton_topup","currency":"rolls","amount":"45",
-          "status":"recorded","direction":"incoming","createdAt":"2026-11-29T21:15:40Z","paidWith":"1,25 TON"}}
+        {"receipt":{"version":1,"id":"old-topup","kind":"legacy_topup","currency":"rolls","amount":"45",
+          "status":"recorded","direction":"incoming","createdAt":"2026-11-29T21:15:40Z"}}
         """#.utf8)
         let paid = try decoder.decode(NativeRollReceipt.Response.self, from: topup).receipt
-        precondition(paid.matches(.init(kind: .tonTopup, recordID: "ton-order")))
-        precondition(paid.fields.contains { $0.label == "Оплачено" && $0.value == "1,25 TON" })
+        precondition(paid.matches(.init(kind: .legacyTopup, recordID: "old-topup")))
+        precondition(!paid.fields.contains { $0.label == "Оплачено" })
         precondition(paid.fields.contains { $0.label == "Движение" && $0.value == "Зачисление" })
         precondition((try? decoder.decode(NativeRollAmount.self, from: Data(#""-5""#.utf8))) == nil)
         precondition((try? decoder.decode(NativeRollAmount.self, from: Data(#""1.5""#.utf8))) == nil)

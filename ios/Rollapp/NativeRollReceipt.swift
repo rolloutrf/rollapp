@@ -41,7 +41,7 @@ enum NativeRollDirection: String, Decodable, Hashable {
 
 enum NativeRollKind: String, CaseIterable, Decodable, Hashable {
     case transfer, welcome, purchase, refund, order
-    case wishReward = "wish_reward", manualGrant = "manual_grant", starsTopup = "stars_topup", tonTopup = "ton_topup"
+    case wishReward = "wish_reward", manualGrant = "manual_grant", starsTopup = "stars_topup", legacyTopup = "legacy_topup"
     case giftTopup = "gift_topup", needReserve = "need_reserve", needRefund = "need_refund", needReward = "need_reward"
     case marketReserve = "market_reserve", marketRefund = "market_refund", marketSale = "market_sale"
     case fundraiserReserve = "fundraiser_reserve", fundraiserRelease = "fundraiser_release"
@@ -53,7 +53,7 @@ enum NativeRollKind: String, CaseIterable, Decodable, Hashable {
         case .wishReward: "Награда за желание"
         case .manualGrant: "Начисление роллов"
         case .starsTopup: "Пополнение через Telegram Stars"
-        case .tonTopup: "Пополнение за TON"
+        case .legacyTopup: "Архивное пополнение"
         case .purchase: "Покупка"
         case .refund: "Возврат"
         case .giftTopup: "Пополнение подарочной карты"

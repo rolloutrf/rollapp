@@ -166,7 +166,7 @@ struct NativeSellerStorefront: View {
     }
 }
 
-private struct NativeStorefrontPanel<Content: View, Actions: View>: View {
+struct NativeStorefrontPanel<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String
     let backLabel: String

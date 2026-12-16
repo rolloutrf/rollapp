@@ -17,7 +17,7 @@
 | `/oauth/commerce/authorize` | 01 согласие на доступ Алисы к магазину |
 | `/app/store`, `/app/store?checkout=…` | 16 магазин, 05 карточка, 09 чекаут, 06 ПВЗ, 08 платежи |
 | `/app/orders` | 03 вход из профиля, 10 история заказов, 09 возвраты и действия |
-| `/app/rolls` | 08 кошелёк, переводы, Stars и TON, 10 операции, 12 начисления |
+| `/app/rolls` | 08 кошелёк, переводы и Stars, 10 операции, 12 начисления |
 | `/app/friends/:section` | 17 подписки, подписчики, поиск и дни рождения, 03 публичный профиль |
 | `/app/business/access` | 14 предложения клиента и ранее открытые разделы |
 | `/app/spheres/:sphereId/business/:kind` | 16 каталог и магазин в сферах, 05 карточка, 09 покупка, 14 доступ |
@@ -54,7 +54,7 @@
 | `/mcp`, `/oauth/mcp/**`, `/api/mcp/**` | 30 [личный MCP](../mcp.md), 01 выдача и обновление доступа, 03 управление подключениями |
 | `/mcp/commerce`, `/oauth/commerce/token`, `/oauth/commerce/revoke`, `/api/commerce/**` | 30 транспорт [MCP Commerce](../mcp-commerce.md), 01 права, 16 товары, 09 оформление, статус и отмена |
 | `GET /api/rolls`, `/api/rolls/recipients/**`, `/api/rolls/transfers/**` | 08 баланс и перевод. 10 лента операций в ответе кошелька |
-| `/api/rolls/stars/**`, `/api/rolls/ton/**`, `/api/ton-connect/**`, `GET /tonconnect-manifest.json`, `/api/telegram/star-invoices/**` | 08 внешние платёжные адаптеры, подтверждение и worker |
+| `/api/rolls/stars/**`, `/api/telegram/star-invoices/**` | 08 внешние платёжные адаптеры, подтверждение и worker |
 | `POST /api/telegram/webhook` | 08 обработка Stars. 30 доставка обновлений и запуск Mini App через бота |
 | `POST /api/rolls/purchases`, `POST /api/business-marketplace/:sphere/purchases`, `POST /api/rolls/orders/:purchaseId/refund` | 09 команды заказа с проведением в 08 и снимком из 06 или 16 |
 | `GET /api/rolls/orders` | 10 чтение истории заказов |
@@ -70,4 +70,4 @@
 
 Клиентский транспорт, регистрация Express, health и внешние воркеры принадлежат 30. Публичные алиасы профиля принадлежат 03, статические ресурсы и fallback SPA — 29 и 30. Рендеринг Markdown принадлежит 27 и использует сохранение доменного API.
 
-[Регистрация Express](../../server/index.js) · [Серверные модули](../../server/modules/) · [Задачи](../../server/modules/planning/planning.js) · [Витрины](../../server/modules/catalog-marketplace/business-marketplace.js) · [Роллы](../../server/modules/payments/rolls-routes.js) · [TON](../../server/modules/payments/roll-ton.js) · [Telegram worker](../../server/modules/payments/star-invoice-worker-routes.js)
+[Регистрация Express](../../server/index.js) · [Серверные модули](../../server/modules/) · [Задачи](../../server/modules/planning/planning.js) · [Витрины](../../server/modules/catalog-marketplace/business-marketplace.js) · [Роллы](../../server/modules/payments/rolls-routes.js) · [Telegram worker](../../server/modules/payments/star-invoice-worker-routes.js)

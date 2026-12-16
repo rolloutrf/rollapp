@@ -3,8 +3,6 @@ import UniformTypeIdentifiers
 
 struct NativeContactCardScreen: View {
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var store: RollappStore
-    private let profileID: String
     private let card: NativeContactCard?
     private let fromSettings: Bool
 
@@ -14,24 +12,11 @@ struct NativeContactCardScreen: View {
     @State private var document: ContactCardDocument?
     @State private var outputType: UTType = .json
     @State private var exportName: String?
-    @State private var signing: SigningIntent?
-    @State private var walletRequestActive = false
 
-    private struct SigningIntent: Identifiable {
-        let id = UUID()
-        var previous: Data? = nil
-        var revision: Int? = nil
-    }
-
-    private var canSign: Bool {
-        if case let .signedIn(account) = store.session { return account.id == profileID }
-        return false
-    }
     @State private var status: String?
     @State private var error: String?
 
     init(profile: RollappAccount, fromSettings: Bool = false) {
-        self.profileID = profile.id
         self.card = NativeContactCard(name: profile.name, username: profile.username, profileSlug: profile.profileSlug)
         self.fromSettings = fromSettings
     }
@@ -48,7 +33,6 @@ struct NativeContactCardScreen: View {
         .foregroundStyle(RollappStyle.foreground)
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)
-        .interactiveDismissDisabled(walletRequestActive)
         .task(id: card?.url) { generateQR() }
         .fileExporter(isPresented: $exporting, document: document, contentType: outputType,
                       defaultFilename: exportName) { result in
@@ -155,31 +139,14 @@ struct NativeContactCardScreen: View {
             .buttonStyle(RollappPageActionStyle(stretches: true))
             Button("Скачать JSON") { export(.json) }
                 .buttonStyle(RollappPageActionStyle(stretches: true))
-            if canSign {
-                if let signing {
-                    NativeContactCardSigner(accountID: profileID, previous: signing.previous, revision: signing.revision,
-                        export: { saveDocument($0, type: .json, name: card.filenameBase + ".signed") },
-                        close: { self.signing = nil }, onWalletRequest: { walletRequestActive = $0 })
-                        .id(signing.id)
-                } else {
-                    Button("Подпись TON Testnet") { signing = SigningIntent() }
-                        .buttonStyle(RollappPageActionStyle(stretches: true))
-                }
-            }
-            NativeSignedContactCardVerifier(updateURL: canSign ? card.url.absoluteString : nil,
-                                            onUpdate: { bundle, revision in
-                signing = SigningIntent(previous: bundle, revision: revision)
-            })
-            .disabled(walletRequestActive)
         }
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: !walletRequestActive) }
+            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fromSettings ? "Назад" : "Закрыть визитку")
-                .disabled(walletRequestActive)
             Button("Скачать vCard") { export(.vCard) }
                 .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                 .disabled(card == nil)

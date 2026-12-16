@@ -7,7 +7,6 @@ import {
 } from "../../../shared/modules/payments/rolls.js";
 import { cdekSchema } from "../delivery/cdek.js";
 import { rollStarsSchema } from "./roll-stars-schema.js";
-import { tonRollsSchema } from "./roll-ton-schema.js";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { giftCardCreditLimit } from "../loyalty/gift-card-balances.js";
@@ -82,7 +81,6 @@ export const rollsSchema = `
   ALTER TABLE roll_store_purchases ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
   ${cdekSchema}
   ${rollStarsSchema}
-  ${tonRollsSchema}
 `;
 
 export class RollsError extends Error {

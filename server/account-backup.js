@@ -40,7 +40,7 @@ const sources = [
   ["planning_task_attendees", `(t.user_id=$1 OR EXISTS (SELECT 1 FROM planning_tasks p
     WHERE p.id=t.task_id AND p.user_id=$1))`, pick("task_id", "user_id", "created_at")],
   ["account_invites", "t.created_by=$1", pick("id", "recipient_email", "created_at", "expires_at", "delivery_status", "consumed_by", "consumed_at")],
-  ["membership_receipts", owned, pick("user_id", "member_number", "nonce", "receipt_hash", "created_at", "chain", "chain_transaction", "chain_status")],
+  ["membership_receipts", owned, pick("user_id", "member_number", "nonce", "receipt_hash", "created_at")],
   ["wish_groups", ownedList],
   ["wishlist_wishes", `${ownedList} AND ${ownedWish}`],
   ["wish_group_members", `${ownedList} AND ${ownedWish}
@@ -101,7 +101,6 @@ const sources = [
   // Alice orders include the buyer's item snapshot and CDEK point in delivery.
   // OAuth grants and temporary checkout sessions stay out of the account export.
   ["roll_store_purchases", owned, strip("idempotency_key")],
-  ["roll_ton_orders", owned, strip("idempotency_key")],
   ["roll_star_orders", owned, strip("idempotency_key", "invoice_url", "checkout_query_id", "telegram_payment_charge_id", "telegram_user_id")],
 ];
 

@@ -208,7 +208,7 @@ try {
     const status = page.getByRole("status");
     const submit = page.getByRole("button", { name: "Получить номер", exact: true });
     const pending = page.getByRole("button", { name: "Подбираем номер…", exact: true });
-    const result = { number: "00217", receiptHash: "a".repeat(64), chainStatus: "pending" };
+    const result = { number: "00217", receiptHash: "a".repeat(64) };
     let requests = 0;
     await page.route("**/api/**", route => route.abort());
     // Fulfill this one browser request inside the fixture. All other API calls are blocked.

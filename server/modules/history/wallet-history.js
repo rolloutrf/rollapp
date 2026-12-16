@@ -1,4 +1,3 @@
-import { formatTon } from "../../../shared/modules/payments/ton.js";
 import { readMarketplaceOrderAttention } from "./marketplace-order-attention.js";
 import { ensureRollWallet, RollsError } from "../payments/rolls.js";
 import { readRollAccountingSources, readRollBalanceBreakdown, rollWalletEntries } from "../payments/roll-accounting.js";
@@ -15,7 +14,7 @@ function rollTransactionFromRow(row) {
     kind: row.kind,
     direction: row.direction,
     amount: Number(row.amount),
-    note: row.kind === "ton_topup" ? `${formatTon(String(row.note))} TON` : row.note,
+    note: row.note,
     wishTitle: row.kind === "wish_reward" ? row.subject : null,
     ...(["fundraiser_reserve", "fundraiser_release"].includes(row.kind) && { fundraiserTitle: row.subject }),
     ...(["purchase", "refund", "market_reserve", "market_refund", "market_sale"].includes(row.kind) && { productTitle: row.subject }),

@@ -103,10 +103,6 @@ export default defineConfig({
         target: `http://127.0.0.1:${backendPort}`,
         changeOrigin: false,
       },
-      "/tonconnect-manifest.json": {
-        target: `http://127.0.0.1:${backendPort}`,
-        changeOrigin: false,
-      },
       "/api": {
         target: `http://127.0.0.1:${backendPort}`,
         // Preserve the browser-facing host so same-origin CSRF checks also

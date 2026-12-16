@@ -201,10 +201,9 @@ try {
     const qrImage = ownerCard.getByRole('img', { name: 'QR-код профиля Тестовый Пользователь' });
     await qrImage.waitFor();
     await ownerCard.evaluate(async (element) => { await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {}))); });
-    assert.equal(await ownerCard.getByRole('region', { name: 'Проверка подписанной визитки' }).count(), 0);
     const cardMenu = await openCardMenu(page, ownerCard);
     assert.deepEqual(await cardMenu.getByRole('menuitem').allTextContents(), [
-      'Скопировать ссылку', 'Скачать данные профиля (JSON)', 'Подписать в TON Testnet', 'Проверить подпись файла',
+      'Скопировать ссылку', 'Скачать данные профиля (JSON)',
     ]);
     await page.keyboard.press('Escape');
     await cardMenu.waitFor({ state: 'hidden' });
@@ -388,8 +387,9 @@ try {
     assert.equal(await dialog.getByRole('link', { name: profileAddress, exact: true }).getAttribute('href'), profileUrl);
     assert.equal(await dialog.locator('[aria-label="Действия с визиткой"]').getByRole('button', { name: 'Поделиться ссылкой', exact: true }).count(), 1);
     const guestMenu = await openCardMenu(page, dialog);
-    assert.equal(await guestMenu.getByRole('menuitem', { name: 'Подписать в TON Testnet', exact: true }).count(), 0);
-    await guestMenu.getByRole('menuitem', { name: 'Проверить подпись файла', exact: true }).waitFor();
+    assert.deepEqual(await guestMenu.getByRole('menuitem').allTextContents(), [
+      'Скопировать ссылку', 'Скачать данные профиля (JSON)',
+    ]);
     await page.keyboard.press('Escape');
     await guestMenu.waitFor({ state: 'hidden' });
     await dialog.getByRole('button', { name: 'Закрыть визитку', exact: true }).click();

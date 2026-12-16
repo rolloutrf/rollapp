@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ROLL_RECEIPT_KINDS } from "../../../shared/modules/history/roll-receipt.js";
-import { formatTon } from "../../../shared/modules/payments/ton.js";
 import { readRollAccountingSources, rollInvoiceJoins, rollWalletEntries } from "../payments/roll-accounting.js";
 import { readRollOrders } from "./order-history.js";
 import { fundraiserAccountDirections } from "./wallet-history.js";
@@ -34,7 +33,7 @@ export async function readRollReceipt(client, userId, { kind, id }, { fundraiser
     SELECT e.id,e.kind,e.direction,e.amount::text AS amount,COALESCE(invoice.item_title,e.subject) AS subject,
       e.created_at,u.name AS person_name,u.username AS person_username,
       invoice.purchase_id,original.id AS reversal_of,
-      CASE WHEN e.kind IN ('stars_topup','ton_topup') THEN e.note END AS provider_amount
+      CASE WHEN e.kind='stars_topup' THEN e.note END AS provider_amount
     FROM (${rollWalletEntries(sources)}) e
     LEFT JOIN users u ON e.kind='transfer' AND u.id=e.person_id
     ${rollInvoiceJoins}
@@ -47,7 +46,7 @@ export async function readRollReceipt(client, userId, { kind, id }, { fundraiser
     amount: entry.amount, direction, createdAt: entry.created_at, subject: entry.subject,
     orderId: entry.purchase_id ?? (orderPrefix && entry.id.startsWith(orderPrefix) ? entry.id.slice(orderPrefix.length) : null),
     purpose: entry.purchase_id ? (entry.reversal_of ? "personal_offer_refund" : "personal_offer_payment") : null,
-    ...(entry.provider_amount && { paidWith: entry.kind === "ton_topup" ? `${formatTon(entry.provider_amount)} TON` : entry.provider_amount }),
+    ...(entry.provider_amount && { paidWith: entry.provider_amount }),
     participant: entry.person_name || entry.person_username
       ? { name: entry.person_name, username: entry.person_username }
       : null,
