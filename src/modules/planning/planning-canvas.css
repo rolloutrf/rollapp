@@ -38,43 +38,6 @@
   isolation: isolate;
 }
 
-.planning-canvas__header {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--layout-inline-gap);
-  padding: var(--layout-inline-gap) var(--layout-page-inset);
-  border-block-end: 1px solid var(--border);
-}
-
-.planning-canvas__identity {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-
-.planning-canvas__identity h1,
-.planning-canvas__identity small {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.planning-canvas__identity h1 {
-  font: 600 var(--text-rollapp-body)/var(--text-rollapp-body--line-height) var(--font-heading);
-}
-
-.planning-canvas__identity small {
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: var(--text-xs--line-height);
-}
-
-.planning-canvas__identity small[data-error] { color: var(--destructive); }
-
 .planning-canvas__workspace {
   --canvas-inset: var(--layout-item-gap);
   --canvas-dock-bottom: var(--canvas-inset);
@@ -98,6 +61,7 @@
 
 .planning-canvas[data-tool="pan"] .planning-canvas__surface { cursor: grab; }
 .planning-canvas[data-tool="pan"] .planning-canvas__surface:active { cursor: grabbing; }
+.planning-canvas[data-tool="pan"] .planning-canvas-node { cursor: inherit; }
 .planning-canvas[data-connecting] .planning-canvas__surface { cursor: cell; }
 
 .planning-canvas__world,
@@ -235,6 +199,13 @@
   pointer-events: none;
 }
 
+.planning-canvas__selection-bounds {
+  position: absolute;
+  pointer-events: none;
+  outline: calc(1px * var(--canvas-inverse-zoom)) solid var(--ring);
+  outline-offset: calc(2px * var(--canvas-inverse-zoom));
+}
+
 .planning-canvas__view {
   position: absolute;
   inset-block: calc(var(--canvas-inset) + var(--layout-control-size) + var(--layout-inline-gap))
@@ -369,7 +340,6 @@
 }
 
 @media (max-width: 767px) {
-  .planning-canvas__header { padding-block-start: var(--layout-screen-top); }
   .planning-canvas__workspace {
     --canvas-inset: var(--layout-inline-gap);
     /* The planning shell is already bounded by the visual viewport. */

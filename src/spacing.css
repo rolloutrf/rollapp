@@ -112,7 +112,7 @@
   :is(
     .global-app-chrome, .public-profile > .profile-header, .friends-topbar,
     .mobile-app-navigation, .profile-section-navigation, .mobile-content-page__nav, [data-content-page-actions],
-    .planning-fab-controls, .add-fab, .planning-canvas__header,
+    .planning-fab-controls, .add-fab,
     .daily-todo__header, .daily-todo__footer,
     .mobile-form-page__header, [data-native-form-actions],
     .wish-group-open > .app-group-dialog__header,
@@ -306,6 +306,15 @@
 
   .app-layout--planning-notes > .app-main {
     padding-block-start: var(--layout-screen-top);
+  }
+
+  @media (max-width: 767px) {
+    .global-app-chrome[data-planning-canvas] {
+      top: calc(var(--app-visual-top, 0px) + var(--layout-chrome-top) + var(--layout-safe-top));
+    }
+    .app-layout.app-layout--planning > .app-main:has(> .planning-space--canvas) {
+      padding-block-start: var(--app-chrome-overlay-height);
+    }
   }
 
   @media (min-width: 768px) {

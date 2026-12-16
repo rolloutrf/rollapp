@@ -99,7 +99,10 @@ api.get = async (path) => {
   if (path === "/wishlist-business/products/store" && (params.has("sales") || params.has("sale-buyer"))) {
     return clone({ items: state.sales.filter(item => item.active), pages: [] });
   }
-  if (path === "/profile/studio") return { profile: { ...business, accountType: params.has("personal") ? "personal" : "business", businessCategory, sellerSpace }, lists: [], wishes: [], groups: [], isOwner:owner, followersCount:0, followingCount:0 };
+  if (path === "/profile/studio") return {
+    profile: { ...business, accountType: params.has("personal") ? "personal" : "business", businessCategory, sellerSpace },
+    lists: [], wishes: [], groups: [], isOwner: owner, isFollowing: params.has("following"), followersCount: 0, followingCount: 0,
+  };
   if (path === "/business-profiles/studio/offers" && params.has("empty")) return { items: [] };
   if (path === "/business-profiles/studio/offers") return { items: [{ id:"offer", sphere:"career", kind:"store", itemType:"service", title:"Консультация", description:"Описание услуги", priceRolls:20, business }] };
   if (path === "/wishlist-business/products/profiles/studio") {
