@@ -246,7 +246,22 @@ enum NativeWishMediaLink {
         return address.url
     }
 
+    private static func isTelegramAvatar(_ image: URL) -> Bool {
+        guard image.scheme?.lowercased() == "https", image.user == nil, image.password == nil,
+              image.port == nil, let host = image.host?.lowercased() else { return false }
+        if host == "t.me" {
+            return image.path.range(of: #"\A/i/userpic/320/[A-Za-z0-9_]{5,32}\.jpg\z"#,
+                                    options: .regularExpression) != nil
+        }
+        return image.path.hasPrefix("/file/") &&
+            host.range(of: #"\A(?:cdn\d*\.)?(?:telesco\.pe|cdn-telegram\.org)\z"#,
+                       options: .regularExpression) != nil
+    }
+
     static func cover(_ stored: URL?, source: String?) -> URL? {
+        if let channel = telegramChannel(source), stored.map(isTelegramAvatar) != false {
+            return RollappURL.page("api/media/telegram-avatar/" + channel.lastPathComponent.lowercased())
+        }
         if let stored {
             guard ["i.ytimg.com", "img.youtube.com"].contains(stored.host?.lowercased() ?? ""), stored.port == nil,
                   stored.path.range(of: #"\A/vi(?:_webp)?/[A-Za-z0-9_-]{11}/(?:[0-3]|default|mqdefault|hqdefault|sddefault|maxresdefault)\.(?:jpg|webp)\z"#,

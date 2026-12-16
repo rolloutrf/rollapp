@@ -33,6 +33,8 @@ import { canViewFacebookContactGraph } from "./modules/contacts/facebook-graph.j
 import { registerPrivateFiles } from "./private-files.js";
 import { createYandexBackupJobs, uploadYandexBackup } from "./modules/profile/yandex-disk-backup.js";
 import { registerYouTubeThumbnailRoutes } from "./modules/media-import/youtube-thumbnails.js";
+import { registerPublicPreviewImage } from "./modules/media-import/public-preview-image.js";
+import { isTelegramAvatarCdnUrl, telegramChannelAvatarUrl } from "../shared/modules/media-import/telegram-channel.js";
 import { imageIsInUse } from "./modules/media-import/image-usage.js";
 import { lockProfileUsernames, preserveProfileUsername, findProfileByUsername } from "./modules/profile/profile-aliases.js";
 import { profileWishlistLinksPatchSchema } from "./modules/profile/profile-wishlists.js";
@@ -288,6 +290,10 @@ app.use(express.json({ limit: "256kb" }));
 app.use(cookieParser());
 if (domainCookies) app.use(readBrowserSessionCookies(domainCookies));
 registerYouTubeThumbnailRoutes(app);
+registerPublicPreviewImage(app, "/api/media/telegram-avatar/:key", {
+  sourceFor: telegramChannelAvatarUrl,
+  allowRedirect: isTelegramAvatarCdnUrl,
+});
 
 const authRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 const waitlistRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 10 });

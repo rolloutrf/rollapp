@@ -12,6 +12,8 @@ import {
   youtubeThumbnailUrl,
 } from "../../../shared/modules/media-import/video-links.js";
 
+import { isTelegramChannelAvatarUrl, telegramChannelAvatarUrl, telegramChannelHandle } from "../../../shared/modules/media-import/telegram-channel.js";
+
 export {
   isYouTubeUrl,
   isVkVideoUrl,
@@ -611,6 +613,9 @@ export function parseTelegramChannelMetadata(source, pageUrl) {
   const metadata = parseProductMetadata(source, pageUrl);
   return {
     ...metadata,
+    imageUrl: isTelegramChannelAvatarUrl(metadata.imageUrl)
+      ? telegramChannelAvatarUrl(telegramChannelHandle(pageUrl))
+      : "",
     price: null,
     currency: "",
     kind: "telegram-channel",

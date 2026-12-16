@@ -74,6 +74,14 @@ try{
   page.on('console',m=>{if(m.type()==='error'&&m.text().startsWith('Base UI:'))errors.push(m.text());});
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
+   if(url.origin===origin&&url.pathname.startsWith('/api/media/telegram-avatar/')){
+    if(url.pathname.endsWith('/unavailable')||url.pathname.endsWith('/fallbackchannel')) return route.fulfill({status:502});
+    assert.equal(url.pathname,'/api/media/telegram-avatar/devspotting');
+    return route.fulfill({contentType:'image/svg+xml',body:svg('telegram-avatar')});
+   }
+   if(url.origin==='https://t.me'&&url.pathname==='/i/userpic/320/fallbackchannel.jpg'){
+    return route.fulfill({contentType:'image/svg+xml',body:svg('telegram-fallback')});
+   }
    if(url.pathname.startsWith('/api/')){errors.push('Unexpected API request');return route.abort();}
    if(url.pathname.startsWith('/__snippet-assets/')){
     if(url.pathname.includes('broken'))return route.fulfill({status:404,body:'Not found'});
@@ -202,13 +210,36 @@ try{
    const root=card.closest('[data-wishlist-snippet]'),avatar=card.querySelector('.wish-card__contact-avatar'),link=card.querySelector('.wish-card__contact-link');
    const rect=element=>{const value=element.getBoundingClientRect();return {width:value.width,height:value.height,left:value.left,right:value.right,top:value.top,bottom:value.bottom};};
    const rootStyle=getComputedStyle(root),avatarStyle=getComputedStyle(avatar),linkStyle=getComputedStyle(link);
-   return {root:rect(root),avatar:rect(avatar),link:rect(link),rootRadius:rootStyle.borderTopLeftRadius,rootBorder:rootStyle.borderTopWidth,rootBackground:rootStyle.backgroundColor,avatarRadius:avatarStyle.borderTopLeftRadius,linkRadius:linkStyle.borderTopLeftRadius,linkFontSize:linkStyle.fontSize,linkLineHeight:linkStyle.lineHeight,linkOverflow:link.scrollWidth-link.clientWidth};
+   return {root:rect(root),avatar:rect(avatar),link:rect(link),rootRadius:rootStyle.borderTopLeftRadius,rootBorder:rootStyle.borderTopWidth,rootBackground:rootStyle.backgroundColor,rootGradient:rootStyle.backgroundImage,avatarRadius:avatarStyle.borderTopLeftRadius,linkRadius:linkStyle.borderTopLeftRadius,linkFontSize:linkStyle.fontSize,linkLineHeight:linkStyle.lineHeight,linkOverflow:link.scrollWidth-link.clientWidth};
   });
   assert(channelGeometry.root.height>=238,'Telegram channel lost its contact-card height');
   assert.equal(channelGeometry.rootBorder,'1px','Telegram channel lost its contact-card border');
   assert.notEqual(channelGeometry.rootBackground,'rgba(0, 0, 0, 0)','Telegram channel lost its contact-card surface');
   assert(Math.abs(channelGeometry.avatar.width-channelGeometry.avatar.height)<.1&&parseFloat(channelGeometry.avatarRadius)>=channelGeometry.avatar.width/2-1,'Telegram avatar is not circular');
+  assert.equal(channelGeometry.rootGradient,'none','Telegram tiles must have a flat neutral background');
+  const channelAvatar=channelCard.locator('.wish-card__contact-avatar-image');
+  const expectLoadedAvatar=async src=>{
+   const image=channelCard.locator(`.wish-card__contact-avatar-image[src="${src}"]`);
+   await image.waitFor();
+   await page.waitForFunction(source=>[...document.querySelectorAll('.wish-card__contact-avatar-image')]
+    .some(node=>node.getAttribute('src')===source&&node.complete&&node.naturalWidth>0),src);
+  };
+  await expectLoadedAvatar('/api/media/telegram-avatar/devspotting');
+  for(const dark of [true,false]){
+   await setTheme(page,dark);
+   assert.equal(await channelCard.evaluate(card=>getComputedStyle(card.closest('[data-wishlist-snippet]')).backgroundImage),'none');
+   assert.equal(await channelAvatar.getAttribute('src'),'/api/media/telegram-avatar/devspotting');
+  }
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/devspotting',imageUrl:'/__snippet-assets/good-b.svg'}));
+  await expectLoadedAvatar('/__snippet-assets/good-b.svg');
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/devspotting'}));
+  await expectLoadedAvatar('/api/media/telegram-avatar/devspotting');
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/fallbackchannel'}));
+  await expectLoadedAvatar('https://t.me/i/userpic/320/fallbackchannel.jpg');
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/unavailable'}));
   assert.equal(await channelCard.locator('.wish-card__contact-avatar-text').textContent(),'ГП','Telegram fallback avatar must use the channel title');
+  await page.evaluate(()=>window.snippetAudit.changeChannel({url:'https://t.me/devspotting'}));
+  await expectLoadedAvatar('/api/media/telegram-avatar/devspotting');
   const mediaGrid = await page.locator('[data-telegram-channel-reference]').boundingBox();
   const neighbor = await page.locator('[data-media-neighbor]').boundingBox();
   if(width<768) {
