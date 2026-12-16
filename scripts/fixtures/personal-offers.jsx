@@ -145,16 +145,6 @@ const client = {
     return { item: { ...expiredListing, active: true, publicationExpiresAt: base.expiresAt } };
   },
   async post(path, body) {
-    if (catalog && sphere === "career" && path === "/friend-map/contact-proximities"
-      && Array.isArray(body?.contactIds) && body.contactIds.length === 0) {
-      // Contacts loads its location preferences through this read-only endpoint.
-      return {
-        preferences: { shareLocation: false, nearbyNotifications: false },
-        selfLocationAvailable: false,
-        contactProximities: {},
-        locationTtlMinutes: 10,
-      };
-    }
     window.offerCalls.push({ path, body });
     if (catalog && path === "/brand-offer-consents/brand") {
       if (!followFailed) { followFailed = true; throw new Error("Повторите подписку"); }

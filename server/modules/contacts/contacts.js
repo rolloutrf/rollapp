@@ -1,3 +1,5 @@
+import { isNonPersonFacebookContact } from "./facebook-non-person.js";
+
 export const CONTACTS_PAGE_SIZE = 48;
 
 function parseLinks(value) {
@@ -55,11 +57,16 @@ function facetCounts(contacts, field) {
     .sort((left, right) => right.count - left.count || left[field].localeCompare(right[field], "ru"));
 }
 
+export function activeContacts(rows, reviewedNonPersonProfiles) {
+  return rows.map(contactFromOverride).filter(contact => contact && !contact.deletedAt
+    && (!reviewedNonPersonProfiles || !isNonPersonFacebookContact(contact, reviewedNonPersonProfiles)));
+}
+
 // Rows have already been scoped to the authenticated owner by the API query.
 // No shared contacts or fallback content are available to another account.
-export function listContacts({ search = "", company = "", category = "", favoriteOnly = false, order = "favorites", page = 1, pageSize = CONTACTS_PAGE_SIZE } = {}, rows = [], favoriteIds = []) {
+export function listContacts({ search = "", company = "", category = "", favoriteOnly = false, order = "favorites", page = 1, pageSize = CONTACTS_PAGE_SIZE, reviewedNonPersonProfiles } = {}, rows = [], favoriteIds = []) {
   const favorites = new Set(favoriteIds);
-  const contacts = rows.map(contactFromOverride).filter(contact => contact && !contact.deletedAt)
+  const contacts = activeContacts(rows, reviewedNonPersonProfiles)
     .map(contact => ({ ...contact, favorite: favorites.has(contact.id) }));
   const normalizedSearch = String(search).trim().normalize("NFKC").toLocaleLowerCase("ru");
   const matches = contacts.filter(contact => (

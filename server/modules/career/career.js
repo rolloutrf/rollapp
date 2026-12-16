@@ -1,14 +1,20 @@
 import { saveOwnerContent } from "../runtime/owner-content.js";
 import { uploadedMediaUrlPattern } from "../media-import/uploaded-media.js";
+import { registerContactsExport } from "../contacts/contacts-export.js";
 import { contactLinkSchema, contactUpdateSchema } from "../contacts/entry-schema.js";
-import { registerFacebookContactGraph } from "../contacts/facebook-graph.js";
+import { canViewFacebookContactGraph, registerFacebookContactGraph } from "../contacts/facebook-graph.js";
+import { readContactMarkings, saveContactMarking } from "../contacts/contact-markings.js";
+import { CONTACT_MARKING_LABELS } from "../../../shared/modules/contacts/contact-marking.js";
+import { isSphereEnabled } from "../../../shared/modules/profile/profile-spheres.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { query, transaction } from "../../db.js";
 import { contactMeetingNotes } from "../planning/planning-contacts.js";
 import { MetadataFetchError } from "../media-import/metadata-fetch.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
-import { loadContactAvatar, resolveContactSocialAvatar } from "../contacts/contact-avatars.js";
+import { facebookProfileUrl, loadContactAvatar, resolveContactSocialAvatar } from "../contacts/contact-avatars.js";
+import { loadReviewedFacebookNonPersonProfiles } from "../contacts/facebook-non-person.js";
+import { readVerifiedFacebookAvatars, verifiedFacebookAvatar } from "../contacts/verified-facebook-avatars.js";
 import { contactAvatarPath, contactFromOverride, contactWithAvatar, listContacts, saveContactFields } from "../contacts/contacts.js";
 import { isPdfBuffer, LabPdfError } from "../health/lab-pdf.js";
 import { parsePerformanceReviewPdf } from "./performance-review-pdf.js";
@@ -17,6 +23,9 @@ export function registerCareerRoutes(app, {
   asyncRoute, contactFavoriteIds, contactForUser, contactOverrides, labPdfUploadBody, labPdfUploadRateLimit, pdfUploadFilename, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock, withSphereOwnerQuery,
 }) {
   const contactFavoriteSchema = z.object({ favorite: z.boolean() }).strict();
+  const contactEditSchema = contactUpdateSchema.extend({
+    marking: z.enum(Object.keys(CONTACT_MARKING_LABELS)).nullable().optional(),
+  });
 
   const careerSectionSchema = z.enum(["about", "cv", "performance", "development", "domain"]);
 
@@ -114,10 +123,15 @@ export function registerCareerRoutes(app, {
 
   const contactAvatarResolveRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 
+  registerContactsExport(app, { requireAuth, requireSphereReadAccess, asyncRoute, transaction });
+
   app.get("/api/contacts", requireAuth, requireSphereReadAccess("career", "contacts"), asyncRoute(async (req, res) => {
-    const [overrides, favoriteIds] = await Promise.all([
+    const canReadMarkings = req.sphereViewer.id === req.user.id && canViewFacebookContactGraph(req.user);
+    const [overrides, favoriteIds, reviewedNonPersonProfiles, markings] = await Promise.all([
       contactOverrides(req.user.id),
       contactFavoriteIds(req.user.id),
+      canViewFacebookContactGraph(req.user) ? loadReviewedFacebookNonPersonProfiles() : undefined,
+      canReadMarkings ? readContactMarkings(query) : null,
     ]);
     res.set("Cache-Control", "private, no-store");
     const payload = listContacts({
@@ -128,7 +142,11 @@ export function registerCareerRoutes(app, {
       order: req.query.order === "source" ? "source" : "favorites",
       page: req.query.page,
       pageSize: req.query.pageSize,
+      reviewedNonPersonProfiles,
     }, overrides, favoriteIds);
+    if (markings) {
+      payload.contacts = payload.contacts.map(contact => ({ ...contact, marking: markings.get(contact.id) }));
+    }
     if (req.query.owner) {
       payload.contacts = payload.contacts.map((contact) => ({
         ...contact,
@@ -138,11 +156,24 @@ export function registerCareerRoutes(app, {
     res.json(payload);
   }));
 
+  async function ownedContactDetails(userId, contactId) {
+    const [meetingNotes, markings] = await Promise.all([
+      contactMeetingNotes(query, userId, contactId),
+      canViewFacebookContactGraph({ id: userId }) ? readContactMarkings(query) : null,
+    ]);
+    return {
+      meetingNotes,
+      ...(markings && { marking: markings.get(contactId) }),
+      ...(markings?.original.has(contactId) && { fromOriginalContacts: true }),
+    };
+  }
+
   registerFacebookContactGraph(app, {
     asyncRoute, requireAuth, requirePrivateSphereOwner, transaction,
     loadContact: async (userId, contactId) => {
       const contact = await contactForUser(userId, contactId);
-      return contact && { ...contactWithAvatar(contact), meetingNotes: await contactMeetingNotes(query, userId, contactId) };
+      if (!contact) return null;
+      return { ...contactWithAvatar(contact), ...await ownedContactDetails(userId, contactId) };
     },
   });
 
@@ -283,7 +314,10 @@ export function registerCareerRoutes(app, {
           etag: `"${uploadedAvatarId}"`,
         };
       } else {
-        image = await loadContactAvatar(contact);
+        if (!contact.avatarUrl && req.sphereViewer.id === req.user.id && canViewFacebookContactGraph(req.user)) {
+          image = verifiedFacebookAvatar(await readVerifiedFacebookAvatars(), facebookProfileUrl(contact));
+        }
+        image ??= await loadContactAvatar(contact);
       }
       const cacheControl = "private, max-age=86400, stale-while-revalidate=604800";
       if (req.get("if-none-match") === image.etag) {
@@ -305,10 +339,12 @@ export function registerCareerRoutes(app, {
   app.get("/api/contacts/:contactId", requireAuth, requireSphereReadAccess("career", "contacts"), asyncRoute(async (req, res) => {
     const contact = await contactForUser(req.user.id, req.params.contactId);
     if (!contact) return res.status(404).json({ error: "Контакт не найден" });
+    const details = req.sphereViewer.id === req.user.id
+      ? await ownedContactDetails(req.user.id, contact.id) : { meetingNotes: [] };
     res.set("Cache-Control", "private, no-store");
     return res.json({ contact: {
       ...contact,
-      meetingNotes: req.sphereViewer.id === req.user.id ? await contactMeetingNotes(query, req.user.id, contact.id) : [],
+      ...details,
       avatarSourceUrl: contact.avatarUrl || "",
       avatarUrl: withSphereOwnerQuery(contactAvatarPath(contact), req.query.owner),
     } });
@@ -339,14 +375,25 @@ export function registerCareerRoutes(app, {
   app.patch("/api/contacts/:contactId", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {
     const source = await contactForUser(req.user.id, req.params.contactId);
     if (!source) return res.status(404).json({ error: "Контакт не найден" });
-    const parsed = contactUpdateSchema.safeParse(req.body);
+    const parsed = contactEditSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Не удалось сохранить: проверьте заполнение полей и адреса ссылок" });
-    const result = await saveContactFields({ query }, req.user.id, source.id, parsed.data);
+    const { marking, ...fields } = parsed.data;
+    const userId = req.user.id;
+    if (marking !== undefined && (!canViewFacebookContactGraph(req.user) || !isSphereEnabled(req.user, "career"))) {
+      return res.status(403).json({ error: "Маркировка недоступна для этого списка контактов." });
+    }
+    const result = marking === undefined
+      ? await saveContactFields({ query }, userId, source.id, fields)
+      : await transaction(async client => {
+        const saved = await saveContactFields(client, userId, source.id, fields);
+        if (saved.rowCount) await saveContactMarking(client, source.id, marking);
+        return saved;
+      });
     if (!result.rowCount) return res.status(404).json({ error: "Контакт не найден" });
     const contact = await contactForUser(req.user.id, source.id);
     if (!contact) return res.status(404).json({ error: "Контакт не найден" });
     res.set("Cache-Control", "private, no-store");
-    return res.json({ contact: { ...contactWithAvatar(contact), meetingNotes: await contactMeetingNotes(query, req.user.id, contact.id) } });
+    return res.json({ contact: { ...contactWithAvatar(contact), ...await ownedContactDetails(req.user.id, contact.id) } });
   }));
 
   app.delete("/api/contacts/:contactId", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {

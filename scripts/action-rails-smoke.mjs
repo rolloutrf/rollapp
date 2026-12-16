@@ -106,6 +106,8 @@ try{
     assert.equal(await profileNav.locator('a[aria-current="page"]').count(),1);
     assert.equal(await profileNav.getByRole('link',{name:'Открыть каталог брендов'}).count(),1);
     assert.equal(await profileNav.getByRole('link',{name:'Предложения',exact:true}).count(),1);
+    assert.equal(await profileNav.getByRole('button',{name:'Открыть граф контактов',exact:true}).count(),variant==='contacts-real'?1:0);
+    assert.equal(await profileNav.getByRole('button',{name:'Скачать контакты и граф',exact:true}).count(),variant==='contacts-real'?1:0);
     assert.equal(await profileNav.getByRole('link',{name:'Открыть магазин за роллы'}).count(),0);
     assert.equal(await page.locator('.sphere-share-avatars a').count(),0);
     assert.equal(textActions.length,0);

@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { ControlBar } from "@/components/control-bar";
 import { PageActionButton } from "@/components/page-action-button.jsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +22,7 @@ function layoutContactNodes(contacts, mobile) {
   return { nodes, rows: columns[0].length, centerX: mobile ? 13 : 50 };
 }
 
-export function ContactGraph({ ownerId, onOpenContact }) {
+export function ContactGraph({ ownerId, onOpenContact, onExit }) {
   const mobile = useIsMobile();
   const fileInput = useRef(null);
   const [contacts, setContacts] = useState(null);
@@ -56,6 +58,12 @@ export function ContactGraph({ ownerId, onOpenContact }) {
   return (
     <section className="contact-graph" aria-label="Граф контактов">
       <div className="contact-graph__toolbar">
+        <ControlBar>
+          <Button type="button" size="icon" variant="outline" data-control-icon="" onClick={onExit}
+            aria-label="Вернуться к контактам" title="Вернуться к контактам">
+            <ArrowLeft aria-hidden="true" />
+          </Button>
+        </ControlBar>
         <Input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={loadFile} />
         <PageActionButton type="button" variant="outline" disabled={loading} aria-busy={loading || undefined} onClick={() => fileInput.current?.click()}>
           {loading ? "Открываем файл…" : "Открыть файл графа"}

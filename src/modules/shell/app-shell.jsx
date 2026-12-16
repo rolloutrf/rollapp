@@ -14,6 +14,7 @@ import { isFriendsDirectoryPath, SERVICE_TABS } from "./service-menu.jsx";
 import { WishlistSectionNavigation } from "../wishlist/wish-navigation.jsx";
 import { PrivateSphereNavigation } from "./private-sphere-navigation.jsx";
 import { PersistentProfileHero } from "../profile/profile-hero.jsx";
+import { ContactGraphNavigationProvider } from "../contacts/contact-graph-navigation.jsx";
 import { resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
 export function AppProfileButton({ user, compact = false }) {
@@ -61,14 +62,16 @@ export function AppShell({ children, friendsContext = false, collectionChrome = 
     || (wishesRoute && user?.accountType === "personal" ? { sphere: "wishlist", section: wishlistSpace(location.search) } : null);
   return (
     <SphereSharingProvider currentUser={user} scope={sphereScope} search={location.search}>
-      {user?.friendMapLocationEnabled && <FriendLocationReporter key={user.id} userId={user.id} />}
-      <div className={`app-layout app-layout--dark ${planningLayout} ${friendsRoute ? "app-layout--friends" : ""}`}>
-        <main className={`app-main ${(!friendsRoute && !diskNotesRoute) || collectionChrome ? "app-main--with-profile" : ""} ${wishesRoute || collectionChrome || wishlistChrome ? "app-main--wishes" : ""}`}>
-          {!collectionChrome && !planningRoute && <div className="app-shell-chrome-spacer" aria-hidden="true" />}
-          {wishlistChrome ? <PersistentProfileHero user={user} wishlistChrome storefront={storefrontRoute} sectionNavigation={<WishlistSectionNavigation user={user} />} /> : !collectionChrome && !catalogRoute && !businessRoute && !rollsRoute && !planningRoute && !messengerRoute && !diskNotesRoute && <PersistentProfileHero user={user} storefront={storefrontRoute} sectionNavigation={<PrivateSphereNavigation user={user} />} />}
-          {children}
-        </main>
-      </div>
+      <ContactGraphNavigationProvider enabled={sphereScope?.section === "contacts" && /^\/app\/spheres\/career\/?$/.test(location.pathname)}>
+        {user?.friendMapLocationEnabled && <FriendLocationReporter key={user.id} userId={user.id} />}
+        <div className={`app-layout app-layout--dark ${planningLayout} ${friendsRoute ? "app-layout--friends" : ""}`}>
+          <main className={`app-main ${(!friendsRoute && !diskNotesRoute) || collectionChrome ? "app-main--with-profile" : ""} ${wishesRoute || collectionChrome || wishlistChrome ? "app-main--wishes" : ""}`}>
+            {!collectionChrome && !planningRoute && <div className="app-shell-chrome-spacer" aria-hidden="true" />}
+            {wishlistChrome ? <PersistentProfileHero user={user} wishlistChrome storefront={storefrontRoute} sectionNavigation={<WishlistSectionNavigation user={user} />} /> : !collectionChrome && !catalogRoute && !businessRoute && !rollsRoute && !planningRoute && !messengerRoute && !diskNotesRoute && <PersistentProfileHero user={user} storefront={storefrontRoute} sectionNavigation={<PrivateSphereNavigation user={user} />} />}
+            {children}
+          </main>
+        </div>
+      </ContactGraphNavigationProvider>
     </SphereSharingProvider>
   );
 }

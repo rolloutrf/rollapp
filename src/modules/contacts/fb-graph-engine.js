@@ -65,6 +65,21 @@ function scatterDirection(link) {
   return { x: Math.cos(angle) * 0.01, y: Math.sin(angle) * 0.01 };
 }
 
+export function splitGraphTopology({ nodes, links }) {
+  const ids = new Set(nodes.map(({ id }) => id));
+  const connectedIds = new Set();
+  const connectedLinks = links.filter(({ source, target }) => {
+    if (source === target || !ids.has(source) || !ids.has(target)) return false;
+    connectedIds.add(source);
+    connectedIds.add(target);
+    return true;
+  });
+  return {
+    connected: { nodes: nodes.filter(({ id }) => connectedIds.has(id)), links: connectedLinks },
+    isolated: nodes.filter(({ id }) => !connectedIds.has(id)),
+  };
+}
+
 export function buildGraph({ nodes, links }, positions) {
   const rand = jitter(0x51eed);
   const graphNodes = nodes.map((node, index) => ({
@@ -86,12 +101,29 @@ export function buildGraph({ nodes, links }, positions) {
     const target = byId.get(link.target);
     if (!source || !target) continue;
     // Random resting length per edge has the same anti-crystal role.
-    graphLinks.push({ source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++ });
+    graphLinks.push({
+      source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++,
+      ...(link.kind === "manual" && { kind: link.kind }),
+    });
     adjacency.get(link.source)?.push(link.target);
     adjacency.get(link.target)?.push(link.source);
   }
   if (!positions) seedPositions(graphNodes);
   return { nodes: graphNodes, links: graphLinks, adjacency, byId };
+}
+
+export function withOwnerContacts(graph, ownerId) {
+  if (ownerId == null || !graph.byId.has(ownerId)) return graph;
+  const friends = new Set(graph.adjacency.get(ownerId));
+  const contactOnlyIds = new Set(graph.nodes.filter(node => node.contactId && node.id !== ownerId && !friends.has(node.id))
+    .map(node => node.id));
+  return { ...graph, ownerId, contactOnlyIds };
+}
+
+export function contactOnlyNeighbors(graph, id) {
+  if (!graph.contactOnlyIds) return [];
+  if (id === graph.ownerId) return graph.contactOnlyIds;
+  return graph.contactOnlyIds.has(id) ? [graph.ownerId] : [];
 }
 
 export function calculateGraphPositions(topology) {
