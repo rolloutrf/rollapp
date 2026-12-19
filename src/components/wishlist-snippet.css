@@ -222,11 +222,9 @@
   .collection-snippet--contact .wish-card__contact-avatar > img {
     position: absolute;
     inset: 0;
-    margin: auto;
-    /* Fit the logo's square inside the circle, including its corners. */
-    width: 70%;
-    height: 70%;
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
     object-position: center;
   }
 

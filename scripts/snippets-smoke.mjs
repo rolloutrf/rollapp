@@ -61,8 +61,8 @@ async function measure(page){return page.locator('[data-audit-card]').evaluateAl
    logoGeometry={
     offsetX:(image.left+image.right-frame.left-frame.right)/2,
     offsetY:(image.top+image.bottom-frame.top-frame.bottom)/2,
-    corner:Math.hypot(image.width/2,image.height/2),
-    radius:avatar.clientWidth/2,
+    fills:image.width===avatar.clientWidth&&image.height===avatar.clientHeight,
+    fit:getComputedStyle(logo).objectFit,
     position:getComputedStyle(logo).objectPosition,
    };
   }
@@ -162,9 +162,9 @@ try{
        assert(item.neutral.avatarTop>=handle.bottom+8,'Card actions must clear the logo');
       }
       if(item.logoGeometry){
-       const {offsetX,offsetY,corner,radius,position}=item.logoGeometry;
+       const {offsetX,offsetY,fills,fit,position}=item.logoGeometry;
        assert(Math.abs(offsetX)<.5&&Math.abs(offsetY)<.5,`${kind} ${width}: logo is offset by ${offsetX}, ${offsetY}`);
-       assert(corner<=radius&&position==='50% 50%',`${kind} ${width}: circular frame crops the logo`);
+       assert(fills&&fit==='cover'&&position==='50% 50%',`${kind} ${width}: logo must fill the circular frame`);
       }
       if(item.contactLink)assert(item.contactLink.height>=48,'Education link must retain the 48px control role');
      }else{
@@ -174,7 +174,7 @@ try{
       assert(Math.abs(media.height/media.width-286/236)<.015,'Snippet media must retain its portrait ratio');
      }
      assert(item.accessibleBadge,'Status badge must remain in the accessibility tree');
-     if(item.imageFit)assert.equal(item.imageFit,'contain','Logos/photos must not be stretched or cropped');
+     if(item.imageFit)assert.equal(item.imageFit,education?'cover':'contain','Unexpected image fit');
      const badgeOwner=education?item.contact:media;
      assert(badge.left>=badgeOwner.left&&badge.right<=badgeOwner.right&&badge.top>=badgeOwner.top&&badge.bottom<=badgeOwner.bottom,`${kind} ${width}: badge bounds ${JSON.stringify(item)}`);
      assert(glyphs.length&&glyphs.every(r=>r.left>=badge.left-.5&&r.right<=badge.right+.5&&r.top>=badge.top-.5&&r.bottom<=badge.bottom+.5),`${kind} ${width}: clipped status ${item.id}`);
