@@ -809,6 +809,24 @@ try {
     assert.deepEqual(errors, []);
     await page.screenshot({ path: `/tmp/rollapp-drag-drop/${width}.png`, fullPage: true });
     await touch.setViewportSize({ width, height: 900 });
+    await load(touch, '?groups');
+    for (const selector of ['[data-group-wish-id="w1"]', '[data-group-id="g0"]']) {
+      const controls = await touch.locator(selector).first().evaluate(card => {
+        const bounds = card.getBoundingClientRect();
+        return ['.wish-card__drag-handle', '.wish-card__menu-trigger'].map((selector, index) => {
+          const element = card.querySelector(selector);
+          const rect = element.getBoundingClientRect();
+          const icon = element.querySelector('svg').getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [rect.width, rect.height, icon.width, icon.height, rect.top - bounds.top,
+            index ? bounds.right - rect.right : rect.left - bounds.left,
+            style.borderRadius === '50%' || style.borderRadius === '24px', style.backgroundColor];
+        });
+      });
+      const inset = width <= 820 ? 6 : 10;
+      assert.deepEqual(controls[0].slice(0, 7), [48, 48, 20, 20, inset, inset, true]);
+      assert.deepEqual(controls[1], controls[0], `${width}: ${selector} menu and drag handle must match`);
+    }
     for(const id of ['w1','w4']) for(const cancel of [false,true]) {
       await load(touch,'?groups');const before=await order(touch,'wishes');
       const handle=touch.locator(`[data-group-wish-id="${id}"] [data-wish-drag-handle]`);

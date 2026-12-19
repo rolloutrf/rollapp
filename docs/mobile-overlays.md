@@ -67,12 +67,11 @@ popup positioning; page action buttons keep their existing ControlBar geometry.
   own nested contribution confirmation.
   Closing it restores focus to the icon and preserves the group's scroll position.
   See [the fundraising contract](wish-group-fundraising.md).
-- Digital contact cards use a right-side Drawer at every viewport width. The
-  header and circular Close control stay above the single scrolling card body,
-  with the vCard download in the shared action footer below. The card is
-  available from the profile's QR control and the public «Визитка» action.
-  `npm run test:contacts` verifies layout, dismissal and exports, and
-  `npm run test:contact-cards` covers signing and verification in the same drawer.
+- Digital contact cards from public profiles and profile settings use
+  `MobileFormPages` below 768px. The document scrolls and the fixed footer
+  holds Back, Share and More. Both Back controls restore the source page.
+  Wider screens retain the right drawer. `npm run test:contact-cards`
+  checks QR rendering, canonical address, vCard and JSON exports, and dismissal.
 
 - Store orders open over the mounted store in a right drawer from 768px and a
   bottom drawer below 768px. The order list scrolls independently of the header.
@@ -471,3 +470,7 @@ shadcn Calendar в Popover. `test:dates` проверяет все семь ре
 переходом. Пункты «Заказы» и «Финансы» блокируются, пока есть несохранённые
 персональные данные, ссылки на вишлисты или активная операция.
 `npm run test:profile` проверяет форму на девяти размерах без запросов к API.
+
+В Kanban меню карточек и списков на телефоне используют `Drawer mobileDrawer`
+с ручкой и одним прокручиваемым `DrawerBody`. Выбор списка заменяет содержимое
+шторки. Редактор открывается после завершения закрытия через `onAfterClose`.

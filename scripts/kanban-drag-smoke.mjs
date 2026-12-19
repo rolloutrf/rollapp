@@ -233,13 +233,59 @@ try {
   await page.close();
   console.log('PASS accessible menu alternative');
 
+  for (const [width, height] of [[320, 640], [390, 844], [767, 390], [768, 844], [820, 844], [1024, 768], [1440, 900], [1920, 1080]]) {
+    const screen = await browser.newPage({ viewport: { width, height }, hasTouch: width < 768 });
+    screen.setDefaultTimeout(7000);
+    await screen.route('**/api/**', route => route.abort());
+    await ready(screen, '?columns=10');
+    const trigger = screen.getByRole('button', { name: 'Меню карточки Карточка 1', exact: true });
+    if (width < 768) {
+      await trigger.tap();
+      const sheet = screen.getByRole('dialog');
+      const row = name => sheet.getByRole('button', { name, exact: true });
+      await sheet.locator('[data-slot="drawer-swipe-handle"]').waitFor();
+      await sheet.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+      const rect = await sheet.boundingBox();
+      assert.equal(rect.width, width);
+      assert(Math.abs(rect.y + rect.height - height) < 1 && rect.y > 0);
+      assert(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth && [...node.querySelectorAll('button')].every(button => button.offsetHeight >= 48)));
+      assert(await row('Выше').isDisabled());
+      await screen.touchscreen.tap(12, 12);
+      await sheet.waitFor({ state: 'hidden' });
+      assert.deepEqual(await calls(screen), []);
+      await trigger.tap();
+      await row('Изменить текст').waitFor();
+      await sheet.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+      await screen.screenshot({ path: `/tmp/rollapp-kanban-drag/${width}-actions.png` });
+      await row('Переместить в список').tap();
+      assert(await row('Список 1').isDisabled());
+      await row('Назад').tap();
+      await row('Переместить в список').tap();
+      await row('Список 10').tap();
+      await screen.locator('[data-kanban-column="c9"] [data-kanban-card="t0"]').waitFor();
+      assert.equal((await calls(screen)).length, 1);
+      await screen.getByRole('button', { name: 'Меню карточки Карточка 2', exact: true }).tap();
+      await row('Изменить текст').tap();
+      await screen.getByRole('textbox', { name: 'Текст карточки' }).waitFor();
+      await sheet.waitFor({ state: 'hidden' });
+    } else {
+      await trigger.click();
+      await screen.getByRole('menuitem', { name: 'Изменить текст' }).waitFor();
+      assert.equal(await screen.getByRole('dialog').count(), 0);
+      await screen.screenshot({ path: `/tmp/rollapp-kanban-drag/${width}-actions.png` });
+      await screen.keyboard.press('Escape');
+    }
+    await screen.close();
+    console.log(`PASS ${width}: card actions`);
+  }
+
   for (const width of [320, 390]) {
     const phone = await browser.newPage({ viewport: { width, height: 844 } });
     await phone.route('**/api/**', route => route.abort());
     await ready(phone, '?columns=3&empty=1');
     assert.equal(await phone.getByRole('button', { name: /^Перетащить список/ }).filter({ visible: true }).count(), 0);
     await phone.getByRole('button', { name: 'Меню списка Список 1', exact: true }).click();
-    await phone.getByRole('menuitem', { name: 'Сдвинуть ниже', exact: true }).click();
+    await phone.getByRole('dialog').getByRole('button', { name: 'Сдвинуть ниже', exact: true }).click();
     await phone.waitForFunction(() => document.querySelector('[data-kanban-column]')?.dataset.kanbanColumn === 'c1');
     assert.deepEqual(await order(phone), ['c1', 'c0', 'c2']);
     assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

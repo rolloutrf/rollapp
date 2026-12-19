@@ -4,10 +4,8 @@ import QRCode from "qrcode";
 import { MoreHorizontal, QrCode, X } from "lucide-react";
 import { publicContactCard, contactCardDownload, contactCardDisplayUrl } from "../../../shared/modules/contacts/contact-card.js";
 import { PLATFORM_HOST } from "../../../shared/modules/shell/applications.js";
-import { ControlBar } from "@/components/control-bar";
-import { DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerClose, DrawerContent } from "@/components/ui/drawer";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -35,7 +33,7 @@ export function ContactCardButton({ profile }) {
 
 function ContactCardDialog({ profile, onClose }) {
   const [open, setOpen] = useState(true);
-  return <Drawer open={open} swipeDirection="right" onOpenChange={setOpen} onOpenChangeComplete={(open) => { if (!open) onClose(); }}>
+  return <Drawer open={open} onOpenChange={setOpen} onAfterClose={onClose}>
     <DrawerContent className="app-drawer--form rollapp-body">
       <DrawerSectionHeader title="Цифровая визитка" description="Ссылка и QR-код публичного профиля."
         descriptionClassName="sr-only" className="pt-[max(var(--layout-item-gap),env(safe-area-inset-top))]"
@@ -108,7 +106,7 @@ export function ContactCardContent({ profile }) {
           <span className="hidden min-[360px]:inline">Поделиться ссылкой</span>
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" data-control-icon size="icon" variant="outline" />} aria-label="Ещё действия с визиткой">
+          <DropdownMenuTrigger render={<Button className="pointer-events-auto" type="button" data-control-icon size="icon" variant="outline" />} aria-label="Ещё действия с визиткой">
             <MoreHorizontal aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-64 max-w-(--available-width)">

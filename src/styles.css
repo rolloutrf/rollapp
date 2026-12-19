@@ -343,9 +343,28 @@ input.phone-otp__code {
 .wish-card.is-draggable { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 .wish-group-open .wish-card.is-draggable { touch-action: pan-y; }
 .wish-card.is-draggable:active { cursor: grabbing; }
-.wish-card__drag-handle { width: 44px; height: 44px; position: absolute; z-index: 4; left: 4px; top: 4px; display: none; place-items: center; border-radius: 12px; color: #fff; background: rgba(20,20,20,.82); box-shadow: 0 4px 16px #0005; cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+.wish-card__drag-handle {
+  position: absolute;
+  z-index: 4;
+  top: var(--wish-control-inset);
+  left: var(--wish-control-inset);
+  display: none;
+  place-items: center;
+  width: var(--layout-control-size);
+  height: var(--layout-control-size);
+  border-radius: 50%;
+  color: var(--foreground);
+  background: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 .wish-card__drag-handle:active { cursor: grabbing; }
-.wish-card__drag-handle svg { width: 22px; height: 22px; pointer-events: none; }
+.wish-card__drag-handle svg {
+  width: var(--layout-control-icon-size);
+  height: var(--layout-control-icon-size);
+  pointer-events: none;
+}
 @media (hover: none), (any-pointer: coarse) {
   .wish-card.is-draggable .wish-card__drag-handle { display: grid; }
   .wish-group-tile.is-draggable .wish-card__drag-handle { display: grid; }

@@ -35,7 +35,7 @@ export function AddFab({ actions, disabled = false, triggerRef: externalRef }) {
     }}>
       <DropdownMenuTrigger render={trigger} />
       <DropdownMenuContent align="end" side="top" sideOffset={8}
-        className="add-fab__menu rollapp-body w-max min-w-48 max-w-(--available-width)">
+        className="add-fab__menu app-navigation-popup rollapp-body w-max min-w-48 max-w-(--available-width)">
         {available.map(({ label, icon: Icon = Plus, onSelect, disabled }) =>
           <DropdownMenuItem key={label} disabled={disabled} onClick={() => { pendingAction.current = onSelect; }} className="min-h-12 gap-2 px-3">
             <Icon aria-hidden="true" /><span>{label}</span>

@@ -708,10 +708,11 @@ async function checkNotifications(page, width, height) {
   }
   await unreadBell.click();
   const dialog = page.getByRole(width<768?'main':'dialog', { name: 'Оповещения', exact: true });
-  const inboxTab = dialog.getByRole('tab', { name: /^Входящие/ });
-  const settingsTab = dialog.getByRole('tab', { name: 'Настройки', exact: true });
-  await inboxTab.waitFor();
-  assert.equal(await inboxTab.getAttribute('data-active'), '');
+  const actions = dialog.locator('[data-slot="drawer-footer"]');
+  const backButton = actions.getByRole('button', { name: 'Назад к оповещениям' });
+  const settingsButton = actions.getByRole('button', { name: 'Настройки', exact: true });
+  await settingsButton.waitFor();
+  assert.equal(await dialog.getByRole('tablist').count(), 0);
   const subscriptionLink = dialog.getByRole('link', { name: /Списание по подписке «Музыка».*Подписки/ });
   assert.equal(await subscriptionLink.getAttribute('href'), subscriptionNotice.actionPath);
   const itemType = await subscriptionLink.locator('[data-slot="item-title"]').evaluate(node => {
@@ -730,29 +731,21 @@ async function checkNotifications(page, width, height) {
     return { width: body.clientWidth, scrollWidth: body.scrollWidth };
   });
   assert.equal(overflow.scrollWidth, overflow.width, 'Notification content must not scroll horizontally');
-  const tabs = dialog.getByRole('tablist', { name: 'Разделы оповещений' });
-  assert.equal(await tabs.getAttribute('data-variant'), 'line');
-  const tabBounds = await tabs.boundingBox();
-  assert.equal(tabBounds.height, 48);
-  assert.equal(await tabs.getByRole('tab').count(), 2);
-  for (const tab of [inboxTab, settingsTab]) {
-    const box = await tab.boundingBox();
-    assert.equal(box.height, 48);
-    assert(box.x >= tabBounds.x && box.x + box.width <= tabBounds.x + tabBounds.width + 0.1);
-  }
+  const gear = await settingsButton.boundingBox();
+  assert.equal(gear.height, 48);
+  assert.equal(gear.width, 48);
+  assert(gear.y + gear.height <= height + 1);
   const heading = dialog.getByRole('heading', { name: 'Оповещения', exact: true });
   const mark = dialog.getByRole('button', { name: 'Прочитать всё', exact: true });
   const viewport = dialog.locator('[data-slot="scroll-area-viewport"]');
-  const fixed = await Promise.all([heading.boundingBox(), settingsTab.boundingBox(), mark.boundingBox()]);
+  const fixed = await Promise.all([heading.boundingBox(), settingsButton.boundingBox(), mark.boundingBox()]);
   await viewport.evaluate(node => { node.scrollTop = node.scrollHeight; });
   await viewport.evaluate(node => new Promise(requestAnimationFrame));
   assert(await viewport.evaluate(node => node.scrollTop > 0));
-  assert.deepEqual(await Promise.all([heading.boundingBox(), settingsTab.boundingBox(), mark.boundingBox()]), fixed);
+  assert.deepEqual(await Promise.all([heading.boundingBox(), settingsButton.boundingBox(), mark.boundingBox()]), fixed);
   await viewport.evaluate(node => { node.scrollTop = 0; });
-  await inboxTab.focus();
-  await inboxTab.press('ArrowRight');
-  assert(await settingsTab.evaluate(node => document.activeElement === node));
-  await settingsTab.press('Enter');
+  await settingsButton.focus();
+  await settingsButton.press('Enter');
   const reminderList = dialog.getByRole('list', { name: 'Напоминания', exact: true });
   const checkReminders = async (enabled, total) => {
     await dialog.getByText(`Включено ${enabled} из ${total}`, { exact: true }).waitFor();
@@ -768,7 +761,7 @@ async function checkNotifications(page, width, height) {
   await overview.press('Space');
   await checkReminders(1, 2);
   assert.equal(preferences.dailyOverview, true);
-  await inboxTab.click();
+  await backButton.click();
   const paidNotice = dialog.getByRole('listitem').filter({ hasText: 'Запрос на платную встречу: Разбор' });
   assert.equal(await paidNotice.getByRole('link', { name: 'Проверить перевод' }).getAttribute('href'), notices[2].actionPath);
   assert.equal(await paidNotice.getByRole('button', { name: 'Подтвердить', exact: true }).count(), 0);
@@ -779,7 +772,7 @@ async function checkNotifications(page, width, height) {
   let footer = dialog.locator('[data-slot="drawer-footer"]');
   assert.equal((await mark.boundingBox()).height, 48);
   assert.equal(await footer.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
-  await settingsTab.click();
+  await settingsButton.click();
   await checkReminders(1, 2);
   footer = dialog.locator('[data-slot="drawer-footer"]');
   const create = footer.getByRole('button', { name: 'Добавить напоминание', exact: true });
@@ -919,9 +912,9 @@ async function checkNotifications(page, width, height) {
   assert.deepEqual(deletedReminderIds, [first.id, second.id]);
   assert.equal(reminders.length, 0);
   await checkReminders(1, 2);
-  await inboxTab.click();
+  await backButton.click();
   await dialog.getByText('Полить цветы', { exact: true }).waitFor();
-  await settingsTab.click();
+  await settingsButton.click();
   await medication.waitFor();
   await dialog.getByText('Приём препаратов', { exact: true }).click();
   await reminderList.getByRole('switch', { name: 'Приём препаратов', checked: true }).waitFor();
@@ -936,21 +929,21 @@ async function checkNotifications(page, width, height) {
     await push.click();
     await dialog.getByRole('switch', { name: /^Push/, checked: true }).waitFor();
     assert.equal(preferences.bookingPush, true);
-    await inboxTab.click();
-    await settingsTab.click();
+    await backButton.click();
+    await settingsButton.click();
     await dialog.getByRole('switch', { name: /^Push/, checked: true }).waitFor();
     await push.click();
     await dialog.getByRole('switch', { name: /^Push/, checked: false }).waitFor();
     assert.equal(preferences.bookingPush, true);
     assert.deepEqual(pushCalls, [['POST', { endpoint, keys }], ['DELETE', { endpoint }]]);
   }
-  await inboxTab.click();
+  await backButton.click();
   const notice = dialog.getByRole('link', { name: /Напоминание о приёме препаратов/ });
   await notice.waitFor();
   if ((width === 390 || width === 1440) && height === 844) {
     await page.mouse.move(0, 0);
     await settlePopup(dialog);
-    await tabs.evaluate(async node => {
+    await actions.evaluate(async node => {
       await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished));
     });
     await page.screenshot({ path: `/tmp/rollapp-notifications-${width}-${height}.png` });
@@ -968,7 +961,7 @@ async function checkNotifications(page, width, height) {
   await dialog.waitFor({ state: 'hidden' });
   await page.evaluate(() => window.messengerTest.switchAccount('other'));
   await readBell.click();
-  await settingsTab.click();
+  await settingsButton.click();
   await checkReminders(0, 1);
   assert.equal(await medication.count(), 0);
   assert.equal(await overview.isChecked(), false);

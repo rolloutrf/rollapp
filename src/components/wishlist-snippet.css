@@ -107,11 +107,13 @@
   .wish-card__open { cursor: pointer; }
   .wish-card__open:focus-visible { outline: 3px solid var(--ring); outline-offset: 4px; }
 
+  .wish-card, .wish-group-tile { --wish-control-inset: 10px; }
+
   .wish-card__top > .wish-card__menu-trigger {
     position: absolute;
     z-index: 4;
-    top: 10px;
-    right: 10px;
+    top: var(--wish-control-inset);
+    right: var(--wish-control-inset);
     color: var(--foreground);
     background: var(--muted);
     border-radius: 50%;
@@ -405,7 +407,7 @@
       line-height: clamp(17px, 5.3125vw, 21px);
     }
     .wish-card__top { min-height: clamp(17px, 5.3125vw, 21px); }
-    .wish-card__top > .wish-card__menu-trigger { top: 6px; right: 6px; }
+    .wish-card, .wish-group-tile { --wish-control-inset: 6px; }
     .wish-card__top > .wish-card__menu-trigger::before { position: absolute; inset: -4px; content: ""; }
     .wish-card__media-action { inset-block-end: 8px; inset-inline-end: 8px; }
     .wish-card--telegram-channel { min-height: 238px; padding: 8px; border-radius: 21px; }

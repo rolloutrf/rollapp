@@ -1389,7 +1389,7 @@ try {
     await page.locator('.contact-card').first().waitFor();
     await page.goto(`${origin}/__contacts-feed/public/synthetic-user`, { waitUntil: 'domcontentloaded' });
     const visitorCard = page.getByRole('button', { name: 'Визитка', exact: true });
-    const dialog = page.getByRole('dialog', { name: 'Цифровая визитка' });
+    const dialog = width < 768 ? page.locator('[data-mobile-form-page]:visible') : page.getByRole('dialog', { name: 'Цифровая визитка' });
     assert.deepEqual(await visitorCard.evaluate(button => {
       const box = button.getBoundingClientRect();
       const style = getComputedStyle(button);
@@ -1411,7 +1411,7 @@ try {
     ]);
     await saveContactFromMenu(page, guestMenu);
     await guestMenu.waitFor({ state: 'hidden' });
-    await dialog.getByRole('button', { name: 'Закрыть визитку', exact: true }).click();
+    await dialog.getByRole('button', { name: width < 768 ? 'Назад' : 'Закрыть визитку', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     assert(await visitorCard.evaluate((element) => document.activeElement === element));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Public profile horizontal overflow');
@@ -1421,7 +1421,8 @@ try {
     await dialog.getByRole('img').waitFor();
     await dialog.evaluate(async (element) => { await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {}))); });
     await page.screenshot({ path: `/tmp/rollapp-contact-card-light-${width}-${height}.png` });
-    await page.mouse.click(8, height / 2);
+    if (width < 768) await page.goBack();
+    else await page.mouse.click(8, height / 2);
     await dialog.waitFor({ state: 'detached' });
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}×${height}: append, retry, end, favorite scroll/DOM, failure, filters, stale request, overflow; guest public card, light/dark`);

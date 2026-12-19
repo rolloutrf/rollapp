@@ -256,7 +256,7 @@ try {
           await page.getByRole('button', { name: width < 768 ? 'Назад' : 'Закрыть задачу', exact: true }).click();
           await page.getByLabel('Название', { exact: true }).waitFor({ state: 'hidden' });
         }
-        if (!route.includes("/planning")) await paintedHeight(page.getByRole("button", { name: "Добавить", exact: true }), label);
+        if (!route.includes("/planning")) await paintedHeight(page.locator(".page-toolbar").getByRole("button", { name: "Добавить", exact: true }), label);
         const addFab = page.locator("[data-add-fab] button");
         if (await addFab.count()) await paintedHeight(addFab, `${label} lower circular control`);
         const scrolled = await page.evaluate(() => {
@@ -273,6 +273,31 @@ try {
           await page.screenshot({ path: `/tmp/rollapp-control-sizes/floating-${width}.png` });
         }
         if (route.includes("view=day") || route.includes("/career") || route.includes("tab=todo")) await page.screenshot({ path: `/tmp/rollapp-control-sizes/${width}x${height}-${route.includes("view=day") ? "calendar" : route.includes("tab=todo") ? "todo" : "application"}.png` });
+        if (width < 768 && route === "/app/wishes?tab=products") {
+          const inset = width <= 640 ? 16 : 24;
+          const menus = [];
+          for (const [trigger, selector, rows] of [[addFab, ".add-fab__menu", '[role="menuitem"]'], [page.locator(".planning-fab--launcher"), ".planning-fab__panel", "nav a"]]) {
+            await trigger.click();
+            await page.mouse.move(0, 0);
+            const popup = page.locator(selector);
+            await popup.waitFor();
+            await popup.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+            const box = await popup.boundingBox();
+            const metrics = await popup.evaluate((node, rows) => {
+              const style = getComputedStyle(node);
+              const items = [...node.querySelectorAll(rows)];
+              return { radius: style.borderRadius, padding: style.padding, pitch: items[1].offsetTop - items[0].offsetTop,
+                heights: [...new Set(items.map(item => item.offsetHeight))], font: getComputedStyle(items[0]).fontSize };
+            }, rows);
+            await page.screenshot({ path: `/tmp/rollapp-control-sizes/${width}x${height}${selector}.png`, scale: "css" });
+            assert(Math.abs(box.x - inset) < 1 && Math.abs(box.width - width + 2 * inset) < 1, label);
+            assert.deepEqual(metrics.heights, [48]);
+            menus.push(metrics);
+            await page.keyboard.press("Escape");
+            await popup.waitFor({ state: "hidden" });
+          }
+          assert.deepEqual(menus[0], menus[1], label);
+        }
         if (width < 768 && route.includes("view=day")) {
           await page.getByRole("button", { name: "Новая задача в календаре", exact: true }).click();
           const screen = page.locator("[data-mobile-form-page]:visible"); await screen.waitFor();

@@ -5,16 +5,72 @@ import { PlanningSpaceCreator } from "@/modules/planning/planning-space-switcher
 import { toast } from "sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
+import { Drawer, DrawerBody, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/form-surface";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MarkdownDocument } from "@/modules/identity/life-strategy.jsx";
 import { localDateKey } from "../../../shared/modules/planning/planning.js";
 
 const previewTransform = (x, y, width) => `translate3d(${Math.max(8, Math.min(x + 16, window.innerWidth - width - 8))}px, ${Math.max(8, Math.min(y + 16, window.innerHeight - 64))}px, 0)`;
 const formatDate = (value) => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(new Date(`${value}T12:00:00`));
+function KanbanActions({ mobile, label, busy, className, actions }) {
+  const [open, setOpen] = useState(false);
+  const [choosingList, setChoosingList] = useState(false);
+  const pending = useRef(null);
+  const trigger = <Button variant="ghost" size="icon" className={className} disabled={busy} aria-label={label}><MoreHorizontal /></Button>;
+
+  if (!mobile) return <DropdownMenu>
+    <DropdownMenuTrigger render={trigger} />
+    <DropdownMenuContent className="rollapp-body min-w-56" align="end">
+      {actions.map(({ title, icon: Icon, choices, destructive, ...props }) => {
+        if (choices) return <DropdownMenuSub key={title}>
+          <DropdownMenuSubTrigger><Icon />{title}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="rollapp-body min-w-56">
+            {choices.map(({ id, title, ...choice }) => <DropdownMenuItem key={id} {...choice}>{title}</DropdownMenuItem>)}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>;
+        if (destructive) return <DropdownMenuGroup key={title}>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" className="app-destructive-menu-item" {...props}><Icon />{title}</DropdownMenuItem>
+        </DropdownMenuGroup>;
+        return <DropdownMenuItem key={title} {...props}><Icon />{title}</DropdownMenuItem>;
+      })}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+
+  const submenu = choosingList && actions.find(action => action.choices);
+  const rows = submenu ? [{ title: "Назад", icon: ArrowLeft, back: true }, ...submenu.choices] : actions;
+  return <Drawer mobileDrawer open={open} onOpenChange={setOpen} onAfterClose={() => {
+    // Release the drawer's focus trap before mounting an editor.
+    const run = pending.current;
+    pending.current = null;
+    setChoosingList(false);
+    run?.();
+  }}>
+    <DrawerTrigger render={trigger} />
+    <DrawerContent className="rollapp-body pb-[env(safe-area-inset-bottom)]">
+      <DrawerTitle className="sr-only">{submenu ? submenu.title : label}</DrawerTitle>
+      <DrawerBody key={submenu ? "lists" : "actions"} className="flex flex-col gap-2 pt-2">
+        {rows.map(({ id, title, icon: Icon, disabled, destructive, choices, back, onClick }) =>
+          <Button data-content-control="" key={id ?? title} variant={destructive ? "destructive" : "ghost"}
+            className="h-auto min-h-12 w-full justify-start gap-3 px-2 py-2 text-left text-lg whitespace-normal"
+            disabled={busy || disabled} onClick={() => {
+              if (choices || back) return setChoosingList(!back);
+              pending.current = onClick;
+              setOpen(false);
+            }}>
+            {Icon && <Icon className="size-5" />}
+            <span className="min-w-0 wrap-anywhere">{title}</span>
+            {choices && <ChevronRight className="ml-auto size-5" />}
+          </Button>)}
+      </DrawerBody>
+    </DrawerContent>
+  </Drawer>;
+}
+
 function CardTitle({ text }) {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`|~~[^~]+~~|#[\p{L}\p{N}_/-]+)/gu).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -248,15 +304,15 @@ export function PlanningKanban({ api, tasks, columns, onTasksChange, onColumnsCh
       <div className="kanban-card__top">
         <Checkbox aria-label={`Выполнено: ${task.title}`} checked={task.completed} disabled={busy} onCheckedChange={(checked) => act(() => onSave(task.id, { completed: checked === true }, { quiet: true }))} />
         <Button variant="ghost" className="kanban-card__title" onClick={() => { if (!suppressClick.current) setEditingCard(task.id); }} disabled={busy}><CardTitle text={task.title} /></Button>
-        <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="kanban-card__menu" disabled={busy} />} aria-label={`Меню карточки ${task.title}`}><MoreHorizontal /></DropdownMenuTrigger>
-          <DropdownMenuContent className="rollapp-body min-w-56" align="end">
-            <DropdownMenuItem onClick={() => setEditingCard(task.id)}><Pencil />Изменить текст</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onEdit(task)}><CalendarDays />Дата и подробности</DropdownMenuItem>
-            <DropdownMenuSub><DropdownMenuSubTrigger><ArrowRight />Переместить в список</DropdownMenuSubTrigger><DropdownMenuSubContent className="rollapp-body min-w-56">{columns.map((column) => <DropdownMenuItem key={column.id} disabled={column.id === task.columnId} onClick={() => act(() => moveTask(task.id, column.id))}>{column.title}</DropdownMenuItem>)}</DropdownMenuSubContent></DropdownMenuSub>
-              <DropdownMenuItem disabled={index === 0} onClick={() => act(() => moveTask(task.id, task.columnId, siblings[index - 1].id))}><ArrowUp />Выше</DropdownMenuItem>
-              <DropdownMenuItem disabled={index === siblings.length - 1} onClick={() => act(() => moveTask(task.id, task.columnId, siblings[index + 2]?.id || null))}><ArrowDown />Ниже</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <KanbanActions mobile={mobile} busy={busy} className="kanban-card__menu" label={`Меню карточки ${task.title}`} actions={[
+          { title: "Изменить текст", icon: Pencil, onClick: () => setEditingCard(task.id) },
+          { title: "Дата и подробности", icon: CalendarDays, onClick: () => onEdit(task) },
+          { title: "Переместить в список", icon: ArrowRight, choices: columns.map(column => ({
+            id: column.id, title: column.title, disabled: column.id === task.columnId, onClick: () => act(() => moveTask(task.id, column.id)),
+          })) },
+          { title: "Выше", icon: ArrowUp, disabled: index === 0, onClick: () => act(() => moveTask(task.id, task.columnId, siblings[index - 1].id)) },
+          { title: "Ниже", icon: ArrowDown, disabled: index === siblings.length - 1, onClick: () => act(() => moveTask(task.id, task.columnId, siblings[index + 2]?.id || null)) },
+        ]} />
       </div>
       {task.description && <MarkdownDocument className="kanban-card__markdown" label={`Описание: ${task.title}`} source={task.description} taskDisabled={busy} onTaskCheckedChange={(line, checked) => {
         const lines = task.description.split("\n"); lines[line] = lines[line].replace(/^- \[[ xX]\]/, `- [${checked ? "x" : " "}]`);
@@ -302,14 +358,16 @@ export function PlanningKanban({ api, tasks, columns, onTasksChange, onColumnsCh
           {renaming === column.id ? <ColumnComposer initial={column.title} busy={busy} onCancel={() => setRenaming(null)} onSave={(title) => run(async () => { await patchColumn(column.id, { title }); setRenaming(null); })} /> : <header className="planning-column__header">
             <Button variant="ghost" size="icon" className="kanban-drag-handle" aria-label={`Перетащить список ${column.title}`} disabled={busy} draggable={false} onPointerDown={(event) => pointerDrag(event, "column", column.id)}><GripVertical /></Button>
             <Button data-content-control="" variant="ghost" className="planning-column__title" onClick={() => act(() => patchColumn(column.id, { collapsed: !column.collapsed }))} disabled={busy} aria-expanded={!column.collapsed}>{column.collapsed ? <ChevronRight /> : <ChevronDown />}<span>{column.title}</span>{column.complete && <Check className="size-4" />}</Button><Badge variant="secondary">{total}</Badge>
-            <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon" disabled={busy} />} aria-label={`Меню списка ${column.title}`}><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent className="rollapp-body min-w-56" align="end">
-              <DropdownMenuItem onClick={() => setRenaming(column.id)}><Pencil />Переименовать</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => act(() => patchColumn(column.id, { complete: !column.complete }))}><Check />{column.complete ? "Не завершать новые карточки" : "Завершать новые карточки"}</DropdownMenuItem>
-              <DropdownMenuItem disabled={columnIndex === 0} onClick={() => act(() => moveColumn(column.id, columns[columnIndex - 1].id))}>{mobile ? <ArrowUp /> : <ArrowLeft />}{mobile ? "Сдвинуть выше" : "Сдвинуть влево"}</DropdownMenuItem>
-              <DropdownMenuItem disabled={columnIndex === columns.length - 1} onClick={() => act(() => moveColumn(column.id, columns[columnIndex + 2]?.id || null))}>{mobile ? <ArrowDown /> : <ArrowRight />}{mobile ? "Сдвинуть ниже" : "Сдвинуть вправо"}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" className="app-destructive-menu-item" disabled={columns.length === 1 || tasks.some((task) => task.columnId === column.id)} onClick={() => act(async () => { const result = await api.delete(`columns/${column.id}`); onColumnsChange(result.columns); })}><Trash2 />Удалить пустой список</DropdownMenuItem>
-            </DropdownMenuContent></DropdownMenu>
+            <KanbanActions mobile={mobile} busy={busy} label={`Меню списка ${column.title}`} actions={[
+              { title: "Переименовать", icon: Pencil, onClick: () => setRenaming(column.id) },
+              { title: column.complete ? "Не завершать новые карточки" : "Завершать новые карточки", icon: Check, onClick: () => act(() => patchColumn(column.id, { complete: !column.complete })) },
+              { title: mobile ? "Сдвинуть выше" : "Сдвинуть влево", icon: mobile ? ArrowUp : ArrowLeft, disabled: columnIndex === 0, onClick: () => act(() => moveColumn(column.id, columns[columnIndex - 1].id)) },
+              { title: mobile ? "Сдвинуть ниже" : "Сдвинуть вправо", icon: mobile ? ArrowDown : ArrowRight, disabled: columnIndex === columns.length - 1, onClick: () => act(() => moveColumn(column.id, columns[columnIndex + 2]?.id || null)) },
+              { title: "Удалить пустой список", icon: Trash2, destructive: true, disabled: columns.length === 1 || tasks.some(task => task.columnId === column.id), onClick: () => act(async () => {
+                const result = await api.delete(`columns/${column.id}`);
+                onColumnsChange(result.columns);
+              }) },
+            ]} />
           </header>}
           {!column.collapsed && <>
             <div className="planning-column__tasks" data-drop-end={drag?.kind === "task" && drop?.columnId === column.id && !drop.beforeId || undefined}>

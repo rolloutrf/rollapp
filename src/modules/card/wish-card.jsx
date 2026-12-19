@@ -125,6 +125,14 @@ export function WishStatusBadge({ wish, space, className }) {
 export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPlanPurchase, onCreateList, groupOptions = [], onCreateGroup, onAddToGroup, onRemoveFromGroup, groupBusy = false, profile, lists = [], shareToken = "", draggable = false, nativeDraggable = draggable, dragGroupId = "", onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onPointerDown, isDropTarget = false, isDragging = false }) {
   const fundraisingUrl = isCommerceFeatureEnabled(useSession()?.user, "fundraisers") ? wish.fundraisingUrl : null;
   const [menu, setMenu] = useState(false);
+  const menuTrigger = useRef(null);
+  // The trigger may be in either grid column. Keep the popup on the page rails.
+  function menuOffset({ positioner, align }) {
+    if (!menuTrigger.current || !window.matchMedia("(max-width: 767px)").matches) return 0;
+    const rect = menuTrigger.current.getBoundingClientRect();
+    const inset = (document.documentElement.clientWidth - positioner.width) / 2;
+    return align === "end" ? rect.right - positioner.width - inset : inset - rect.left;
+  }
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [grouping, setGrouping] = useState(false);
   const [removingFromGroup, setRemovingFromGroup] = useState(false);
@@ -245,6 +253,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
           <DropdownMenu open={menu} onOpenChange={setMenu}>
             <DropdownMenuTrigger
               render={<ShadcnButton type="button" variant="ghost" size="icon" className="wish-card__menu-trigger size-9 active:translate-y-0" disabled={interactionBusy} />}
+              ref={menuTrigger}
               aria-label={`Опции желания «${wish.title}»`}
               aria-controls={menu ? `wish-menu-${wish.id}` : undefined}
             >
@@ -253,8 +262,9 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
             <DropdownMenuContent
               id={`wish-menu-${wish.id}`}
               align="end"
+              alignOffset={menuOffset}
               sideOffset={8}
-              className="wish-card-actions-menu w-70 rounded-2xl p-2 [&_[data-slot=dropdown-menu-item]]:min-h-12 [&_[data-slot=dropdown-menu-sub-trigger]]:min-h-12"
+              className="wish-card-actions-menu app-navigation-popup w-70 rounded-2xl p-2 [&_[data-slot=dropdown-menu-item]]:min-h-12 [&_[data-slot=dropdown-menu-sub-trigger]]:min-h-12"
               aria-label={`Действия с желанием «${wish.title}»`}
             >
               {!owner && !wish.sharedBy && wish.status === "active" && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={save}><Archive /> Сохранить к себе</DropdownMenuItem>}

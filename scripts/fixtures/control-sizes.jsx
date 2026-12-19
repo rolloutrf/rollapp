@@ -51,7 +51,7 @@ function Fixture() {
               : <PlanningKanban tasks={tasks} columns={columns} onEdit={setEditor} onCreate={create} onSave={async () => {}} />}
         </div> : <>
           <h1>Контролы приложения</h1>
-          {user && location.pathname === "/app/wishes" && !search.has("no-add") && <AddFab actions={[{ label: "Создать запись", onSelect: create }]} />}
+          {user && location.pathname === "/app/wishes" && !search.has("no-add") && <AddFab actions={location.search === "?tab=products" ? ["Добавить желание", "Новая потребность", "Новая подписка", "Новый список"].map(label => ({ label, onSelect: create })) : [{ label: "Создать запись", onSelect: create }]} />}
           <div className="page-toolbar"><PageActionButton onClick={create}>Добавить</PageActionButton><PageActionButton variant="outline">Редактировать</PageActionButton></div>
           <ControlBar className="flex gap-2" aria-label="Единый стиль кнопок">
             <Button data-control-icon variant="secondary" size="icon" aria-label="Единый стиль: меню"><MoreHorizontal /></Button>

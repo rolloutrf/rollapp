@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlarmClock, Bell, CalendarCheck, CalendarDays, CreditCard, MapPin, Pill } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Bell, Settings, CalendarCheck, CalendarDays, CreditCard, MapPin, Pill } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MessageDrawer, MessageDrawerHeading } from '@/components/messenger';
 import { ControlBar } from '@/components/control-bar';
@@ -11,7 +11,6 @@ import { Badge } from '@/components/ui/badge';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Item, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState } from '@/modules/shell/page-feedback.jsx';
 import { api } from '@/modules/runtime/api.js';
 import { ReminderEditor } from './reminder-editor.jsx';
@@ -210,81 +209,79 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     }}>
     <section className="messenger-directory">
       <MessageDrawerHeading heading={heading} title="Оповещения" closeLabel="Закрыть оповещения" />
-      <Tabs value={section} onValueChange={setSection} className="min-h-0 flex-1 gap-0">
-        <ControlBar className="shrink-0 px-(--layout-item-gap)">
-          <TabsList variant="line" className="w-full" aria-label="Разделы оповещений">
-            <TabsTrigger value="inbox">Входящие</TabsTrigger>
-            <TabsTrigger value="settings">Настройки</TabsTrigger>
-          </TabsList>
-        </ControlBar>
-        <DrawerBody key={section} className="grid gap-4">
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          {!inbox && !error && <p role="status">Загружаем оповещения…</p>}
-          {inbox && <>
-            <TabsContent value="inbox" className="min-w-0">
-              {!notifications.length ? <EmptyState compact icon={Bell} title="Пока тихо"
-                text="Новые события появятся здесь, а непрочитанные будут отмечены на колокольчике." /> :
-                <ItemGroup>
-                  {notifications.map(notice => <NotificationRow key={notice.id} notice={notice} busy={busy}
-                    onBookingResponse={respondToBooking} onSelect={() => onOpenChange(false)} />)}
-                </ItemGroup>}
-            </TabsContent>
-            <TabsContent value="settings" className="grid min-w-0 flex-none gap-6">
-              <section className="grid min-w-0 gap-4" aria-labelledby="notification-reminders-heading">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 id="notification-reminders-heading" className="text-lg font-semibold">Напоминания</h3>
-                  <span role="status" className="text-caption text-muted-foreground">
-                    Включено {enabledCount} из {reminders.length + automaticReminders.length}
-                  </span>
-                </div>
-                <ItemGroup aria-labelledby="notification-reminders-heading">
-                  {reminders.map(reminder => <div key={reminder.id} role="listitem" className="flex min-w-0 items-center gap-2">
-                    <Item size="sm" variant="outline" className="h-auto min-h-12 min-w-0 flex-1 flex-nowrap justify-start text-start whitespace-normal"
-                      render={<Button type="button" variant="ghost" data-content-control="" disabled={busy} />} onClick={() => editReminder(reminder)}
-                      aria-label={`Редактировать напоминание ${reminder.title}`} aria-describedby={`reminder-${reminder.id}-schedule`}>
-                      <ReminderContent controlId={`reminder-${reminder.id}`} icon={AlarmClock} title={reminder.title} schedule={formatReminderSchedule(reminder)} />
-                    </Item>
-                    <ControlBar className="shrink-0">
-                      <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
-                        triggerLabel={`Удалить напоминание «${reminder.title}»`}
-                        description={<span className="wrap-anywhere">«{reminder.title}» больше не будет срабатывать.</span>}
-                        disabled={busy} onBusyChange={setBusy}
-                        onDelete={() => api.delete(`${path}/reminders/${reminder.id}`)}
-                        onDeleted={() => setInbox(current => ({
-                          ...current, reminders: current.reminders.filter(item => item.id !== reminder.id),
-                        }))} />
-                    </ControlBar>
-                  </div>)}
-                  {automaticReminders.map(({ key, ...content }) => <AutomaticReminder key={key} {...content}
-                    checked={preferences[key]} disabled={busy} onCheckedChange={value => void savePreference(key, value)} />)}
-                </ItemGroup>
-                <p className="text-caption text-muted-foreground">Каждый повтор сохраняется во «Входящих» отдельно.</p>
-                {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <NotificationSwitch label="Подписки при закрытой вкладке"
-                  description="Напоминания приходят во «Входящие», пока работает локальный предпросмотр."
-                  checked={subscriptionBackground} disabled={busy} onCheckedChange={value => void saveSubscriptionBackground(value)} />}
-              </section>
-              <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-delivery-heading">
-                <h3 id="notification-delivery-heading" className="text-lg font-semibold">Записи на услуги</h3>
-                <FieldGroup>
-                  <NotificationSwitch label="Email" description="Письма о новых запросах и изменениях записи."
-                    checked={Boolean(delivery.emailEnabled && preferences.bookingEmail)} disabled={busy || !delivery.emailEnabled}
-                    onCheckedChange={value => void savePreference('bookingEmail', value)} />
-                  <NotificationSwitch label="Push" description="Системное оповещение на этом устройстве."
-                    checked={pushAvailable && devicePushEnabled && preferences.bookingPush}
-                    disabled={busy || !pushAvailable || !pushRegistration} onCheckedChange={value => void savePushPreference(value)} />
-                </FieldGroup>
-              </section>
-              <p className="text-caption text-muted-foreground">Часовой пояс: {preferences.timeZone}</p>
-            </TabsContent>
-          </>}
-        </DrawerBody>
-      </Tabs>
+      <DrawerBody key={section} className="grid gap-4">
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        {!inbox && !error && <p role="status">Загружаем оповещения…</p>}
+        {inbox && <>
+          {section === 'inbox' ? <div className="min-w-0">
+            {!notifications.length ? <EmptyState compact icon={Bell} title="Пока тихо"
+              text="Новые события появятся здесь, а непрочитанные будут отмечены на колокольчике." /> :
+              <ItemGroup>
+                {notifications.map(notice => <NotificationRow key={notice.id} notice={notice} busy={busy}
+                  onBookingResponse={respondToBooking} onSelect={() => onOpenChange(false)} />)}
+              </ItemGroup>}
+          </div> : <div className="grid min-w-0 flex-none gap-6">
+            <section className="grid min-w-0 gap-4" aria-labelledby="notification-reminders-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="notification-reminders-heading" className="text-lg font-semibold">Напоминания</h3>
+                <span role="status" className="text-caption text-muted-foreground">
+                  Включено {enabledCount} из {reminders.length + automaticReminders.length}
+                </span>
+              </div>
+              <ItemGroup aria-labelledby="notification-reminders-heading">
+                {reminders.map(reminder => <div key={reminder.id} role="listitem" className="flex min-w-0 items-center gap-2">
+                  <Item size="sm" variant="outline" className="h-auto min-h-12 min-w-0 flex-1 flex-nowrap justify-start text-start whitespace-normal"
+                    render={<Button type="button" variant="ghost" data-content-control="" disabled={busy} />} onClick={() => editReminder(reminder)}
+                    aria-label={`Редактировать напоминание ${reminder.title}`} aria-describedby={`reminder-${reminder.id}-schedule`}>
+                    <ReminderContent controlId={`reminder-${reminder.id}`} icon={AlarmClock} title={reminder.title} schedule={formatReminderSchedule(reminder)} />
+                  </Item>
+                  <ControlBar className="shrink-0">
+                    <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
+                      triggerLabel={`Удалить напоминание «${reminder.title}»`}
+                      description={<span className="wrap-anywhere">«{reminder.title}» больше не будет срабатывать.</span>}
+                      disabled={busy} onBusyChange={setBusy}
+                      onDelete={() => api.delete(`${path}/reminders/${reminder.id}`)}
+                      onDeleted={() => setInbox(current => ({
+                        ...current, reminders: current.reminders.filter(item => item.id !== reminder.id),
+                      }))} />
+                  </ControlBar>
+                </div>)}
+                {automaticReminders.map(({ key, ...content }) => <AutomaticReminder key={key} {...content}
+                  checked={preferences[key]} disabled={busy} onCheckedChange={value => void savePreference(key, value)} />)}
+              </ItemGroup>
+              <p className="text-caption text-muted-foreground">Каждый повтор сохраняется во «Входящих» отдельно.</p>
+              {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <NotificationSwitch label="Подписки при закрытой вкладке"
+                description="Напоминания приходят во «Входящие», пока работает локальный предпросмотр."
+                checked={subscriptionBackground} disabled={busy} onCheckedChange={value => void saveSubscriptionBackground(value)} />}
+            </section>
+            <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-delivery-heading">
+              <h3 id="notification-delivery-heading" className="text-lg font-semibold">Записи на услуги</h3>
+              <FieldGroup>
+                <NotificationSwitch label="Email" description="Письма о новых запросах и изменениях записи."
+                  checked={Boolean(delivery.emailEnabled && preferences.bookingEmail)} disabled={busy || !delivery.emailEnabled}
+                  onCheckedChange={value => void savePreference('bookingEmail', value)} />
+                <NotificationSwitch label="Push" description="Системное оповещение на этом устройстве."
+                  checked={pushAvailable && devicePushEnabled && preferences.bookingPush}
+                  disabled={busy || !pushAvailable || !pushRegistration} onCheckedChange={value => void savePushPreference(value)} />
+              </FieldGroup>
+            </section>
+            <p className="text-caption text-muted-foreground">Часовой пояс: {preferences.timeZone}</p>
+          </div>}
+        </>}
+      </DrawerBody>
       {error && !inbox ? <DrawerFooter>
         <Button type="button" variant="outline" onClick={() => setReload(value => value + 1)}>Повторить</Button>
       </DrawerFooter> : inbox && section === 'settings' ? <DrawerFooter>
+        <Button type="button" data-control-icon variant="outline" size="icon" aria-label="Назад к оповещениям"
+          onClick={() => { setSection('inbox'); heading.current?.focus(); }}><ArrowLeft aria-hidden="true" /></Button>
         <Button type="button" disabled={busy} onClick={() => editReminder(null)}>Добавить напоминание</Button>
-      </DrawerFooter> : inbox && section === 'inbox' && Boolean(unread.length) ? <DrawerFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>
+      </DrawerFooter> : inbox ? <DrawerFooter>
+        <Button type="button" variant="outline" size={unread.length ? 'icon' : 'default'}
+          data-control-icon={unread.length ? '' : undefined} aria-label="Настройки" title="Настройки"
+          onClick={() => { setSection('settings'); heading.current?.focus(); }}>
+          {unread.length ? <Settings aria-hidden="true" /> : 'Настройки'}
+        </Button>
+        {Boolean(unread.length) && <Button type="button" variant="outline" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>}
       </DrawerFooter> : null}
     </section>
   </MessageDrawer>

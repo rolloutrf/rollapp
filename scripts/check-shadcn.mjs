@@ -973,7 +973,7 @@ for (const file of sourceFiles) {
   if (!file.startsWith(`${uiDir}${path.sep}`)) {
     if (source.includes("@/components/ui/drawer")) {
       // Messaging, group fundraising and digital contact cards keep modal panels on phones.
-      assert(["src/components/form-surface.jsx", "src/components/messenger.jsx", "src/components/wish-group-fundraiser.jsx", "src/modules/contacts/contact-card-dialog.jsx"].includes(relativeFile), `${relativeFile}: use the responsive form-surface composition for mobile form pages`);
+      assert(["src/components/form-surface.jsx", "src/components/messenger.jsx", "src/components/wish-group-fundraiser.jsx"].includes(relativeFile), `${relativeFile}: use the responsive form-surface composition for mobile form pages`);
     }
     if (relativeFile !== "src/components/form-surface.jsx") {
       assert(!/import\s*\{[^}]*\b(?:DrawerHeader|DrawerTitle|DrawerDescription|DrawerFooter)\b[^}]*\}\s*from\s*["'][^"']*\/ui\/drawer(?:\.jsx)?["']/.test(source),
