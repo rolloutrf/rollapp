@@ -1,0 +1,10 @@
+[Unit]
+Description=Detect Rollapp deployments and retire unused previous images
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

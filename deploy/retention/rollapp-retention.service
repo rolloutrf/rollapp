@@ -1,0 +1,12 @@
+[Unit]
+Description=Retain last two healthy Rollapp releases
+After=docker.service
+ConditionPathExists=/var/lib/rollapp-retention/releases.json
+
+[Service]
+Type=oneshot
+StateDirectory=rollapp-retention
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /usr/local/lib/rollapp-retain.py
+TimeoutStartSec=180
+UMask=0077
