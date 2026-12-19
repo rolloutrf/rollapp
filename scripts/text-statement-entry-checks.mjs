@@ -120,7 +120,13 @@ export async function checkStatementEntry(browser, origin, viewports, device = {
       const activate = locator => device.hasTouch ? locator.tap() : locator.click();
       await page.evaluate(() => { window.inlineStatementWaitedForContent = false; });
       await activate(select);
-      await activate(page.getByRole("option", { name: "Принципы", exact: true }));
+      await page.getByRole("option", { name: "Тезисы и принципы", exact: true }).waitFor();
+      assert.equal(await page.getByRole("option", { name: /^(Тезисы|Принципы)$/ }).count(), 0);
+      await page.keyboard.press("Escape");
+      await page.getByRole("listbox").waitFor({ state: "hidden" });
+      const tiles = page.locator("[data-list-tile]");
+      assert.equal(await tiles.count(), 2);
+      await activate(tiles.getByText("Принципы", { exact: true }));
       const principles = await entry(page, "Принципы");
       assert.equal(await page.evaluate(() => window.inlineStatementWaitedForContent), true);
       assert.equal(await principles.textContent(), "");
@@ -128,8 +134,8 @@ export async function checkStatementEntry(browser, origin, viewports, device = {
       await page.keyboard.insertText("Первый принцип");
       assert.equal(await principles.textContent(), "Первый принцип");
       await page.waitForFunction(() => window.inlineTest.saved === "Первый принцип");
-      await activate(select);
-      await activate(page.getByRole("option", { name: "Тезисы", exact: true }));
+      assert.equal(await select.innerText(), "Тезисы и принципы");
+      await activate(tiles.getByText("Тезисы", { exact: true }));
       await entry(page, "Тезисы");
       if (width < 768) {
         await typeWithKeyboardViewport(page, theses, true);
@@ -138,6 +144,7 @@ export async function checkStatementEntry(browser, origin, viewports, device = {
 
       await page.goto(`${url}&statement-readonly=1`, { waitUntil: "commit" });
       await theses.waitFor();
+      assert.equal(await tiles.count(), 0);
       assert.equal(await theses.getAttribute("contenteditable"), "false");
       assert.equal(await theses.evaluate(el => document.activeElement === el), false);
       assert.equal(await page.evaluate(() => window.inlineTest.saves.length), 0);

@@ -25,6 +25,10 @@ quote text and zero start padding. Explicit italic remains available. Every line
 prose, including the first line, wrapped lines and explicit line breaks, starts
 at its content container's leading edge in both reading and inline editing.
 Top-level quotes and ordinary paragraphs share the same edge at all widths.
+In both web statement lists, the editor wrapper reserves the marker gutter.
+Only its top-level paragraphs and quotes display outside disc markers. Nested
+content and authored Markdown lists retain their own formatting. Presentation
+markers never enter the document, undo history or saved Markdown.
 The `test:text-edit` quote matrix checks the actual line positions in both sections.
 
 The italic quotation treatment is a default, not an unchangeable text mark.

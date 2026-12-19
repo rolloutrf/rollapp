@@ -71,7 +71,7 @@
 .inline-editor__link-panel .inline-editor__link { margin-block-end: 0; }
 
 /* Hover controls live in the desktop document gutter; prose keeps its rail. */
-.inline-editor__drag-handle { z-index: 40; display: flex; align-items: flex-start; gap: 0; padding-inline-end: 4px; cursor: grab; }
+.inline-editor__drag-handle { z-index: 40; display: flex; align-items: flex-start; gap: 0; padding-inline-end: calc(4px + var(--statement-marker-gutter, 0px)); cursor: grab; }
 .inline-editor__drag-handle[data-dragging="true"] { cursor: grabbing; }
 .inline-editor__drag-handle button { width: var(--layout-control-size); height: var(--layout-control-size); border-radius: 50%; }
 .inline-editor__drag-handle svg, .inline-editor__block-trigger svg { width: 20px; height: 20px; }

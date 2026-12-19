@@ -1,10 +1,8 @@
 import { AddFab } from "@/components/add-fab";
 import { useMemo, useState } from "react";
-import { Trash2 } from "lucide-react";
 import { CareerContentError } from "@/modules/career/career-content.jsx";
-import { Badge } from "@/components/ui/badge";
+import { IdentityChecklistGroup } from "./identity-checklist.jsx";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Input } from "@/components/ui/input";
 import { PERSONAL_VALUE_GROUPS, PERSONAL_VALUES } from "@/modules/identity/personal-values.js";
@@ -28,24 +26,6 @@ function normalizeValues(content) {
     }))
     : [];
   return { selected, custom };
-}
-
-function ValueOption({ checked, description, disabled, label, onCheckedChange }) {
-  return (
-    <label className={`flex min-h-24 cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${checked ? "border-foreground bg-accent" : "border-border bg-card hover:bg-accent/50"} ${disabled ? "pointer-events-none opacity-60" : ""}`}>
-      <Checkbox
-        className="mt-1 size-5"
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onCheckedChange}
-        aria-label={label}
-      />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <strong className="font-semibold text-foreground">{label}</strong>
-        <span className="text-muted-foreground">{description}</span>
-      </span>
-    </label>
-  );
 }
 
 export function Values() {
@@ -113,52 +93,12 @@ export function Values() {
       <CareerContentError error={valuesContent.error} onRetry={valuesContent.retry} />
       <IdentitySelectionFeedback selection={selection} />
 
-      {draft.custom.length > 0 && (
-        <section className="flex flex-col gap-3" aria-labelledby="custom-values-title">
-          <h3 className="m-0 text-xl font-semibold" id="custom-values-title">Мои ценности</h3>
-          <ul role="list" className="flex flex-col gap-3">
-            {draft.custom.map((value) => (
-              <li key={value.id} className={`flex min-h-24 min-w-0 items-start gap-3 rounded-xl border p-4 ${selected.has(value.id) ? "border-foreground bg-accent" : "border-border bg-card"}`}>
-                <Checkbox
-                  className="mt-1 size-5"
-                  checked={selected.has(value.id)}
-                  disabled={editingDisabled}
-                  onCheckedChange={(checked) => toggle(value.id, checked)}
-                  aria-label={value.label}
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-1 break-words">
-                  <strong className="font-semibold text-foreground">{value.label}</strong>
-                  {value.description && <span className="text-muted-foreground">{value.description}</span>}
-                </span>
-                {!readOnly && <Button className="shrink-0" variant="destructive" size="icon-sm" type="button" disabled={editingDisabled} onClick={() => removeCustom(value.id)} aria-label={`Удалить ценность «${value.label}»`}>
-                  <Trash2 aria-hidden="true" />
-                </Button>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {PERSONAL_VALUE_GROUPS.map((group) => (
-        <section className="flex flex-col gap-3" key={group.id} aria-labelledby={`values-${group.id}`}>
-          <div className="flex items-center gap-3">
-            <h3 className="m-0 text-xl font-semibold" id={`values-${group.id}`}>{group.label}</h3>
-            <Badge variant="outline">{group.values.length}</Badge>
-          </div>
-          <ul role="list" className="flex flex-col gap-3">
-            {group.values.map((value) => (
-              <li key={value.id}>
-                <ValueOption
-                  checked={selected.has(value.id)}
-                  description={value.description}
-                  disabled={editingDisabled}
-                  label={value.label}
-                  onCheckedChange={(checked) => toggle(value.id, checked)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+      <IdentityChecklistGroup id="custom-values-title" title="Мои ценности" items={draft.custom}
+        selected={selected} disabled={editingDisabled} onToggle={toggle}
+        onRemove={readOnly ? undefined : removeCustom} removeLabel="Удалить ценность" />
+      {PERSONAL_VALUE_GROUPS.map(group => (
+        <IdentityChecklistGroup key={group.id} id={`values-${group.id}`} title={group.label} items={group.values}
+          selected={selected} disabled={editingDisabled} onToggle={toggle} />
       ))}
 
       {!readOnly && addingCustom && <Drawer open onOpenChange={open => {

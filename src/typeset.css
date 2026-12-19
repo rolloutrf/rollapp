@@ -541,6 +541,18 @@
     margin-block-start: 0;
   }
 
+  /* Outside markers keep statement text and quote continuations aligned.
+     Leave authored lists and nested blocks to their own Markdown layout. */
+  .theses-source {
+    --statement-marker-gutter: 1.5em;
+    padding-inline-start: var(--statement-marker-gutter);
+  }
+
+  .theses-source .inline-editor__content > :is(p, blockquote) {
+    display: list-item;
+    list-style: disc outside;
+  }
+
   .typeset-document .four-question {
     margin-block-start: calc(var(--typeset-flow) * 2.4);
     padding-inline-start: 0;

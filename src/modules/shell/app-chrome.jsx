@@ -1,3 +1,4 @@
+import { IDENTITY_MENU_TABS, identityListGroup } from "../../../shared/modules/shell/sphere-tabs.js";
 import { businessCategoryFor } from "../../../shared/modules/catalog-marketplace/business-accounts.js";
 import { isBrandCatalogSearch } from "../../../shared/modules/catalog-marketplace/catalog-links.js";
 import { useContext } from "react";
@@ -53,11 +54,14 @@ export function GlobalAppChrome() {
   const categoryLabel = sellerSpace?.label || businessCategory?.label;
   const CategoryIcon = sellerSpace?.icon || SERVICE_SWITCHER_ITEMS.find(({ id }) => id === businessCategory?.sphere)?.icon;
   const requestedTab = publicRoute?.space || collectionSpace || planningTab;
-  const serviceOptions = service?.id === "planning" ? [] : service?.tabs || [];
+  const identityMenu = service?.id === "identity" && !sharedOwner;
+  const serviceOptions = identityMenu ? IDENTITY_MENU_TABS : service?.id === "planning" ? [] : service?.tabs || [];
   const options = location.pathname.startsWith("/s/") || isFriendsDirectoryPath(location.pathname) ? [] : sharedOwner
     ? serviceOptions.filter((option) => option.id === requestedTab || (!requestedTab && option === serviceOptions[0]))
     : serviceOptions;
-  const normalizedTab = service?.id === "identity" && ["gallup", "hogan"].includes(requestedTab) ? "identity-reports" : requestedTab;
+  const group = identityMenu ? identityListGroup(requestedTab) : null;
+  const normalizedTab = service?.id === "identity" && ["gallup", "hogan"].includes(requestedTab)
+    ? "identity-reports" : group?.items[0].id ?? requestedTab;
   const current = options.find((option) => option.id === normalizedTab) || options[0] || null;
   const selectTab = (tabId) => {
     if (!tabId || tabId === current?.id) return;

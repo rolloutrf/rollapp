@@ -75,14 +75,16 @@ test("plain sphere pages share one centered content rail", async () => {
   }
 });
 test("values and character traits share the centered checklist rail", async () => {
-  const [containers, ...checklists] = await Promise.all([
+  const [containers, group, ...checklists] = await Promise.all([
     readFile(new URL("src/containers.css", root), "utf8"),
+    readFile(new URL("src/modules/identity/identity-checklist.jsx", root), "utf8"),
     readFile(new URL("src/modules/identity/values.jsx", root), "utf8"),
     readFile(new URL("src/modules/identity/character-traits.jsx", root), "utf8"),
   ]);
   assert.match(containers, /\.identity-checklist[^{}]*\{[^}]*width:\s*100%;[^}]*max-width:\s*var\(--layout-form-width\);[^}]*margin-inline:\s*auto;/su);
+  assert.match(group, /<ul role="list" aria-labelledby=\{id\}/u);
   for (const checklist of checklists) {
     assert.match(checklist, /className="identity-checklist\b/u);
-    assert.equal([...checklist.matchAll(/<ul role="list" className="flex flex-col gap-3">/gu)].length, 2);
+    assert.equal([...checklist.matchAll(/<IdentityChecklistGroup\b/gu)].length, 2);
   }
 });

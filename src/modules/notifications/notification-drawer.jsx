@@ -46,6 +46,14 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     bookingEmail: true, bookingPush: false,
   };
   const reminders = inbox?.reminders ?? [];
+  const automaticReminders = [
+    ...(canAccessHealth ? [{
+      key: 'medicationReminders', icon: Pill, title: 'Приём препаратов',
+      schedule: 'По расписанию активных препаратов в «Здоровье»',
+    }] : []),
+    { key: 'dailyOverview', icon: CalendarDays, title: 'Утренний обзор', schedule: 'Задачи и встречи каждый день в 08:00' },
+  ];
+  const enabledCount = reminders.length + automaticReminders.filter(({ key }) => preferences[key]).length;
   const subscriptionBackground = inbox?.previewSubscriptionBackground;
   const delivery = inbox?.delivery ?? {};
   const pushAvailable = Boolean(delivery.pushEnabled && delivery.pushPublicKey && 'serviceWorker' in navigator
@@ -223,46 +231,37 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
             </TabsContent>
             <TabsContent value="settings" className="grid min-w-0 flex-none gap-6">
               <section className="grid min-w-0 gap-4" aria-labelledby="notification-reminders-heading">
-                <h3 id="notification-reminders-heading" className="text-lg font-semibold">Напоминания</h3>
-                {!reminders.length ? <EmptyState compact icon={AlarmClock} title="Нет активных напоминаний"
-                  text="Добавьте разовое напоминание или расписание на каждый день." /> :
-                  <ItemGroup>
-                    {reminders.map(reminder => <div key={reminder.id} role="listitem" className="flex min-w-0 items-center gap-2">
-                      <Item size="sm" variant="outline" className="h-auto min-h-12 min-w-0 flex-1 flex-nowrap justify-start text-start whitespace-normal"
-                        render={<Button type="button" variant="ghost" data-content-control="" disabled={busy} />} onClick={() => editReminder(reminder)}
-                        aria-label={`Редактировать напоминание ${reminder.title}`}>
-                        <ItemMedia variant="icon" className="text-muted-foreground"><AlarmClock aria-hidden="true" /></ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{reminder.title}</ItemTitle>
-                          <ItemDescription className="line-clamp-none">{formatReminderSchedule(reminder)}</ItemDescription>
-                        </ItemContent>
-                      </Item>
-                      <ControlBar className="shrink-0">
-                        <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
-                          triggerLabel={`Удалить напоминание «${reminder.title}»`}
-                          description={<span className="wrap-anywhere">«{reminder.title}» больше не будет срабатывать.</span>}
-                          disabled={busy} onBusyChange={setBusy}
-                          onDelete={() => api.delete(`${path}/reminders/${reminder.id}`)}
-                          onDeleted={() => setInbox(current => ({
-                            ...current, reminders: current.reminders.filter(item => item.id !== reminder.id),
-                          }))} />
-                      </ControlBar>
-                    </div>)}
-                  </ItemGroup>}
-              </section>
-              <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-schedules-heading">
-                <h3 id="notification-schedules-heading" className="text-lg font-semibold">Автоматические напоминания</h3>
-                <FieldGroup>
-                  {canAccessHealth && <NotificationSwitch label="Приём препаратов"
-                    description="По расписанию активных препаратов в «Здоровье»."
-                    checked={preferences.medicationReminders} disabled={busy}
-                    onCheckedChange={value => void savePreference('medicationReminders', value)} />}
-                  <NotificationSwitch label="Утренний обзор" description="Задачи и встречи на текущий день в 08:00."
-                    checked={preferences.dailyOverview} disabled={busy} onCheckedChange={value => void savePreference('dailyOverview', value)} />
-                  {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <NotificationSwitch label="Подписки при закрытой вкладке"
-                    description="Напоминания приходят во «Входящие», пока работает локальный предпросмотр."
-                    checked={subscriptionBackground} disabled={busy} onCheckedChange={value => void saveSubscriptionBackground(value)} />}
-                </FieldGroup>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="notification-reminders-heading" className="text-lg font-semibold">Напоминания</h3>
+                  <span role="status" className="text-caption text-muted-foreground">
+                    Включено {enabledCount} из {reminders.length + automaticReminders.length}
+                  </span>
+                </div>
+                <ItemGroup aria-labelledby="notification-reminders-heading">
+                  {reminders.map(reminder => <div key={reminder.id} role="listitem" className="flex min-w-0 items-center gap-2">
+                    <Item size="sm" variant="outline" className="h-auto min-h-12 min-w-0 flex-1 flex-nowrap justify-start text-start whitespace-normal"
+                      render={<Button type="button" variant="ghost" data-content-control="" disabled={busy} />} onClick={() => editReminder(reminder)}
+                      aria-label={`Редактировать напоминание ${reminder.title}`} aria-describedby={`reminder-${reminder.id}-schedule`}>
+                      <ReminderContent controlId={`reminder-${reminder.id}`} icon={AlarmClock} title={reminder.title} schedule={formatReminderSchedule(reminder)} />
+                    </Item>
+                    <ControlBar className="shrink-0">
+                      <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
+                        triggerLabel={`Удалить напоминание «${reminder.title}»`}
+                        description={<span className="wrap-anywhere">«{reminder.title}» больше не будет срабатывать.</span>}
+                        disabled={busy} onBusyChange={setBusy}
+                        onDelete={() => api.delete(`${path}/reminders/${reminder.id}`)}
+                        onDeleted={() => setInbox(current => ({
+                          ...current, reminders: current.reminders.filter(item => item.id !== reminder.id),
+                        }))} />
+                    </ControlBar>
+                  </div>)}
+                  {automaticReminders.map(({ key, ...content }) => <AutomaticReminder key={key} {...content}
+                    checked={preferences[key]} disabled={busy} onCheckedChange={value => void savePreference(key, value)} />)}
+                </ItemGroup>
+                <p className="text-caption text-muted-foreground">Каждый повтор сохраняется во «Входящих» отдельно.</p>
+                {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <NotificationSwitch label="Подписки при закрытой вкладке"
+                  description="Напоминания приходят во «Входящие», пока работает локальный предпросмотр."
+                  checked={subscriptionBackground} disabled={busy} onCheckedChange={value => void saveSubscriptionBackground(value)} />}
               </section>
               <section className="grid gap-4 border-t pt-5" aria-labelledby="notification-delivery-heading">
                 <h3 id="notification-delivery-heading" className="text-lg font-semibold">Записи на услуги</h3>
@@ -301,6 +300,30 @@ function formatReminderSchedule(reminder) {
   return reminder.repeatsDaily
     ? `Каждый день с ${formatDay(reminder.startOn)} в ${reminder.remindAt}`
     : `${formatDay(reminder.startOn)} в ${reminder.remindAt}`;
+}
+
+function ReminderContent({ icon: Icon, title, schedule, controlId }) {
+  return <>
+    <ItemMedia variant="icon" className="pt-0.5 text-muted-foreground"><Icon className="size-5" aria-hidden="true" /></ItemMedia>
+    <ItemContent className="min-w-0">
+      <ItemTitle id={`${controlId}-title`} className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{title}</ItemTitle>
+      <ItemDescription id={`${controlId}-schedule`} className="line-clamp-none">{schedule}</ItemDescription>
+    </ItemContent>
+  </>;
+}
+
+function AutomaticReminder({ icon, title, schedule, ...props }) {
+  const id = useId();
+  return <Field orientation="horizontal" role="listitem" className="min-w-0">
+    <Item size="sm" variant="outline" render={<FieldLabel htmlFor={id} />}
+      className="min-w-0 flex-1 cursor-pointer flex-nowrap hover:bg-muted">
+      <ReminderContent icon={icon} title={title} schedule={schedule} controlId={id} />
+    </Item>
+    <div className="flex size-(--layout-control-size) shrink-0 items-center justify-center">
+      <Switch id={id} aria-labelledby={`${id}-title`} aria-describedby={`${id}-schedule`}
+        className="after:inset-1/2 after:size-(--layout-control-size) after:-translate-1/2" {...props} />
+    </div>
+  </Field>;
 }
 
 function NotificationSwitch({ label, description, disabled, ...props }) {

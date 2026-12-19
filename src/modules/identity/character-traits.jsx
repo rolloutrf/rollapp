@@ -1,11 +1,10 @@
 import { AddFab } from "@/components/add-fab";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Trash2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { CareerContentError } from "@/modules/career/career-content.jsx";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { IdentityChecklistGroup } from "./identity-checklist.jsx";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -48,18 +47,6 @@ function normalizeCharacterTraits(content) {
     }))
     : [];
   return { selected, custom };
-}
-
-function CharacterTraitOption({ checked, description, disabled, label, onCheckedChange }) {
-  return (
-    <label className={`flex min-h-24 cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${checked ? "border-foreground bg-accent" : "border-border bg-card hover:bg-accent/50"} ${disabled ? "pointer-events-none opacity-60" : ""}`}>
-      <Checkbox className="mt-1 size-5" checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} aria-label={label} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <strong className="font-semibold text-foreground">{label}</strong>
-        <span className="text-muted-foreground">{description}</span>
-      </span>
-    </label>
-  );
 }
 
 function CharacterTraitDetails({ trait, readOnly, onClose, onSave }) {
@@ -180,32 +167,14 @@ export function CharacterTraits() {
       <CareerContentError error={characterContent.error} onRetry={characterContent.retry} />
       <IdentitySelectionFeedback selection={selection} />
 
-      {draft.custom.length > 0 && (
-        <section className="flex flex-col gap-3" aria-labelledby="custom-traits-title">
-          <h3 className="m-0 text-xl font-semibold" id="custom-traits-title">Мои черты</h3>
-          <ul role="list" className="flex flex-col gap-3">
-            {draft.custom.map((trait) => (
-              <li key={trait.id} className={`flex min-h-24 min-w-0 items-start gap-3 rounded-xl border p-4 ${selected.has(trait.id) ? "border-foreground bg-accent" : "border-border bg-card"}`}>
-                <Checkbox className="mt-1 size-5" checked={selected.has(trait.id)} disabled={editingDisabled} onCheckedChange={(checked) => toggle(trait.id, checked)} aria-label={trait.label} />
-                <Button variant="ghost" type="button" className="h-auto min-h-12 min-w-0 flex-1 items-start justify-start whitespace-normal px-0 py-0 text-left" disabled={savingDetails || characterContent.loading || Boolean(characterContent.error) || (!readOnly && selection.status !== "saved")} aria-label={`Открыть детали черты «${trait.label}»`} onClick={() => setDetails({ trait, source: characterContent.content, owner: owner?.id })}><strong className="min-w-0 break-words font-semibold">{trait.label}</strong></Button>
-                {!readOnly && <Button className="shrink-0" variant="destructive" size="icon-sm" type="button" disabled={editingDisabled} onClick={() => removeCustom(trait.id)} aria-label={`Удалить черту «${trait.label}»`}><Trash2 aria-hidden="true" /></Button>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {PERSONAL_CHARACTER_TRAIT_GROUPS.map((group) => (
-        <section className="flex flex-col gap-3" key={group.id} aria-labelledby={`traits-${group.id}`}>
-          <div className="flex items-center gap-3"><h3 className="m-0 text-xl font-semibold" id={`traits-${group.id}`}>{group.label}</h3><Badge variant="outline">{group.traits.length}</Badge></div>
-          <ul role="list" className="flex flex-col gap-3">
-            {group.traits.map((trait) => (
-              <li key={trait.id}>
-                <CharacterTraitOption checked={selected.has(trait.id)} description={trait.description} disabled={editingDisabled} label={trait.label} onCheckedChange={(checked) => toggle(trait.id, checked)} />
-              </li>
-            ))}
-          </ul>
-        </section>
+      <IdentityChecklistGroup id="custom-traits-title" title="Мои черты" items={draft.custom}
+        selected={selected} disabled={editingDisabled} onToggle={toggle}
+        onRemove={readOnly ? undefined : removeCustom} removeLabel="Удалить черту"
+        onDetails={trait => setDetails({ trait, source: characterContent.content, owner: owner?.id })}
+        detailsDisabled={savingDetails || characterContent.loading || Boolean(characterContent.error) || (!readOnly && selection.status !== "saved")} />
+      {PERSONAL_CHARACTER_TRAIT_GROUPS.map(group => (
+        <IdentityChecklistGroup key={group.id} id={`traits-${group.id}`} title={group.label} items={group.traits}
+          selected={selected} disabled={editingDisabled} onToggle={toggle} />
       ))}
 
       {!readOnly && addingCustom && <Drawer open onOpenChange={open => {

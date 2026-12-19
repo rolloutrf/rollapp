@@ -7,7 +7,7 @@ import { internalPageUrl, localizedPageUrl } from "../shared/modules/shell/page-
 import { PLATFORM_HOST, SPHERE_APPLICATIONS } from "../shared/modules/shell/applications.js";
 import { businessMarketplacePath } from "../shared/modules/catalog-marketplace/business-marketplace.js";
 import { sphereBusinessCatalogPath } from "../shared/modules/catalog-marketplace/business-accounts.js";
-import { IDENTITY_TABS } from "../shared/modules/shell/sphere-tabs.js";
+import { IDENTITY_MENU_TABS } from "../shared/modules/shell/sphere-tabs.js";
 import { browserLaunchOptions } from "./browser-runtime.mjs";
 
 const dist = path.resolve(import.meta.dirname, "../dist");
@@ -46,6 +46,12 @@ try {
     const errors = [];
     const requests = [];
     let authenticated = true;
+    const identityContent = {
+      values: { selected: ["accuracy"], custom: [] },
+      character: ["Собственная черта"],
+      theses: "> Хороший вопрос помогает увидеть больше одного решения.\n\nНовую идею проще проверить на маленьком примере.",
+      principles: "> Держать слово.\n\nЕсли планы меняются, **предупреждать заранее**.",
+    };
     let collectionState = null;
     let pendingLabResults;
     const legacyProvider = { id: "legacy-provider", username: "legacy-provider", name: "Ранее подключённый коуч" };
@@ -69,10 +75,20 @@ try {
         }
         if (pathname === "/api/auth/yandex/config") return route.fulfill({ json: { enabled: true, legacySignInEnabled: false } });
         if (pathname === "/api/sphere-shares/context") {
+          if (target.searchParams.get("owner") === "guest-source") {
+            return route.fulfill({ json: { owner: { id: "other", username: "guest-source" }, isOwner: false, people: [] } });
+          }
           const people = target.searchParams.get("sphere") === "identity"
             ? identityGrants.filter(grant => grant.grantSection === target.searchParams.get("section"))
             : [];
           return route.fulfill({ json: { owner: account, isOwner: true, people } });
+        }
+        if (pathname.startsWith("/api/identity/content/")) {
+          const key = pathname.split("/").at(-1);
+          if (Object.hasOwn(identityContent, key)) {
+            assert.equal(route.request().method(), "GET");
+            return route.fulfill({ json: { content: identityContent[key] } });
+          }
         }
         if (pathname === "/api/planning/spaces") return route.fulfill({ json: { spaces: [] } });
         if (pathname === "/api/dashboard") return route.fulfill({ json: { wishes: [], lists: [], groups: [] } });
@@ -122,6 +138,70 @@ try {
       return route.fulfill({ path: path.join(dist, `${application || "index"}.html`) });
     });
     try {
+      const identityOrigin = `https://${SPHERE_APPLICATIONS.identity.host}`;
+      const lists = page.locator(".sphere-tabs__content [data-list-tile]");
+      const checklist = page.locator(".identity-checklist");
+      const ready = async name => {
+        await checklist.getByRole("checkbox", { name, exact: true, checked: true }).waitFor();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert(await checklist.locator("li").evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth + 1)));
+      };
+      await page.goto(identityOrigin + "/ценности");
+      await ready("Точность");
+      assert.equal(await lists.count(), 2);
+      const menu = page.getByRole("combobox", { name: "Раздел сервиса Идентичность" });
+      assert.equal(await menu.innerText(), "Ценности и характер");
+      await menu.click();
+      await page.getByRole("option", { name: "Ценности и характер", exact: true }).waitFor();
+      assert.equal(await page.getByRole("option", { name: /^(Ценности|Характер)$/ }).count(), 0);
+      await page.keyboard.press("Escape");
+      await menu.and(page.locator(":focus")).waitFor();
+      await page.getByRole("listbox").waitFor({ state: "hidden" });
+      for (const tile of await lists.all()) {
+        const box = await tile.boundingBox();
+        assert.deepEqual([box.width, box.height], [130, 100]);
+      }
+      await lists.last().press("Space");
+      await ready("Собственная черта");
+      assert.equal(decodeURI(new URL(page.url()).pathname), "/характер");
+      assert.equal(await menu.innerText(), "Ценности и характер");
+      assert.equal(await lists.last().getAttribute("aria-pressed"), "true");
+      assert(await lists.last().evaluate(node => document.activeElement === node));
+      await page.reload();
+      await ready("Собственная черта");
+      await lists.first().click();
+      await ready("Точность");
+      const start = requests.length;
+      await page.goto(identityOrigin + spherePageUrl("/app/spheres/identity?tab=character&owner=guest-source", "identity"));
+      await ready("Собственная черта");
+      assert.equal(await lists.count(), 0);
+      assert.equal(await checklist.getByRole("checkbox", { disabled: false }).count(), 0);
+      assert(!requests.slice(start).some(([, url]) => url === "/api/identity/content/values"));
+
+      const statement = name => page.getByRole("textbox", { name, exact: true });
+      await page.goto(identityOrigin + "/тезисы");
+      await statement("Тезисы").getByText("Новую идею", { exact: false }).waitFor();
+      assert.equal(await menu.innerText(), "Тезисы и принципы");
+      assert.equal(await lists.count(), 2);
+      await lists.last().press("Space");
+      const principles = statement("Принципы");
+      await principles.locator("strong").waitFor();
+      assert.equal(decodeURI(new URL(page.url()).pathname), "/принципы");
+      assert.equal(await menu.innerText(), "Тезисы и принципы");
+      assert.equal(await lists.last().getAttribute("aria-pressed"), "true");
+      assert.deepEqual(await principles.locator(":scope > :is(p, blockquote)").evaluateAll(rows =>
+        rows.map(row => getComputedStyle(row).display)), ["list-item", "list-item"]);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.reload();
+      await principles.locator("strong").waitFor();
+      assert.equal(await lists.last().getAttribute("aria-pressed"), "true");
+      const sharedStart = requests.length;
+      await page.goto(identityOrigin + spherePageUrl("/app/spheres/identity?tab=principles&owner=guest-source", "identity"));
+      await principles.locator("strong").waitFor();
+      assert.equal(await lists.count(), 0);
+      assert.equal(await principles.getAttribute("contenteditable"), "false");
+      assert(!requests.slice(sharedStart).some(([, url]) => url === "/api/identity/content/theses"));
+
       for (const [id, { host, home }] of Object.entries(SPHERE_APPLICATIONS)) {
         const { tab, display, api } = routes[id];
         const query = `?tab=${tab}&owner=${account.username}#focus`;
@@ -207,7 +287,7 @@ try {
       const expectedLinks = ["/identity-coach", "/legacy-provider", "https://talentcoach.ru/uslugi-dlya-chastnyh-lic/"];
       const readCount = () => requests.filter(([, api]) => api === "/api/business-catalog/identity").length;
       const catalogReads = readCount();
-      for (const { id: tab, label } of IDENTITY_TABS.filter(({ id }) => id !== "theses")) {
+      for (const { id: tab, label } of IDENTITY_MENU_TABS.filter(({ id }) => id !== "theses")) {
         const select = page.getByRole("combobox", { name: "Раздел сервиса Идентичность" });
         await select.click();
         await page.getByRole("option", { name: label, exact: true }).click();

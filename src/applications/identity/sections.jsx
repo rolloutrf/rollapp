@@ -1,4 +1,4 @@
-import { CharacterTraits } from "@/modules/identity/character-traits.jsx";
+import { IdentityLists } from "@/modules/identity/identity-lists.jsx";
 import { EditableLifeStrategy } from "@/modules/identity/editable-life-strategy.jsx";
 import { FourQuestions } from "@/modules/identity/four-questions.jsx";
 import { GallupProfile } from "@/modules/identity/gallup-profile.jsx";
@@ -7,8 +7,6 @@ import { IdentityGeneratedDocuments, IdentityReportEmpty, IdentityReportStatus }
 import { IdentityReportsPage } from "@/modules/identity/identity-reports-page.jsx";
 import { Mission } from "@/modules/identity/mission.jsx";
 import { PersonalDevelopmentPlan } from "@/modules/identity/personal-development-plan.jsx";
-import { Principles, Theses } from "@/modules/identity/theses.jsx";
-import { Values } from "@/modules/identity/values.jsx";
 
 function HoganReport({ reportState: { state, error, load } }) {
   if (state.mode === "loading" || state.mode === "error") {
@@ -28,11 +26,11 @@ function Reports() {
 
 const sections = {
   "four-questions": FourQuestions,
-  theses: Theses,
-  principles: Principles,
+  theses: IdentityLists,
+  principles: IdentityLists,
   "identity-reports": Reports,
-  values: Values,
-  character: CharacterTraits,
+  values: IdentityLists,
+  character: IdentityLists,
   mission: Mission,
   "ideal-state": IdealState,
   "personal-development-plan": PersonalDevelopmentPlan,
@@ -41,5 +39,5 @@ const sections = {
 
 export default function IdentitySection({ tab }) {
   const Section = sections[tab.id];
-  return <Section />;
+  return <Section tab={tab} />;
 }

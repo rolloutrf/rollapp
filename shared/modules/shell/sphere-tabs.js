@@ -51,6 +51,34 @@ export const IDENTITY_TABS = [
   },
 ];
 
+// The first list owns the menu entry. Each list retains its own URL and sharing scope.
+const identityGroups = [
+  {
+    label: "Ценности и характер",
+    items: [
+      { id: "values", title: "Ценности", detail: "Что мне важно" },
+      { id: "character", title: "Черты характера", detail: "Как я действую" },
+    ],
+  },
+  {
+    label: "Тезисы и принципы",
+    items: [
+      { id: "theses", title: "Тезисы", detail: "Мои мысли" },
+      { id: "principles", title: "Принципы", detail: "Мои правила" },
+    ],
+  },
+];
+
+export function identityListGroup(id) {
+  return identityGroups.find(group => group.items.some(item => item.id === id));
+}
+
+export const IDENTITY_MENU_TABS = IDENTITY_TABS.flatMap(tab => {
+  const group = identityListGroup(tab.id);
+  if (!group) return [tab];
+  return group.items[0].id === tab.id ? [{ ...tab, label: group.label }] : [];
+});
+
 export const CAREER_TABS = [
   {
     id: "about",

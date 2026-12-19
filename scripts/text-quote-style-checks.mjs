@@ -33,6 +33,20 @@ export async function checkStatementAlignment(browser, origin) {
           });
         });
         assert.equal(geometry.length, 3);
+        const markers = await editor.locator(":scope > :is(p, blockquote)").evaluateAll(rows =>
+          rows.map(row => [getComputedStyle(row).display, getComputedStyle(row).listStyleType]));
+        assert.deepEqual(markers, Array(3).fill(["list-item", "disc"]));
+        if (!readOnly && width >= 1024) {
+          const grip = page.getByRole("button", { name: "Переместить блок или открыть меню", exact: true });
+          for (const row of [editor.locator("blockquote p").first(), editor.locator(":scope > p").first()]) {
+            await row.hover({ position: { x: 40, y: 14 } });
+            await grip.waitFor();
+            await frames(page);
+            const button = await grip.boundingBox();
+            const rail = await page.locator(".theses-source").boundingBox();
+            assert(button.x >= 0 && button.x + button.width <= rail.x, "Block controls leave room for the statement marker");
+          }
+        }
         assert(geometry[0].offsets.length >= 3, "The first quote must contain wrapped and explicit lines");
         assert.deepEqual(geometry.map(block => block.italic), [false, false, false]);
         for (const { offsets } of geometry) {
