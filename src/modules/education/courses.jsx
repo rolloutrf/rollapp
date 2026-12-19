@@ -1,7 +1,6 @@
 import { PhotoImage } from "@/components/photo-image";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
-import { CardDragHandle } from "@/components/card-drag-handle";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -127,6 +126,8 @@ function CourseCard({
   const StatusIcon = status.icon;
   return (
     <CollectionSnippet
+      draggable={draggable}
+      dragDisabled={moveDisabled}
       title={course.title}
       media={{ sources: courseLogoUrls(course), icon: GraduationCap }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
@@ -1063,7 +1064,6 @@ export function Courses() {
               key={course.id}
               onPointerDown={(event) => cardOrder.beginPointerDrag(event, course.id)}
             >
-              {!readOnly && <CardDragHandle title={course.title} disabled={cardOrder.orderBusy} />}
               <CourseCard
                 course={course}
                 dragDescriptionId={cardOrder.descriptionId}

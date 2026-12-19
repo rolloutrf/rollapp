@@ -51,6 +51,7 @@ Base Nova на Base UI, Tailwind v4, Lucide, neutral CSS variables. Конфиг
 `NativeCollectionFormSurface`, а детали объявлений и желаний —
 `NativeWishDetailsSurface`. На узком экране возврат, основное действие
 и дополнительные действия находятся в одной прозрачной нижней строке.
+| Ручка и меню карточек образования | `CollectionSnippet`, `ControlBar`, `CardDragHandle`, `Button` | Два одинаковых круга `outline` 48×48 px с иконками 20 px в одной строке на touch |
 | Drag-and-drop | общие drag hooks/handles и продуктовые адаптеры | `docs/drag-and-drop.md`; полный `test:drag-drop` |
 | Сниппет Telegram-канала в Медиа | вариант `channel` общего `WishlistSnippet`, `src/components/wishlist-snippet.css` | круглый аватар, название, description и нижняя 48px ссылка; `test:ui`, `test:snippets` |
 

@@ -76,6 +76,10 @@ async function measure(page){return page.locator('[data-audit-card]').evaluateAl
   const neutral=contact && {
    surface:surface(contact.parentElement), referenceSurface:surface(businessCard),
    avatarCentered:centered(avatar,contact),
+   avatarTop:rect(avatar).top,
+   handleSurface:handle && [...surface(handle), getComputedStyle(handle).color],
+   menuSurface:menu && [...surface(menu), getComputedStyle(menu).color],
+   menuFrame:menu && rect(menu.closest('[data-slot="card-action"]')),
    titleAlignment:getComputedStyle(contact.querySelector('h3')).textAlign,
    grid:rect(card.parentElement),
   };
@@ -145,6 +149,18 @@ try{
        assert(item.card.width<item.neutral.grid.width/2,'Wide education view must retain multiple columns');
       }
       assert(Math.abs(item.avatar.width-item.avatar.height)<.1&&parseFloat(item.avatar.radius)>=item.avatar.width/2-1,'Education logo must be circular');
+      assert.equal(Boolean(handle),touch&&!readOnly,'Only editable touch cards show the drag handle');
+      if(handle){
+       assert.deepEqual(item.neutral.handleSurface,item.neutral.menuSurface,'Handle and menu share the same fill, outline and radius');
+       assert.equal(item.neutral.handleSurface[3],'24px','Card controls must be circular');
+       assert.deepEqual(item.neutral.menuFrame,menu,'Menu wrapper must not add another border');
+       assert.equal(menu.width,48);
+       assert.equal(menu.height,48);
+       assert.equal(handle.top,menu.top);
+       assert(Math.abs(handle.left-item.card.left-(item.card.right-menu.right))<.5,'Card action insets must mirror each other');
+       assert(Math.abs(handle.left-item.card.left-(handle.top-item.card.top))<.5,'Card top and side insets must match');
+       assert(item.neutral.avatarTop>=handle.bottom+8,'Card actions must clear the logo');
+      }
       if(item.logoGeometry){
        const {offsetX,offsetY,corner,radius,position}=item.logoGeometry;
        assert(Math.abs(offsetX)<.5&&Math.abs(offsetY)<.5,`${kind} ${width}: logo is offset by ${offsetX}, ${offsetY}`);
@@ -329,6 +345,9 @@ try{
    await page.locator('[data-audit-card]').first().waitFor();
    for(const dark of [true,false]){
     await setTheme(page,dark);
+    if(educationFamilies.includes(kind)){
+     for(const handle of await page.locator('[data-card-drag-handle]').all())assert(await handle.isDisabled(),'Saving snippet handle must be disabled');
+    }
     const menus=page.locator('[data-slot="card-action"] button');for(const menu of await menus.all())assert(await menu.isDisabled(),'Saving snippet menu must be disabled');
     assert.equal(await page.getByRole('menu').count(),0);assert.deepEqual(await page.evaluate(()=>window.snippetAudit.calls),[]);
    }
@@ -341,19 +360,19 @@ try{
   const slowReady=new Promise(resolve=>{slowObserved=resolve;});const slowDone=new Promise(resolve=>{slowFinished=resolve;});
   await page.evaluate(dark=>window.snippetAudit.changeSources([`/__snippet-assets/slow-a.svg?theme=${dark?'dark':'light'}`]),dark);await slowReady;
   await runtime.locator('.collection-snippet__placeholder').waitFor();
-  assert.equal(await runtime.locator('img').evaluate(el=>getComputedStyle(el).opacity),'0','Loading image must retain its placeholder');
+  assert.equal(await runtime.locator('img[data-photo-state=loading]').evaluate(el=>getComputedStyle(el).visibility),'hidden','Loading image must retain its placeholder');
   assert.deepEqual(await runtime.locator('.collection-snippet__media').boundingBox(),before,'Loading changes media geometry');
   await page.evaluate(()=>window.snippetAudit.changeSources(['/__snippet-assets/good-b.svg']));
-  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-b.svg'&&img.complete&&img.naturalWidth>0&&getComputedStyle(img).opacity==='1';});
+  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-b.svg'&&img.complete&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible'&&getComputedStyle(img).opacity==='1';});
   while(pending.length)pending.shift()();await slowDone;
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await runtime.locator('img').getAttribute('src'),'/__snippet-assets/good-b.svg','A late old image replaced its new owner');
   await page.evaluate(()=>window.snippetAudit.changeSources(['/__snippet-assets/broken.svg','/__snippet-assets/good-a.svg']));
-  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-a.svg'&&getComputedStyle(img).opacity==='1';});
+  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-a.svg'&&img.complete&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible'&&getComputedStyle(img).opacity==='1';});
   await page.evaluate(()=>window.snippetAudit.changeSources(['/__snippet-assets/broken-a.svg','/__snippet-assets/broken-b.svg']));
   await page.waitForFunction(()=>!document.querySelector('[data-media-runtime] img')&&document.querySelector('[data-media-runtime] .collection-snippet__placeholder'));
   await page.evaluate(()=>window.snippetAudit.changeSources(['/__snippet-assets/good-b.svg']));
-  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-b.svg'&&getComputedStyle(img).opacity==='1';});
+  await page.waitForFunction(()=>{const img=document.querySelector('[data-media-runtime] img');return img?.getAttribute('src')==='/__snippet-assets/good-b.svg'&&img.complete&&img.naturalWidth>0&&getComputedStyle(img).visibility==='visible'&&getComputedStyle(img).opacity==='1';});
   assert.equal(await runtime.locator('.collection-snippet__placeholder').count(),0,'Healthy replacement remains hidden after an earlier image failure');
   assert.deepEqual(await runtime.locator('.collection-snippet__media').boundingBox(),before,'Fallback changes media geometry');
   }

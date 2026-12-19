@@ -50,9 +50,9 @@ export function EducationItemListMenu({
       <DropdownMenuTrigger
         render={(
           <Button
-            className="pointer-events-auto relative z-20 size-(--layout-control-size) rounded-full"
-            variant="ghost"
-            size="icon-lg"
+            data-control-icon
+            variant="outline"
+            size="icon"
             type="button"
             disabled={disabled}
           />

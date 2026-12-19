@@ -1,6 +1,5 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
-import { CardDragHandle } from "@/components/card-drag-handle";
 import { useEffect, useId, useState } from "react";
 import {
   AlertTriangle,
@@ -131,6 +130,8 @@ function CoachingSessionCard({
   const FormatIcon = session.format === "online" ? Video : MapPin;
   return (
     <CollectionSnippet
+      draggable={draggable}
+      dragDisabled={moveDisabled}
       title={session.title}
       media={{ icon: Video }}
       status={<CollectionSnippetBadge variant={status.variant} icon={StatusIcon}>{status.label}</CollectionSnippetBadge>}
@@ -735,7 +736,6 @@ export function CoachingSessions() {
               key={session.id}
               onPointerDown={(event) => cardOrder.beginPointerDrag(event, session.id)}
             >
-              {!readOnly && <CardDragHandle title={session.title} disabled={cardOrder.orderBusy} />}
               <CoachingSessionCard
                 session={session}
                 dragDescriptionId={cardOrder.descriptionId}

@@ -261,14 +261,14 @@
 
   .wish-card__contact-status + .wish-card__contact-title { margin-top: 10px; }
 
-  .wish-card--contact .wish-card__menu-trigger {
+  .wish-card--contact:not(.collection-snippet) .wish-card__menu-trigger {
     color: var(--foreground);
     background: color-mix(in oklch, var(--card) 84%, transparent);
     border: 1px solid color-mix(in oklch, var(--foreground) 9%, transparent);
     border-radius: 50%;
   }
 
-  .wish-card--contact .wish-card__menu-trigger:hover { background: var(--accent); }
+  .wish-card--contact:not(.collection-snippet) .wish-card__menu-trigger:hover { background: var(--accent); }
 
   .wish-card__contact-body {
     min-width: 0;
@@ -417,15 +417,28 @@
     .wish-card__contact-description { min-height: 36px; margin: 9px 0 12px; font-size: 13px; line-height: 18px; -webkit-line-clamp: 2; }
   }
 
-  @media (hover: none), (any-pointer: coarse) {
-    .education-card > [data-card-drag-handle] + .collection-snippet--contact .wish-card__contact-top {
-      padding-top: 52px;
-    }
+  /* Keep the whole card clickable between the two independent controls. */
+  .collection-snippet--contact .wish-card__contact-actions {
+    inset-inline: 0;
+    pointer-events: none;
+  }
+  .collection-snippet__actions {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+    gap: var(--layout-inline-gap);
+  }
+  .collection-snippet__actions [data-control-icon]:not(:disabled) { pointer-events: auto; }
+  .collection-snippet__actions > [data-card-drag-handle] {
+    position: static;
+    margin-inline-end: auto;
+  }
 
-    .education-card > [data-card-drag-handle] + .collection-snippet--contact .wish-card__menu-trigger {
-      position: absolute;
-      top: 0;
-      right: 0;
+  @media (hover: none), (any-pointer: coarse) {
+    .collection-snippet--contact .wish-card__contact-top:has([data-card-drag-handle]) {
+      margin-block-start: 0;
+      padding-block-start: calc(var(--layout-control-size) + var(--layout-inline-gap));
     }
+    .collection-snippet__actions .wish-card__menu-trigger { opacity: 1; }
   }
 }

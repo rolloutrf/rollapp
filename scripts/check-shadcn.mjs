@@ -36,6 +36,7 @@ const [configText, packageText, appRouter, agents, coachingSessionsSource, confe
   read("jsconfig.json"),
 ]);
 const appSources = [
+  "src/components/photo-avatar.jsx",
   "src/modules/access/private-sphere-route.jsx",
   "src/modules/access/sphere-access.jsx",
   "src/modules/assistant/gift-suggestions.jsx",

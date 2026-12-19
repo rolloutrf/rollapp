@@ -11,7 +11,6 @@ import { WishlistSnippet } from '@/modules/card/wishlist-snippet.jsx';
 import { wishCardImageSources } from '@/modules/wishlist/wish-preview.jsx';
 import { CollectionSnippetGraphic } from '@/modules/card/collection-snippet-media.jsx';
 import { useCardReorder } from '@/hooks/use-card-reorder';
-import { CardDragHandle } from '@/components/card-drag-handle';
 import { BusinessCatalogContext } from '@/modules/catalog-marketplace/catalog-brands.jsx';
 import { PlaceListingsList } from '@/modules/catalog-marketplace/place-listings.jsx';
 import { SphereSharingContext } from '@/modules/access/sphere-sharing.jsx';
@@ -67,7 +66,6 @@ function Fixture({ params }) {
      onPointerDown={supportsDrag ? event=>drag.beginPointerDrag(event,item.id) : undefined}
      data-sortable-card-id={supportsDrag ? item.id : undefined}
      key={item.id} data-audit-card={item.id} data-status={item.status}>
-     {!readOnly && supportsDrag && <CardDragHandle title={item.title} disabled={busy} />}
      <Card {...props(item)} />
     </li>)}
    </ul>

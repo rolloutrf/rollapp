@@ -103,9 +103,9 @@
     }
   }
   /* Product visibility must outrank the primitive's inline-flex utility. */
-  .education-card > [data-card-drag-handle] { display: none; }
+  :is(.education-card, .collection-snippet__actions) > [data-card-drag-handle] { display: none; }
   @media (hover: none), (any-pointer: coarse) {
-    .education-card > [data-card-drag-handle] { display: inline-flex; }
+    :is(.education-card, .collection-snippet__actions) > [data-card-drag-handle] { display: inline-flex; }
   }
 
   /* Shared chrome must stay clear even when a local variant adds paint. */
