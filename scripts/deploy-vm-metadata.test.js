@@ -258,3 +258,22 @@ test("production readiness gets its own bounded retries and requires all flags o
     run(Array(3).fill({ ...ready, capabilities: { ...ready.capabilities, [key]: false } }), 1);
   }
 });
+
+test("lost metadata responses use read-only reconciliation, never a second write", async () => {
+  const applied = instance({ "docker-compose": compose });
+  const timeout = new Error("DO-NOT-LOG-TOKEN");
+  for (const responses of [
+    [timeout, instance(), timeout, applied],
+    [instance(), { id: "op1", done: false }, { httpError: 503 }, { id: "op1", done: true }, timeout, applied],
+  ]) {
+    const f = fixture(responses);
+    assert.deepEqual(await deployVmMetadata(config, compose, f.options), { version });
+    assert.equal(f.calls.filter(c => c.method === "POST").length, 1);
+    assert.equal(f.calls.at(-1).url, f.calls[0].url);
+  }
+  const stale = fixture([instance(), timeout, instance()]);
+  await assert.rejects(deployVmMetadata(config, compose, stale.options), /does not match/);
+  const same = fixture([applied]);
+  await deployVmMetadata(config, compose, same.options);
+  assert.deepEqual(same.calls.map(c => c.method), ["GET"]);
+});

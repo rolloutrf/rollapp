@@ -56,6 +56,7 @@ export async function deployVmMetadata(config, compose, { fetch = globalThis.fet
     throw new Error("Compose does not contain the expected immutable image/version");
   }
   const deadline = now() + 180_000;
+  class TransientCloudError extends Error {}
   const request = async (url, body) => {
     const remaining = deadline - now();
     if (remaining <= 0) throw new Error("Cloud metadata update exceeded its time budget");
@@ -67,27 +68,47 @@ export async function deployVmMetadata(config, compose, { fetch = globalThis.fet
         headers: { Authorization: `Bearer ${config.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    } catch { throw new Error("Cloud metadata request failed; no automatic mutation retry"); }
+    } catch { throw new TransientCloudError("Cloud metadata transport failed"); }
+    if ([429, 500, 502, 503, 504].includes(response.status)) {
+      throw new TransientCloudError(`Cloud metadata request failed (HTTP ${response.status})`);
+    }
     if (!response.ok) throw new Error(`Cloud metadata request failed (HTTP ${response.status})`);
     try { return await response.json(); }
     catch { throw new Error("Cloud metadata response is not valid JSON"); }
   };
+  const read = async endpoint => {
+    for (let attempt = 0; ; attempt++) {
+      try { return await request(endpoint); }
+      catch (error) {
+        if (!(error instanceof TransientCloudError) || attempt >= 2) throw error;
+        await delay(1000 * (attempt + 1));
+      }
+    }
+  };
   const url = `${compute}/instances/${config.vmId}`;
-  const before = await request(`${url}?view=FULL`);
+  const before = await read(`${url}?view=FULL`);
   verifyInstance(before, config);
   if (checkOnly) return { checked: true, version: config.version };
-  // Only this one map entry is upserted; never send `delete` or other keys.
-  let operation = await request(`${url}/updateMetadata`, { upsert: { "docker-compose": compose } });
-  if (!validId(operation?.id) || operation.done !== undefined && typeof operation.done !== "boolean") throw new Error("Invalid metadata operation response");
-  const operationId = operation.id;
-  for (let attempt = 0; !operation.done && !operation.error && attempt < pollLimit; attempt++) {
-    await delay(1000);
-    operation = await request(`${operations}/${operationId}`);
-    if (operation?.id !== operationId || operation.done !== undefined && typeof operation.done !== "boolean") throw new Error("Metadata operation identity changed");
+  if (before.metadata["docker-compose"] === compose) return { version: config.version };
+  try {
+    // Only this one map entry is upserted; never send `delete` or other keys.
+    let operation = await request(`${url}/updateMetadata`, { upsert: { "docker-compose": compose } });
+    if (!validId(operation?.id) || operation.done !== undefined && typeof operation.done !== "boolean") throw new Error("Invalid metadata operation response");
+    const operationId = operation.id;
+    for (let attempt = 0; !operation.done && !operation.error && attempt < pollLimit; attempt++) {
+      await delay(1000);
+      operation = await read(`${operations}/${operationId}`);
+      if (operation?.id !== operationId || operation.done !== undefined && typeof operation.done !== "boolean") throw new Error("Metadata operation identity changed");
+    }
+    if (operation.error) throw new Error("Cloud metadata operation failed; keeping the VM running");
+    if (!operation.done) throw new Error("Cloud metadata operation did not finish within its polling limit");
+  } catch (error) {
+    // A timeout can occur after the write was accepted. Never replay the POST.
+    // Only an exact read-back from the same VM can confirm the desired state.
+    if (!(error instanceof TransientCloudError)) throw error;
+    await delay(3000);
   }
-  if (operation.error) throw new Error("Cloud metadata operation failed; keeping the VM running");
-  if (!operation.done) throw new Error("Cloud metadata operation did not finish within its polling limit");
-  const after = await request(`${url}?view=FULL`);
+  const after = await read(`${url}?view=FULL`);
   verifyInstance(after, config);
   if (after.metadata["docker-compose"] !== compose) throw new Error("Production VM metadata does not match the expected deployment");
   for (const [key, value] of Object.entries(before.metadata)) {
