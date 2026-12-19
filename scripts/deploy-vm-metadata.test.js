@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -227,4 +228,33 @@ test("release scans the saved image without OIDC and publishes only the verified
   assert.doesNotMatch(deploy, /docker build/);
   const verify = deploy.indexOf("name: Verify and tag scanned image");
   assert(verify >= 0 && deploy.indexOf("run: docker push") > verify);
+});
+
+test("production readiness gets its own bounded retries and requires all flags on the same SHA", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-yandex-cloud.yml", import.meta.url), "utf8");
+  const poll = workflow.slice(workflow.indexOf("wait_for_expected_version()"), workflow.indexOf("if ! wait_for_expected_version"));
+  const ready = { ok: true, service: "rollapp", version, capabilities: {
+    marketplaceSettlements: true, notifications: true, notificationsWorker: true, friendMap: true,
+  } };
+  const old = { ...ready, version: "previous" };
+  const starting = { ...ready, capabilities: { ...ready.capabilities, notificationsWorker: false } };
+  function run(samples, expected) {
+    const result = spawnSync("bash", ["-c", `
+      set -euo pipefail
+      GITHUB_SHA=${version}
+      expected_marketplace=true
+      read_health() { IFS= read -r sample && echo "$sample"; }
+      sleep() { :; }
+      ${poll}
+      if ! wait_for_expected_version 3 3; then exit 1; fi
+    `], { encoding: "utf8", input: samples.map(sample => JSON.stringify(sample)).join("\n") + "\n" });
+    assert.equal(result.status, expected, result.stderr + result.stdout);
+    return result.stdout;
+  }
+  assert.match(run([old, old, starting, starting, ready], 0), /"notificationsWorker":false/);
+  run([old, old, old, ready], 1);
+  run([starting, old, starting, ready], 1);
+  for (const key of Object.keys(ready.capabilities)) {
+    run(Array(3).fill({ ...ready, capabilities: { ...ready.capabilities, [key]: false } }), 1);
+  }
 });

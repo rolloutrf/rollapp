@@ -359,25 +359,33 @@ jobs:
           }
 
           wait_for_expected_version() {
-            local max_attempts="$1"
-            local health actual_version actual_marketplace
-            for attempt in $(seq 1 "$max_attempts"); do
-              health="$(read_health)"
+            # The VM can still be serving the previous image while Compose pulls.
+            # Start a separate readiness budget once the new process is visible.
+            local remaining="$1" readiness_attempts="$2" phase=rollout summary
+            while (( remaining > 0 )); do
+              current_health="$(read_health)"
+              if [[ "$phase" == rollout ]] && jq -e --arg expected "$GITHUB_SHA" \
+                '.service == "rollapp" and .version == $expected' <<<"$current_health" >/dev/null 2>&1; then
+                phase=readiness
+                remaining="$readiness_attempts"
+              fi
               if jq -e --arg expected "$GITHUB_SHA" --argjson marketplace "$expected_marketplace" \
                 '.ok == true and .service == "rollapp" and .version == $expected and .capabilities.marketplaceSettlements == $marketplace and .capabilities.notifications == true and .capabilities.notificationsWorker == true and .capabilities.friendMap == true' \
-                <<<"$health" >/dev/null 2>&1; then
+                <<<"$current_health" >/dev/null 2>&1; then
                 return 0
               fi
-              actual_version="$(jq -r '.version // "unavailable"' <<<"$health" 2>/dev/null || echo unavailable)"
-              actual_marketplace="$(jq -r 'if (.capabilities.marketplaceSettlements | type) == "boolean" then .capabilities.marketplaceSettlements else "unavailable" end' <<<"$health" 2>/dev/null || echo unavailable)"
-              echo "Waiting for production (${attempt}/${max_attempts}); current version: ${actual_version}, protected checkout: ${actual_marketplace}, expected: ${expected_marketplace}"
-              sleep 5
+              summary="$(jq -c '{
+                ok, service, version,
+                capabilities: (.capabilities | {marketplaceSettlements, notifications, notificationsWorker, friendMap})
+              }' <<<"$current_health" 2>/dev/null || true)"
+              remaining=$((remaining - 1))
+              echo "Waiting for production ($phase, $remaining retries left); expected $GITHUB_SHA, checkout=$expected_marketplace; ${summary:-unavailable}"
+              if (( remaining > 0 )); then sleep 5; fi
             done
             return 1
           }
 
-          if ! wait_for_expected_version 24; then
-            current_health="$(read_health)"
+          if ! wait_for_expected_version 48 30; then
             if jq -e --arg expected "$GITHUB_SHA" \
               '.ok == true and .service == "rollapp" and (.version | type == "string") and .version != $expected' \
               <<<"$current_health" >/dev/null 2>&1; then
@@ -390,7 +398,7 @@ jobs:
               echo "Production is healthy at the expected SHA but protected checkout, Eve notifications, or friend map did not pass verification; keeping the service running" >&2
               exit 1
             else
-              echo "Production became unhealthy while deploying; refusing an automatic restart: ${current_health}" >&2
+              echo "Production became unhealthy while deploying; refusing an automatic restart" >&2
               exit 1
             fi
           fi
