@@ -149,8 +149,9 @@ struct NativePurchaseMarketplace<Layout: View>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RollappStyle.border))
                 } else {
+                    let bestID = preview == nil ? rows.first(where: { $0.source != true })?.id : nil
                     ForEach(rows) { offer in
-                        offerRow(offer, best: preview == nil && offer.source != true && rows.first?.id == offer.id)
+                        offerRow(offer, best: bestID == offer.id)
                     }
                 }
             }
@@ -160,14 +161,16 @@ struct NativePurchaseMarketplace<Layout: View>: View {
 
     private var visibleOffers: [NativePurchaseMarketplaceOffer] {
         let snapshot = loaded.flatMap { $0.query.trimmed == wish.title.trimmed ? $0 : nil }
-        var offers = preview ?? snapshot?.offers ?? []
-        if let source = sourceOffer {
-            if let match = offers.firstIndex(where: { $0.url == source.url }) { offers[match].source = true }
-            else { offers.append(source) }
+        let offers = preview ?? snapshot?.offers ?? []
+        var original = sourceOffer
+        if let url = original?.url, let match = offers.first(where: { $0.url == url }) {
+            original = match
+            original?.source = true
         }
-        let valid = offers.filter { RollappURL.link($0.url, allowHTTP: true) != nil }
+        let valid = offers.filter {
+            $0.source != true && $0.url != original?.url && RollappURL.link($0.url, allowHTTP: true) != nil
+        }
             .sorted { left, right in
-                if (left.source == true) != (right.source == true) { return left.source != true }
                 if (left.available == true) != (right.available == true) { return left.available == true }
                 if (left.score ?? 0) != (right.score ?? 0) { return (left.score ?? 0) > (right.score ?? 0) }
                 guard let price = left.price else { return false }
@@ -175,12 +178,13 @@ struct NativePurchaseMarketplace<Layout: View>: View {
             }
         var services = Set<String>()
         var addresses = Set<String>()
-        return valid.filter {
+        let alternatives = valid.filter {
             guard !services.contains($0.service), !addresses.contains($0.url) else { return false }
             services.insert($0.service)
             addresses.insert($0.url)
             return true
         }
+        return (original.map { [$0] } ?? []) + alternatives
     }
 
     private var sourceOffer: NativePurchaseMarketplaceOffer? {

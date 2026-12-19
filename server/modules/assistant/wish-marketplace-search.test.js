@@ -83,3 +83,19 @@ test("a local query changes only catalog search terms and never calls the cloud 
   assert.deepEqual(requests, [searchQuery]);
   assert.deepEqual(result.offers.map(offer => offer.url), ["https://www.wildberries.ru/catalog/4/detail.aspx"]);
 });
+
+test("preview and saved offers retain the original even if direct lookup fails", async () => {
+  const url = "https://ozon.ru/t/original?size=8#black";
+  const previews = [];
+  const { result } = await findWishMarketplaceOffers({ ...wish, url }, {
+    credential, signal: new AbortController().signal,
+    searchCatalogs: async () => { throw Error("Unavailable"); },
+    aiSearch: async () => ({ offers: [offer] }),
+    onPreview: rows => previews.push(rows),
+  });
+  assert.equal(previews.length, 1);
+  for (const rows of [previews[0], result.offers]) {
+    assert.deepEqual(rows.map(row => row.url), [url, offer.url]);
+    assert.equal(rows[0].source, true);
+  }
+});

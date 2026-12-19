@@ -90,6 +90,7 @@ function Detail() {
   const drawer = params.has("drawer");
   const item = { id: "fixture", title: params.has("marketplaceSearch") ? marketplaceTitle : wishTitle, space: kind === "product" ? "products" : kind === "media" ? "media" : "places", status: params.get("fulfilled") ? "fulfilled" : "active", description: Array(40).fill("Описание карточки с обычной прокруткой документа.").join(" "), listIds: [], owners: [], price: 100, currency: "RUB", reservationCount: params.has("reserved") ? 1 : 0, reservedByMe: params.has("mine"), addedByMe: params.has("added") };
   if (params.has("marketplaceSearch") || params.has("marketplaceOff")) item.url = "https://ozon.ru/product/123/";
+  if (params.has("qwenCase") || params.has("marketplaceDirect")) item.url = "https://market.yandex.ru/cc/original?size=8#black";
   if (kind === "shared") item.sharedBy = sharedBy;
   const user = params.has("marketplaceOff") ? { ...viewer, commercePreferences: { marketplace: false } } : viewer;
   return <SessionContext.Provider value={{ user }}><ToastContext.Provider value={() => {}}>

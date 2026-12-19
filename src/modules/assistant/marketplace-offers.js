@@ -1,3 +1,4 @@
+import { rankMarketplaceOffers } from "../../../shared/modules/assistant/marketplace-offers.js";
 import { marketplaceProductScore } from "../../../shared/modules/catalog-marketplace/product-match.js";
 import { isVehicleMarketplaceId, vehicleOfferMatchesWish } from "../../../shared/modules/catalog-marketplace/vehicle-match.js";
 
@@ -86,9 +87,6 @@ export function marketplaceSearchQuery(title) {
 }
 
 export function marketplaceOffersForWish(wish) {
-  const query = marketplaceSearchQuery(wish?.title);
-  if (!query) return [];
-
   const sourceMarketplace = marketplaceForUrl(wish?.url);
   const sourceHost = normalizedHost(wish?.url);
   const offers = [];
@@ -99,7 +97,7 @@ export function marketplaceOffersForWish(wish) {
       marketplaceId: sourceMarketplace?.id || "source",
       marketplace: sourceMarketplace?.label || sourceHost,
       mark: sourceMarketplace?.mark || sourceHost.slice(0, 1).toUpperCase(),
-      title: wish.title,
+      title: wish.title || sourceHost,
       url: wish.url,
       price: wish.price ?? null,
       currency: wish.currency || "RUB",
@@ -121,54 +119,6 @@ export function marketplaceOfferMatchesWish(wish, offer) {
 }
 
 export function mergeMarketplaceOffers(snapshotOffers, savedOffers) {
-  const merged = (Array.isArray(snapshotOffers) ? snapshotOffers : []).map((offer) => ({ ...offer }));
-  const indexes = new Map(merged.map((offer, index) => [offer?.url, index]).filter(([url]) => url));
-
-  for (const saved of Array.isArray(savedOffers) ? savedOffers : []) {
-    if (!saved?.url) continue;
-    const source = { ...saved, source: true };
-    const existingIndex = indexes.get(source.url);
-    if (existingIndex == null) {
-      indexes.set(source.url, merged.length);
-      merged.push(source);
-      continue;
-    }
-    merged[existingIndex] = {
-      ...source,
-      ...merged[existingIndex],
-      source: true,
-      sourceUpdated: !merged[existingIndex]?.source || merged[existingIndex]?.sourceUpdated,
-    };
-  }
-
-  const serviceKey = (offer) => {
-    if (offer?.marketplaceId) return offer.marketplaceId;
-    try {
-      return new URL(offer.url).hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-      return String(offer?.marketplace || "source").toLowerCase();
-    }
-  };
-  const compare = (left, right) => (
-    Number(Boolean(left.source)) - Number(Boolean(right.source))
-    || Number(right.available) - Number(left.available)
-    || Number(right.score || 0) - Number(left.score || 0)
-    || (left.price ?? Number.POSITIVE_INFINITY) - (right.price ?? Number.POSITIVE_INFINITY)
-  );
-  const selected = [];
-  const serviceIndexes = new Map();
-  for (const offer of merged) {
-    const key = serviceKey(offer);
-    const currentIndex = serviceIndexes.get(key);
-    if (currentIndex == null) {
-      serviceIndexes.set(key, selected.length);
-      selected.push(offer);
-      continue;
-    }
-    const current = selected[currentIndex];
-    if (compare(offer, current) < 0) {
-      selected[currentIndex] = offer;
-    }
-  }
-  return selected.sort(compare);
+  const source = Array.isArray(savedOffers) ? savedOffers.find(offer => offer?.url) : null;
+  return rankMarketplaceOffers(Array.isArray(snapshotOffers) ? snapshotOffers : [], source);
 }

@@ -17,9 +17,12 @@ export async function findWishMarketplaceOffers(wish, {
   aiTimeoutMs = AI_SEARCH_TIMEOUT_MS,
 }) {
   const search = { marketplaceIds, signal, searchQuery };
+  const source = sourceOfferForWish(wish);
   let sentPreview = false;
-  function showOffers(offers) {
-    if (sentPreview || signal.aborted || !offers.some((offer) => !offer.source)) return;
+  function showOffers(candidates) {
+    if (sentPreview || signal.aborted) return;
+    const offers = mergeDirectOffers([source], candidates);
+    if (!offers.some((offer) => !offer.source)) return;
     sentPreview = true;
     onPreview(offers);
   }
@@ -33,7 +36,7 @@ export async function findWishMarketplaceOffers(wish, {
       const result = await searchWithAi(wish, credential, { ...search, signal: aiSignal });
       aiSignal.throwIfAborted();
       const offers = filterDirectOffersForWish(wish, result.offers);
-      showOffers(mergeDirectOffers(offers, [sourceOfferForWish(wish)]));
+      showOffers(offers);
       return { ...result, offers };
     } catch (error) {
       signal.throwIfAborted();
@@ -66,7 +69,7 @@ export async function findWishMarketplaceOffers(wish, {
   const aiResult = aiSearch.status === "fulfilled" ? aiSearch.value : EMPTY_AI_RESULT;
   const resolvedOffers = marketplaceSearch.status === "fulfilled" ? marketplaceSearch.value : [];
   return {
-    result: { ...aiResult, offers: mergeDirectOffers(resolvedOffers, aiResult.offers) },
+    result: { ...aiResult, offers: mergeDirectOffers([source], resolvedOffers, aiResult.offers) },
     aiSearch,
     resolvedOffers,
   };

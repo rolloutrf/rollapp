@@ -211,9 +211,10 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
     .filter((offer) => marketplaceOfferMatchesWish(wish, offer));
   const offers = mergeMarketplaceOffers(aiOffers, savedOffers);
   const picked = !preview && pickedUrl ? offers.findIndex(offer => !offer.source && offer.url === pickedUrl) : -1;
-  if (picked > 0) offers.unshift(...offers.splice(picked, 1));
+  const firstLive = offers.findIndex(offer => !offer.source);
+  if (picked > firstLive) offers.splice(firstLive, 0, ...offers.splice(picked, 1));
   if (!offers.length && !owner) return null;
-  const bestLiveOfferIndex = preview ? -1 : offers.findIndex((offer) => !offer.source);
+  const bestLiveOfferIndex = preview ? -1 : firstLive;
   const retrySeconds = retryAt ? Math.max(0, Math.ceil((retryAt - clock) / 1_000)) : 0;
   const visibleError = errorCode === "marketplace_offers_rate_limited" && retrySeconds > 0
     ? `Для этого товара поиск запускался слишком часто. Повторить можно через ${retryAfterLabel(retrySeconds)}.`
@@ -236,7 +237,7 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
       {offers.length > 0 ? <div className="grid min-w-0 grid-cols-1 gap-2" role="list">
         {offers.map((offer, index) => (
           <a
-            key={offer.id || `${offer.marketplaceId}:${offer.url}`}
+            key={offer.url}
             href={offer.url}
             target="_blank"
             rel="noopener noreferrer"

@@ -302,6 +302,8 @@ try {
         for (const dark of [false, true]) {
           await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
           await checkOwnerRow(page, "Обновить из магазинов");
+          assert.deepEqual(await section.getByRole("listitem").evaluateAll(rows => rows.map(row => row.href)),
+            ["https://market.yandex.ru/cc/original?size=8#black", "https://market.yandex.ru/card/ulanzi-l024/123"]);
           if (width === 1440) await page.screenshot({ path: `/tmp/rollapp-wish-store-refresh-${dark ? "dark" : "light"}.png` });
         }
         console.log(`PASS ${width}x${height}: direct store refresh in both themes`);
@@ -336,7 +338,11 @@ async function checkQwenCase(page, width, height) {
   assert.equal(await page.evaluate(() => window.catalogRetry), "чехол для iPhone 15 Pro Max");
   assert.equal(await section.getByRole("alert").count(), 0);
   assert.equal(await section.getByRole("listitem").count(), 2);
-  assert.equal(await section.getByRole("listitem").first().getAttribute("href"), "https://market.yandex.ru/card/case/123");
+  const original = section.getByRole("listitem").first();
+  assert.equal(await original.getAttribute("href"), "https://market.yandex.ru/cc/original?size=8#black");
+  const alternative = section.getByRole("listitem").nth(1);
+  assert.equal(await alternative.getAttribute("href"), "https://market.yandex.ru/card/case/123");
+  assert(await alternative.getByText("Лучшее", { exact: true }).isVisible());
   for (const dark of [false, true]) {
     await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
     await checkOwnerRow(page, "Обновить");
@@ -346,6 +352,7 @@ async function checkQwenCase(page, width, height) {
   await page.getByRole("button", { name: "Обновить", exact: true }).click();
   await section.getByText(/Новых предложений по запросу «чехол для iPhone 15 Pro Max» не найдено/).waitFor();
   assert.equal(await section.getByRole("listitem").count(), 2);
+  assert.equal(await original.getAttribute("href"), "https://market.yandex.ru/cc/original?size=8#black");
   assert.equal(await section.getByRole("alert").count(), 0);
   await checkOwnerRow(page, "Обновить");
   console.log(`PASS ${width}x${height}: Qwen cancellation and catalog retry after OpenRouter failure`);

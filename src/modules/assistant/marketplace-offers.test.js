@@ -77,7 +77,7 @@ test("marks a matching snapshot URL as the original without duplicating it", () 
   assert.equal(merged[0].source, true);
 });
 
-test("keeps only one best link per service and prefers live results over the original fallback", () => {
+test("pins the original before the best alternative per service, including the same store", () => {
   const merged = mergeMarketplaceOffers([
     { id: "wb-low", marketplaceId: "wildberries", url: "https://www.wildberries.ru/catalog/1/detail.aspx", available: true, score: 80, price: 1_000 },
     { id: "wb-best", marketplaceId: "wildberries", url: "https://www.wildberries.ru/catalog/2/detail.aspx", available: true, score: 95, price: 1_200 },
@@ -89,8 +89,8 @@ test("keeps only one best link per service and prefers live results over the ori
     url: "https://market.yandex.ru/cc/original",
     price: 16_000,
   }]);
-  assert.deepEqual(merged.map((offer) => offer.id), ["yandex-live", "wb-best"]);
-  assert.equal(merged[0].source, undefined);
+  assert.deepEqual(merged.map((offer) => offer.id), ["source", "yandex-live", "wb-best"]);
+  assert.equal(merged[0].source, true);
 });
 
 test("keeps live snapshot fields when the saved source has the same URL", () => {
@@ -181,4 +181,20 @@ test("renders shorter names for the same model from imported product titles", ()
   assert.equal(marketplaceOfferMatchesWish(wish, { ...card, title: "Осветитель Ulanzi L023 40W RGB" }), false);
   assert.equal(marketplaceOfferMatchesWish(wish, { ...card, title: "Адаптер Ulanzi L024 40W RGB" }), false);
   assert.equal(marketplaceOfferMatchesWish({ ...wish, title: wish.title + " красный" }, card), false);
+});
+
+test("keeps the exact merchant URL through old snapshots and repeated refreshes", () => {
+  const url = "https://www.ozon.ru/product/123/?size=8&utm_source=shared#black";
+  const saved = marketplaceOffersForWish({ title: "Clinch Fight", url, price: 3790 });
+  const same = { marketplaceId: "ozon", url: "https://ozon.ru/product/123?size=8", price: 3690 };
+  const other = { ...same, url: "https://ozon.ru/product/456" };
+  for (const snapshot of [[], [other], [same, other], [other, same, ...saved]]) {
+    const rows = mergeMarketplaceOffers(snapshot, saved);
+    assert.equal(rows[0].url, url);
+    assert.equal(rows[0].source, true);
+    assert.equal(rows[0].price, snapshot.includes(same) ? 3690 : 3790);
+    assert.deepEqual(rows.slice(1), snapshot.length ? [other] : []);
+    assert.deepEqual(mergeMarketplaceOffers(rows, saved), rows);
+  }
+  assert.deepEqual(mergeMarketplaceOffers(saved, []), []);
 });

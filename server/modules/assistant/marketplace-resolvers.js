@@ -1,5 +1,6 @@
 import { marketplaceProductScore } from "../../../shared/modules/catalog-marketplace/product-match.js";
-import { canonicalCatalogUrl } from "../catalog-marketplace/wish-catalog.js";
+import { rankMarketplaceOffers } from "../../../shared/modules/assistant/marketplace-offers.js";
+import { merchantProductUrl } from "../../../shared/modules/catalog-marketplace/product-links.js";
 import { vehicleOfferMatchesWish } from "../../../shared/modules/catalog-marketplace/vehicle-match.js";
 import { resolveImageUrl } from "../media-import/metadata.js";
 
@@ -28,9 +29,8 @@ export { productScore } from "../../../shared/modules/catalog-marketplace/produc
 
 function safeSourceUrl(value) {
   try {
-    const url = new URL(String(value || ""));
+    const url = new URL(merchantProductUrl(value));
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
-    url.hash = "";
     return url;
   } catch {
     return null;
@@ -272,45 +272,8 @@ export function filterDirectOffersForWish(wish, offers) {
 }
 
 export function mergeDirectOffers(...collections) {
-  const offersByUrl = new Map();
-  for (const offer of collections.flat()) {
-    if (!offer?.url) continue;
-    const key = canonicalCatalogUrl(offer.url) || offer.url;
-    const current = offersByUrl.get(key);
-    if (!current) {
-      offersByUrl.set(key, offer);
-      continue;
-    }
-    if (current.source && !offer.source) {
-      offersByUrl.set(key, { ...current, ...offer, source: true, sourceUpdated: true });
-    } else if (!current.source && offer.source) {
-      offersByUrl.set(key, { ...offer, ...current, source: true, sourceUpdated: true });
-    }
-  }
-  const unique = [...offersByUrl.values()];
-  const compare = (left, right) => (
-    Number(Boolean(left.source)) - Number(Boolean(right.source))
-    || Number(right.available) - Number(left.available)
-    || Number(right.score || 0) - Number(left.score || 0)
-    || (left.price ?? Number.POSITIVE_INFINITY) - (right.price ?? Number.POSITIVE_INFINITY)
-  );
-  const serviceKey = (offer) => {
-    if (offer?.marketplaceId) return offer.marketplaceId;
-    try {
-      return new URL(offer.url).hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-      return String(offer?.marketplace || "source").toLowerCase();
-    }
-  };
-  const bestByService = new Map();
-  for (const offer of unique) {
-    const key = serviceKey(offer);
-    const current = bestByService.get(key);
-    if (!current || compare(offer, current) < 0) {
-      bestByService.set(key, offer);
-    }
-  }
-  return [...bestByService.values()].sort(compare).slice(0, 8);
+  const offers = collections.flat();
+  return rankMarketplaceOffers(offers, offers.find(offer => offer?.source)).slice(0, 8);
 }
 
 export function hasLiveMarketplaceOffer(offers) {

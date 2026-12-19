@@ -205,7 +205,7 @@ test("always keeps the explicitly saved source service", () => {
     currency: "RUB",
   }, "2026-09-01T18:00:00.000Z");
   assert.equal(offer.marketplace, "Т-Банк");
-  assert.equal(offer.url, "https://www.tbank.ru/cf/7yb8jqPoUqI");
+  assert.equal(offer.url, "https://www.tbank.ru/cf/7yb8jqPoUqI#details");
   assert.equal(offer.source, true);
 });
 
@@ -228,7 +228,7 @@ test("deduplicates and ranks direct offers", () => {
   const worseLive = { ...live, id: "worse", url: "https://www.wildberries.ru/catalog/2/detail.aspx", score: 80, price: 13_000 };
   assert.deepEqual(
     mergeDirectOffers([saved, yandexLive], [live, worseLive, live]).map((offer) => offer.id),
-    ["yandex-live", "live"],
+    ["saved", "yandex-live", "live"],
   );
 });
 
@@ -259,7 +259,9 @@ test("keeps an alternate card when the highest-ranked catalog result is the save
   const light = { ...headphones, name: "Осветитель Ulanzi L024 40W RGB" };
   const catalog = normalizeWildberriesOffers({ products: [{ ...light, id: 10 }, { ...light, id: 11 }] }, wish);
   const offers = mergeDirectOffers(catalog, [sourceOfferForWish(wish)]);
-  assert.equal(offers.length, 1);
-  assert.equal(offers[0].source, undefined);
-  assert.match(offers[0].url, /\/11\//);
+  assert.equal(offers.length, 2);
+  assert.equal(offers[0].source, true);
+  assert.equal(offers[0].sourceUpdated, true);
+  assert.equal(offers[0].url, wish.url);
+  assert.match(offers[1].url, /\/11\//);
 });
