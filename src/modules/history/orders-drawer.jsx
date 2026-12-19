@@ -43,7 +43,7 @@ function OrderCard({ order, product, busy, onRefund, onOpenReceipt }) {
   const gift = Boolean(order.delivery?.giftCardId);
   return <article className="orders-card @container/order" data-order-status={order.status}>
     <div className="orders-card__media">
-      {product ? <img src={product.image} alt="" /> : <PackageOpen aria-hidden="true" />}
+      {product ? <img src={product.image} alt="" loading="lazy" decoding="async" /> : <PackageOpen aria-hidden="true" />}
       <span className="orders-card__number" title={order.id}>№ {orderNumber(order.id)}</span>
     </div>
     <div className="orders-card__content">

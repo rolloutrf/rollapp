@@ -415,6 +415,10 @@ Startup выполняет `verifyYandexDiskSyncSchema` в режиме READ ONL
 | `npm run test:health:production` | Реальные CRUD-маршруты сна/питания на настроенном production PostgreSQL: reload, изоляция владельца/трекера. Только отдельная BEGIN → ROLLBACK транзакция, без инициализации схемы; отсутствие временных записей проверяется после отката. |
 | `npm run test:planning:production` | Проверки API и изоляции владельцев на настроенном production PostgreSQL, с откатом; приём событий устройства: отдельные календари/владельцы, idempotency, привязка к одному устройству/отзыв, защита обычных задач/списков и невозможность browser login по device credential |
 
+В `node scripts/calendar-gestures-smoke.mjs` проверяются равные отступы
+у всех 24 подписей времени в режимах дня и недели. Координаты жестов
+рассчитываются по ширине колонки времени после загрузки шрифта.
+
 Подключение календаря устройства также входит в `test:calendar`: `calendar-sync-smoke.mjs` проверяет 16 комбинаций ширины/высоты, DPR 3 для 390px, две круглые кнопки, ошибки/retry, single-flight, копирование device-кода, статус реального snapshot, read-only события без drag/resize/editor, подтверждённый отзыв и возврат к календарю. Native pure tests/build: `zsh native/apple-calendar/test-macos.sh` и `build-macos.sh`; они не заменяют системное разрешение EventKit, Keychain/сеть на устройстве, iOS signing/install. Контракт: `docs/calendar-sync.md`.
 
 Расширенные UI-сценарии запускают временные Vite-серверы на loopback и настоящий Chrome с production CSS. Они передают несохранённые props компонентам и блокируют сетевые `/api/` запросы. Проверки реакции на ответы, включая получение номера, могут возвращать ответы через перехват запроса внутри браузерного fixture. Нужен установленный Chrome/Chromium, `CHROME_PATH` задаёт executable. `node scripts/check-comprehensive.mjs --list` выводит этапы без запуска.

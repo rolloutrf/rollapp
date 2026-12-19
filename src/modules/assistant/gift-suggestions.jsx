@@ -34,7 +34,7 @@ export function GiftSuggestionsPanel({ items = [], onOpenWish }) {
         <ShadcnButton data-content-control="" type="button" variant="ghost" className="h-auto min-w-0 justify-start gap-3 rounded-xl px-0 py-0 text-left hover:bg-transparent"
           aria-description="Открыть желание" onClick={() => onOpenWish(item.wishId)}>
           <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted text-muted-foreground">
-            {item.imageUrl ? <img className="size-full object-cover" src={item.imageUrl} alt="" loading="lazy" /> : <Gift className="size-5" aria-hidden="true" />}
+            {item.imageUrl ? <img className="size-full object-cover" src={item.imageUrl} alt="" loading="lazy" decoding="async" /> : <Gift className="size-5" aria-hidden="true" />}
           </span>
           <span className="min-w-0">
             <strong className="block truncate font-semibold">{item.title}</strong>
