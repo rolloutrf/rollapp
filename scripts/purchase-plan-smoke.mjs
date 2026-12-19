@@ -31,25 +31,24 @@ try {
     const form = page.getByRole("heading", { name: "Запланировать покупку", exact: true });
     const budget = page.getByRole("textbox", { name: "Бюджет, ₽" });
     const save = page.getByRole("button", { name: "Сохранить", exact: true });
+    const actionRole = width < 768 ? "button" : "menuitem";
+    const actions = width < 768 ? page.getByRole("dialog", { name: /^Действия с желанием/ }) : page.getByRole("menu");
     const checkCardMenu = async () => {
-      const menu = page.locator(".wish-card-actions-menu");
+      const menu = page.locator(width < 768 ? '[data-slot="drawer-popup"][data-swipe-direction="down"]' : ".wish-card-actions-menu");
       await menu.waitFor();
+      await menu.evaluate(node => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
       const box = await menu.boundingBox();
       if (width >= 768) return assert.equal(box.width, 280);
-      const inset = width <= 640 ? 16 : 24;
-      assert.equal(box.x, inset);
-      assert.equal(box.width, width - inset * 2);
-      assert(box.y >= 0 && box.y + box.height <= height);
-      assert.deepEqual(await menu.evaluate(node => {
-        const style = getComputedStyle(node);
-        const items = [...node.querySelectorAll('[role="menuitem"]')];
-        return [style.padding, style.borderRadius, style.rowGap, [...new Set(items.map(item => item.offsetHeight))], node.scrollWidth <= node.clientWidth];
-      }), ["8px", "18px", "4px", [48], true]);
+      assert.equal(box.x, 0);
+      assert.equal(box.width, width);
+      assert(box.y >= 0 && Math.abs(box.y + box.height - height) <= 1, JSON.stringify(box));
+      assert(await menu.evaluate(node => node.scrollWidth <= node.clientWidth &&
+        [...node.querySelectorAll('[data-wish-actions] [data-slot="button"]')].every(item => item.offsetHeight >= 48 && item.scrollWidth <= item.clientWidth)));
     };
     const open = async () => {
       await page.getByRole("button", { name: "Опции желания «Очки для плавания»" }).click();
-      await page.getByRole("menuitem", { name: "Запланировать покупку", exact: true }).click();
+      await actions.getByRole(actionRole, { name: "Запланировать покупку", exact: true }).click();
       await budget.waitFor();
     };
     const choose = async (date) => {
@@ -61,24 +60,23 @@ try {
     };
     await page.getByRole("button", { name: "Опции желания «Желание друга»" }).click();
     await checkCardMenu();
-    assert.equal(await page.getByRole("menuitem", { name: "Запланировать покупку" }).count(), 0);
+    assert.equal(await actions.getByRole(actionRole, { name: "Запланировать покупку" }).count(), 0);
     await page.keyboard.press("Escape");
-    await page.getByRole("menu").waitFor({ state: "hidden" });
+    await actions.waitFor({ state: "hidden" });
 
     await page.getByRole("button", { name: "Опции желания «Очки для плавания»" }).click();
     await checkCardMenu();
     if (width < 768) {
       for (const name of ["Добавить в список", "Добавить в группу"]) {
-        await page.getByRole("menuitem", { name, exact: true }).click();
-        const submenu = page.locator('[data-slot="dropdown-menu-sub-content"]');
-        await submenu.waitFor();
-        await page.keyboard.press("Escape");
+        await actions.getByRole(actionRole, { name, exact: true }).click();
+        const submenu = actions.getByRole(actionRole, { name: "Назад", exact: true });
+        await submenu.click();
         await submenu.waitFor({ state: "hidden" });
       }
-      await page.getByRole("menuitem", { name: "Удалить", exact: true }).click({ trial: true });
+      await actions.getByRole(actionRole, { name: "Удалить", exact: true }).click({ trial: true });
     }
     await page.keyboard.press("Escape");
-    await page.getByRole("menu").waitFor({ state: "hidden" });
+    await actions.waitFor({ state: "hidden" });
 
     if (width < 768) {
       await page.goto(`${origin}/__purchase-plan?scrolled`);
@@ -87,7 +85,6 @@ try {
       assert(await page.evaluate(() => scrollY > 0));
       await trigger.click();
       await checkCardMenu();
-      assert.equal(await page.locator(".wish-card-actions-menu").getAttribute("data-side"), "top");
       await page.keyboard.press("Escape");
       await page.goto(`${origin}/__purchase-plan`);
     }
@@ -428,7 +425,7 @@ try {
     if (width === 390 && height === 844 || width === 1440) {
       await openWishes();
       await page.getByRole("button", { name: "Опции желания «Шапочка»" }).click();
-      await page.getByRole("menuitem", { name: "Запланировать покупку", exact: true }).click();
+      await actions.getByRole(actionRole, { name: "Запланировать покупку", exact: true }).click();
       await budget.fill("900");
       const priceSwitch = page.getByRole("switch", { name: "Отслеживать цену с доставкой" });
       await priceSwitch.click();

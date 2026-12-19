@@ -136,10 +136,12 @@ try {
         await waitButton.waitFor();
         assert.deepEqual(await page.evaluate(() => window.waitCalls), [true, true, false]);
       }
-      if ((width === 1024 || (width === 390 && height === 844))) {
+      if (!sphere) {
         const placeOpener = placeCards.first().getByRole("button", { name: "Открыть карточку места ХОНГ" });
+        await placeOpener.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+        const sourceY = await page.evaluate(() => scrollY);
         await placeOpener.click();
-        const drawer = page.locator("[data-slot=drawer-popup].place-listing-details");
+        const drawer = page.locator(".place-listing-details");
         await drawer.getByText("Лапшичная в контейнере «Третьего кластера».").waitFor();
         await drawer.getByText("Рейтинг 4,9 · 321 отзывов").waitFor();
         const gallery = drawer.getByRole("region", { name: "Галерея ХОНГ" });
@@ -157,17 +159,39 @@ try {
         assert.equal(await drawer.getByText("ежедневно, 12:00–23:00").count(), 1);
         assert.equal(await drawer.getByRole("link", { name: "+7 (812) 000-00-00" }).getAttribute("href"), "tel:+78120000000");
         assert.equal(await drawer.getByRole("link", { name: "Яндекс Карты: ХОНГ" }).getAttribute("href"), "https://yandex.ru/maps/org/hong/1/");
-        assert.equal(await drawer.getAttribute("data-swipe-direction"), width < 768 ? "down" : "right");
+        if (width < 768) {
+          assert.equal(await page.locator('[data-slot="drawer-popup"]').count(), 0);
+          assert.equal(await drawer.getAttribute("data-mobile-page"), "true");
+          assert.equal(await drawer.getByRole("heading", { name: "ХОНГ" }).count(), 1);
+          const back = await drawer.getByRole("button", { name: "Назад: Каталог" }).boundingBox();
+          const wait = await drawer.getByRole("button", { name: /Роллапп · ХОНГ/ }).boundingBox();
+          assert.equal(back.height, 48);
+          assert.equal(wait.height, 48);
+          assert.equal(wait.y, back.y);
+          assert.equal(wait.x - back.x - back.width, 8);
+          assert(wait.x + wait.width <= width - 16);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        } else assert.equal(await drawer.getAttribute("data-swipe-direction"), "right");
         const mountedPlacesGrid = page.locator('ul[aria-label="Места рядом"]');
         assert.equal(await mountedPlacesGrid.count(), 1);
         assert(await mountedPlacesGrid.evaluate(node => node.isConnected));
         assert.equal(new URLSearchParams(await page.locator("[data-search]").textContent()).get("place"), "hong");
-        await page.screenshot({ path: join(output, `${width}x${height}-place-drawer.png`), animations: "disabled" });
-        await drawer.getByRole("button", { name: "Закрыть" }).click();
+        await page.screenshot({ path: join(output, `${width}x${height}-place-details.png`), scale: "css", animations: "disabled" });
+        await drawer.getByRole("button", { name: width < 768 ? "Назад: Каталог" : "Закрыть" }).click();
         await drawer.waitFor({ state: "detached" });
         assert.equal(new URLSearchParams(await page.locator("[data-search]").textContent()).has("place"), false);
         await placesGrid.waitFor();
         assert(await placeOpener.evaluate(node => document.activeElement === node));
+        if (width < 768) {
+          assert.equal(await page.evaluate(() => scrollY), sourceY);
+          await placeCards.last().getByRole("button", { name: "Открыть карточку места Место без кнопки" }).click();
+          await drawer.getByRole("heading", { name: "Место без кнопки" }).waitFor();
+          assert.equal(await drawer.locator("[data-content-page-actions]").count(), 0);
+          await page.goBack();
+          await drawer.waitFor({ state: "detached" });
+          await placesGrid.waitFor();
+          assert(!new URL(page.url()).searchParams.has("place"));
+        }
         if (width === 1024) {
           await placeCards.nth(1).getByRole("button", { name: "Открыть карточку места AF Brew" }).click();
           await drawer.getByText("Пивоварня и тапрум в Санкт-Петербурге. Адрес: Курляндская ул., 48.").waitFor();
@@ -188,7 +212,7 @@ try {
     await profile.click({ modifiers: ["Control"] });
     await page.waitForFunction(() => document.activeElement?.textContent === "Открыть доступ");
     assert.deepEqual(await page.evaluate(() => window.followCalls), []);
-    assert.equal(await page.locator("[data-location]").textContent(), "/");
+    assert.equal(await page.locator("[data-location]").textContent(), "/__business-catalog");
     await allow.press("Enter");
     await page.waitForFunction(() => Boolean(window.completeBusinessFollow));
     assert.equal(await allow.getAttribute("aria-busy"), "true");
@@ -207,7 +231,7 @@ try {
     await completeFollow();
     await allow.waitFor();
     assert.deepEqual(await page.evaluate(() => window.followCalls), [true, true, false]);
-    assert.equal(await page.locator("[data-location]").textContent(), "/");
+    assert.equal(await page.locator("[data-location]").textContent(), "/__business-catalog");
     await page.keyboard.press("Tab");
     await profile.focus();
     assert.equal(await profile.evaluate(node => getComputedStyle(node, "::after").outlineStyle), "solid");
@@ -224,6 +248,21 @@ try {
   }
   const page = await browser.newPage();
   await page.route("**/api/**", route => route.abort());
+  await page.setViewportSize({ width: 390, height: 400 });
+  await page.goto(`${origin}?wishlist&place=hong`);
+  const detail = page.locator(".place-listing-details[data-mobile-page]");
+  await detail.getByRole("heading", { name: "ХОНГ" }).waitFor();
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  const map = await detail.getByRole("link", { name: "Яндекс Карты: ХОНГ" }).boundingBox();
+  const backToCatalog = detail.getByRole("button", { name: "Назад: Каталог" });
+  assert(map.y + map.height <= (await backToCatalog.boundingBox()).y);
+  await backToCatalog.click();
+  await detail.waitFor({ state: "detached" });
+  assert.deepEqual([...new URL(page.url()).searchParams], [["wishlist", ""]]);
+  await page.goto(`${origin}?wishlist&place=missing`);
+  await detail.getByText("Место не найдено").waitFor();
+  await backToCatalog.click();
+  await detail.waitFor({ state: "detached" });
   await page.goto(`${origin}?loading`);
   await page.getByRole("status").getByText(/Загружаем/).waitFor();
   await page.goto(`${origin}?empty`);

@@ -44,7 +44,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/modules/card/wish-action-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isGeneralList, listDisplayTitle } from "../categories/list-navigation.js";
 import { publicWishPath } from "../../../shared/modules/profile/profile-links.js";
@@ -143,7 +143,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const renderListPickerBody = () => <>
     <div className="card-menu__lists-head">
       <strong>Списки</strong>
-      {onCreateList && <DropdownMenuItem className="card-menu__create-list" disabled={busy} onClick={onCreateList}><ListPlus /> Новый список</DropdownMenuItem>}
+      {onCreateList && <DropdownMenuItem className="card-menu__create-list" disabled={busy} aria-haspopup="dialog" onClick={onCreateList}><ListPlus /> Новый список</DropdownMenuItem>}
     </div>
     <div className="card-menu__list-scroll">
       {visibleLists.length ? visibleLists.map((list) => {
@@ -188,6 +188,16 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const reservationText = mobilePage ? (sold ? "Продано" : wish.status === "fulfilled" ? "Исполнено" : wish.reservedByMe ? "Ваша бронь" : reservationUnavailable ? "Занято" : "Забронировать") : reservationLabel;
   const fulfillmentLabel = sold ? "Продано" : wish.status === "fulfilled" ? "Вернуть в активные" : "Отметить исполненным";
   const fulfillmentText = sold ? "Продано" : !screen || mobilePage ? (wish.status === "fulfilled" ? "В активные" : "Исполнить") : fulfillmentLabel;
+  const mapLink = isYandexMapsUrl(wish.url);
+  const showExternalLink = externalWishUrl && (sharedBy || !marketplaceEnabled || !["products", "food"].includes(resolvedSpace));
+  const buyPrimary = showExternalLink && owner && !sharedBy && !completed && !showOffers && !telegramChannel && !mapLink;
+  const externalAction = showExternalLink && (
+    <a href={externalWishUrl} target="_blank" rel="noreferrer" className={buttonVariants({
+      className: buyPrimary ? "wish-buy-action h-12 min-w-0 flex-1" : "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)",
+    })}>
+      {telegramChannel ? "Перейти в канал" : mapLink ? "Открыть в Яндекс Картах" : "Где купить"}
+    </a>
+  );
   const ActionBar = screen ? ContentPageActions : DrawerFooter;
   const renderActions = (primaryAction) => (
           <ActionBar
@@ -202,7 +212,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             {!owner && !mobilePage && wish.status === "active" && <ShadcnButton data-control-icon className={`size-12 shrink-0 ${wish.likedByMe ? "" : "text-destructive"}`} variant={wish.likedByMe ? "default" : "outline"} size="icon" disabled={busy || wish.likedByMe} aria-label={wish.likedByMe ? "Желание уже в вашем общем списке" : "Лайкнуть и добавить в общий список"} title={wish.likedByMe ? "Уже в вашем списке" : "Добавить к себе"} onClick={save}><Heart fill={wish.likedByMe ? "currentColor" : "none"} /></ShadcnButton>}
             {owner && <ShadcnButton className="h-12 min-w-0 flex-1" variant={screen && !mobilePage ? "outline" : "default"} disabled={busy || sold} aria-label={mobilePage && !completed ? "Исполнить желание: отметить исполненным" : fulfillmentLabel} aria-busy={busy || undefined} onClick={fulfilled}>{fulfillmentText}</ShadcnButton>}
             </>}
-            <DropdownMenu open={menuOpen} onOpenChange={(open) => {
+            <DropdownMenu mobileSheet open={menuOpen} onOpenChange={(open) => {
               setMenuOpen(open);
               if (open) setListsOpen(false);
             }}>
@@ -231,7 +241,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                     {onEdit && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onEdit}><Pencil /> Редактировать</DropdownMenuItem>}
                   </> : owner && <>
                     {canPlanPurchase && <PurchasePlanMenuItem disabled={busy} onSelect={() => setPlannedWishId(wish.id)} />}
-                    <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={fulfilled}><Check /> Исполнено</DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={fulfilled}><Check /> {buyPrimary ? "Исполнить" : "Исполнено"}</DropdownMenuItem>
                     {onEdit && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onEdit}><Pencil /> Редактировать</DropdownMenuItem>}
                     {secretListMembership
                       ? <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled><LockKeyhole /> Секретное в списке</DropdownMenuItem>
@@ -271,7 +281,8 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
             </>}
           </ActionBar>
   );
-  const renderDetails = (offers, primaryAction) => {
+  const renderDetails = (offers, marketplaceAction) => {
+    const primaryAction = buyPrimary ? externalAction : marketplaceAction;
     const detailsContent = (
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
           <WishDetailPhoto item={wish} alt={`Фото желания «${wish.title}»`}>
@@ -327,7 +338,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
 
           {offers}
 
-          {externalWishUrl && (sharedBy || !marketplaceEnabled || !["products", "food"].includes(resolvedSpace)) && <a href={externalWishUrl} target="_blank" rel="noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>{telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Где купить"}</a>}
+          {!buyPrimary && externalAction}
           {fundraisingUrl && <a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "wish-buy-action mx-auto h-12 w-full max-w-(--layout-compact-width)" })}>Перейти к сбору </a>}
 
           {canOffer && <div className="mx-auto w-full max-w-(--layout-compact-width)">

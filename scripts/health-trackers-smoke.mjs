@@ -312,6 +312,18 @@ async function checkSleepCalendar(page, article, width, height) {
  await previous();
  await article.getByText('Как вы спали?', { exact: true }).waitFor();
  const emptyDay = await currentDate();
+ const emptyAction = article.getByRole('button', { name: `Записать сон: ${emptyDay}`, exact: true });
+ await emptyAction.hover();
+ assert(await emptyAction.evaluate(button => {
+  const frame = button.parentElement.querySelector('[data-empty-state]');
+  const shape = node => {
+   const box = node.getBoundingClientRect();
+   const style = getComputedStyle(node);
+   return [box.x, box.y, box.width, box.height, style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius];
+  };
+  const bounds = shape(frame);
+  return shape(button).every((value, index) => value === bounds[index]);
+ }), 'Sleep hover surface must follow the dashed frame at all four corners');
  assert(emptyDay < yesterday);
  if (mobile) {
   await dateButton.click();

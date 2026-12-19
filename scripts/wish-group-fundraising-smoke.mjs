@@ -208,7 +208,19 @@ try {
       version: 1, id: "DEMO-old", ownerId: "fixture-user", fundraiserId: "old-fund", groupTitle: "Прежняя тестовая карта",
       initialBalance: 0, balance: 0, purchases: [],
     })));
-    const financeOpener = drawer.getByRole("button", { name: "Открыть «Финансы»" });
+    const more = footer.getByRole("button", { name: "Действия со сбором" });
+    const editBox = await footer.getByRole("button", { name: "Изменить цель" }).boundingBox();
+    const moreBox = await more.boundingBox();
+    assert.equal(moreBox.width, 48);
+    assert.equal(moreBox.height, 48);
+    assert.equal(moreBox.y, editBox.y);
+    assert.equal(moreBox.x - editBox.x - editBox.width, 8);
+    assert.equal(await drawer.locator(".wish-group-fundraiser button").count(), 0);
+    await more.click();
+    const actionRole = width < 768 ? "button" : "menuitem";
+    await page.getByRole(actionRole, { name: "Поделиться сбором" }).waitFor();
+    const financeOpener = page.getByRole(actionRole, { name: "Открыть «Финансы»" });
+    if ([390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-menu-${width}.png` });
     await financeOpener.click();
     const finance = page.getByRole("dialog", { name: "Финансы", exact: true });
     const cards = finance.getByRole("region", { name: "Счета сборов" });
@@ -252,7 +264,7 @@ try {
     if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-${width}.png`, fullPage: true });
     await finance.getByRole("button", { name: "Закрыть финансы" }).click();
     await finance.waitFor({ state: "detached" });
-    await financeOpener.and(page.locator(":focus")).waitFor();
+    await more.and(page.locator(":focus")).waitFor();
     await open("owner");
     assert.equal(await issueCard.count(), 0);
     assert.equal(await footer.getByRole("button", { name: "Приостановить", exact: true }).count(), 0);

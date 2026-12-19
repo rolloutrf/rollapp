@@ -169,14 +169,14 @@ async function checkWishSale(width, height) {
     const reference = await snippetAppearance(page.locator('[data-group-wish-id="active"]'));
     assert.equal(reference.card[0], "rgba(0, 0, 0, 0)");
     assert.equal(reference.cover[0], "236 / 286");
-    const sale = page.getByRole("menuitem", { name: "Выставить на продажу" });
+    const sale = width < 768 ? page.locator("[data-wish-actions] a").filter({ hasText: "Выставить на продажу" }) : page.getByRole("menuitem", { name: "Выставить на продажу" });
     const wishOptions = async (name) => {
       const control = page.getByRole("button", { name: `Опции желания «${name}»` });
       await revealInPageScroll(control);
       await control.click();
     };
     await wishOptions("Кофеварка");
-    await page.getByRole("menuitem", { name: "Исполнено", exact: true }).waitFor();
+    await page.getByRole(width < 768 ? "button" : "menuitem", { name: "Исполнено", exact: true }).waitFor();
     assert.equal(await sale.count(), 0);
     await page.keyboard.press("Escape");
     await wishOptions("Кофемолка");
@@ -212,7 +212,7 @@ async function checkWishSale(width, height) {
     await wishActions.waitFor();
     assert.equal(await page.getByRole("dialog", { name: "Редактирование желания «Кофемолка»", exact: true }).count(), 0, "Authored wish opened its editor before details");
     await wishActions.getByRole("button", { name: "Опции желания «Кофемолка»" }).click();
-    await page.getByRole("menuitem", { name: "Редактировать", exact: true }).click();
+    await page.getByRole(width < 768 ? "button" : "menuitem", { name: "Редактировать", exact: true }).click();
     const wishEditor = page.getByRole("dialog", { name: "Редактирование желания «Кофемолка»", exact: true });
     await wishEditor.waitFor();
     await wishEditor.getByRole("button", { name: "Закрыть", exact: true }).click();
@@ -257,8 +257,8 @@ async function checkWishSale(width, height) {
     await page.goBack();
     await page.getByText("Продано", { exact: true }).first().waitFor();
     await page.locator("[data-slot=wish-actions]").getByRole("button", { name: "Опции желания «Кофемолка»" }).click();
-    assert.equal(await page.getByRole("menuitem", { name: "Изменить объявление", exact: true }).count(), 0);
-    await page.getByRole("menuitem", { name: "Загадать ещё раз", exact: true }).waitFor();
+    assert.equal(await page.getByText("Изменить объявление", { exact: true }).count(), 0);
+    await page.getByRole(width < 768 ? "button" : "menuitem", { name: "Загадать ещё раз", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.goto(`${smokeOrigin(server)}/__business-profile?sale-buyer=owner`);
     await page.getByRole("button", { name: "Открыть «Товар участника»" }).click();
@@ -269,8 +269,9 @@ async function checkWishSale(width, height) {
     await page.getByRole("button", { name: "Написать продавцу" }).click();
     await page.getByRole("region", { name: "Переписка с Получатель подарочной карты" }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/app/wishes/listings");
-    assert(!new URL(page.url()).searchParams.has("formScreen"));
-    await page.getByRole("button", { name: "Закрыть сообщения" }).click();
+    assert.equal(new URL(page.url()).searchParams.has("formScreen"), width < 768);
+    if (width < 768) await page.goBack();
+    else await page.getByRole("button", { name: "Закрыть сообщения" }).click();
     await page.getByRole("button", { name: "Открыть «Товар участника»" }).waitFor();
     assert.deepEqual(await page.evaluate(() => giftHarness.calls), [
       { path: "/messenger/conversations", payload: { participantId: "friend" } },

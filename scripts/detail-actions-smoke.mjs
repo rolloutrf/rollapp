@@ -24,7 +24,7 @@ const browser = await chromium.launch({ ...browserLaunchOptions(), executablePat
 const variants = ["kind=product", "kind=product&marketplaceOff", "kind=media", "kind=owner", "kind=owner&fulfilled=1", "kind=guest", "kind=guest&fulfilled=1", "kind=guest&reserved=1", "kind=guest&reserved=1&mine=1", "kind=shared", "kind=catalog", "kind=catalog&added=1", "kind=catalog&pending=1"];
 async function mobileGeometry(page, count) {
   const nav = page.getByRole("navigation", { name: "Навигация страницы" });
-  const row = await nav.locator('button[class~="group/button"]').evaluateAll(elements => elements.map(element => {
+  const row = await nav.locator('[class~="group/button"]').evaluateAll(elements => elements.map(element => {
     const box = element.getBoundingClientRect(), style = getComputedStyle(element);
     return { name: element.ariaLabel || element.textContent.trim(), x: box.x, y: box.y, width: box.width, height: box.height, clipped: element.scrollWidth > element.clientWidth + 1, disabled: element.disabled, font: style.fontSize, background: style.backgroundColor, hit: element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) };
   }));
@@ -82,10 +82,16 @@ async function checkOwnerRow(page, label, { busy = false } = {}) {
 async function checkDeleteMenu(page) {
   const more = page.getByRole("button", { name: /^Опции желания/ });
   await more.press("Enter");
-  const remove = page.getByRole("menuitem", { name: "Удалить", exact: true });
+  const mobile = page.viewportSize().width < 768;
+  const remove = page.getByRole(mobile ? "button" : "menuitem", { name: "Удалить", exact: true });
   await remove.waitFor();
   assert.equal(await remove.getAttribute("data-variant"), "destructive");
-  await page.keyboard.press("End");
+  if (mobile) {
+    const count = await page.getByRole("dialog").getByRole("button").count();
+    for (let i = 0; i < count && !await remove.evaluate(item => item === document.activeElement); i++) {
+      await page.keyboard.press("Tab");
+    }
+  } else await page.keyboard.press("End");
   assert(await remove.evaluate(item => item === document.activeElement), "Delete must be reachable by keyboard");
   await page.keyboard.press("Enter");
   const alert = page.getByRole("alertdialog");
@@ -150,7 +156,8 @@ try {
         if (variant.includes("marketplaceOff")) {
           assert.equal(await page.getByRole("button", { name: /Найти лучшие|Найти в магазинах/ }).count(), 0);
           assert.equal(await page.getByRole("link", { name: "Где купить" }).getAttribute("href"), "https://ozon.ru/product/123/");
-          assert.equal(await page.getByRole("button", { name: "Отметить исполненным" }).count(), 1);
+          assert.equal(await page.locator('[data-slot="wish-actions"]').getByRole("link", { name: "Где купить" }).count(), 1);
+          assert.equal(await page.getByRole("button", { name: /исполненным/i }).count(), 0);
           assert.equal(unexpectedMarketplaceReads, 0);
         }
         if (shared) {
@@ -160,7 +167,7 @@ try {
           assert.equal(await page.getByRole("button", { name: /Забронировать|Опции желания|Исполнить/ }).count(), 0);
           await page.screenshot({ path: `/tmp/rollapp-shared-wish-${width}-${height}.png` });
         } else if (!catalog) {
-          const radii = await page.locator('[data-slot="wish-actions"] button[class~="group/button"]').evaluateAll(buttons => buttons.map(button => {
+          const radii = await page.locator('[data-slot="wish-actions"] [class~="group/button"]').evaluateAll(buttons => buttons.map(button => {
             const style = getComputedStyle(button);
             return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(parseFloat);
           }));
@@ -183,13 +190,15 @@ try {
           assert(body.y + body.height <= after[0].y + 1, "Final content cannot scroll above footer");
           if (!catalog && !shared) {
             await page.getByRole("button", { name: /^Опции желания/ }).click();
-            await page.getByRole("menuitem", { name: variant === "kind=guest&fulfilled=1" ? "Поделиться" : variant.includes("guest") ? /Лайкнуть и добавить к себе/ : variant.includes("fulfilled") ? /Не исполнено/ : /^Исполнено$/ }).waitFor();
-            assert.equal(await page.getByRole("menuitem", { name: "Удалить", exact: true }).count(), variant.includes("guest") ? 0 : 1);
+            const sheet = page.locator('[data-slot="drawer-popup"][data-swipe-direction="down"]');
+            await sheet.waitFor();
+            await sheet.getByRole("button", { name: variant === "kind=guest&fulfilled=1" ? "Поделиться" : variant.includes("guest") ? /Лайкнуть и добавить к себе/ : variant.includes("fulfilled") ? /Не исполнено/ : variant.includes("marketplaceOff") ? "Исполнить" : /^Исполнено$/ }).waitFor();
+            assert.equal(await sheet.getByRole("button", { name: "Удалить", exact: true }).count(), variant.includes("guest") ? 0 : 1);
             if (variant === "kind=guest&fulfilled=1") {
-              assert.equal(await page.getByRole("menuitem", { name: /Забронировать|Лайкнуть и добавить к себе/ }).count(), 0, "A public fulfilled wish exposes active-only actions");
+              assert.equal(await sheet.getByRole("button", { name: /Забронировать|Лайкнуть и добавить к себе/ }).count(), 0, "A public fulfilled wish exposes active-only actions");
             }
             await page.keyboard.press("Escape");
-            await page.getByRole("menu").waitFor({ state: "hidden" });
+            await sheet.waitFor({ state: "hidden" });
             await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Опции желания"));
             assert(await page.getByRole("button", { name: /^Опции желания/ }).evaluate(element => document.activeElement === element), "Menu did not return focus to overflow");
           }
@@ -210,7 +219,7 @@ try {
         console.log(`PASS ${width}x${height} ${variant}: detail actions, scroll, Back`);
       }
       if (width >= 768) {
-        for (const kind of ["catalog", "media", "owner", "guest"]) {
+        for (const kind of ["catalog", "media", "owner", "owner&buy", "guest"]) {
           await showBoard(`kind=${kind}&drawer=1`);
           await page.getByRole("link", { name: "Открыть карточку" }).click();
           const drawer = page.locator('[data-slot="drawer-popup"]');
@@ -232,6 +241,16 @@ try {
             assert.equal(await page.getByRole("textbox").count(), 1, "The nested note drawer must contain one text field");
             await page.locator('[data-slot="drawer-popup"]').last().getByRole("button", { name: "Назад" }).click();
             await page.waitForFunction(() => document.querySelectorAll('[data-slot="drawer-popup"]').length === 1);
+          }
+          if (kind === "owner&buy") {
+            const buy = footer.getByRole("link", { name: "Где купить" });
+            assert.equal(await buy.getAttribute("href"), "https://example.org/golf");
+            assert.equal(await buy.getAttribute("target"), "_blank");
+            assert.equal(await body.getByRole("link", { name: "Где купить" }).count(), 0);
+            assert.equal(await footer.getByRole("button", { name: /исполненным/i }).count(), 0);
+            await footer.getByRole("button", { name: /^Опции желания/ }).click();
+            await page.getByRole("menuitem", { name: "Исполнить", exact: true }).waitFor();
+            await page.keyboard.press("Escape");
           }
           if (kind === "owner") {
             await checkOwnerRow(page, "Отметить исполненным");

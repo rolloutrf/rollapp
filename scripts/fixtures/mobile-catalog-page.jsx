@@ -1,6 +1,7 @@
 // UI-only fixture: APIs are forbidden by the smoke runner.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { MobileFormPages } from "@/components/mobile-form-pages";
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { PlanningFab } from "../../src/modules/planning/planning-fab.jsx";
 import { ContentPage } from '../../src/components/content-page';
@@ -75,11 +76,11 @@ function Directory() {
   const user = { id: 'viewer', enabledSpheres: ['wishlist', 'career'], enabledPlanningSections: ['kanban'] };
   return <SessionContext.Provider value={{ user }}>
     <CollectionNavigationProvider>
-      <CatalogBusinessDirectoryScope>
+      <MobileFormPages><CatalogBusinessDirectoryScope>
         <GlobalAppChrome />
         <PlanningFab />
         <AppShell><WishCatalogPage /></AppShell>
-      </CatalogBusinessDirectoryScope>
+      </CatalogBusinessDirectoryScope></MobileFormPages>
     </CollectionNavigationProvider>
   </SessionContext.Provider>;
 }

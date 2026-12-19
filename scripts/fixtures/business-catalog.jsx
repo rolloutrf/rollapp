@@ -1,8 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { useRef } from "react";
-import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, useLocation } from "react-router-dom";
 import { BusinessCatalogList, BusinessCatalogProvider } from "@/modules/catalog-marketplace/catalog-brands.jsx";
-import { PlaceListingDetailsDrawer, PlaceListingsList, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
+import { PlaceListingDetailsDrawer, PlaceListingsList, usePlaceNavigation, usePlaceListings } from "@/modules/catalog-marketplace/place-listings.jsx";
 import { api } from "@/modules/runtime/api.js";
 import "../../src/styles.css";
 import "../../src/index.css";
@@ -69,26 +68,13 @@ function Fixture() {
 }
 
 function PlaceCatalogFixture({ placeSlug }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const openerRef = useRef(null);
   const listings = usePlaceListings("products");
-  const openPlace = (place, opener) => {
-    openerRef.current = opener;
-    const search = new URLSearchParams(location.search);
-    search.set("place", place.slug);
-    navigate({ pathname: location.pathname, search: `?${search}` });
-  };
-  const closePlace = () => {
-    const search = new URLSearchParams(location.search);
-    search.delete("place");
-    navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
-  };
+  const { openPlace, closePlace, returnFocusRef } = usePlaceNavigation(placeSlug);
   return <BusinessCatalogProvider space="products">
     <BusinessCatalogList />
     <PlaceListingsList listings={listings} onOpenPlace={openPlace} />
-    {placeSlug && <PlaceListingDetailsDrawer space="products" slug={placeSlug} listings={listings} onClose={closePlace} returnFocusRef={openerRef} />}
+    {placeSlug && <PlaceListingDetailsDrawer space="products" slug={placeSlug} listings={listings} onClose={closePlace} returnFocusRef={returnFocusRef} />}
   </BusinessCatalogProvider>;
 }
 
-createRoot(document.getElementById("root")).render(<MemoryRouter><Fixture /></MemoryRouter>);
+createRoot(document.getElementById("root")).render(<BrowserRouter><div data-form-page-background=""><Fixture /></div></BrowserRouter>);

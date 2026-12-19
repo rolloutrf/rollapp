@@ -59,7 +59,7 @@ private struct RollappScreen: View {
         }
     }
 
-    private var activeCalendarAccountID: String? {
+    private var foregroundAccountID: String? {
         guard scenePhase == .active, case let .signedIn(account) = store.session else { return nil }
         return account.id
     }
@@ -102,12 +102,19 @@ private struct RollappScreen: View {
         .foregroundStyle(RollappStyle.foreground)
         .preferredColorScheme(.dark)
         .task { await store.refresh() }
+        .task(id: foregroundAccountID) {
+            guard let id = foregroundAccountID else { return }
+            while !Task.isCancelled {
+                await store.reportPresence(accountID: id)
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
         .task(id: friendLocationScope) { [friendLocationScope] in
             await friendLocation.observe(accountID: friendLocationScope.accountID,
                                          foreground: friendLocationScope.foreground, store: store)
         }
-        .task(id: activeCalendarAccountID) {
-            let accountID = activeCalendarAccountID
+        .task(id: foregroundAccountID) {
+            let accountID = foregroundAccountID
             calendarSync.setActiveAccount(accountID)
             guard let accountID else { return }
             while !Task.isCancelled {
@@ -116,7 +123,7 @@ private struct RollappScreen: View {
             }
         }
         .onReceive(calendarSync.changes) { _ in
-            guard let accountID = activeCalendarAccountID else { return }
+            guard let accountID = foregroundAccountID else { return }
             Task { await calendarSync.updateAutomatically(accountID: accountID, store: store) }
         }
         .sheet(isPresented: $showingSignIn, onDismiss: finishSignIn) {

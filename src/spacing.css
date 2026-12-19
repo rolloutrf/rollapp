@@ -294,18 +294,18 @@
       bottom: var(--layout-navigation-bottom);
     }
     .sphere-switcher__panel { max-height: min(var(--available-height), calc(var(--app-visual-height, 100dvh) - var(--layout-control-size) - var(--layout-item-gap) * 2)); }
-    :is(.sphere-switcher__panel, .global-service-select__content, .planning-fab__panel, .add-fab__menu, .wish-card-actions-menu).app-navigation-popup {
+    :is(.sphere-switcher__panel, .global-service-select__content, .planning-fab__panel, .add-fab__menu).app-navigation-popup {
       width: calc(100vw - var(--layout-page-inset) * 2);
       max-width: calc(100vw - var(--layout-page-inset) * 2);
     }
-    :is(.wish-card-actions-menu, .add-fab__menu).app-navigation-popup {
+    .add-fab__menu.app-navigation-popup {
       display: flex;
       flex-direction: column;
       gap: calc(var(--layout-inline-gap) / 2);
       padding: var(--layout-inline-gap);
       border-radius: var(--radius-2xl);
     }
-    :is(.wish-card-actions-menu, .add-fab__menu).app-navigation-popup > :is([role="menuitem"], [data-slot="dropdown-menu-separator"]) {
+    .add-fab__menu.app-navigation-popup > :is([role="menuitem"], [data-slot="dropdown-menu-separator"]) {
       flex-shrink: 0;
       border-radius: var(--radius-xl);
       font-weight: var(--font-weight-medium);

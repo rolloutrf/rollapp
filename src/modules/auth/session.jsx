@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useState, useContext } from "react";
+import { usePresence } from "../profile/presence.js";
 import { api, bindApiAccount } from "../runtime/api.js";
 import { refreshSession } from "./session-refresh.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,6 +11,7 @@ export const SessionContext = createContext(null);
 
 export function SessionProvider({ children }) {
   const [session, updateSession] = useState({ user: null, loading: true, error: null });
+  const online = usePresence(session.user?.id);
   const [retrying, setRetrying] = useState(false);
   const setSession = useCallback((next) => {
     if (typeof next !== "function") bindApiAccount(next.user?.id);
@@ -43,7 +45,7 @@ export function SessionProvider({ children }) {
       </div>
     </div>;
   }
-  return <SessionContext.Provider value={{ ...session, refresh, setSession }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ ...session, online, refresh, setSession }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession() { return useContext(SessionContext); }

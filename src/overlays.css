@@ -332,3 +332,9 @@
 @layer utilities {
   [data-slot="dialog-portal"]:has([data-native-form-suspended]) { display: none; }
 }
+
+/* Keep the loaded catalog mounted while its URL selects a document page. */
+html:has(body > .place-listing-details[data-mobile-page]) { scroll-behavior: auto; }
+body:has(> .place-listing-details[data-mobile-page]) [data-form-page-background] {
+  display: none !important;
+}

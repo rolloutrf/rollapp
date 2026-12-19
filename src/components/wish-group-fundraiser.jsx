@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Coins, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/modules/card/wish-action-menu";
+import { Coins, MoreHorizontal, Share2, Wallet, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "@/modules/runtime/api.js";
 import { useSession } from "@/modules/auth/session.jsx";
@@ -36,12 +37,12 @@ export function WishGroupHeader({ group, viewerId = "guest", shareToken = "", sh
     key={JSON.stringify([group.id, viewerId, shareToken])}
     group={group} viewerId={viewerId} shareToken={shareToken} request={request}
     shareUrl={shareUrl} openFundraiser={openFundraiser}
-    financeAction={user && isCommerceFeatureEnabled(user, "finance") ? <RollsWalletDrawerAction user={user} /> : null}
+    financeUser={user && isCommerceFeatureEnabled(user, "finance") ? user : null}
     {...props}
   />;
 }
 
-function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, financeAction, shareUrl, openFundraiser, ...props }) {
+function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, financeUser, shareUrl, openFundraiser, ...props }) {
   const mobile = useIsMobile();
   const endpoint = `/wish-groups/${encodeURIComponent(group.id)}/fundraiser`;
   const [data, setData] = useState(null);
@@ -99,7 +100,7 @@ function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, fina
         group={group} viewerId={viewerId} shareToken={shareToken} request={request} endpoint={endpoint}
         data={data} setData={setData} loadError={loadError} refresh={refresh}
         busy={busy} setBusy={setBusy} busyRef={busyRef}
-        financeAction={financeAction} shareUrl={shareUrl}
+        financeUser={financeUser} shareUrl={shareUrl}
       />
     </DrawerContent>
   </Drawer>;
@@ -107,7 +108,29 @@ function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, fina
   return <GroupDialogHeader title={group.title} {...props} description={<span role="status">{summary}</span>} icon={fundraiser} />;
 }
 
-function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, data, setData, loadError, refresh, busy, setBusy, busyRef, financeAction, shareUrl }) {
+function FundraiserActions({ financeUser, onShare, busy }) {
+  const [open, setOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const trigger = useRef(null);
+  if (!financeUser && !onShare) return null;
+  return <>
+    <DropdownMenu mobileSheet open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger ref={trigger} aria-label="Действия со сбором"
+        render={<Button type="button" variant="outline" size="icon" data-control-icon disabled={busy} />}>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} aria-label="Действия со сбором" className="w-64 rounded-2xl p-2">
+        {financeUser && <DropdownMenuItem aria-haspopup="dialog" onClick={() => setWalletOpen(true)}>
+          <Wallet /> Открыть «Финансы»
+        </DropdownMenuItem>}
+        {onShare && <DropdownMenuItem onClick={onShare}><Share2 /> Поделиться сбором</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {financeUser && <RollsWalletDrawerAction user={financeUser} open={walletOpen} onOpenChange={setWalletOpen} finalFocus={trigger} />}
+  </>;
+}
+
+function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, data, setData, loadError, refresh, busy, setBusy, busyRef, financeUser, shareUrl }) {
   const storageKey = `rollapp:group-contribution:${viewerId}:${group.id}`;
   const id = useId();
   const [error, setError] = useState("");
@@ -196,6 +219,9 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
       if (failure?.name !== "AbortError") setShareStatus("Не удалось поделиться ссылкой на сбор");
     }
   };
+  const ownerActions = fund && data.isOwner && !unavailable && !account?.card;
+  const canShare = shareUrl && fund?.status === "active";
+  const financeAction = financeUser && <RollsWalletDrawerAction user={financeUser} />;
   const renderDrawer = (cardBody, cardActions) => {
     let actions;
     if (data && showTargetForm) {
@@ -206,13 +232,14 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
       </>;
     } else if (account?.card) {
       actions = cardActions;
-    } else if (fund && data.isOwner && !unavailable) {
+    } else if (ownerActions) {
       actions = <>
         {account?.legacyAmount > 0 && <Button type="button" disabled={busy} onClick={() => setConfirmingReserve(true)}>Зачислить прежние взносы</Button>}
         <Button type="button" variant={account?.legacyAmount > 0 ? "outline" : "default"} disabled={busy} aria-label="Изменить цель" onClick={() => { setTarget(String(fund.target)); setEditing(true); }}>
           <span className="[[data-overlay-compact]_&]:hidden">Изменить цель</span>
           <span className="hidden [[data-overlay-compact]_&]:inline">Цель</span>
         </Button>
+        <FundraiserActions financeUser={account && financeUser} onShare={canShare ? share : null} busy={busy} />
         {fund.status === "closed" && <Button type="button" variant="outline" disabled={busy} onClick={() => mutate(async () => {
           const result = await request.patch(endpoint, { target: fund.target, accepting: true });
           if (alive.current) setData(current => ({ ...current, ...result }));
@@ -240,12 +267,10 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
           {!unavailable && fund.status === "active" && <p className="text-caption text-muted-foreground">Новые взносы зачисляются на отдельный счёт сбора в роллах.</p>}
           {account && <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p>На счёте <strong>{formatRolls(account.balance)}</strong></p>
-            {!account.card && financeAction}
+            {!ownerActions && !account.card && financeAction}
           </div>}
-          {shareUrl && fund.status === "active" && <div className="grid justify-items-start gap-2">
-            <Button type="button" variant="outline" onClick={share}>Поделиться сбором</Button>
-            {shareStatus && <p role="status">{shareStatus}</p>}
-          </div>}
+          {canShare && !ownerActions && <Button type="button" variant="outline" className="self-start" onClick={share}>Поделиться сбором</Button>}
+          {canShare && shareStatus && <p role="status">{shareStatus}</p>}
           {account?.legacyAmount > 0 && <p className="text-caption text-muted-foreground">Прежние взносы, {formatRolls(account.legacyAmount)}, были перечислены в ваш кошелёк. Для выпуска карты их нужно зачислить на счёт сбора.</p>}
           {!editing && cardBody}
           {canContribute && <form id={contributionForm} className="flex min-w-0 flex-col gap-3" onSubmit={event => { event.preventDefault(); if (validAmount || pending) { setConfirmationAmount(pending?.amount || numericAmount); setConfirming(true); } }}>

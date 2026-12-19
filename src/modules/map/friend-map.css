@@ -13,16 +13,6 @@
   gap: var(--layout-item-gap);
 }
 
-@media (min-width: 1024px) {
-  .friend-map-page {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-
-.friend-map-page:has(> [data-map-picking]) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 :is(
   .friend-map-page:has(> [data-map-picking]) > .friend-map-sidebar,
   .friends-directory--map:has([data-map-picking]) > .friends-section-nav

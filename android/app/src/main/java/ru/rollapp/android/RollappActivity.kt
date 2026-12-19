@@ -1,5 +1,10 @@
 package ru.rollapp.android
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import org.json.JSONObject
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,12 +20,39 @@ class RollappActivity : ComponentActivity() {
     private var shareSequence = 0
     private lateinit var session: AndroidSession
 
+    private var foreground by mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+    }
+
+    override fun onPause() {
+        foreground = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = ViewModelProvider(this)[AndroidSession::class.java]
         enableEdgeToEdge()
         if (savedInstanceState == null) acceptIntent(intent)
         setContent {
+            val active = (session.state as? LoginState.Open)?.credential
+            if (foreground && active != null) {
+                LaunchedEffect(active) {
+                    while (isActive) {
+                        try {
+                            requestNativeJson("/api/presence", active.cookie, active.user.id, JSONObject())
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // Presence is optional. Retry on the next foreground tick.
+                        }
+                        delay(15_000)
+                    }
+                }
+            }
             RollappTheme {
                 RollappApp(
                     sharedInput = sharedInput,

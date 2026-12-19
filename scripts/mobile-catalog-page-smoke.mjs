@@ -69,6 +69,20 @@ async function checkBusinessDirectory(page, width) {
   const seller = list.getByRole('link', { name: /Аккаунт продавца/ });
   await seller.waitFor();
   assert.equal(await seller.getAttribute('href'), '/seller-fixture/products');
+  if (width < 768) {
+    const opener = page.getByRole('button', { name: 'Открыть карточку места Соседний магазин' });
+    await opener.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const initialY = await page.evaluate(() => scrollY);
+    await opener.click();
+    const detail = page.locator('.place-listing-details[data-mobile-page]');
+    await detail.getByRole('heading', { name: 'Соседний магазин' }).waitFor();
+    assert.equal(await page.locator('.global-app-chrome:visible,.mobile-app-navigation:visible,.planning-fab-controls:visible,[data-slot=drawer-popup]').count(), 0);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await page.goBack();
+    await opener.waitFor();
+    await page.waitForFunction(node => node === document.activeElement, await opener.elementHandle());
+    assert.equal(await page.evaluate(() => scrollY), initialY);
+  }
   const directoryRequests = await page.evaluate(() => businessDirectoryTest.requests.slice().sort());
   assert.deepEqual(directoryRequests, ['/wishlist-business/products/accounts', '/wishlist-business/products/places']);
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);

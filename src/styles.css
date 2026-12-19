@@ -3930,7 +3930,20 @@ button.settings-row:hover { background: color-mix(in oklch, var(--foreground) 4.
   outline: 2px solid var(--ring);
   outline-offset: 5px;
 }
+.profile-online {
+  position: absolute;
+  right: 8%;
+  bottom: 8%;
+  z-index: 1;
+  width: 14%;
+  aspect-ratio: 1;
+  border: 3px solid var(--background);
+  border-radius: 50%;
+  background: var(--color-green-500);
+}
+
 .profile-portrait {
+  position: relative;
   display: inline-flex;
   flex: none;
 }

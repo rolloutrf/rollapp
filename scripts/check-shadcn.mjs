@@ -814,7 +814,7 @@ const placeDetailsDrawerSource = appComponentSource("src/modules/catalog-marketp
 for (const component of ["Drawer", "DrawerContent", "DrawerSectionHeader", "DrawerFooter"]) {
   assert(new RegExp(`<${component}\\b`).test(placeDetailsDrawerSource), `Place details must compose the shared ${component}`);
 }
-assert(/<Drawer open mobileDrawer\b/.test(placeDetailsDrawerSource), "Place details must use a real bottom drawer on mobile and side drawer on desktop");
+assert(/if \(mobile\) return[\s\S]*<ContentPage\b[\s\S]*<ContentPageActions\b/.test(placeDetailsDrawerSource) && !placeDetailsDrawerSource.includes("mobileDrawer"), "Place details must use a mobile item page with shared actions");
 assert(/finalFocus=\{returnFocusRef\}/.test(placeDetailsDrawerSource), "Place details must restore focus to the opened card");
 assert(/className="place-listing-details app-drawer--compact rollapp-body"/.test(placeDetailsDrawerSource), "Place details must use the compact Rollapp drawer surface");
 assert(/className="app-drawer-body [^"]*overflow-y-auto/.test(placeDetailsDrawerSource), "Place details must keep one bounded scrolling drawer body");

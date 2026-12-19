@@ -3,12 +3,12 @@ import { Drawer, DrawerClose, DrawerContent, DrawerSectionHeader, DrawerTrigger 
 import { Button } from "@/components/ui/button";
 import { RollsWallet } from "./rolls-wallet.jsx";
 
-export function RollsWalletDrawerAction({ user }) {
-  return <Drawer mobileDrawer>
-    <DrawerTrigger render={<Button type="button" variant="link" className="w-fit self-start px-0 underline" />}>
+export function RollsWalletDrawerAction({ user, open, onOpenChange, finalFocus }) {
+  return <Drawer mobileDrawer open={open} onOpenChange={onOpenChange}>
+    {open === undefined && <DrawerTrigger render={<Button type="button" variant="link" className="w-fit self-start px-0 underline" />}>
       Открыть «Финансы»
-    </DrawerTrigger>
-    <DrawerContent className="app-drawer--form rollapp-body">
+    </DrawerTrigger>}
+    <DrawerContent finalFocus={finalFocus} className="app-drawer--form rollapp-body">
       <DrawerSectionHeader title="Финансы" endAction={
         <DrawerClose render={<Button type="button" variant="outline" size="icon" data-control-icon />} aria-label="Закрыть финансы">
           <X aria-hidden="true" />

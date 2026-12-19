@@ -1,3 +1,4 @@
+import { registerPresence } from "./modules/profile/presence.js";
 import { verifyWishDemandSchema } from "./modules/wishlist/wish-demand-schema.js";
 import { internalSpherePageUrl, spherePageUrl } from "../shared/modules/shell/sphere-page-urls.js";
 import { publicProfileRoute, renamedProfileLocation } from "../shared/modules/profile/profile-links.js";
@@ -721,6 +722,7 @@ function requireTrustedSessionMutation(req, res, next) {
 
 app.use("/api", requireTrustedSessionMutation);
 app.use("/api", requireExpectedAccount);
+registerPresence(app, requireAuth);
 mcpHttp?.registerRoutes(app, { asyncRoute, requireAuth, transaction });
 
 if (!sphereApplication) registerCommerceMcp(app, { query, transaction, asyncRoute, requireAuth });

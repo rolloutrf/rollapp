@@ -38,7 +38,7 @@ export function useHealthDay() {
 }
 
 export function HealthDayCardAction({ label, onClick }) {
-  return <Button type="button" variant="ghost" className="absolute inset-0 z-10 h-full w-full rounded-xl bg-transparent p-0 text-left hover:bg-transparent active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" aria-label={label} onClick={onClick} />;
+  return <Button data-content-control="" type="button" variant="ghost" className="absolute inset-0 z-10 h-full w-full rounded-xl bg-transparent p-0 text-left hover:bg-transparent active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" aria-label={label} onClick={onClick} />;
 }
 
 export function HealthDayEmpty({ icon, title, text, actionLabel, onAction }) {

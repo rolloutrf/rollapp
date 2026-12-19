@@ -35,7 +35,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/modules/card/wish-action-menu";
 import { wishSalesPath } from "@/modules/wishlist/wishlist-business.jsx";
 import { canManageWishSales, isWishSaleSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 import { Link } from "react-router-dom";
@@ -74,7 +74,7 @@ function WishGroupingSubmenu({ wish, groups = [], busy = false, onCreate, onAdd 
     >
       <DropdownMenuGroup>
         <DropdownMenuLabel className="px-2 py-2 text-sm">Группы</DropdownMenuLabel>
-        <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={onCreate}>
+        <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onCreate}>
           <PackagePlus /> Обернуть в группу
         </DropdownMenuItem>
       </DropdownMenuGroup>
@@ -125,14 +125,6 @@ export function WishStatusBadge({ wish, space, className }) {
 export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPlanPurchase, onCreateList, groupOptions = [], onCreateGroup, onAddToGroup, onRemoveFromGroup, groupBusy = false, profile, lists = [], shareToken = "", draggable = false, nativeDraggable = draggable, dragGroupId = "", onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onPointerDown, isDropTarget = false, isDragging = false }) {
   const fundraisingUrl = isCommerceFeatureEnabled(useSession()?.user, "fundraisers") ? wish.fundraisingUrl : null;
   const [menu, setMenu] = useState(false);
-  const menuTrigger = useRef(null);
-  // The trigger may be in either grid column. Keep the popup on the page rails.
-  function menuOffset({ positioner, align }) {
-    if (!menuTrigger.current || !window.matchMedia("(max-width: 767px)").matches) return 0;
-    const rect = menuTrigger.current.getBoundingClientRect();
-    const inset = (document.documentElement.clientWidth - positioner.width) / 2;
-    return align === "end" ? rect.right - positioner.width - inset : inset - rect.left;
-  }
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [grouping, setGrouping] = useState(false);
   const [removingFromGroup, setRemovingFromGroup] = useState(false);
@@ -250,10 +242,9 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
         <span className="flex min-w-0 items-center gap-1"><Users className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{wish.sharedBy?.name || "Совместное"}</span></span>
       )}
       menu={(
-          <DropdownMenu open={menu} onOpenChange={setMenu}>
+          <DropdownMenu mobileSheet open={menu} onOpenChange={setMenu}>
             <DropdownMenuTrigger
               render={<ShadcnButton type="button" variant="ghost" size="icon" className="wish-card__menu-trigger size-9 active:translate-y-0" disabled={interactionBusy} />}
-              ref={menuTrigger}
               aria-label={`Опции желания «${wish.title}»`}
               aria-controls={menu ? `wish-menu-${wish.id}` : undefined}
             >
@@ -262,7 +253,6 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
             <DropdownMenuContent
               id={`wish-menu-${wish.id}`}
               align="end"
-              alignOffset={menuOffset}
               sideOffset={8}
               className="wish-card-actions-menu app-navigation-popup w-70 rounded-2xl p-2 [&_[data-slot=dropdown-menu-item]]:min-h-12 [&_[data-slot=dropdown-menu-sub-trigger]]:min-h-12"
               aria-label={`Действия с желанием «${wish.title}»`}
@@ -308,13 +298,13 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
                 >
                   <DropdownMenuGroup>
                     <DropdownMenuLabel className="px-2 py-2 text-sm">Списки</DropdownMenuLabel>
-                    {onCreateList && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={onCreateList}><ListPlus /> Новый список</DropdownMenuItem>}
+                    {onCreateList && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onCreateList}><ListPlus /> Новый список</DropdownMenuItem>}
                   </DropdownMenuGroup>
                   {(onCreateList || visibleLists.length > 0) && <DropdownMenuSeparator />}
                   <div className="max-h-[22.75rem] overflow-y-auto overscroll-contain">
                     {visibleLists.length ? visibleLists.map((list) => {
                       const selected = selectedListIds.includes(list.id);
-                      return <DropdownMenuCheckboxItem
+                      return <DropdownMenuCheckboxItem showCheck
                         key={list.id}
                         className={`wish-card-list-item min-h-14 gap-2.5 px-2 py-1.5 pr-8 text-base ${selected ? "is-selected" : ""}`}
                         checked={selected}

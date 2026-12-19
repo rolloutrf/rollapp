@@ -303,6 +303,11 @@ private final class NativeAPI {
                               account: account, method: "DELETE", body: nil)
     }
 
+    func reportPresence(cookie: HTTPCookie, account: NativeAccount) async {
+        _ = try? await request("/api/presence", cookie: cookie, account: account,
+                               method: "POST", body: Data("{}".utf8))
+    }
+
     func signOut(cookie: HTTPCookie, account: NativeAccount) async throws {
         guard let url = RollappNative.url("/api/auth/logout") else { throw NativeFailure.invalidResponse }
         var request = URLRequest(url: url)
@@ -386,6 +391,12 @@ final class NativeStore: ObservableObject {
     private var pairingTask: Task<Void, Never>?
     private var contentRequestID = UUID()
     @Published private(set) var changingWish = false
+
+    func reportPresence(accountID: String) async {
+        guard case let .signedIn(account) = session, account.id == accountID,
+              let cookie = api.cookie() else { return }
+        await api.reportPresence(cookie: cookie, account: account)
+    }
 
     func refresh() async {
         do {
@@ -591,6 +602,7 @@ private extension Data {
 }
 
 private struct RollappNativeView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = NativeStore()
     @State private var wishForm: WishForm?
     @State private var listForm: ListForm?
@@ -632,6 +644,13 @@ private struct RollappNativeView: View {
                 failure(message)
             case let .signedIn(account):
                 application(account)
+                    .task(id: scenePhase == .active ? account.id : nil) {
+                        guard scenePhase == .active else { return }
+                        while !Task.isCancelled {
+                            await store.reportPresence(accountID: account.id)
+                            try? await Task.sleep(nanoseconds: 15_000_000_000)
+                        }
+                    }
             }
         }
         .frame(minWidth: 720, minHeight: 520)

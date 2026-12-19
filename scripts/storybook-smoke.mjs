@@ -43,9 +43,10 @@ const interactions = {
     const trigger = page.getByRole("button", { name: /^Опции желания/ }).first();
     assert.equal(await trigger.getAttribute("aria-controls"), null);
     await trigger.press("Enter");
-    const menu = page.getByRole("menu");
+    const menu = page.getByRole("dialog", { name: /^Действия с желанием/ });
     await menu.waitFor();
-    assert.equal(await trigger.getAttribute("aria-controls"), await menu.getAttribute("id"));
+    const owner = page.locator('[aria-label^="Опции желания"]').first();
+    assert.equal(await owner.getAttribute("aria-controls"), await menu.getAttribute("id"));
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     assert.equal(await trigger.getAttribute("aria-controls"), null);

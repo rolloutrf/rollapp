@@ -1,7 +1,10 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Clock3, Globe, MapPin, Phone, Star, X } from "lucide-react";
 import { Button as ShadcnButton, buttonVariants } from "@/components/ui/button";
+import { ContentPage, ContentPageActions } from "@/components/content-page";
+import { ScreenPortal } from "@/components/ui/screen-portal";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { ControlBar } from "@/components/control-bar";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
@@ -29,7 +32,7 @@ export function usePlaceListings(space) {
   return { result, retry: () => setRevision(value => value + 1) };
 }
 
-function PlaceWaitButton({ place, space, primary = false }) {
+function PlaceWaitButton({ place, space, primary = false, onError }) {
   const [waiting, setWaiting] = useState(place.isWaiting);
   const [waitCount, setWaitCount] = useState(place.waitCount || 0);
   const [busy, setBusy] = useState(false);
@@ -44,6 +47,7 @@ function PlaceWaitButton({ place, space, primary = false }) {
     setWaitCount(count => Math.max(0, count + (next ? 1 : -1)));
     setBusy(true);
     setError("");
+    onError?.("");
     try {
       const result = await api.post(`/wishlist-business/${encodeURIComponent(space)}/places/${encodeURIComponent(place.slug)}/wait`, { waiting: next });
       setWaiting(result.waiting);
@@ -51,7 +55,8 @@ function PlaceWaitButton({ place, space, primary = false }) {
     } catch (failure) {
       setWaiting(!next);
       setWaitCount(count => Math.max(0, count + (next ? -1 : 1)));
-      setError(failure.message);
+      if (onError) onError(failure.message);
+      else setError(failure.message);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -60,34 +65,47 @@ function PlaceWaitButton({ place, space, primary = false }) {
   return <div className="grid min-w-0 flex-1 gap-2">
     <PageActionButton className="w-full" type="button" variant={waiting ? "secondary" : primary ? "default" : "outline"} aria-pressed={waiting}
       aria-label={`${label} · ${place.name}`} aria-busy={busy || undefined} disabled={busy} onClick={change}>
-      {label}{waitCount > 0 ? ` (${waitCount})` : ""}
+      <span className="min-w-0 truncate">{label}{waitCount > 0 ? ` (${waitCount})` : ""}</span>
     </PageActionButton>
     {error && <p role="alert" className="w-full text-xs text-destructive wrap-anywhere">{error}</p>}
   </div>;
 }
 
-function useOpenPlace(place) {
+export function usePlaceNavigation(slug) {
   const navigate = useNavigate();
   const location = useLocation();
-  return () => {
+  const returnFocusRef = useRef(null);
+  const sourceScroll = useRef(null);
+  useLayoutEffect(() => {
+    if (slug || sourceScroll.current === null) return;
+    window.scrollTo({ top: sourceScroll.current, behavior: "instant" });
+    returnFocusRef.current?.focus({ preventScroll: true });
+    sourceScroll.current = null;
+  }, [slug]);
+  function openPlace(place, opener) {
+    returnFocusRef.current = opener;
+    sourceScroll.current = window.scrollY;
     const search = new URLSearchParams(location.search);
     search.set("place", place.slug);
-    navigate({ pathname: location.pathname, search: `?${search}` });
-  };
+    navigate({ pathname: location.pathname, search: `?${search}` }, { state: { fromPlaceList: true } });
+  }
+  function closePlace() {
+    if (location.state?.fromPlaceList) return navigate(-1);
+    const search = new URLSearchParams(location.search);
+    search.delete("place");
+    navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
+  }
+  return { openPlace, closePlace, returnFocusRef };
 }
 
-function PlaceListingCard({ place, space, onOpenPlace }) {
-  const openLocation = useOpenPlace(place);
-  const open = (event) => {
-    if (onOpenPlace) onOpenPlace(place, event.currentTarget);
-    else openLocation();
-  };
+function PlaceListingCard({ place, space, onOpenPlace, mobile }) {
+  const open = event => onOpenPlace(place, event.currentTarget);
   const name = place.name;
   const addresses = (place.addresses || []).filter(Boolean).join("; ");
   const meta = [place.subcategory || place.categoryLabel, addresses].filter(Boolean).join(" · ");
   const avatar = { name, avatarUrl: place.avatarUrl || place.imageUrl || "" };
   return <li className="business-catalog-card">
-    <ShadcnButton type="button" variant="ghost" className="contact-card__open" aria-label={`Открыть карточку места ${name}`} aria-haspopup="dialog" onClick={open} />
+    <ShadcnButton type="button" variant="ghost" className="contact-card__open" aria-label={`Открыть карточку места ${name}`} aria-haspopup={mobile ? undefined : "dialog"} onClick={open} />
     <div className="business-catalog-card__profile">
       <span className="contact-card__avatar-wrap">
         <ProfileAvatar user={avatar} size="lg" className="contact-card__avatar" aria-hidden="true" />
@@ -104,6 +122,7 @@ function PlaceListingCard({ place, space, onOpenPlace }) {
 }
 
 export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, returnFocusRef }) {
+  const mobile = useIsMobile();
   const own = usePlaceListings(listings ? null : space);
   const { result, retry } = listings || own;
   const loaded = result && result.space === space;
@@ -123,21 +142,17 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
   const workingTimeText = yandex?.workingTimeText || scout?.workingTimeText || "";
   const phones = Array.isArray(yandex?.phones) ? yandex.phones : [];
   const title = place?.name || "Место рядом";
-  return <Drawer open mobileDrawer onOpenChange={(open) => { if (!open) onClose?.(); }}>
-    <DrawerContent className="place-listing-details app-drawer--compact rollapp-body" finalFocus={returnFocusRef}>
-      <DrawerSectionHeader title={<><span className="sr-only">Место: </span>{title}</>}
-        description={loaded ? "Карточка места" : "Загружаем карточку места"} descriptionClassName="sr-only"
-        endAction={<DrawerClose render={<ShadcnButton type="button" variant="outline" size="icon" />} aria-label="Закрыть">
-          <X aria-hidden="true" />
-        </DrawerClose>} />
+  const [waitError, setWaitError] = useState("");
+  const body = (
       <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [&>*]:shrink-0">
+        {mobile && !place && <h1 className="text-2xl font-semibold">{title}</h1>}
         {!loaded ? <LoadingScreen /> : result.error ? <EmptyState icon={MapPin} title="Не удалось загрузить место" text={result.error.message} /> : !place ? (
           <EmptyState icon={MapPin} title="Место не найдено" text="Возможно, карточку уже убрали из каталога." />
         ) : <>
           {photos.length > 0 && <Carousel className="place-listing-gallery" opts={{ align: "start", containScroll: "trimSnaps" }}
             aria-label={`Галерея ${place.name}`}>
             <CarouselContent className="-ml-2">
-              {photos.map((photo, index) => <CarouselItem key={photo} className="basis-4/5 pl-2">
+              {photos.map((photo, index) => <CarouselItem key={photo} className={mobile ? "basis-full pl-2" : "basis-4/5 pl-2"}>
                 <a className="place-listing-gallery__item" href={photoHref} target="_blank" rel="noreferrer"
                   aria-label={`Открыть фото ${index + 1} места ${place.name} в ${photoSourceLabel}`}>
                   <img src={photo} alt={`${place.name}, фото ${index + 1}`} loading={index === 0 ? "eager" : "lazy"}
@@ -152,6 +167,7 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
                 className="right-2 z-2 size-12 bg-background/90" />
             </>}
           </Carousel>}
+          {mobile && <h1 className="wrap-anywhere text-2xl font-semibold">{title}</h1>}
           {place.description && <p className="text-pretty">{place.description}</p>}
           {(place.addresses || []).filter(Boolean).length > 0 && <section aria-label="Адреса" className="grid gap-2">
             {(place.addresses || []).filter(Boolean).map(address => <p key={address} className="flex min-w-0 items-start gap-2 wrap-anywhere">
@@ -185,13 +201,30 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
             })}
           </ControlBar>}
         </>}
+        {waitError && <p role="alert" className="text-destructive wrap-anywhere">{waitError}</p>}
       </div>
-      {loaded && result.error && <DrawerFooter>
-        <PageActionButton className="w-full" type="button" onClick={retry}>Повторить</PageActionButton>
-      </DrawerFooter>}
-      {place && typeof place.isWaiting === "boolean" && <DrawerFooter>
-        <PlaceWaitButton key={`${place.slug}:${place.isWaiting}`} place={place} space={space} primary />
-      </DrawerFooter>}
+  );
+  const action = result?.error && loaded
+    ? <PageActionButton className="w-full" type="button" onClick={retry}>Повторить</PageActionButton>
+    : place && typeof place.isWaiting === "boolean" &&
+      <PlaceWaitButton key={`${place.slug}:${place.isWaiting}`} place={place} space={space} primary onError={mobile ? setWaitError : undefined} />;
+
+  if (mobile) return <ScreenPortal container={document.body}>
+    <ContentPage title="Каталог" onBack={onClose} className="catalog-item-page place-listing-details">
+      {body}
+      {action && <ContentPageActions aria-label="Действия с местом">{action}</ContentPageActions>}
+    </ContentPage>
+  </ScreenPortal>;
+
+  return <Drawer open onOpenChange={(open) => { if (!open) onClose?.(); }}>
+    <DrawerContent className="place-listing-details app-drawer--compact rollapp-body" finalFocus={returnFocusRef}>
+      <DrawerSectionHeader title={<><span className="sr-only">Место: </span>{title}</>}
+        description={loaded ? "Карточка места" : "Загружаем карточку места"} descriptionClassName="sr-only"
+        endAction={<DrawerClose render={<ShadcnButton type="button" variant="outline" size="icon" />} aria-label="Закрыть">
+          <X aria-hidden="true" />
+        </DrawerClose>} />
+      {body}
+      {action && <DrawerFooter>{action}</DrawerFooter>}
     </DrawerContent>
   </Drawer>;
 }
@@ -199,6 +232,7 @@ export function PlaceListingDetailsDrawer({ space, slug, listings, onClose, retu
 export function PlaceListingsList({ listings, onOpenPlace } = {}) {
   const context = useContext(BusinessCatalogContext);
   const space = context?.space || null;
+  const mobile = useIsMobile();
   const own = usePlaceListings(listings ? null : space);
   const { result, retry } = listings || own;
   if (!space || !result || result.space !== space) return null;
@@ -207,6 +241,6 @@ export function PlaceListingsList({ listings, onOpenPlace } = {}) {
   </div>;
   if (!result.places.length) return null;
   return <ul className="contacts-grid rollapp-body mx-auto w-full max-w-(--layout-collection-width)" role="list" aria-label="Места рядом">
-    {result.places.map(place => <PlaceListingCard key={`${space}:${place.slug}`} place={place} space={space} onOpenPlace={onOpenPlace} />)}
+    {result.places.map(place => <PlaceListingCard key={`${space}:${place.slug}`} place={place} space={space} mobile={mobile} onOpenPlace={onOpenPlace} />)}
   </ul>;
 }

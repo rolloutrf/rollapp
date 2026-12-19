@@ -1294,6 +1294,14 @@ final class RollappStore: ObservableObject {
         }
     }
 
+    func reportPresence(accountID: String) async {
+        _ = try? await read { cookie, account in
+            guard account.id == accountID else { throw CancellationError() }
+            return try await api.nativeJSON(path: "/api/presence", method: "POST", body: Data("{}".utf8),
+                                            cookie: cookie, accountID: account.id)
+        }
+    }
+
     func nativeJSON(path: String, method: String, object: Any?, expectedAccountID: String? = nil,
                     keepRejectionCode: Bool = false) async throws -> Data {
         let body = try object.map { try JSONSerialization.data(withJSONObject: $0) }

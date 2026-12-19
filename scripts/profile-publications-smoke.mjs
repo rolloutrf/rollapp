@@ -347,7 +347,7 @@ try {
       await wishActions.waitFor();
       assert.equal(await page.getByRole("dialog", { name: "Редактирование желания «Фильм для вечера»", exact: true }).count(), 0);
       await wishActions.getByRole("button", { name: "Опции желания «Фильм для вечера»" }).click();
-      await page.getByRole("menuitem", { name: "Редактировать", exact: true }).click();
+      await page.getByRole(mobile ? "button" : "menuitem", { name: "Редактировать", exact: true }).click();
       const wishEditor = page.getByRole("dialog", { name: "Редактирование желания «Фильм для вечера»", exact: true });
       await wishEditor.waitFor();
       await wishEditor.getByRole("button", { name: "Закрыть", exact: true }).click();

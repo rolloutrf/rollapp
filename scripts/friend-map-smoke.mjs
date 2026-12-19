@@ -232,10 +232,13 @@ try {
     else assert.equal(await empty.count(), 1);
     const mapBox = await canvas.boundingBox();
     const settingsBox = await settings.boundingBox();
-    if (width >= 1024) {
-      assert(mapBox.x + mapBox.width < settingsBox.x, "Settings belong beside the map on desktop");
-      assert(mapBox.width > 576, "The desktop map must use the wide page rail");
-    } else assert(mapBox.y + mapBox.height < settingsBox.y, "The map precedes settings on narrow screens");
+    const rail = await page.locator(".friend-map-page").boundingBox();
+    assert(mapBox.y + mapBox.height < settingsBox.y, "Settings must follow the map at every width");
+    for (const box of [mapBox, settingsBox]) {
+      assert(Math.abs(box.x - rail.x) < 1 && Math.abs(box.width - rail.width) < 1,
+        `${width}×${height}: map and settings must each fill the page rail`);
+    }
+    if (width >= 1024) assert(mapBox.width > 576, "The desktop map must use the wide page rail");
     if (height === 400 || hasFriend) await page.screenshot({ path: `${screenshotDir}/view-${width}-${height}.png` });
 
     await openPicker.press("Enter");
