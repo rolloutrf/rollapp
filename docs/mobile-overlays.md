@@ -36,9 +36,11 @@ popup positioning; page action buttons keep their existing ControlBar geometry.
   Otherwise it can retain padding calculated from the pre-keyboard rectangle.
 - Non-snap drawers use intrinsic height, capped by the available viewport.
   A measured fixed height would retain the keyboard's smaller height after close.
-  The messenger directory/chat uses the available viewport height directly, with
-  the standard top clearance for the mobile bottom drawer. Its directory or
-  history scrolls between the header and the chat composer.
+  Messages, assistant and notifications use a right drawer from 768px.
+  On phones, MobileFormScreen with sectionTitle mounts a named main in normal
+  flow. The source is hidden and restored through the shared history entry.
+  The page owns its header and Back action. The list or history scrolls between
+  the header and actions within the visual viewport, including keyboard panning.
 - Use one `app-drawer-body` with `min-h-0 flex-1 overflow-y-auto`, or the shared
   `ScrollArea`, between the header and footer. Preserve `min-h-0` throughout the
   flex chain. Fields must not shrink to fit instead of scrolling.

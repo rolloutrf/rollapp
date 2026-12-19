@@ -2,6 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { PlanningFab } from "../../src/modules/planning/planning-fab.jsx";
 import { ContentPage } from '../../src/components/content-page';
 import { AppShell, CatalogBusinessDirectoryScope, CatalogWishDetailsContent, CollectionNavigationProvider, GlobalAppChrome, SessionContext, WishCatalogPage } from '../../src/App.jsx?mobile-page-test-export';
 import { api } from '../../src/modules/runtime/api.js';
@@ -71,10 +72,12 @@ function Feed() {
 }
 
 function Directory() {
-  return <SessionContext.Provider value={{ user: { id: 'viewer' } }}>
+  const user = { id: 'viewer', enabledSpheres: ['wishlist', 'career'], enabledPlanningSections: ['kanban'] };
+  return <SessionContext.Provider value={{ user }}>
     <CollectionNavigationProvider>
       <CatalogBusinessDirectoryScope>
         <GlobalAppChrome />
+        <PlanningFab />
         <AppShell><WishCatalogPage /></AppShell>
       </CatalogBusinessDirectoryScope>
     </CollectionNavigationProvider>

@@ -41,16 +41,22 @@ export async function verifyPlanningCanvasSchema(client) {
   return present;
 }
 
-export async function listPlanningCanvases(query, userId) {
+// Existing planning IDs are UUIDs or legacy user IDs. Reserve a separate
+// namespace for address-book and assistant documents, including on direct writes by ID.
+function library(scope) {
+  return scope === "contacts" ? "id LIKE 'contacts:%'" : "id NOT LIKE 'contacts:%' AND id NOT LIKE 'assistant:%'";
+}
+
+export async function listPlanningCanvases(query, userId, scope) {
   const { rows } = await query(`SELECT ${canvasSummaryProjection}
-    FROM planning_canvas_documents WHERE user_id=$1 ORDER BY updated_at DESC,id`, [userId]);
+    FROM planning_canvas_documents WHERE user_id=$1 AND ${library(scope)} ORDER BY updated_at DESC,id`, [userId]);
   return rows;
 }
 
-export async function readPlanningCanvas(query, userId, id = null) {
+export async function readPlanningCanvas(query, userId, id = null, scope) {
   const params = id ? [id, userId] : [userId];
   const predicate = id ? "id=$1 AND user_id=$2" : "user_id=$1 ORDER BY created_at,id LIMIT 1";
-  const { rows: [canvas] } = await query(`SELECT ${canvasProjection} FROM planning_canvas_documents WHERE ${predicate}`, params);
+  const { rows: [canvas] } = await query(`SELECT ${canvasProjection} FROM planning_canvas_documents WHERE ${library(scope)} AND ${predicate}`, params);
   return canvas || emptyCanvas();
 }
 
@@ -60,8 +66,9 @@ export async function createPlanningCanvas(query, userId, { title, document = em
   return canvas;
 }
 
-export async function savePlanningCanvas(query, userId, { revision, document, title }, id = userId) {
+export async function savePlanningCanvas(query, userId, { revision, document, title }, id = userId, scope) {
   if (revision === 0) {
+    if (id.startsWith("assistant:") || id.startsWith("contacts:") || scope === "contacts") return undefined;
     const { rows: [canvas] } = await query(`INSERT INTO planning_canvas_documents (id,user_id,title,revision,document)
       VALUES ($1,$2,$3,1,$4::jsonb) ON CONFLICT (id) DO NOTHING RETURNING ${canvasProjection}`,
     [id, userId, title ?? "Без названия", JSON.stringify(document ?? emptyCanvasContent())]);
@@ -69,14 +76,14 @@ export async function savePlanningCanvas(query, userId, { revision, document, ti
   }
   const { rows: [canvas] } = await query(`UPDATE planning_canvas_documents
        SET document=COALESCE($4::jsonb,document), title=COALESCE($5,title), revision=revision+1, updated_at=statement_timestamp()
-       WHERE id=$1 AND user_id=$2 AND revision=$3 RETURNING ${canvasProjection}`,
+       WHERE id=$1 AND user_id=$2 AND revision=$3 AND ${library(scope)} RETURNING ${canvasProjection}`,
   [id, userId, revision, document === undefined ? null : JSON.stringify(document), title ?? null]);
   return canvas;
 }
 
-export async function deletePlanningCanvas(query, userId, id, revision) {
+export async function deletePlanningCanvas(query, userId, id, revision, scope) {
   const { rows: [canvas] } = await query(`DELETE FROM planning_canvas_documents
-    WHERE id=$1 AND user_id=$2 AND revision=$3 RETURNING id`, [id, userId, revision]);
+    WHERE id=$1 AND user_id=$2 AND revision=$3 AND ${library(scope)} RETURNING id`, [id, userId, revision]);
   return canvas;
 }
 

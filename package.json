@@ -66,7 +66,8 @@
     "test:health:production": "ROLLAPP_TEST_HEALTH=1 node --test server/health-trackers.integration.test.js",
     "test:health": "node scripts/health-trackers-smoke.mjs",
     "test:photos": "node scripts/photo-loading-smoke.mjs",
-    "test:contacts": "node scripts/contacts-feed-smoke.mjs",
+    "test:contacts": "node scripts/contacts-feed-smoke.mjs && npm run test:contact-canvases",
+    "test:contact-canvases": "node scripts/contact-canvases-smoke.mjs",
     "test:accounts": "node scripts/profile-accounts-smoke.mjs",
     "test:accounts:production": "ROLLAPP_TEST_ACCOUNT_SESSIONS=1 node --test server/account-sessions.integration.test.js",
     "test:catalog-page": "node scripts/mobile-catalog-page-smoke.mjs",
@@ -215,6 +216,6 @@
     "shadcn": "^4.22.1",
     "sharp": "^0.35.5",
     "storybook": "10.6.7",
-    "vite": "8.1.7"
+    "vite": "8.4.4"
   }
 }

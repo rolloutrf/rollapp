@@ -2,7 +2,7 @@ import { businessCategoryFor } from "../../../shared/modules/catalog-marketplace
 import { isBrandCatalogSearch } from "../../../shared/modules/catalog-marketplace/catalog-links.js";
 import { useContext } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router-dom";
-import { Building2, Share2 } from "lucide-react";
+import { Share2 } from "lucide-react";
 import { TELEGRAM_WAITLIST_ENABLED } from "../../../shared/modules/identification/telegram-waitlist.js";
 import { ControlBar } from "@/components/control-bar";
 import { PlanningCanvasChromeContext, PlanningSpaceSwitcher } from "@/modules/planning/planning-space-switcher.jsx";
@@ -88,10 +88,9 @@ export function GlobalAppChrome() {
     ? <div className="planning-fab-space global-service-select"><PlanningSpaceSwitcher /></div>
     : current && (
         <Select value={current.id} onValueChange={selectTab}>
-          <SelectTrigger className="space-select global-service-select" data-control-icon={brandCatalog ? "" : undefined}
+          <SelectTrigger className="space-select global-service-select"
             aria-label={brandCatalog ? "Разделы каталога бизнес-аккаунтов" : `Раздел сервиса ${service.label}`} title={`Разделы: ${service.label}`}>
             <SelectValue>{(selected) => {
-              if (brandCatalog) return <Building2 aria-hidden="true" />;
               const option = options.find((item) => item.id === selected) || current;
               const Icon = option.icon;
               return <>{Icon && <Icon aria-hidden="true" />}<span className="space-select__label">{option.label}</span></>;

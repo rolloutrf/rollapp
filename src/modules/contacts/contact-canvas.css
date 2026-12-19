@@ -1,0 +1,119 @@
+.contact-launcher {
+  pointer-events: auto;
+  justify-self: start;
+  min-width: 0;
+  max-width: min(100%, 20rem);
+}
+.fb-graph__header > .contact-launcher { margin-inline-start: auto; }
+.contact-panel {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(var(--app-visual-height, 100dvh) - 2rem);
+  top: calc(var(--app-visual-top, 0px) + var(--app-visual-height, 100dvh) / 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.contact-surface { touch-action: none; user-select: none; cursor: crosshair; }
+.contact-world { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+/* Keep all dots above the transparent 48px targets, even when targets overlap.
+   Transform only the dot so each button does not create a stacking context. */
+.contact-world .contact-point {
+  --hit: calc(var(--layout-control-size) / var(--contact-zoom));
+  position: absolute;
+  left: calc(var(--point-x) - var(--hit) / 2);
+  top: calc(var(--point-y) - var(--hit) / 2);
+  min-width: 0;
+  min-height: 0;
+  width: var(--hit);
+  height: var(--hit);
+  translate: none;
+  overflow: visible;
+  cursor: grab;
+  -webkit-touch-callout: none;
+  border: 0;
+  box-shadow: none;
+}
+.contact-world .contact-point:active { cursor: grabbing; }
+.contact-dot {
+  --radius: max(1px, calc(var(--dot-radius) * var(--contact-zoom)));
+  position: absolute;
+  z-index: 1;
+  scale: calc(1 / var(--contact-zoom));
+  width: calc(2 * var(--radius));
+  height: calc(2 * var(--radius));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) calc(100% * var(--dot-opacity)), transparent);
+}
+.contact-point[data-highlighted] .contact-dot::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: min(-2px, calc(var(--radius) - 5px));
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.6px var(--fb-graph-focus-color), 0 0 12px 5px var(--fb-graph-focus-glow);
+  opacity: var(--dot-light);
+}
+/* The source stays visible around a fingertip even when zoomed out. */
+.contact-point[data-touch-source] .contact-dot::before {
+  inset: min(-4px, calc(var(--radius) - 22px));
+  box-shadow: 0 0 0 2px #f6c453, 0 0 12px 4px #f6c45366;
+  opacity: 1;
+}
+.contact-target-name { display: none; }
+@media (hover: none) {
+  .contact-target-name {
+    display: block;
+    position: absolute;
+    top: calc(50% + var(--dot-radius) + 6 * var(--contact-pixel));
+    scale: calc(1 / var(--contact-zoom));
+    transform-origin: center top;
+    width: max-content;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--foreground);
+    pointer-events: none;
+  }
+}
+.contact-board-top {
+  position: absolute;
+  inset: max(var(--layout-item-gap), env(safe-area-inset-top)) var(--layout-item-gap) auto;
+  display: flex;
+  gap: var(--layout-inline-gap);
+  pointer-events: none;
+}
+.contact-board-top > * { pointer-events: auto; }
+.contact-board-top > :last-child { margin-inline-start: auto; }
+.contact-board-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: var(--layout-inline-gap);
+  width: calc(100% - 2rem);
+  text-align: center;
+  pointer-events: none;
+}
+.contact-board-message button { pointer-events: auto; }
+.contact-board-message {
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(max(var(--layout-item-gap), env(safe-area-inset-bottom)) + var(--layout-control-size) + var(--layout-inline-gap));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: var(--layout-inline-gap);
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: var(--layout-inline-gap);
+}
+@media (max-width: 767px) {
+  .fb-graph__header:has(> .contact-launcher) .fb-graph__search-wrap > [role="status"] {
+    inset-block-start: calc(100% + var(--layout-control-size) + 2 * var(--layout-inline-gap));
+  }
+}

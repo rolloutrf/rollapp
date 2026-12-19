@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bot, Mic, Plus, Square } from 'lucide-react';
 import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_NAME, ASSISTANT_SECTIONS, ASSISTANT_PRODUCT_EXAMPLE, assistantSectionEnabled, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
@@ -10,8 +10,9 @@ import { api } from '../runtime/api.js';
 import { AssistantPresets } from './assistant-presets.jsx';
 import { AssistantWishAction } from './assistant-wish-action.jsx';
 import { AssistantWishlistSort } from './assistant-wishlist-sort.jsx';
+import { EditorDeleteAction } from '../../components/editor-delete-action';
 import { ControlBar } from '../../components/control-bar';
-import { MessageComposer, MessageDrawer, MessageDrawerBack, MessageDrawerClose, MessageDrawerHeading, MessageListRow, MessengerAvatar } from '../../components/messenger';
+import { MessageComposer, MessageDrawer, MessageDrawerBack, MessageDrawerClose, MessageDrawerHeading, MessageDrawerTitle, MessageListRow, MessengerAvatar } from '../../components/messenger';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { DrawerTitle } from '../../components/form-surface';
 import { cn } from '@/lib/utils';
@@ -20,13 +21,14 @@ import '../../components/assistant-drawer.css';
 
 const date = value => new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
-function newChat(number) {
+function newChat(number, id = crypto.randomUUID()) {
   return {
-    id: String(number),
+    id,
     title: `Чат ${number}`,
     messages: [],
     draft: '',
     noteDraftId: null,
+    revision: 0,
     sending: false,
     localStatus: '',
     error: '',
@@ -40,12 +42,18 @@ function chatTitle(content) {
 }
 
 function hasChatContent(chat) {
-  return Boolean(chat.messages.length || chat.draft.trim() || chat.sending || chat.error);
+  return Boolean(chat.preview || chat.messages.length || chat.draft.trim() || chat.sending || chat.error);
 }
 
-export function useAssistantChats(open) {
+const historyPath = '/messenger/assistant/chats';
+
+export function useAssistantChats(open, accountId) {
+  const [historyError, setHistoryError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [loadingId, setLoadingId] = useState(null);
   const [workspace, setWorkspace] = useState({ chats: [], selected: null });
   const pending = useRef(new Map());
+  const removed = useRef(new Set());
   const nextChatNumber = useRef(1);
   const [sortReviews, setSortReviews] = useState({});
   const [noteReviews, setNoteReviews] = useState({});
@@ -69,6 +77,37 @@ export function useAssistantChats(open) {
     };
   }, []);
 
+  const savedRevisions = useEffectEvent(() => new Map(workspace.chats.filter(item => item.revision)
+    .map(item => [item.id, item.revision])));
+
+  useEffect(() => {
+    if (!open) return;
+    const before = savedRevisions();
+    const controller = new AbortController();
+    const { signal } = controller;
+    setHistoryError('');
+    api.get(historyPath, { accountId, signal }).then(({ chats }) => {
+      if (signal.aborted) return;
+      const rows = chats.filter(row => !removed.current.has(row.id));
+      setWorkspace(previous => {
+        const saved = new Map(rows.map(row => [row.id, row]));
+        // A different device may have deleted the chat. Keep drafts and newer replies.
+        const current = previous.chats.filter(item => saved.has(item.id) || item.sending ||
+          item.id === previous.selected || !before.has(item.id) || before.get(item.id) !== item.revision).map(item => {
+          const row = saved.get(item.id);
+          saved.delete(item.id);
+          if (!row || item.sending || item.id === previous.selected || row.revision <= item.revision) return item;
+          return { ...item, ...row, archived: true };
+        });
+        for (const row of saved.values()) current.push({ ...newChat(0, row.id), ...row, archived: true });
+        return { ...previous, chats: current };
+      });
+    }).catch(() => {
+      if (!signal.aborted) setHistoryError('Не удалось загрузить историю чатов.');
+    });
+    return () => controller.abort();
+  }, [open, accountId, retry]);
+
   const { chats, selected } = workspace;
   const chat = chats.find(item => item.id === selected);
   const id = chat?.id;
@@ -81,6 +120,7 @@ export function useAssistantChats(open) {
   }
 
   function createChat(draft = '', noteDraftId = null) {
+    setLoadingId(null);
     const blank = !draft && !noteDraftId && chats.find(item => !hasChatContent(item));
     const created = blank || { ...newChat(nextChatNumber.current++), draft, noteDraftId };
     setWorkspace(previous => ({ ...previous, chats: [created, ...previous.chats.filter(hasChatContent)], selected: created.id }));
@@ -88,16 +128,40 @@ export function useAssistantChats(open) {
   }
 
   const showList = useCallback(() => {
+    setLoadingId(null);
     setWorkspace(previous => previous.selected === null ? previous : { ...previous, selected: null });
   }, []);
 
   function selectChat(selectedId) {
+    setLoadingId(null);
+    if (chats.find(item => item.id === selectedId)?.archived) {
+      setLoadingId(selectedId);
+      return;
+    }
     setWorkspace(previous => ({
       ...previous,
       selected: selectedId,
       chats: previous.chats.map(item => item.id === selectedId && item.hasNewReply ? { ...item, hasNewReply: false } : item),
     }));
   }
+
+  useEffect(() => {
+    if (!loadingId || !open) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setHistoryError('');
+    api.get(historyPath + '/' + loadingId, { accountId, signal }).then(({ messages, revision }) => {
+      if (signal.aborted) return;
+      setWorkspace(previous => ({
+        selected: loadingId,
+        chats: previous.chats.map(item => item.id === loadingId
+          ? { ...item, messages, revision, archived: false, hasNewReply: false } : item),
+      }));
+    }).catch(() => {
+      if (!signal.aborted) setHistoryError('Не удалось открыть чат. Выберите его ещё раз.');
+    }).finally(() => { if (!signal.aborted) setLoadingId(null); });
+    return () => controller.abort();
+  }, [loadingId, accountId, open]);
 
   async function submit(event, target = chat) {
     const { id, draft, messages } = target;
@@ -110,7 +174,9 @@ export function useAssistantChats(open) {
     updateChat(item => ({ ...item, title: messages.length ? item.title : chatTitle(content), sending: true, error: '' }), id);
     try {
       const context = messages.slice(-(ASSISTANT_CONTEXT_LIMIT - 1)).map(({ role, content }) => ({ role, content }));
-      const { reply, actions, local } = await assistantReply(api.post, {
+      const { reply, actions, local, revision } = await assistantReply(
+        (path, body, options) => api.post(path, body, { ...options, accountId }), {
+        chatId: id,
         messages: [...context, { role: 'user', content }],
         includePlanning: !noteId,
         ...(noteId && { noteId }),
@@ -123,6 +189,7 @@ export function useAssistantChats(open) {
       const wasVisible = visible.current;
       updateChat((item, selectedId) => ({
         ...item,
+        revision: revision ?? item.revision,
         messages: [...item.messages, { role: 'user', content }, { role: 'assistant', content: reply, actions, local }],
         draft: '',
         noteDraftId: null,
@@ -137,12 +204,25 @@ export function useAssistantChats(open) {
     }
   }
 
+  async function deleteChat(item) {
+    if (item.sending || pending.current.has(item.id)) throw new Error('Дождитесь ответа ассистента.');
+    if (item.revision) {
+      await api.delete(historyPath + '/' + item.id, { revision: item.revision }, { accountId });
+    }
+    removed.current.add(item.id);
+    setWorkspace(previous => ({
+      chats: previous.chats.filter(entry => entry.id !== item.id),
+      selected: previous.selected === item.id ? null : previous.selected,
+    }));
+  }
+
   async function startNote(noteId) {
     return submit(null, createChat(NOTE_TASKS_PROMPT, noteId));
   }
 
   return {
-    chats, chat, createChat, selectChat, showList, submit, sortReviews, updateSortReview, startNote, noteReviews, updateNoteReview,
+    historyError, loadingId, retryHistory: () => setRetry(value => value + 1),
+    chats, chat, createChat, deleteChat, selectChat, showList, submit, sortReviews, updateSortReview, startNote, noteReviews, updateNoteReview,
     cancelLocal() {
       if (!chat?.localStatus) return;
       pending.current.get(id)?.abort();
@@ -198,16 +278,27 @@ function chatStatus(chat) {
   return '';
 }
 
-function AssistantChatList({ chats, createChat, selectChat }) {
-  return <div className="messenger-directory-scroll" aria-label="Чаты ассистента" role="group">
+function AssistantChatList({ chats, createChat, deleteChat, selectChat, historyError, retryHistory, loadingId }) {
+  const [deleting, setDeleting] = useState(false);
+  const list = useRef(null);
+  return <div ref={list} className="messenger-directory-scroll" aria-label="Чаты ассистента" role="group">
     <MessageListRow title="Новый чат" avatar={<MessengerAvatar icon={Plus} />} onClick={() => createChat()} />
+    {historyError && <div role="alert" className="messenger-error">{historyError}
+      <Button variant="outline" onClick={retryHistory}>Обновить список</Button>
+    </div>}
     {chats.filter(hasChatContent).map(item => {
-      const status = chatStatus(item);
-      const preview = status || (item.draft.trim() ? `Черновик: ${item.draft}` : item.messages.at(-1)?.content);
-      return <MessageListRow key={item.id} title={item.title} avatar={<MessengerAvatar icon={Bot} />} onClick={() => selectChat(item.id)}
-        badge={item.hasNewReply && <span className="messenger-unread" aria-hidden="true">1</span>}>
-        {preview && <span>{preview}</span>}
-      </MessageListRow>;
+      const status = loadingId === item.id ? 'Открываем чат…' : chatStatus(item);
+      const preview = status || (item.draft.trim() ? `Черновик: ${item.draft}` : item.archived ? item.preview : item.messages.at(-1)?.content);
+      return <div key={item.id} className="assistant-chat-row">
+        <MessageListRow title={item.title} avatar={<MessengerAvatar icon={Bot} />} onClick={() => selectChat(item.id)}
+          badge={item.hasNewReply && <span className="messenger-unread" aria-hidden="true">1</span>}>
+          {preview && <span>{preview}</span>}
+        </MessageListRow>
+        <EditorDeleteAction key={item.revision} label="Удалить" triggerLabel={`Удалить чат «${item.title}»`} title="Удалить чат?"
+          description={<span className="wrap-anywhere">«{item.title}» и вся переписка в этом чате будут удалены. Это действие нельзя отменить.</span>}
+          disabled={item.sending || !!loadingId || deleting} onBusyChange={setDeleting}
+          onDelete={() => deleteChat(item)} onDeleted={() => list.current?.querySelector('button')?.focus({ preventScroll: true })} />
+      </div>;
     })}
   </div>;
 }
@@ -254,7 +345,7 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
     enabledSpheres={enabledSpheres} noteId={noteId}>
     {({ menu, suggestions }) => <>
       <ControlBar as="header" className="messenger-heading assistant-drawer__header">
-        <DrawerTitle className="sr-only">{ASSISTANT_NAME}</DrawerTitle>
+        <MessageDrawerTitle className="sr-only">{ASSISTANT_NAME}</MessageDrawerTitle>
         <MessageDrawerBack onClick={workspace.showList} />
         <DrawerTitle as="h2" ref={heading} tabIndex={-1} title={chat.title} className="flex-1 truncate">{chat.title}</DrawerTitle>
         {menu}

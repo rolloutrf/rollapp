@@ -120,9 +120,14 @@ async function withAssistant({ canDiscoverSpheres = false, enabledSpheres, ...op
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
-    await run((body, authenticated = true) => fetch(`http://127.0.0.1:${server.address().port}/api/messenger/assistant/reply`, {
+    const base = `http://127.0.0.1:${server.address().port}/api/messenger/assistant`;
+    await run((body, authenticated = true) => fetch(base + '/reply', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(authenticated && { 'X-Test-Session': '1' }) },
       body: JSON.stringify(body),
+    }), (suffix = '', authenticated = true, deletion) => fetch(base + '/chats' + suffix, {
+      method: deletion ? 'DELETE' : 'GET',
+      body: JSON.stringify(deletion),
+      headers: { 'Content-Type': 'application/json', ...(authenticated && { 'X-Test-Session': '1' }) },
     }));
   } finally {
     server.closeAllConnections();
@@ -528,5 +533,72 @@ test('chat permits local text on provider failure, never on invalid input, app l
       assert.equal((await response.json()).localFallback, false);
     }
     assert.equal((await (await request(ask('Привет'))).json()).localFallback, true);
+  });
+});
+
+test('private chat history stores only the latest exchange and isolates owners', async () => {
+  const chatId = '9310dbeb-83f4-49f4-86cd-78507702213c';
+  const calls = [];
+  await withAssistant({
+    resolveCredential: async () => ({ apiKey: 'test-key', model: 'test/model' }),
+    fetchImpl: async () => completion({ content: 'Ответ' }),
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      return { rows: sql.startsWith('INSERT') ? [{ revision: 2 }] : [] };
+    },
+  }, async (send, history) => {
+    assert.equal((await history('', false)).status, 401);
+    assert.equal((await history('/bad-id')).status, 404);
+    assert.equal((await send({ ...ask('Запрос'), chatId: 'contacts:invalid' })).status, 400);
+    assert.equal(calls.length, 0);
+    const list = await history();
+    assert.match(list.headers.get('Cache-Control'), /no-store/);
+    assert.deepEqual(await list.json(), { chats: [] });
+    assert.match(calls[0].sql, /user_id=\$1 AND id LIKE 'assistant:%'/);
+    assert.deepEqual(calls[0].params, ['owner']);
+    assert.equal((await history('/' + chatId)).status, 404);
+    assert.match(calls[1].sql, /user_id=\$1 AND id=\$2/);
+    assert.deepEqual(calls[1].params, ['owner', 'assistant:' + chatId]);
+    const messages = [{role:'user',content:'Контекст'}, {role:'assistant',content:'Старый ответ'}, {role:'user',content:'Запрос'}];
+    const result = await send({ messages, chatId });
+    assert.equal((await result.json()).revision, 2);
+    for (const { sql } of calls) assert.ok(sql.includes("document <> '[]'::jsonb"));
+    assert.match(calls[2].sql, /chat.user_id=EXCLUDED.user_id/);
+    assert.match(calls[2].sql, /chat.document \|\| EXCLUDED.document/);
+    assert.deepEqual(calls[2].params.slice(0,3), ['assistant:' + chatId, 'owner', 'Запрос']);
+    assert.deepEqual(JSON.parse(calls[2].params[3]), [messages.at(-1), {role:'assistant',content:'Ответ',actions:[]}]);
+  });
+});
+
+test('chat persistence error does not acknowledge a saved reply', async () => {
+  await withAssistant({
+    resolveCredential: async () => ({ apiKey: 'test-key', model: 'test/model' }),
+    fetchImpl: async () => completion({ content: 'Ответ' }),
+    query: async () => { throw Error('storage unavailable'); },
+  }, async send => {
+    const response = await send({ ...ask('Запрос'), chatId: '9310dbeb-83f4-49f4-86cd-78507702213c' });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /сохранить ответ/);
+  });
+});
+
+test('deleting a chat requires its owner, UUID and current revision and clears all content', async () => {
+  const id = '9310dbeb-83f4-49f4-86cd-78507702213c';
+  const calls = [];
+  await withAssistant({
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      return { rowCount: params[2] === 2 ? 1 : 0 };
+    },
+  }, async (_, history) => {
+    assert.equal((await history('/' + id, false, {revision: 2})).status, 401);
+    assert.equal((await history('/other', true, {revision: 2})).status, 404);
+    assert.equal((await history('/' + id, true, {})).status, 400);
+    assert.equal(calls.length, 0);
+    assert.equal((await history('/' + id, true, {revision: 1})).status, 409);
+    assert.equal((await history('/' + id, true, {revision: 2})).status, 204);
+    assert.deepEqual(calls[1].params, ['owner', 'assistant:' + id, 2]);
+    assert.match(calls[1].sql, /WHERE user_id=\$1 AND id=\$2 AND revision=\$3/);
+    assert.ok(calls[1].sql.includes("document='[]'::jsonb, title='-'"));
   });
 });

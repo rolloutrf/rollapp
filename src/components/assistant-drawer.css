@@ -1,3 +1,11 @@
+.assistant-chat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--layout-inline-gap);
+  padding-inline-end: var(--layout-item-gap);
+}
+
 .assistant-drawer .messenger-history { overflow-wrap: anywhere; }
 .assistant-drawer .messenger-history > :is(.messenger-note, .messenger-send-error) { flex-shrink: 0; }
 
@@ -19,7 +27,7 @@
 @media (max-width: 767px) {
   :root[data-overlay-keyboard] .assistant-drawer .messenger-composer { padding-block-end: var(--layout-inline-gap); }
 
-  :root[data-overlay-keyboard] .assistant-drawer .composer-field > textarea {
+  :root[data-overlay-keyboard] .assistant-drawer .messenger-composer > textarea {
     min-block-size: var(--layout-control-size);
     max-block-size: var(--layout-control-size);
     padding-block: var(--layout-inline-gap);

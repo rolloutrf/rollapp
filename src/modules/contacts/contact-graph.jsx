@@ -22,7 +22,7 @@ function layoutContactNodes(contacts, mobile) {
   return { nodes, rows: columns[0].length, centerX: mobile ? 13 : 50 };
 }
 
-export function ContactGraph({ ownerId, onOpenContact, onExit }) {
+export function ContactGraph({ launcher, ownerId, onOpenContact, onExit }) {
   const mobile = useIsMobile();
   const fileInput = useRef(null);
   const [contacts, setContacts] = useState(null);
@@ -64,6 +64,7 @@ export function ContactGraph({ ownerId, onOpenContact, onExit }) {
             <ArrowLeft aria-hidden="true" />
           </Button>
         </ControlBar>
+        {launcher}
         <Input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={loadFile} />
         <PageActionButton type="button" variant="outline" disabled={loading} aria-busy={loading || undefined} onClick={() => fileInput.current?.click()}>
           {loading ? "Открываем файл…" : "Открыть файл графа"}

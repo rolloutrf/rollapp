@@ -52,6 +52,17 @@ try {
       };
       const event = id => page.locator(`[data-calendar-event="${id}"] .schedule-event`);
       const viewport = page.locator('.schedule-timeline [data-slot="scroll-area-viewport"]');
+      const checkHours = async () => {
+        const gaps = await page.locator('.schedule-hour-labels').evaluate(node => {
+          const box = node.getBoundingClientRect();
+          return [...node.children].map(label => {
+            const rect = label.getBoundingClientRect();
+            return [rect.left - box.left, box.right - rect.right];
+          });
+        });
+        assert.equal(gaps.length, 24);
+        for (const [left, right] of gaps) assert(left > 0 && Math.abs(left - right) < 0.5, JSON.stringify({ left, right }));
+      };
       const load = async (view = 'day', extra = '') => {
         await page.goto(`${smokeOrigin(server)}/__calendar-gestures?date=2026-10-02&view=${view}${extra}`);
         await (view === 'month' ? page.locator('.schedule-month__grid') : event('long')).waitFor(); await page.evaluate(() => document.fonts.ready);
@@ -76,6 +87,7 @@ try {
       };
       console.log('START calendar-gestures', width, height);
       await load();
+      await checkHours();
       // Long-card middle grab: the pointer never becomes the event start.
       let point = await start(event('long'), 100);
       await page.mouse.move(point.x, point.y + 24, { steps: 3 });
@@ -175,19 +187,21 @@ try {
         await touch.detach();
       }
       await load('week');
+      await checkHours();
       const thursday = page.locator('.schedule-time-column[data-date="2026-10-01"]');
       // Put the shared boundary in the usable viewport, so both the source
       // and target remain hittable with narrow or classic-scrollbar layouts.
       await viewport.evaluate(node => {
         const column = node.querySelector('[data-date="2026-10-01"]');
-        node.scrollLeft += column.getBoundingClientRect().right - node.getBoundingClientRect().left - 76 - (node.clientWidth - 76) / 2;
+        const gutter = node.querySelector('.schedule-hour-labels').offsetWidth;
+        node.scrollLeft += column.getBoundingClientRect().right - node.getBoundingClientRect().left - (node.clientWidth + gutter) / 2;
       });
       const shortBefore = (await state()).tasks.find(t => t.id === 'short');
       point = await start(event('short'), 5);
       const previous = await thursday.boundingBox(), timeBounds = await viewport.boundingBox();
       assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-calendar-event]')?.dataset.calendarEvent, point), 'short', 'Week move must start on the actual source event');
       assert.equal(await event('short').evaluate(node => node.hasPointerCapture(1)), true, 'Week source must own native pointer capture');
-      assert(previous.x + previous.width - 12 > timeBounds.x + 76 && previous.x + previous.width - 12 < timeBounds.x + timeBounds.width, 'Week destination must be inside the usable viewport');
+      assert(previous.x + previous.width - 12 > timeBounds.x + (await page.locator('.schedule-hour-labels').boundingBox()).width && previous.x + previous.width - 12 < timeBounds.x + timeBounds.width, 'Week destination must be inside the usable viewport');
       console.log('WEEK MOVE GEOMETRY', JSON.stringify({ width, height, point, previous, timeBounds }));
       await page.mouse.move(previous.x + previous.width - 12, point.y, { steps: 4 });
       await page.mouse.up(); await writes(1);
@@ -196,7 +210,7 @@ try {
       await event('long').evaluate(node => {
         const viewport = node.closest('[data-slot="scroll-area-viewport"]');
         const column = node.closest('[data-date]').getBoundingClientRect();
-        viewport.scrollLeft += column.left + column.width / 2 - viewport.getBoundingClientRect().left - (76 + viewport.clientWidth) / 2;
+        viewport.scrollLeft += column.left + column.width / 2 - viewport.getBoundingClientRect().left - (viewport.querySelector('.schedule-hour-labels').offsetWidth + viewport.clientWidth) / 2;
       });
       // Stationary pointer at the edge must continue scrolling and update time.
       point = await start(event('long'), 100);

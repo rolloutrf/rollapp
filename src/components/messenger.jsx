@@ -1,17 +1,17 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, MessageCircle, Search, Send, X } from 'lucide-react';
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowUp, MessageCircle, Send, X } from 'lucide-react';
 import { ASSISTANT_MESSAGE_LIMIT } from '../../shared/modules/assistant/messenger-assistant.js';
 import { api } from '../modules/runtime/api.js';
-import { ComposerField } from './composer-field';
 import { ControlBar } from './control-bar';
 import { Button } from './ui/button';
 import { DrawerSectionHeader, DrawerTitle } from './form-surface';
 import { Drawer, DrawerClose, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
+import { MobileFormScreen } from './mobile-form-pages';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Input } from './ui/input';
-import { InputGroupTextarea } from './ui/input-group';
 import { Textarea } from './ui/textarea';
+import { InputGroup, InputGroupTextarea } from './ui/input-group';
 import './messenger.css';
 
 const base = '/messenger';
@@ -39,14 +39,49 @@ export function MessengerDrawer({ user, open, onOpenChange, initialConversationI
   </MessageDrawer>;
 }
 
+const MobileSection = createContext(null);
+
+function MessagePage({ onOpenChange, initialFocus, children }) {
+  const page = useRef(null);
+  useLayoutEffect(() => {
+    (initialFocus?.current ?? page.current)?.focus({ preventScroll: true });
+  }, [initialFocus]);
+  useEffect(() => {
+    function dismiss(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.target !== document.body && !page.current?.contains(event.target)) return;
+      event.preventDefault();
+      onOpenChange(false);
+    }
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [onOpenChange]);
+  return <MobileSection.Provider value={onOpenChange}>
+    <div className="messenger-page" ref={page} tabIndex={-1}>{children}</div>
+  </MobileSection.Provider>;
+}
+
+export function MessageDrawerTitle(props) {
+  const mobile = useContext(MobileSection);
+  return mobile ? null : <DrawerTitle {...props} />;
+}
+
 export function MessageDrawer({ open, onOpenChange, triggerClassName, title, triggerLabel = title, icon: Icon, hasUnread, initialFocus, onAfterClose, children }) {
   const isMobile = useIsMobile();
-  return <Drawer open={open} swipeDirection={isMobile ? 'down' : 'right'} onOpenChange={onOpenChange}
+  const trigger = <Button data-control-icon variant="outline" size="icon" className={triggerClassName}
+    aria-label={triggerLabel} title={title} onClick={isMobile ? () => onOpenChange(true) : undefined}>
+    <Icon aria-hidden="true" />
+    {hasUnread && <span aria-hidden="true" className="absolute end-2 top-2 size-2 rounded-full bg-primary" />}
+  </Button>;
+  if (isMobile) return <>
+    {trigger}
+    <MobileFormScreen sectionTitle={title} open={open} onOpenChange={onOpenChange} onAfterClose={onAfterClose}>
+      <MessagePage onOpenChange={onOpenChange} initialFocus={initialFocus}>{children}</MessagePage>
+    </MobileFormScreen>
+  </>;
+  return <Drawer open={open} swipeDirection="right" onOpenChange={onOpenChange}
     onOpenChangeComplete={nextOpen => { if (!nextOpen) onAfterClose?.(); }}>
-    <DrawerTrigger render={<Button data-control-icon variant="outline" size="icon" className={triggerClassName} />} aria-label={triggerLabel} title={title}>
-      <Icon aria-hidden="true" />
-      {hasUnread && <span aria-hidden="true" className="absolute end-2 top-2 size-2 rounded-full bg-primary" />}
-    </DrawerTrigger>
+    <DrawerTrigger render={trigger} />
     <DrawerContent className="messenger-drawer app-drawer--form rollapp-body" initialFocus={initialFocus}>
       {children}
     </DrawerContent>
@@ -54,10 +89,18 @@ export function MessageDrawer({ open, onOpenChange, triggerClassName, title, tri
 }
 
 export function MessageDrawerClose({ label = 'Закрыть сообщения' }) {
+  if (useContext(MobileSection)) return null;
   return <DrawerClose render={<Button data-control-icon variant="outline" size="icon" className="ml-auto" />} aria-label={label}><X aria-hidden="true" /></DrawerClose>;
 }
 
 export function MessageDrawerHeading({ heading, title, closeLabel }) {
+  const changeOpen = useContext(MobileSection);
+  if (changeOpen) return <ControlBar as="header" className="messenger-heading">
+    <Button data-control-icon variant="outline" size="icon" aria-label="Назад" onClick={() => changeOpen(false)}>
+      <ArrowLeft aria-hidden="true" />
+    </Button>
+    <DrawerTitle as="h1" ref={heading} tabIndex={-1} className="flex-1">{title}</DrawerTitle>
+  </ControlBar>;
   return <DrawerSectionHeader title={title} titleRef={heading} className="messenger-heading"
     endAction={<MessageDrawerClose label={closeLabel} />} />;
 }
@@ -160,7 +203,7 @@ function Messenger({ user, transport = api, initialConversationId = null }) {
       ? <Conversation key={`${user.id}:${conversationId}`} id={conversationId} user={user} peer={conversations.find(item => item.id === conversationId)?.peer} transport={transport} drafts={drafts.current} onChanged={refresh} onBack={() => setSelectedId(null)} />
       : <section className="messenger-directory" aria-label="Диалоги и подписки">
         <MessageDrawerHeading title="Сообщения" />
-        <div className="messenger-search"><Search aria-hidden="true" /><Input type="search" aria-label="Найти участника" placeholder="Имя или username" value={query} maxLength={100} onChange={event => { setQuery(event.target.value); setOpenError(''); }} /></div>
+        <div className="messenger-search"><Input type="search" aria-label="Найти участника" placeholder="Имя или username" value={query} maxLength={100} onChange={event => { setQuery(event.target.value); setOpenError(''); }} /></div>
         <div className="messenger-directory-scroll">
           {openError && <ErrorNotice error={openError} />}
           {query.trim() ? <>
@@ -276,7 +319,7 @@ function Conversation({ id, user, peer: initialPeer, transport, drafts, onChange
   }
   return <section className="messenger-conversation" aria-label={peer ? `Переписка с ${peer.name}` : 'Переписка'}>
     <ControlBar as="header" className="messenger-heading">
-      <DrawerTitle className="sr-only">Сообщения</DrawerTitle>
+      <MessageDrawerTitle className="sr-only">Сообщения</MessageDrawerTitle>
       <MessageDrawerBack onClick={onBack} />
       {peer && <><MessengerAvatar user={peer} /><div className="messenger-person-copy">
         <DrawerTitle as="h2" className="truncate" title={peer.name}>{peer.name}</DrawerTitle><small>@{peer.username}</small>
@@ -296,14 +339,12 @@ function Conversation({ id, user, peer: initialPeer, transport, drafts, onChange
       </div>)}
     </div>
     <MessageComposer draft={draft} sending={sending} sendError={sendError} disabled={loading || !peer} onSubmit={submit}
-      status={<p className="messenger-composer-hint">{draft.length}/{ASSISTANT_MESSAGE_LIMIT} · Ctrl/⌘ + Enter — отправить</p>}
       onDraftChange={value => { setDraft(value); drafts.set(id, { body: value }); }} />
   </section>;
 }
 
 export function MessageComposer({ inputRef, placeholder = 'Напишите сообщение…', suggestedDraft, draft, sending, sendError, disabled, onSubmit, onDraftChange, extraAction, status, stacked = false }) {
   const showSuggestion = Boolean(suggestedDraft && !draft && !sending && !disabled);
-  const MessageInput = stacked ? InputGroupTextarea : Textarea;
   const SendIcon = stacked ? ArrowUp : Send;
 
   function handleKeyDown(event) {
@@ -317,12 +358,18 @@ export function MessageComposer({ inputRef, placeholder = 'Напишите со
     }
   }
 
-  const field = <MessageInput ref={inputRef} id="messenger-text" placeholder={showSuggestion ? suggestedDraft : placeholder} rows={1}
-    maxLength={ASSISTANT_MESSAGE_LIMIT} value={draft} readOnly={sending} aria-busy={sending}
-    aria-describedby={showSuggestion ? 'messenger-suggestion-hint' : undefined} aria-keyshortcuts={showSuggestion ? 'Tab' : undefined}
-    onChange={event => onDraftChange(event.target.value)} onKeyDown={handleKeyDown} />;
-  const actions = <>{extraAction}<Button type="submit" data-control-icon size="icon" aria-label={sending ? 'Отправляем сообщение' : 'Отправить сообщение'}
-    disabled={sending || disabled || !draft.trim()}><SendIcon aria-hidden="true" /></Button></>;
+  const Field = stacked ? Textarea : InputGroupTextarea;
+  const controls = <>
+    <Field ref={inputRef} id="messenger-text" placeholder={showSuggestion ? suggestedDraft : placeholder} rows={1}
+      maxLength={ASSISTANT_MESSAGE_LIMIT} value={draft} readOnly={sending} aria-busy={sending}
+      aria-describedby={showSuggestion ? 'messenger-suggestion-hint' : undefined} aria-keyshortcuts={showSuggestion ? 'Tab' : undefined}
+      onChange={event => onDraftChange(event.target.value)} onKeyDown={handleKeyDown} />
+    <ControlBar className="messenger-composer-actions">
+      {extraAction}
+      <Button type="submit" data-control-icon size="icon" aria-label={sending ? 'Отправляем сообщение' : 'Отправить сообщение'}
+        disabled={sending || disabled || !draft.trim()}><SendIcon aria-hidden="true" /></Button>
+    </ControlBar>
+  </>;
 
   return <form className="messenger-composer" data-stacked={stacked || undefined} onSubmit={event => {
     if (disabled) event.preventDefault();
@@ -331,10 +378,7 @@ export function MessageComposer({ inputRef, placeholder = 'Напишите со
       {sendError && <div className="messenger-send-error" role="alert">{sendError} Текст сохранён — попробуйте отправить снова.</div>}
       <label htmlFor="messenger-text" className="sr-only">Сообщение</label>
       {showSuggestion && <span id="messenger-suggestion-hint" className="sr-only">Нажмите Tab, чтобы вставить пример сообщения.</span>}
-      {stacked ? <ComposerField actions={actions}>{field}</ComposerField> : <>
-        {field}
-        <ControlBar className="messenger-composer-actions">{actions}</ControlBar>
-      </>}
+      {stacked ? controls : <InputGroup className="messenger-compose-field">{controls}</InputGroup>}
       {status}
   </form>;
 }

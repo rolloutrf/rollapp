@@ -67,6 +67,12 @@ try {
     assert.equal(await detailPhoto.evaluate((node) => getComputedStyle(node).visibility), "hidden");
     assert.equal(await avatar.locator('[data-slot="avatar-fallback"]').innerText(), "РФ");
     assert.deepEqual(await avatar.boundingBox().then(({ width, height }) => [width, height]), [32, 32]);
+    // The editor is a lazy module. Wait for its actual image before checking
+    // the network, otherwise the assertion can run before it mounts.
+    const documentPhoto = page.getByRole("img", { name: "Фото документа" });
+    await documentPhoto.waitFor({ state: "attached" });
+    assert.equal(await documentPhoto.getAttribute("loading"), "lazy");
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(requests.has("missing-cover"), false, "Offscreen collection starts without image traffic");
     assert.equal(requests.has("document"), false, "Offscreen document starts without image traffic");
 
@@ -102,7 +108,6 @@ try {
     assert.equal(requests.get("missing-cover"), 1, "A failed candidate is attempted once");
     assert.equal(await cover.getAttribute("loading"), "lazy");
     await release("document");
-    const documentPhoto = page.getByRole("img", { name: "Фото документа" });
     await documentPhoto.waitFor();
     await page.waitForFunction(() => document.querySelector('.ProseMirror img[data-photo-state="ready"]'));
     assert.equal(await documentPhoto.getAttribute("decoding"), "async");

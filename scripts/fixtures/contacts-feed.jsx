@@ -11,6 +11,7 @@ import { PrivateSphereNavigation } from '../../src/modules/shell/private-sphere-
 import { api } from '../../src/modules/runtime/api.js';
 import '../../src/styles.css';
 import '../../src/index.css';
+const photoUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGO4E+z2aosgg1LFvYQ93gArnwYE5LsQDwAAAABJRU5ErkJggg==';
 const contacts = Array.from({ length: 145 }, (_, i) => ({ id: String(i), name: `Контакт ${String(i).padStart(3, '0')}`, company: 'Компания', role: 'Дизайнер', favorite: false, marking: null, links: [] }));
 contacts[0].hasNotes = true;
 contacts[0].fromOriginalContacts = true;
@@ -57,7 +58,6 @@ api.get = async (path) => {
       };
     }
     if (window.feedTest.largeGraph) {
-      const photoUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGO4E+z2aosgg1LFvYQ93gArnwYE5LsQDwAAAABJRU5ErkJggg==';
       const friends = Array.from({ length: 72 }, (_, index) => ({
         id: `friend-${index + 1}`,
         name: index === 71 ? `Яна ${'Ж'.repeat(130)}` : `Связь ${index + 1}`,
@@ -161,6 +161,35 @@ api.patch = async (path, body) => {
   contacts.find((item) => path === `/contacts/${item.id}/favorite`).favorite = body.favorite;
   return { ok: true };
 };
+// Isolated transport for the canvas browser test. No production API calls.
+if (location.search === "?canvases") {
+  contacts[3].avatarUrl = photoUrl;
+  const get = api.get;
+  const root = "/contacts/canvases";
+  const docs = [];
+  const response = canvas => structuredClone({ canvas, contacts: contacts.filter(c => canvas.document.nodes.some(node => node.id === c.id)) });
+  const find = path => docs.find(c => path === root + "/" + encodeURIComponent(c.id));
+  window.feedTest.canvases = docs;
+  api.get = async path => path === root ? { canvases: structuredClone(docs) } : find(path) ? response(find(path)) : get(path);
+  api.post = async (path, { title }) => {
+    if (path !== root) throw new Error(path);
+    const canvas = { id: "contacts:" + docs.length, title, revision: 1, document: { nodes: [], links: [] } };
+    docs.push(canvas);
+    return response(canvas);
+  };
+  api.patch = async (path, patch) => {
+    const canvas = find(path);
+    if (!canvas || patch.revision !== canvas.revision) throw new Error("Конфликт версии");
+    if (window.feedTest.failPatch) throw new Error("Не удалось сохранить");
+    Object.assign(canvas, structuredClone(patch));
+    return { revision: ++canvas.revision };
+  };
+  api.delete = async (path, { revision }) => {
+    const canvas = find(path);
+    if (!canvas || revision !== canvas.revision) throw new Error("Конфликт версии");
+    docs.splice(docs.indexOf(canvas), 1);
+  };
+}
 const profile = { accountType: 'personal', enabledSpheres: ['wishlist', 'career'], name: 'Тестовый Пользователь', username: 'synthetic-user', email: 'private@example.org', bio: 'PRIVATE-BIO', id: 'PRIVATE-ID', notes: 'PRIVATE-NOTES' };
 const scope = { sphere: 'career', section: 'contacts' };
 function Fixture() {

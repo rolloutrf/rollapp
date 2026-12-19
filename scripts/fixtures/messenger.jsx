@@ -26,7 +26,15 @@ const sourceNote = {
 };
 const planningNotes=[sourceNote];
 const transport={
-  async get(path) {
+  async get(path, { accountId } = {}) {
+    if (path.startsWith('/messenger/assistant/chats')) {
+      const saved = window.assistantHistoryFixture;
+      if (saved && sessionStorage.getItem('deletedChat') === saved.summary.id) return { chats: [] };
+      if (!saved || saved.accountId !== accountId) return { chats: [] };
+      if (path === '/messenger/assistant/chats') return { chats: [saved.summary] };
+      if (path === '/messenger/assistant/chats/' + saved.summary.id) return { messages: saved.messages, revision: 1 };
+      throw Error('Unknown chat');
+    }
     window.messengerTest.requests.push(path);
     await new Promise(resolve=>setTimeout(resolve,30));
     if(path==='/dashboard') return { lists: window.messengerTest.wishLists, wishes: [] };
@@ -160,7 +168,15 @@ const transport={
     return {message};
   },
 };
-const { get: originalGet, post: originalPost } = api;
+const { get: originalGet, post: originalPost, delete: originalDelete } = api;
+api.delete = async (path, body, options) => {
+  if (!path.startsWith('/messenger/assistant/chats/')) return originalDelete(path, body, options);
+  const saved = window.assistantHistoryFixture;
+  if (options.accountId !== saved.accountId || path !== '/messenger/assistant/chats/' + saved.summary.id ||
+      body.revision !== saved.summary.revision) throw Error('Неверный чат');
+  if (window.failChatDelete) throw Error('Ошибка удаления чата');
+  sessionStorage.setItem('deletedChat', saved.summary.id);
+};
 api.get = (path, options) => path.startsWith('/notifications') ? originalGet(path, options) : transport.get(path, options);
 api.post = (path, body, options) => path.startsWith('/notifications') ? originalPost(path, body, options) : transport.post(path, body, options);
 // Simulate the browser speech service while using native UI input and keyboard events.

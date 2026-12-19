@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'vite';
+import { createServer } from "vite";
+import { contactsFixture } from './contacts-smoke-server.mjs';
 import { chromium } from 'playwright-core';
 import { browserLaunchOptions } from './browser-runtime.mjs';
-import { listenSmokeServer, smokePort, smokeOrigin } from './smoke-server.mjs';
+import { listenSmokeServer, smokeOrigin, smokePort } from './smoke-server.mjs';
 import { focusEdgeRoutes, traceFocusEdge } from '../src/modules/contacts/fb-graph-focus-edges.js';
 import { MOOD_LEVELS, NEUTRAL_MOOD_LEVEL } from '../shared/modules/profile/profile-mood.js';
 
@@ -447,15 +448,11 @@ async function checkGraphFocus(page, canvas, network, exitWorkspace, reducedMoti
 
 checkFocusEdgeGeometry();
 
-const server = await createServer({ cacheDir: 'node_modules/.vite-contacts-smoke', server: { host: '127.0.0.1', port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null }, plugins: [{
-  name: 'contacts-feed-fixture', enforce: 'pre',
-  transform(source, id) { if (id.includes('/src/App.jsx?contacts-feed-test-export')) return `${source}\nexport { ContactsSpherePage } from \"./modules/contacts/contacts-page.jsx\";\nexport { ToastProvider } from \"./modules/shell/toast.jsx\";\nexport { SessionContext } from \"./modules/auth/session.jsx\";\nexport { ProfileEditorProvider } from \"./modules/profile/profile-editor.jsx\";\nexport { PersistentProfileHero } from \"./modules/profile/profile-hero.jsx\";\nexport { PublicProfile } from \"./modules/wishlist/public-wishlist.jsx\";\nexport { CollectionNavigationProvider } from \"./modules/categories/collection-navigation.jsx\";`; },
-  configureServer(vite) { vite.middlewares.use(async (req, res, next) => {
-    if (!req.url.startsWith('/__contacts-feed')) return next();
-    res.setHeader('Content-Type', 'text/html');
-    res.end(await vite.transformIndexHtml(req.url, '<!doctype html><html class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/scripts/fixtures/contacts-feed.jsx"></script></body></html>'));
-  }); },
-}] });
+const server = await createServer({
+  cacheDir: "node_modules/.vite-contacts-smoke",
+  server: { host: "127.0.0.1", port: smokePort(process.env.CONTACTS_PORT), strictPort: true, hmr: false, watch: null },
+  plugins: [contactsFixture],
+});
 await listenSmokeServer(server);
 const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
@@ -690,6 +687,17 @@ try {
     const stableCenters = await canvas.evaluate(graphNodeCentres);
     const stableGrid = await canvas.evaluate(element => element.parentElement.style.backgroundPosition);
     assert.equal(stableCenters.length, 3, 'All nodes must paint with a shared color');
+    const hoveredCenter = stableCenters[2];
+    await page.mouse.move(hoveredCenter.x, hoveredCenter.y);
+    const tip = network.locator('.fb-graph__tooltip');
+    await tip.getByText('Друг из примера', { exact: true }).waitFor();
+    const label = await tip.boundingBox();
+    assert(label.x >= 0 && label.x + label.width <= width && label.y >= 0 && label.y + label.height <= height);
+    assert(label.x <= hoveredCenter.x && label.x + label.width >= hoveredCenter.x);
+    const distance = Math.max(hoveredCenter.y - label.y - label.height, label.y - hoveredCenter.y);
+    assert(distance > 0 && distance < 80, 'The name must sit next to the hovered dot');
+    await exitWorkspace.hover();
+    await tip.waitFor({ state: 'hidden' });
     await canvas.evaluate(graphFrame, 12);
     assert.deepEqual(await canvas.evaluate(graphNodeCentres), stableCenters, 'Graph positions changed at rest');
     assert.equal(await canvas.evaluate(element => element.parentElement.style.backgroundPosition), stableGrid, 'The viewport changed at rest');

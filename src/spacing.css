@@ -208,11 +208,6 @@
     gap: var(--layout-inline-gap);
   }
   [data-control-bar] .space-select > svg { color: inherit; }
-  [data-control-bar] .space-select[data-control-icon] {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  [data-control-bar] .space-select[data-control-icon] > svg { display: none; }
   .space-select__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   @media (max-width: 767px) {
@@ -284,7 +279,6 @@
     }
     .mobile-app-navigation > * { pointer-events: auto; }
     .mobile-app-navigation__section { min-width: 0; }
-    .mobile-app-navigation__section:has(> [data-control-icon]) { justify-self: center; }
     .mobile-app-navigation .space-select {
       width: 100%;
       max-width: none;

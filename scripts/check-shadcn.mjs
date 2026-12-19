@@ -37,6 +37,8 @@ const [configText, packageText, appRouter, agents, coachingSessionsSource, confe
 ]);
 const appSources = [
   "src/components/photo-avatar.jsx",
+  "src/modules/contacts/contact-board.jsx",
+  "src/modules/contacts/contact-canvas.jsx",
   "src/modules/access/private-sphere-route.jsx",
   "src/modules/access/sphere-access.jsx",
   "src/modules/assistant/gift-suggestions.jsx",

@@ -15,6 +15,8 @@
 //
 // Layout runs once, before the canvas is shown. Pointer gestures change the
 // viewport or the selected node without restarting the force calculation.
+import { graphDotRadius } from "./contact-graph-style.js";
+
 const LAYOUT_STEPS = 48;
 const COOLING_FACTOR = Math.pow(0.02, 1 / (LAYOUT_STEPS - 1));
 const DEFAULT_PHYSICS = {
@@ -88,7 +90,7 @@ export function buildGraph({ nodes, links }, positions) {
     y: positions?.[2 * index + 1] ?? 0,
     vx: 0,
     vy: 0,
-    r: 2.4 + Math.sqrt(Math.max(1, node.degree || 1)) * 1.35,
+    r: graphDotRadius(node.degree),
   }));
   // byId must reference the graphNode copies, not the raw payload objects:
   // springs, rendering and hit-testing all read positions through byId.

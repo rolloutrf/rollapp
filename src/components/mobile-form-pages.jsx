@@ -24,6 +24,8 @@ function FormBack({ close, onBack }) {
 
 function FormPageHost({ entry, active, hasFooter, setTarget }) {
   const ref = useCallback((node) => setTarget(entry.id, node), [entry.id, setTarget]);
+  if (entry.sectionTitle) return <main ref={ref} hidden={!active} aria-label={entry.sectionTitle}
+    className="mobile-section-page rollapp-body" data-mobile-section-page={entry.id} />;
   return <main hidden={!active} className="mobile-form-page mobile-content-page rollapp-body" data-mobile-form-page={entry.id} data-has-form-footer={hasFooter || undefined}>
     {!hasFooter && <ControlBar as="nav" className="mobile-content-page__nav" aria-label="Навигация формы">
       <FormBack close={entry.close} />
@@ -168,7 +170,7 @@ export function MobileFormPages({ children }) {
   </MobileFormsContext.Provider>;
 }
 
-export function MobileFormScreen({ open = true, onOpenChange, onAfterClose, children }) {
+export function MobileFormScreen({ open = true, onOpenChange, onAfterClose, sectionTitle, children }) {
   const pages = useContext(MobileFormsContext);
   const instanceId = useId();
   const id = useRef(`form-${instanceId.replace(/[^a-zA-Z0-9_-]/g, "")}`);
@@ -186,9 +188,9 @@ export function MobileFormScreen({ open = true, onOpenChange, onAfterClose, chil
   useLayoutEffect(() => {
     if (!open || !register) return;
     openRef.current = true;
-    register({ id: id.current, close, open: openRef, afterClose });
+    register({ id: id.current, close, open: openRef, afterClose, sectionTitle });
     return () => { openRef.current = false; unregister(id.current); };
-  }, [open, register, unregister]);
+  }, [open, register, unregister, sectionTitle]);
   if (!pages) throw new Error("Mobile form screens require MobileFormPages");
   return open ? <ScreenPortal container={pages.targets.get(id.current)}><FormPageContext.Provider value={page}>{children}</FormPageContext.Provider></ScreenPortal> : null;
 }

@@ -252,9 +252,11 @@ try {
     await issue.waitFor();
     assert.equal((await issue.boundingBox()).height, 48);
     assert.equal(await issue.evaluate((element) => getComputedStyle(element).paddingInlineStart), "24px");
-    const section = await certificates.boundingBox();
-    const offers = await page.getByRole("region", { name: "Товары и предложения бизнеса" }).boundingBox();
-    assert.equal(Math.round(offers.y - section.y - section.height), 24);
+    // Tab can still be scrolling a short viewport. Read both boxes in one frame.
+    const offers = page.getByRole("region", { name: "Товары и предложения бизнеса" });
+    const gap = await certificates.evaluate((section, next) =>
+      next.getBoundingClientRect().top - section.getBoundingClientRect().bottom, await offers.elementHandle());
+    assert.equal(Math.round(gap), 24);
     await giftAction.click();
     const form = page.locator('[data-mobile-form-page]:visible, [data-slot="drawer-popup"]:visible');
     await form.getByRole("heading", { name: "Подарочная карта", exact: true }).waitFor();

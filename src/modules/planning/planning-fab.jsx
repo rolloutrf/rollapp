@@ -34,6 +34,7 @@ function PlanningControls({ user }) {
   const isMobile = useIsMobile();
   const returnPath = useRef(APP_HOME);
   useEffect(() => {
+    if (new URLSearchParams(location.search).has("formScreen")) return;
     if (location.pathname !== PLANNING_SERVICE.path && !isAssistantPath(location.pathname)) {
       returnPath.current = `${location.pathname}${location.search}${location.hash}`;
     }
@@ -41,7 +42,7 @@ function PlanningControls({ user }) {
   const [open, setOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const assistant = useAssistantChats(assistantOpen);
+  const assistant = useAssistantChats(assistantOpen, user.id);
   const { showList: showAssistantList } = assistant;
   const profileEditor = useProfileEditor();
   const { noteReviews, updateNoteReview } = assistant;
@@ -53,6 +54,7 @@ function PlanningControls({ user }) {
   const pageParams = new URLSearchParams(location.search);
   pageParams.delete("formScreen");
   const pageLocation = `${location.pathname}?${pageParams}`;
+  const previousPage = useRef(null);
   const openNoteId = location.pathname === PLANNING_SERVICE.path && pageParams.get("tab") === "notes"
     && isPlanningSectionEnabled(user, "notes") ? pageParams.get("note") : null;
   const [messagesOpen, setMessagesOpen] = useState(false);
@@ -80,6 +82,11 @@ function PlanningControls({ user }) {
     if (!isMobile) finishAssistantWish();
   };
   useLayoutEffect(() => {
+    const previous = previousPage.current;
+    const screen = new URLSearchParams(location.search).get("formScreen");
+    previousPage.current = { pageLocation, screen };
+    // Entering or returning from a native page keeps its originating controls mounted.
+    if (previous?.pageLocation === pageLocation && previous.screen !== screen) return;
     if (noteTaskReview && noteReviewLocation.current === pageLocation) return;
     if (noteTaskReview) {
       noteReviewLocation.current = null;
@@ -104,7 +111,7 @@ function PlanningControls({ user }) {
     setAssistantOpen(showAssistant);
     setMessagesOpen(showMessages);
     setInitialConversationId(location.state?.messengerConversationId || null);
-  }, [location, showAssistantList]);
+  }, [location, pageLocation, showAssistantList]);
   const setMessengerDrawerOpen = (value) => {
     setMessagesOpen(value);
     if (value) {

@@ -1,3 +1,4 @@
+import { registerContactCanvases } from "../contacts/contact-canvases.js";
 import { saveOwnerContent } from "../runtime/owner-content.js";
 import { uploadedMediaUrlPattern } from "../media-import/uploaded-media.js";
 import { registerContactsExport } from "../contacts/contacts-export.js";
@@ -20,6 +21,7 @@ import { isPdfBuffer, LabPdfError } from "../health/lab-pdf.js";
 import { parsePerformanceReviewPdf } from "./performance-review-pdf.js";
 
 export function registerCareerRoutes(app, {
+  canvasAvailable,
   asyncRoute, contactFavoriteIds, contactForUser, contactOverrides, labPdfUploadBody, labPdfUploadRateLimit, pdfUploadFilename, requireAuth, requirePrivateSphereOwner, requireSphereReadAccess, withMutationLock, withSphereOwnerQuery,
 }) {
   const contactFavoriteSchema = z.object({ favorite: z.boolean() }).strict();
@@ -123,6 +125,7 @@ export function registerCareerRoutes(app, {
 
   const contactAvatarResolveRateLimit = createRateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 
+  registerContactCanvases(app, { requireAuth, requirePrivateSphereOwner, asyncRoute, query, canvasAvailable });
   registerContactsExport(app, { requireAuth, requireSphereReadAccess, asyncRoute, transaction });
 
   app.get("/api/contacts", requireAuth, requireSphereReadAccess("career", "contacts"), asyncRoute(async (req, res) => {

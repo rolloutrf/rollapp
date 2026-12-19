@@ -75,31 +75,47 @@ async function checkBusinessDirectory(page, width) {
   assert.equal(await cardCount(page), 0);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const selector = page.getByRole('combobox', { name: 'Разделы каталога бизнес-аккаунтов', exact: true });
-  const measureControl = () => selector.evaluate(node => {
-    const button = node.getBoundingClientRect();
-    const icon = node.querySelector('[data-slot="select-value"] svg').getBoundingClientRect();
-    return {
-      box: [button.width, button.height],
-      icon: [icon.width, icon.height],
-      inset: [icon.left - button.left, button.right - icon.right],
-      radius: getComputedStyle(node).borderRadius,
-      text: node.innerText.trim(),
-      chevron: getComputedStyle(node.querySelector(':scope > svg')).display,
-    };
-  });
-  const control = { box: [48, 48], icon: [20, 20], inset: [14, 14], radius: '24px', text: '', chevron: 'none' };
-  assert.deepEqual(await measureControl(), control);
-  if (width === 390 || width === 1440) {
-    await page.evaluate(() => document.documentElement.classList.remove('dark'));
-    assert.deepEqual(await measureControl(), control);
-    await page.evaluate(() => document.documentElement.classList.add('dark'));
-  }
-  if (width < 768) {
-    const cell = await selector.evaluate(node => {
-      const wrapper = node.parentElement;
-      return [wrapper.getBoundingClientRect().width, getComputedStyle(wrapper).justifySelf];
+  const checkSelector = async (text, glyph) => {
+    await selector.getByText(text, { exact: true }).waitFor();
+    const control = await selector.evaluate(node => {
+      const button = node.getBoundingClientRect();
+      const icon = node.querySelector('[data-slot="select-value"] svg');
+      const label = node.querySelector('.space-select__label');
+      const chevron = node.querySelector(':scope > svg').getBoundingClientRect();
+      const iconBox = icon.getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const cell = node.closest('.mobile-app-navigation__section');
+      return {
+        box: [button.width, button.height], icon: [iconBox.width, iconBox.height],
+        glyph: icon.getAttribute('class'), chevron: [chevron.width, chevron.height],
+        radius: getComputedStyle(node).borderRadius,
+        fits: button.left >= 0 && button.right <= innerWidth && iconBox.right < labelBox.left &&
+          label.scrollWidth <= label.clientWidth && labelBox.right < chevron.left && chevron.right < button.right,
+        cell: cell?.getBoundingClientRect().width,
+      };
     });
-    assert.deepEqual(cell, [48, 'center']);
+    assert.equal(control.box[1], 48);
+    assert.equal(control.radius, '24px');
+    assert.deepEqual(control.icon, [20, 20]);
+    assert.deepEqual(control.chevron, [20, 20]);
+    assert(control.glyph.includes(glyph), control.glyph);
+    assert(control.fits, JSON.stringify(control));
+    if (width < 768) {
+      assert.equal(control.box[0], control.cell);
+      const left = await page.locator('.mobile-app-navigation .sphere-switcher__trigger').boundingBox();
+      const center = await selector.boundingBox();
+      const right = await page.locator('.planning-fab--launcher').boundingBox();
+      assert.deepEqual([left.y, right.y], [center.y, center.y]);
+      assert.deepEqual([center.x - left.x - left.width, right.x - center.x - center.width], [8, 8]);
+    }
+  };
+  await checkSelector('Товары', 'lucide-shopping-bag');
+  if (width === 390 || width === 1440) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: `/tmp/rollapp-directory-selector-${width}-${page.viewportSize().height}.png` });
+    await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    await checkSelector('Товары', 'lucide-shopping-bag');
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
   }
   await seller.click();
   await page.getByRole('heading', { name: 'Профиль продавца' }).waitFor();
@@ -122,11 +138,13 @@ async function checkBusinessDirectory(page, width) {
   await page.waitForURL(`${directoryUrl}&tab=events`);
   await page.getByText('В этом разделе пока нет бизнес-аккаунтов').waitFor();
   assert.equal(page.url(), `${directoryUrl}&tab=events`);
+  await checkSelector('События', 'lucide-calendar-days');
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
   await selector.click();
   await page.getByRole('option', { name: 'Еда', exact: true }).click();
   await page.waitForURL(`${directoryUrl}&tab=food`);
   await page.getByRole('alert').getByText('Не удалось загрузить бизнес-аккаунты').waitFor();
+  await checkSelector('Еда', 'lucide-utensils-crossed');
   assert.deepEqual(await page.evaluate(() => catalogFeedTest.requests), []);
 }
 

@@ -38,7 +38,7 @@ try{
   assert.equal(planning.y-(launcher.y+launcher.height),8,'Messenger must sit exactly 8px above planning');
   assert.equal(launcher.x,planning.x);assert.equal(launcher.width,48);assert.equal(launcher.height,48);
   await page.getByRole('button',{name:'Открыть сообщения',exact:true}).click();
-  const drawer=page.getByRole('dialog',{name:'Сообщения',exact:true});
+  const drawer=page.getByRole(width<768?'main':'dialog',{name:'Сообщения',exact:true});
   await drawer.waitFor();
   await page.getByRole('searchbox',{name:'Найти участника'}).waitFor();
   assert.equal(await drawer.getByText('Ассистент Rollapp',{exact:true}).count(),0);
@@ -48,8 +48,15 @@ try{
   assert.equal(await subscriptions.locator('.messenger-person').count(),53,'All followed contacts without a conversation should be shown');
   assert.equal(await drawer.getByRole('button',{name:/Александра/}).count(),1,'Existing conversations must not duplicate followed contacts');
   await settlePopup(drawer);
+  const searchRow = drawer.locator('.messenger-search');
+  assert.equal(await searchRow.locator('svg').count(), 0);
+  const searchBox = await searchRow.getByRole('searchbox').boundingBox();
+  const searchBounds = await searchRow.boundingBox();
+  assert.equal(searchBox.x - searchBounds.x, 16);
+  assert.equal(searchBox.width, searchBounds.width - 32);
+  assert.equal(searchBox.height, 48);
   const bounds=await drawer.boundingBox();
-  if(width<768) assert.equal(bounds.width,width);
+  if(width<768) await checkMobileSection(drawer, width, height);
   else assert.equal(bounds.width,576);
   assert(bounds.x>=0 && bounds.x+bounds.width<=width+1 && bounds.y>=-1 && bounds.y+bounds.height<=height+1,'Drawer escaped viewport');
   if(width===1440 || width===390) await page.screenshot({path:`/tmp/rollapp-messenger-directory-${width}-${height}.png`});
@@ -68,8 +75,25 @@ try{
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('.messenger-message').count(),50);
   const text=page.getByRole('textbox',{name:'Сообщение',exact:true});
+  const hint = drawer.locator('.messenger-composer').getByText(/\/4000|Ctrl\/⌘ \+ Enter/);
+  assert.equal(await hint.count(), 0);
+  assert.equal(await text.getAttribute('maxlength'), '4000');
+  const checkSendInside = async () => {
+    const layout = await text.evaluate(node => {
+      const field = node.closest('[data-slot="input-group"]');
+      const send = field.querySelector('button[type="submit"]').getBoundingClientRect();
+      const box = field.getBoundingClientRect();
+      return { inside: send.top > box.top && send.bottom < box.bottom && send.right < box.right,
+        clear: node.getBoundingClientRect().right <= send.left && node.scrollWidth <= node.clientWidth + 1,
+        opacity: getComputedStyle(field).opacity, size: [send.width, send.height] };
+    });
+    assert.deepEqual(layout, { inside: true, clear: true, opacity: '1', size: [48, 48] });
+  };
+  await checkSendInside();
+  await text.fill('Длинное сообщение '.repeat(60));
+  await checkSendInside();
   await text.fill('Не терять текст');
-  assert.equal(await drawer.getByText(/^\d+\/4000 · Ctrl\/⌘ \+ Enter — отправить$/).isVisible(),true);
+  assert.equal(await hint.count(), 0);
   await page.evaluate(()=>{window.messengerTest.failSend=true;});
   await page.getByRole('button',{name:'Отправить сообщение',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'Сеть недоступна'}).waitFor();
@@ -125,7 +149,7 @@ try{
     await page.evaluate(()=>{document.documentElement.style.removeProperty('--app-visual-height');document.documentElement.style.removeProperty('--app-visual-top');document.documentElement.style.removeProperty('--app-visual-bottom');document.documentElement.removeAttribute('data-overlay-keyboard');});
   }
   {
-    await page.getByRole('button',{name:'Закрыть сообщения',exact:true}).click();
+    await exitSection(drawer, width, 'Закрыть сообщения');
     await drawer.waitFor({state:'hidden'});
     const trigger=page.getByRole('button',{name:'Открыть сообщения',exact:true});
     await page.evaluate(()=>{window.messengerTest.failSubscriptions=true;});
@@ -140,7 +164,8 @@ try{
     await drawer.waitFor({state:'hidden'});
     assert(await trigger.evaluate(node=>node===document.activeElement),'Escape did not restore trigger focus');
     await trigger.click();
-    await page.mouse.click(8,8);
+    if (width < 768) await page.goBack();
+    else await page.mouse.click(8,8);
     await drawer.waitFor({state:'hidden'});
     assert.equal(new URL(page.url()).pathname,'/app/wishes');
   }
@@ -154,10 +179,11 @@ try{
   }
   if(width===1440 && height===844){
     await page.goto(`${smokeOrigin(server)}/app/assistant`);
-    const direct=page.getByRole('dialog',{name:'Ассистент Rollapp',exact:true});
+    const direct=page.getByRole(width<768?'main':'dialog',{name:'Ассистент Rollapp',exact:true});
     await assertAssistantDirectory(direct, 1);
     assert.equal(new URL(page.url()).pathname,'/app/wishes');
     await checkAssistantAccountSwitch(page, direct);
+    await checkRestoredChat(page, direct);
     await direct.getByRole('button',{name:'Закрыть ассистента',exact:true}).click();
     await direct.waitFor({state:'hidden'});
   }
@@ -176,9 +202,9 @@ try{
 async function checkAssistant(page, drawer, contactBounds, width, height) {
   const trigger=page.getByRole('button',{name:'Открыть сообщения',exact:true});
   const entry=page.getByRole('button',{name:'Ассистент Rollapp',exact:true});
-  const chat=page.getByRole('dialog',{name:'Ассистент Rollapp',exact:true});
+  const chat=page.getByRole(width<768?'main':'dialog',{name:'Ассистент Rollapp',exact:true});
   const heading=chat.getByRole('heading',{name:'Ассистент Rollapp',exact:true});
-  const close=chat.getByRole('button',{name:'Закрыть ассистента',exact:true});
+  const close=()=>exitSection(chat, width, 'Закрыть ассистента');
   const openAssistant=async()=>{
     await entry.click();
     await assertAssistantDirectory(chat);
@@ -207,18 +233,19 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   await trigger.click();
   await drawer.getByRole('alert').filter({hasText:'Диалоги недоступны'}).waitFor();
   assert.equal(await drawer.getByText('Ассистент Rollapp',{exact:true}).count(),0);
-  await drawer.getByRole('button',{name:'Закрыть сообщения',exact:true}).click();
+  await exitSection(drawer, width, 'Закрыть сообщения');
   await drawer.waitFor({state:'hidden'});
   await entry.press('Enter');
   await chat.waitFor();
   assert.equal(new URL(page.url()).pathname,'/app/wishes');
-  await page.waitForFunction(() => document.querySelector('[data-slot="drawer-popup"] .messenger-heading h2') === document.activeElement);
+  await page.waitForFunction(() => document.querySelector('.messenger-heading :is(h1, h2)') === document.activeElement);
   assert(await heading.evaluate(node=>node===document.activeElement),'Keyboard focus did not move to the assistant heading');
   assert.equal(await drawer.count(),0,'Assistant and contacts must not open two drawers');
   await settlePopup(chat);
   const assistantBounds=await chat.boundingBox();
   assert.deepEqual(assistantBounds,contactBounds,'Assistant must use the same drawer geometry as contacts');
-  assert.equal(await chat.getAttribute('data-swipe-direction'),width<768?'down':'right');
+  if(width<768) await checkMobileSection(chat,width,height);
+  else assert.equal(await chat.getAttribute('data-swipe-direction'),'right');
   await assertAssistantDirectory(chat, 1);
   await assistantRow(chat, 'Новый чат').press('Enter');
   await chat.getByRole('heading',{name:'Чат 1',exact:true}).waitFor();
@@ -237,8 +264,8 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   assert.equal(await chat.getByText('Учесть моё планирование',{exact:true}).count(),0);
   await page.evaluate(() => document.fonts.ready);
   const composerLayout = () => text.evaluate(node => {
-    const field = node.closest('[data-slot="input-group"]');
-    const bar = field?.querySelector('[data-align="block-end"] [data-control-bar]');
+    const field = node.form;
+    const bar = field.querySelector(':scope > [data-control-bar]');
     const mic = bar?.querySelector('button[type="button"]');
     const send = bar?.querySelector('button[type="submit"]');
     const box = element => element.getBoundingClientRect();
@@ -246,26 +273,38 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
     return {
       field: box(field).toJSON(), text: box(node).toJSON(), mic: box(mic).toJSON(), send: box(send).toJSON(),
       radius: getComputedStyle(field).borderRadius, opacity: getComputedStyle(field).opacity,
-      ownBorder: getComputedStyle(node).borderTopWidth, ownShadow: hasVisibleShadow(node), groupShadow: hasVisibleShadow(field),
+      direct: node.parentElement === field,
+      border: getComputedStyle(node).borderWidth, padding: getComputedStyle(node).paddingInline,
+      background: getComputedStyle(node).backgroundColor, shadow: hasVisibleShadow(node) || hasVisibleShadow(field),
       sameForm: mic.form === node.form && send.form === node.form,
       arrow: Boolean(send.querySelector('.lucide-arrow-up')),
     };
   });
+  function checkUnframed(layout) {
+    assert(layout.direct, 'No group around the assistant input');
+    assert.equal(layout.radius, '0px');
+    assert.equal(layout.opacity, '1', 'Disabled send must not fade the composer');
+    assert.equal(layout.border, '0px');
+    assert.equal(layout.padding, '0px');
+    assert.equal(layout.background, 'rgba(0, 0, 0, 0)');
+    assert.equal(layout.shadow, false);
+  }
+  checkUnframed(await composerLayout());
   await text.focus();
   const layout = await composerLayout();
-  assert.equal(layout.radius, '24px');
-  assert.equal(layout.opacity, '1', 'Disabled send must not fade the composer');
-  assert.equal(layout.ownBorder, '0px');
-  assert(!layout.ownShadow && layout.groupShadow, 'Focus must frame the shared surface');
+  checkUnframed(layout);
   assert(layout.sameForm && layout.arrow);
   assert.equal(layout.mic.width, 48);
   assert.equal(layout.mic.height, 48);
   assert.equal(layout.mic.y, layout.send.y);
   assert(layout.text.bottom <= layout.mic.top && layout.send.bottom < layout.field.bottom);
-  assert.equal(layout.mic.left - layout.field.left, layout.field.right - layout.send.right);
+  assert.equal(layout.mic.left, layout.text.left);
+  assert.equal(layout.send.right, layout.text.right);
+  assert.equal(layout.mic.left - layout.field.left, 16);
+  assert.equal(layout.field.right - layout.send.right, 16);
   assert(layout.send.left - layout.mic.right > 8, 'Controls must sit at opposite sides');
   await conversationHeading.focus();
-  if (width===320 || width===1440) await page.screenshot({path:`/tmp/rollapp-assistant-empty-${width}-${height}.png`});
+  if (width===320 || width===390 || width===1440) await page.screenshot({path:`/tmp/rollapp-assistant-empty-${width}-${height}.png`});
   await checkDictation(page, chat, text, send, conversationHeading, close, resume);
   assert.equal(await send.isDisabled(),true);
   const example = 'Найди кофемолку на Ozon до 4500 ₽ в «Кухню»';
@@ -313,7 +352,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   await text.press('Control+Enter');
   await chat.getByText('Личный ответ о планировании',{exact:true}).waitFor();
   assert.equal(await text.getAttribute('placeholder'), 'Сообщение…');
-  await close.click();
+  await close();
   await chat.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.activeElement?.classList.contains('assistant-fab'));
   await resume(first);
@@ -338,7 +377,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   assert.deepEqual(await writes(),[],'An assistant reply must not save anything');
   const metrics=await chat.evaluate(node=>{
     const b=node.querySelector('button[type="submit"]').getBoundingClientRect(), history=node.querySelector('.messenger-history'), name=node.querySelector('.messenger-heading h2:not(.sr-only)');
-    const heading=name.getBoundingClientRect(), close=node.querySelector('[data-slot="drawer-close"]').getBoundingClientRect();
+    const heading=name.getBoundingClientRect(), close=node.querySelector('.messenger-heading button:last-of-type').getBoundingClientRect();
     return { overflow:document.documentElement.scrollWidth>innerWidth || history.scrollWidth>history.clientWidth+1,
       width:b.width,height:b.height,y:b.y,bottom:b.bottom,historyHeight:history.clientHeight,
       titleFits:heading.width>0 && heading.right+8<=close.left+.5, fullTitle:name.title };
@@ -404,7 +443,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
     await wishPage.goto(`${smokeOrigin(server)}/app/wishes`, { waitUntil: 'domcontentloaded' });
     await wishPage.getByRole('button', { name: 'Ассистент Rollapp', exact: true }).waitFor({ timeout: 20_000 });
     await wishPage.getByRole('button', { name: 'Ассистент Rollapp', exact: true }).click();
-    const assistantChat = wishPage.getByRole('dialog', { name: 'Ассистент Rollapp', exact: true });
+    const assistantChat = wishPage.getByRole(width<768?'main':'dialog', { name: 'Ассистент Rollapp', exact: true });
     await assistantRow(assistantChat, 'Новый чат').click();
     await assistantChat.getByRole('button', { name: 'Добавить желание', exact: true }).click();
     const composer = assistantChat.getByRole('textbox', { name: 'Сообщение', exact: true });
@@ -510,7 +549,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   await openAssistant();
   await checkWishlistSort(page, chat, text, send, width, height);
   await checkLocalQwen(page, chat, text, send, width, height);
-  await close.click();
+  await close();
   await chat.waitFor({state:'hidden'});
   if (width===390 && height===844) {
     const planningPath=new URL(page.url()).pathname+new URL(page.url()).search;
@@ -520,7 +559,8 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
     await entry.waitFor();
     assert.equal(new URL(page.url()).pathname+new URL(page.url()).search,planningPath);
     await openAssistant();
-    await page.mouse.click(8,8);
+    if (width < 768) await page.goBack();
+    else await page.mouse.click(8,8);
     await chat.waitFor({state:'hidden'});
     await page.getByRole('link',{name:'Назад в приложение',exact:true}).click();
     assert.equal(new URL(page.url()).pathname,'/app/wishes','Assistant must not replace planning’s return path');
@@ -532,7 +572,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
     assert.equal(await send.isEnabled(),true);
   }
   await checkNoteTasks(page, width, height);
-  console.log(`PASS assistant ${width}x${height}: shared drawer, editable presets, keyboard/focus, dictation, parallel replies, scoped context, safe draft review, navigation`);
+  console.log(`PASS assistant ${width}x${height}: responsive messages, editable presets, keyboard/focus, dictation, parallel replies, scoped context, safe draft review, navigation`);
 }
 
 async function checkNotifications(page, width, height) {
@@ -667,7 +707,7 @@ async function checkNotifications(page, width, height) {
     } });
   }
   await unreadBell.click();
-  const dialog = page.getByRole('dialog', { name: 'Оповещения', exact: true });
+  const dialog = page.getByRole(width<768?'main':'dialog', { name: 'Оповещения', exact: true });
   const inboxTab = dialog.getByRole('tab', { name: /^Входящие/ });
   const settingsTab = dialog.getByRole('tab', { name: 'Настройки', exact: true });
   await inboxTab.waitFor();
@@ -681,7 +721,8 @@ async function checkNotifications(page, width, height) {
   assert.deepEqual(itemType, ['18px', '28px']);
   await settlePopup(dialog);
   const bounds = await dialog.boundingBox();
-  assert.equal(bounds.width, width < 768 ? width : 576);
+  if (width < 768) await checkMobileSection(dialog, width, height);
+  else assert.equal(bounds.width, 576);
   assert(bounds.y >= -1 && bounds.y + bounds.height <= height + 1,
     `Notifications drawer escaped the ${width}x${height} viewport: ${JSON.stringify(bounds)}`);
   const overflow = await dialog.evaluate(node => {
@@ -892,7 +933,8 @@ async function checkNotifications(page, width, height) {
   }
   await dialog.getByRole('button', { name: 'Прочитать всё', exact: true }).click();
   await notice.getByText('Непрочитанное').waitFor({ state: 'detached' });
-  await page.keyboard.press('Escape');
+  if (width < 768) await page.goBack();
+  else await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   const readBell = page.getByRole('button', { name: 'Оповещения', exact: true });
   assert(await readBell.evaluate(node => document.activeElement === node));
@@ -963,7 +1005,7 @@ async function checkNoteTasks(page, width, height) {
     await notePage.goto(new URL('/app/planning?tab=notes&note=meeting-note', page.url()).href);
     const source = notePage.getByRole('button', { name: 'Сделать задачи из заметки' });
     await source.click();
-    const chat = notePage.getByRole('dialog', { name: 'Ассистент Rollapp' });
+    const chat = notePage.getByRole(width<768?'main':'dialog', { name: 'Ассистент Rollapp' });
     const review = chat.getByRole('button', { name: 'Проверить задачи (2)', exact: true });
     await review.click();
     const first = notePage.getByRole('checkbox', { name: 'Задача 1', exact: true });
@@ -1128,6 +1170,24 @@ async function holdAssistantReplies(page, ...prompts) {
   },prompts);
 }
 
+async function checkMobileSection(screen, width, height) {
+  const page = screen.page();
+  assert.deepEqual(await screen.boundingBox(), { x: 0, y: 0, width, height });
+  assert.equal(await page.locator('[data-slot="drawer-popup"], [data-slot="drawer-overlay"]').count(), 0);
+  assert(await page.locator('[data-form-page-background]').isHidden());
+  assert.equal(await screen.getByRole('button', { name: 'Назад', exact: true }).count(), 1);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+async function exitSection(screen, width, desktopLabel) {
+  if (width < 768) {
+    const list = screen.getByRole('button', { name: 'Все диалоги', exact: true });
+    if (await list.isVisible()) await list.click();
+  }
+  await screen.getByRole('button', {name:width < 768 ? 'Назад' : desktopLabel, exact:true}).click();
+  if (width < 768) await screen.page().waitForFunction(() => !new URLSearchParams(location.search).has('formScreen'));
+}
+
 async function settlePopup(popup) {
   await popup.and(popup.page().locator(':not([data-starting-style])')).waitFor();
   await popup.evaluate(async node=>{
@@ -1154,7 +1214,7 @@ async function assertAssistantDirectory(chat, count) {
   const list=chat.getByRole('group',{name:'Чаты ассистента'});
   await list.waitFor();
   assert.equal(await list.getByRole('button').first().innerText(),'Новый чат');
-  if(count!==undefined) assert.equal(await list.getByRole('button').count(),count);
+  if(count!==undefined) assert.equal(await list.locator('.messenger-person').count(),count);
   assert.equal(await chat.getByRole('textbox',{name:'Сообщение'}).count(),0);
   assert.equal(await chat.getByRole('menu').count(),0);
 }
@@ -1209,7 +1269,7 @@ async function checkParallelChats(page, chat, text, close, openAssistant, width,
   await assertAssistantDirectory(chat,4);
   await assistantRow(chat,/^Длинный план.*Готовится ответ$/).waitFor();
   await assistantRow(chat,/^Короткий ответ.*Готовится ответ$/).click();
-  await close.click();
+  await close();
   await chat.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>[...window.messengerTest.assistantHolds.values()].some(hold=>hold.signal.aborted)),false);
   await finishAssistantReply(page,fast,{reply:'Третий чат ответил первым'});
@@ -1222,6 +1282,15 @@ async function checkParallelChats(page, chat, text, close, openAssistant, width,
   assert(box.x>=0 && box.x+box.width<=width && box.y>=0 && box.y+box.height<=height,
     `Chat list escaped viewport: ${JSON.stringify(box)}`);
   assert.equal(await slowItem.evaluate(node=>node.scrollWidth>node.clientWidth),false);
+  assert(await assistantRow(chat, /^Удалить чат «Длинный план/).isDisabled());
+  const trash = assistantRow(chat, /^Удалить чат «Короткий ответ/);
+  const bounds = await trash.boundingBox();
+  assert(bounds.width === 48 && bounds.height === 48 && bounds.x + bounds.width <= width);
+  await trash.click();
+  const confirm = page.getByRole('alertdialog', {name:'Удалить чат?'});
+  await confirm.getByRole('button', {name:'Отмена'}).click();
+  await confirm.waitFor({state:'hidden'});
+  await fastItem.waitFor();
   if(width===1440 || width===390 || width===320) await page.screenshot({path:`/tmp/rollapp-assistant-chats-${width}-${height}.png`,animations:'disabled'});
   await fastItem.press('Space');
   await history.getByText('Третий чат ответил первым',{exact:true}).waitFor();
@@ -1240,6 +1309,49 @@ async function checkParallelChats(page, chat, text, close, openAssistant, width,
   await back.click();
   await assistantRow(chat,first).click();
   assert.equal(await history.getByText('Третий чат ответил первым',{exact:true}).count(),0);
+}
+
+async function checkRestoredChat(page, chat) {
+  await page.evaluate(() => window.messengerTest.switchAccount('alice'));
+  await assertAssistantDirectory(chat, 1);
+  await assistantRow(chat, 'Новый чат').click();
+  const text = chat.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await text.fill('Открой календарь');
+  await text.press('Control+Enter');
+  await chat.getByText('Могу открыть календарь.', { exact: true }).waitFor();
+  const request = await page.evaluate(() => window.messengerTest.assistant.at(-1));
+  assert.match(request.chatId, /^[a-f0-9-]{36}$/);
+  const messages = [...request.messages, { role: 'assistant', content: 'Могу открыть календарь.' }];
+  await page.addInitScript(saved => { window.assistantHistoryFixture = saved; }, {
+    accountId: 'alice', messages,
+    summary: { id: request.chatId, title: messages[0].content, preview: messages[1].content, revision: 1 },
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await assertAssistantDirectory(chat, 2);
+  await assistantRow(chat, /^Открой календарь/).click();
+  await chat.getByText('Могу открыть календарь.', { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.messengerTest.assistant), []);
+  await text.fill('Что запланировано?');
+  await text.press('Control+Enter');
+  await chat.getByText('Личный ответ о планировании', { exact: true }).waitFor();
+  const continued = await page.evaluate(() => window.messengerTest.assistant.at(-1));
+  assert.equal(continued.chatId, request.chatId);
+  assert.deepEqual(continued.messages, [...messages, { role: 'user', content: 'Что запланировано?' }]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => { window.failChatDelete = true; });
+  await assistantRow(chat, 'Удалить чат «Открой календарь»').click();
+  const dialog = page.getByRole('alertdialog', { name: 'Удалить чат?' });
+  const remove = dialog.getByRole('button', { name: 'Удалить', exact: true });
+  await remove.click();
+  await dialog.getByText('Ошибка удаления чата').waitFor();
+  await page.evaluate(() => { window.failChatDelete = false; });
+  await remove.click();
+  await dialog.waitFor({state: 'hidden'});
+  await assertAssistantDirectory(chat, 1);
+  await page.reload({ waitUntil: 'networkidle' });
+  await assertAssistantDirectory(chat, 1);
+  await page.evaluate(() => window.messengerTest.switchAccount('other'));
+  await assertAssistantDirectory(chat, 1);
 }
 
 async function checkAssistantAccountSwitch(page, chat) {
@@ -1316,7 +1428,7 @@ async function checkDictation(page, chat, text, send, conversationHeading, close
   await chat.getByText('Разрешите доступ к микрофону в настройках браузера.',{exact:true}).waitFor();
   assert.equal(await text.inputValue(),'Напомни про встречу');
   await mic.click();
-  await close.click();
+  await close();
   await chat.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>window.messengerTest.speech.aborted),true,'Leaving the page must stop the microphone');
   await page.evaluate(()=>{

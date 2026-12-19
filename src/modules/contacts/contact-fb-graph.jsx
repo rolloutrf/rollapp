@@ -25,6 +25,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { ContactFilters } from "./contact-filters.jsx";
 import { ContactMarkingBadge } from "./contact-marking.jsx";
 import "./contact-fb-graph.css";
+import { avatarRadius, dotOpacity, edgeOpacity, hoveredBackground, hoverLight, maxScale } from "./contact-graph-style.js";
 import { buildGraph, contactOnlyNeighbors, splitGraphTopology, withOwnerContacts } from "./fb-graph-engine.js";
 import { createGraphDrag } from "./fb-graph-drag.js";
 import { focusEdgeRoutes, traceFocusEdge } from "./fb-graph-focus-edges.js";
@@ -37,15 +38,11 @@ const friendWords = { one: "друг", few: "друга", many: "друзей" }
 const contactWords = { one: "контакт", few: "контакта", many: "контактов" };
 const contactListBatch = 80;
 const viewportInset = 24;
-const avatarRadius = 5;
 const focusedAvatarRadius = 16;
-const maxScale = 8;
 const dragThreshold = 6;
 const focusDuration = 620;
 const focusPulseDuration = 560;
 const focusedBackground = 0.11;
-const hoveredBackground = 0.43;
-const hoverLight = 0.65;
 const emptyFilters = { company: "", category: "", favoriteOnly: false };
 
 function filterCounts(map, field) {
@@ -55,6 +52,51 @@ function filterCounts(map, field) {
 
 function countLabel(count, words) {
   return `${number.format(count)} ${words[plural.select(count)] || words.many}`;
+}
+
+// Both graphs draw around the centre of the viewport. Keep the label outside
+// the scaled layer so its text stays readable at every zoom level.
+export function ContactGraphTooltip({ node, radius, camera, syncRef, name, count, words = linkWords }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const label = ref.current;
+    const surface = label.parentElement;
+    const actions = surface.parentElement.querySelector(".fb-graph__actions");
+    const position = () => {
+      const { scale, offset } = camera;
+      const { clientWidth: width, clientHeight: height } = surface;
+      const x = width / 2 + offset.x + node.x * scale;
+      const y = height / 2 + offset.y + node.y * scale;
+      const gap = Math.max(6, radius * scale) + 8;
+      const left = Math.max(8, Math.min(x - label.offsetWidth / 2, width - label.offsetWidth - 8));
+      // Prefer the outside of the graph, leaving lines towards the centre visible.
+      const bottomInset = height - actions.offsetTop;
+      const above = y - gap - label.offsetHeight;
+      const below = y + gap;
+      const fitsAbove = above >= (camera.insets?.top ?? bottomInset) + 8;
+      const fitsBelow = below + label.offsetHeight <= height - bottomInset - 8;
+      const useAbove = y < height / 2 ? fitsAbove : !fitsBelow;
+      const top = Math.max(8, Math.min(useAbove ? above : below, height - label.offsetHeight - 8));
+      label.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+      label.style.visibility = x < 0 || x > width || y < 0 || y > height ? "hidden" : "";
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(surface);
+    observer.observe(label);
+    // The overview camera and node positions can animate without React renders.
+    if (syncRef) syncRef.current = position;
+    return () => {
+      observer.disconnect();
+      if (syncRef) syncRef.current = null;
+    };
+  }, [node, radius, camera, syncRef]);
+  return <Card ref={ref} size="sm" className="fb-graph__tooltip py-1.5" role="status">
+    <CardContent className="grid min-w-0 gap-0.5 px-2.5">
+      <span className="wrap-anywhere font-medium">{name}</span>
+      <span className="text-caption text-muted-foreground">{countLabel(count, words)}</span>
+    </CardContent>
+  </Card>;
 }
 
 function focusAvatarPath(node) {
@@ -166,6 +208,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const actionsRef = useRef(null);
+  const syncTooltip = useRef(null);
   const moodStyle = useProfileTileMood(moodLevel);
   const accent = moodStyle["--list-tile-accent"];
   const saturation = moodStyle["--list-tile-saturation"];
@@ -290,7 +333,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
           : !currentHighlight.nodes.has(a.id) && !currentHighlight.nodes.has(b.id));
         ctx.strokeStyle = active ? palette.focus : palette.edge;
         ctx.lineWidth = (active ? 1.5 : 1) * pixel;
-        ctx.globalAlpha = active ? 0.68 : dimmed ? 0.035 : 0.29;
+        ctx.globalAlpha = active ? 0.68 : dimmed ? 0.035 : edgeOpacity;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -327,7 +370,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
           ctx.restore();
           continue;
         }
-        ctx.globalAlpha = dimmed ? 0.18 : 0.88;
+        ctx.globalAlpha = dimmed ? 0.18 : dotOpacity;
         ctx.beginPath();
         ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
         ctx.fill();
@@ -557,6 +600,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         || (!flight && (layerStale || state.scale > layerDetail * 1.6))) renderLayer();
 
       const { offset, scale, hover: hoverNode } = state;
+      syncTooltip.current?.();
       const focusSource = !gesture && (currentHighlight?.source != null
         ? graph.byId.get(currentHighlight.source)
         : focusedRef.current ?? (!currentHighlight ? hoverNode : null));
@@ -906,11 +950,16 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         aria-label="Интерактивный граф контактов"
         aria-description="Перемещайте граф перетаскиванием, прокруткой или стрелками. Щипок и Ctrl с прокруткой меняют масштаб. Нажатие на узел приближает его, повторное открывает карточку."
       />
+      {hover && hover !== focusedNode && highlight?.source == null && (
+        <ContactGraphTooltip node={hover} radius={nodeRadius(hover)} camera={stateRef.current} syncRef={syncTooltip}
+          name={hover.name} count={hover.id === graph.ownerId ? graph.nodes.length - 1 : hover.degree ?? 0}
+          words={hover.id === graph.ownerId ? contactWords : graph.ownerId != null ? friendWords : linkWords} />
+      )}
       <div ref={actionsRef} className="fb-graph__actions">
-        {focusedNode ? (
+        {focusedNode && (
           <div
             ref={focusCardRef}
-            className="fb-graph__focus-card fb-graph__tooltip"
+            className="fb-graph__focus-card"
             data-fb-focus-card=""
             hidden={highlight?.source != null}
           >
@@ -935,15 +984,6 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
               </span>
             </Button>
           </div>
-        ) : hover && highlight?.source == null && (
-          <Card size="sm" className="fb-graph__tooltip" role="status">
-            <CardContent className="grid min-w-0 gap-1">
-              <span className="wrap-anywhere font-medium">{hover.name}</span>
-              <span className="text-caption text-muted-foreground">{hover.id === graph.ownerId
-                ? countLabel(graph.nodes.length - 1, contactWords)
-                : countLabel(hover.degree ?? 0, graph.ownerId != null ? friendWords : linkWords)}</span>
-            </CardContent>
-          </Card>
         )}
         {returnAction}
         <ControlBar aria-label="Масштаб графа" className="fb-graph__zoom">
@@ -1299,7 +1339,7 @@ function ContactFbGraphDrawer({ entry, friends, ownerSelected, manualNeighbors, 
   );
 }
 
-export function ContactFbGraph({ active = true, onExit, contactsHref, exitFocus, renderContact, canEditLinks = false, contactsRevision = 0, moodLevel }) {
+export function ContactFbGraph({ launcher, active = true, onExit, contactsHref, exitFocus, renderContact, canEditLinks = false, contactsRevision = 0, moodLevel }) {
   const isolatedListId = useId();
   const searchRef = useRef(null);
   const drawerOpener = useRef(null);
@@ -1613,6 +1653,7 @@ export function ContactFbGraph({ active = true, onExit, contactsHref, exitFocus,
             </p>}
           </div>
         )}
+        {launcher}
       </header>
       {error ? (
         <Empty className="fb-graph__state">

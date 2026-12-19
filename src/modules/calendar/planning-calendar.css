@@ -155,11 +155,11 @@
 .schedule-timeline-panel { min-width: 0; min-height: 0; overflow: hidden; }
 .schedule-timeline { height: 100%; min-height: 0; overflow: clip; }
 .schedule-timeline [data-slot="scroll-area-viewport"] { overscroll-behavior: contain; }
-.schedule-timegrid { min-width: 100%; }
+.schedule-timegrid { --schedule-hour-width: 58px; min-width: 100%; }
 .schedule-timegrid--week { min-width: 780px; }
-.schedule-timegrid__head, .schedule-timegrid__body { display: grid; grid-template-columns: 76px repeat(var(--days), minmax(0, 1fr)); }
+.schedule-timegrid__head, .schedule-timegrid__body { display: grid; grid-template-columns: var(--schedule-hour-width) repeat(var(--days), minmax(0, 1fr)); }
 .schedule-timegrid__head { position: sticky; top: 0; z-index: 3; background: var(--background); border-bottom: 1px solid var(--border); }
-.schedule-all-day { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 76px repeat(var(--days), minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--background); }
+.schedule-all-day { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--schedule-hour-width) repeat(var(--days), minmax(0, 1fr)); border-bottom: 1px solid var(--border); background: var(--background); }
 .schedule-timegrid--week .schedule-all-day { top: 48px; }
 .schedule-all-day__label { align-self: start; padding: 8px 6px; text-align: right; }
 .schedule-all-day__column { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 4px; border-left: 1px solid var(--border); }
@@ -171,7 +171,7 @@
 .schedule-timezone { position: sticky; left: 0; z-index: 1; background: var(--background); }
 .schedule-timegrid__body { padding-block-end: 24px; }
 .schedule-hour-labels { position: sticky; left: 0; z-index: 2; background: var(--background); }
-.schedule-hour-labels > span { position: absolute; right: 10px; padding-block: 4px; }
+.schedule-hour-labels > span { position: absolute; inset-inline: 0; width: max-content; margin-inline: auto; padding-block: 4px; font-variant-numeric: tabular-nums; }
 .schedule-time-column { position: relative; border-left: 1px solid var(--border); }
 .schedule-slot { display: block; width: 100%; height: 48px; min-height: 48px; border: 0; border-radius: 0; border-top: 1px solid var(--border); }
 .schedule-slot:nth-child(even) { border-top-color: transparent; }

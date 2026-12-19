@@ -153,12 +153,8 @@
   outline-offset: -2px;
 }
 
-.fb-graph__actions,
-.fb-graph__tooltip {
-  position: absolute;
-}
-
 .fb-graph__actions {
+  position: absolute;
   inset-inline: max(var(--layout-item-gap), env(safe-area-inset-left)) max(var(--layout-item-gap), env(safe-area-inset-right));
   inset-block-end: max(var(--layout-item-gap), env(safe-area-inset-bottom));
   display: flex;
@@ -177,13 +173,17 @@
 }
 
 .fb-graph__tooltip {
-  inset-inline-start: 0;
-  inset-block-end: calc(100% + var(--layout-inline-gap));
-  max-inline-size: min(18rem, 100%);
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: max-content;
+  max-inline-size: min(18rem, calc(100% - 1rem));
   pointer-events: none;
 }
 
 .fb-graph__focus-card {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + var(--layout-inline-gap));
   max-inline-size: min(23rem, 100%);
   pointer-events: auto;
 }

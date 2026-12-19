@@ -63,10 +63,11 @@ export function useCalendarGesture({ scroll, sourceTasks, scopeKey, busy, onCrea
       firstMinute: minuteAt(event.clientY, column), moved: false, valid: false,
       offsetX: rect ? event.clientX - rect.left : 0, offsetY: rect ? event.clientY - rect.top : 0,
     };
+    const hours = viewport.querySelector(".schedule-hour-labels");
     const bounds = () => {
       const box = viewport.getBoundingClientRect();
       const head = viewport.querySelector(".schedule-timegrid__head");
-      return { left: box.left + 76, right: box.right, top: box.top + (head?.offsetHeight || 0), bottom: box.bottom };
+      return { left: box.left + hours.offsetWidth, right: box.right, top: box.top + (head?.offsetHeight || 0), bottom: box.bottom };
     };
     const update = () => {
       if (session.current !== active) return;

@@ -123,7 +123,7 @@ function Timeline({ dates, selected, today, tasks, onSelect, onCreate, canCreate
       const column = viewport.querySelectorAll(".schedule-time-column")[dates.indexOf(selected)];
       if (!column || viewport.scrollWidth <= viewport.clientWidth) return;
       const bounds = column.getBoundingClientRect();
-      viewport.scrollLeft += bounds.left - viewport.getBoundingClientRect().left - Math.max(76, (viewport.clientWidth - bounds.width) / 2);
+      viewport.scrollLeft += bounds.left - viewport.getBoundingClientRect().left - Math.max(viewport.querySelector(".schedule-hour-labels").offsetWidth, (viewport.clientWidth - bounds.width) / 2);
     };
     const observer = new ResizeObserver(revealSelectedDay);
     observer.observe(viewport); revealSelectedDay();

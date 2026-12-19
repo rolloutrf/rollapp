@@ -1,3 +1,4 @@
+import { appendExchange, chatId, registerChatHistory } from './chat-history.js';
 import { z } from 'zod';
 import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_MESSAGE_LIMIT, ASSISTANT_SECTIONS, ASSISTANT_WISH_SORT_PROMPT, assistantActionInputs, assistantSectionEnabled, assistantSectionKeys, assistantWishInput, parseAssistantAction } from '../../../shared/modules/assistant/messenger-assistant.js';
 import { enabledSphereIds } from '../../../shared/modules/profile/profile-spheres.js';
@@ -23,6 +24,7 @@ class AssistantProviderError extends Error {
 }
 
 const assistantInput = z.object({
+  chatId: chatId.optional(),
   messages: z.array(z.object({
     role: z.enum(['user', 'assistant']),
     content: z.string().trim().min(1).max(ASSISTANT_MESSAGE_LIMIT),
@@ -143,6 +145,7 @@ export function registerMessengerAssistantRoute(app, {
   requireAuth, asyncRoute, query, resolveCredential, fetchImpl = openRouterFetch,
   yandexRequest = fetchYandexAi, searchProduct = searchAssistantProduct, env = process.env, now = () => new Date(),
 }) {
+  registerChatHistory(app, { requireAuth, asyncRoute, query });
   const limit = createRateLimit({ windowMs: 60_000, max: 8, key: req => req.user.id });
 
   app.post('/api/messenger/assistant/reply', requireAuth, (_req, res, next) => {
@@ -156,6 +159,15 @@ export function registerMessengerAssistantRoute(app, {
     const { apiKey, model } = credential;
     const { includePlanning, messages, timeZone, noteId, noteTaskRevision } = parsed.data;
     const latest = messages.at(-1).content;
+    async function respond(result) {
+      if (!parsed.data.chatId || !result.reply) return res.json(result);
+      try {
+        const revision = await appendExchange(query, req.user.id, parsed.data.chatId, latest, result);
+        return res.json({ ...result, revision });
+      } catch {
+        return res.status(503).json({ error: 'Не удалось сохранить ответ в чате. Попробуйте ещё раз.' });
+      }
+    }
     const presetSort = latest === ASSISTANT_WISH_SORT_PROMPT;
     // Only plain chat can be answered on the device. Never substitute text
     // for a protected note, sort, product lookup or a failed access check.
@@ -214,11 +226,11 @@ export function registerMessengerAssistantRoute(app, {
           : await reviseNoteTasks(noteTaskRevision, today, complete);
         signal.throwIfAborted();
         if (!result) return res.status(502).json({ error: 'Ассистент не вернул черновик. Попробуйте ещё раз.' });
-        return res.json(result);
+        return await respond(result);
       }
 
       const prepareSort = () => prepareAssistantWishlistSort(query, req.user.id, latest, complete, signal);
-      if (presetSort) return res.json(await prepareSort());
+      if (presetSort) return await respond(await prepareSort());
 
       const canSearchProduct = hasAssistantStoreMention(messages);
       const assistantTools = chatTools(enabledSpheres).filter(tool =>
@@ -245,16 +257,16 @@ export function registerMessengerAssistantRoute(app, {
       if (!reply) return res.status(502).json({ error: 'Ассистент не вернул ответ.', localFallback });
 
       const { content, actions, wishSort, productSearch } = reply;
-      if (wishSort) return res.json(await prepareSort());
+      if (wishSort) return await respond(await prepareSort());
       if (productSearch) {
         signal.throwIfAborted();
         const { wish, reply } = await searchProduct(productSearch, messages, activeCredential, { signal, env });
         signal.throwIfAborted();
         const draft = wish && parseAssistantAction('draft_wish', { ...wish, searchResult: true });
         const otherActions = actions.filter(action => action.type !== 'draft_wish');
-        return res.json({ reply, actions: draft ? [draft, ...otherActions] : otherActions });
+        return await respond({ reply, actions: draft ? [draft, ...otherActions] : otherActions });
       }
-      return res.json({ reply: content || 'Подготовил для вас:', actions });
+      return await respond({ reply: content || 'Подготовил для вас:', actions });
     } catch (error) {
       const fallback = awaitingChatReply ? { localFallback: true } : {};
       if (!connection.signal.aborted && error instanceof YandexAiError) return res.status(error.status).json({ error: error.message, code: error.code, ...fallback });

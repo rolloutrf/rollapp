@@ -20,7 +20,10 @@ export const InlineImage = Image.extend({
   renderHTML(props) {
     const [tag, attributes] = this.parent(props);
     const { width, height } = props.node.attrs;
-    return [tag, { ...attributes, decoding: "async", ...(width && height ? { loading: "lazy" } : {}) }];
+    // ProseMirror applies attributes in order. Setting src on a detached image
+    // before loading="lazy" can already dispatch an eager request.
+    const { src, ...rest } = attributes;
+    return [tag, { ...rest, decoding: "async", ...(width && height ? { loading: "lazy" } : {}), src }];
   },
   addProseMirrorPlugins() {
     return [new Plugin({

@@ -1,3 +1,4 @@
+import { CanvasLauncher, ContactCanvas } from "./contact-canvas.jsx";
 import { Avatar, AvatarButton, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
 import { profileCardAccent } from "@/modules/profile/profile-card-accent.js";
 import { ContactMeetingNotes } from "@/modules/contacts/contact-meeting-notes.jsx";
@@ -603,6 +604,11 @@ export function ContactsSpherePage() {
   const { user } = useSession();
   const globalShareRef = useGlobalShareHandler();
   const graph = useContactGraphNavigation();
+  const [selection, setSelection] = useState(null);
+  const board = graph?.active && selection?.owner === user?.id ? selection : null;
+  useEffect(() => { if (!graph?.active) setSelection(null); }, [graph?.active]);
+  const selectBoard = data => setSelection(data && { ...data, owner: user.id });
+  const launcher = <CanvasLauncher onSelect={selectBoard} />;
   const showGraph = graph?.active === "import";
   const showFriendNetwork = graph?.active === "network";
   const showList = !showGraph && !showFriendNetwork;
@@ -691,16 +697,18 @@ export function ContactsSpherePage() {
     <div data-read-only={access.readOnly ? "true" : undefined} className="app-page page-stack sphere-page sphere-page--contacts typeset typeset-rollapp">
       {!access.readOnly && showList && <AddFab actions={[{ label: "Добавить контакт", onSelect: () => setCreatingContact(true) }]} />}
       <section className="contacts-sphere not-typeset" aria-label="Контакты">
+        {board && <ContactCanvas key={board.canvas.id} initial={board} onSelect={selectBoard}
+          onExit={() => { setSelection(null); graph.close(); }} exitFocus={graph.trigger} />}
         {graph?.canOpen && graph.graph === "import" && (
-          <div hidden={!showGraph}>
-            <ContactGraph key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} onExit={() => {
+          <div hidden={!showGraph || Boolean(board)}>
+            <ContactGraph launcher={launcher} key={user.id} ownerId={user.id} onOpenContact={setSelectedContactId} onExit={() => {
               graph.close();
               graph.trigger.current?.focus();
             }} />
           </div>
         )}
         {graph?.canOpen && graph.graph === "network" && (
-          <ContactFbGraph key={user.id} active={showFriendNetwork} onExit={graph.close} exitFocus={graph.trigger} canEditLinks
+          <ContactFbGraph launcher={launcher} key={user.id} active={showFriendNetwork && !board} onExit={graph.close} exitFocus={graph.trigger} canEditLinks
             contactsRevision={contactsVersion + graphContactsRevision}
             renderContact={(participant, close, showing, updateParticipant) => <ContactDetailContent
               key={participant.id}

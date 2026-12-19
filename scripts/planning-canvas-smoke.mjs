@@ -352,6 +352,10 @@ try {
       item.releasePointerCapture(id);
     });
     await page.mouse.up();
+    // lostpointercapture cancels the preview through a React update. The raw
+    // pointerup can return before that render commits on a busy browser.
+    await page.waitForFunction(expected =>
+      new DOMMatrix(document.querySelector('[data-node-id="a"]').style.transform).e === expected, previewPositions.a[0]);
     assert.deepEqual(await positions(), previewPositions);
     assert.equal(transport.snapshot().revision, 2);
 
