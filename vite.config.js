@@ -45,6 +45,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), browserExtensionDownload()],
   optimizeDeps: { include: [
     "@base-ui/react/progress",
+    "@mlc-ai/web-llm",
     "@ui-sdk/core",
     "@ui-sdk/react/agent",
     "@ui-sdk/react/primitive",

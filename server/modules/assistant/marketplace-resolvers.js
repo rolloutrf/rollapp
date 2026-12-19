@@ -188,14 +188,14 @@ export function normalizeYandexMarketOffers(html, wish, checkedAt = new Date().t
     });
 }
 
-async function fetchWildberriesOffers(wish, { fetchImpl, signal, checkedAt }) {
+async function fetchWildberriesOffers(wish, { fetchImpl, signal, checkedAt, searchQuery }) {
   const url = new URL(WILDBERRIES_SEARCH_URL);
   url.search = new URLSearchParams({
     ab_testing: "false",
     appType: "1",
     curr: "rub",
     dest: "-1257786",
-    query: wish.title,
+    query: searchQuery,
     resultset: "catalog",
     spp: "30",
     suppressSpellcheck: "false",
@@ -209,9 +209,9 @@ async function fetchWildberriesOffers(wish, { fetchImpl, signal, checkedAt }) {
   return normalizeWildberriesOffers(payload, wish, checkedAt);
 }
 
-async function fetchYandexMarketOffers(wish, { fetchImpl, signal, checkedAt }) {
+async function fetchYandexMarketOffers(wish, { fetchImpl, signal, checkedAt, searchQuery }) {
   const url = new URL(YANDEX_MARKET_SEARCH_URL);
-  url.searchParams.set("text", wish.title);
+  url.searchParams.set("text", searchQuery);
   const response = await fetchImpl(url, {
     headers: {
       Accept: "text/html,application/xhtml+xml",
@@ -236,6 +236,7 @@ export async function fetchMarketplaceResolvedOffers(wish, {
   providerTimeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS,
   marketplaceIds,
   distinctMarketplaces = true,
+  searchQuery,
 } = {}) {
   const query = String(wish?.title || "").trim();
   const checkedAt = now().toISOString();
@@ -249,6 +250,7 @@ export async function fetchMarketplaceResolvedOffers(wish, {
   const results = await Promise.allSettled(providers.map(([, search]) =>
     search({ ...wish, title: query }, {
       fetchImpl,
+      searchQuery: searchQuery || query,
       signal: providerSignal(signal, providerTimeoutMs),
       checkedAt,
     })));

@@ -11,6 +11,7 @@ import { registerIosInformation } from "./modules/runtime/ios-information.js";
 import { registerMessengerRoutes } from "./messenger.js";
 
 import { registerAssistantWishlistSortRoute } from "./modules/assistant/assistant-wishlist-sort.js";
+import { registerQwenAssets } from "./modules/assistant/qwen-assets.js";
 import { registerMessengerAssistantRoute } from "./modules/assistant/messenger-assistant.js";
 import { flushPreviewSubscriptionNotifications, registerNotificationRoutes } from "./modules/notifications/notifications.js";
 import { previewSubscriptionNotificationsEnabled } from "./modules/notifications/preview-notifications-config.js";
@@ -732,6 +733,7 @@ registerNeedRewardsRoutes(app, { requireAuth, transaction });
 registerPlanningRoutes(app, { requireAuth, query, transaction, asyncRoute });
 registerPlanningCanvasRoutes(app, { requireAuth, query, asyncRoute, available: () => planningCanvasAvailable });
 registerProfileMoodRoutes(app, { requireAuth, transaction, asyncRoute, available: () => profileMoodAvailable });
+registerQwenAssets(app, { requireAuth });
 registerMessengerAssistantRoute(app, { requireAuth, asyncRoute, query, resolveCredential: resolveOpenRouterApiKey });
 const notificationWorkerHealthy = registerNotificationRoutes(app, {
   requireAuth, asyncRoute, query, transaction, secret: notificationToken, deliveryConfig: notificationDelivery,

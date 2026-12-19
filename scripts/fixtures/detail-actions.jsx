@@ -17,7 +17,7 @@ const lists = [];
 const viewer = { id: "owner", username: "owner", commercePreferences: { marketplace: true } };
 const sharedBy = { id: "creator", name: "Автор желания", username: "creator" };
 const wishTitle = "Длинное название желания для проверки меню";
-const marketplaceTitle = "Осветитель Ulanzi L024 40W RGB / Светодиодный осветитель / Видеосвет для съемки контента";
+const marketplaceTitle = location.search.includes("qwenCase") ? "Case for iPhone 15 Pro Max SKU: 95115014" : "Осветитель Ulanzi L024 40W RGB / Светодиодный осветитель / Видеосвет для съемки контента";
 
 const marketplaceParams = new URLSearchParams(location.search);
 if (marketplaceParams.has("marketplaceSearch")) {
@@ -37,6 +37,18 @@ if (marketplaceParams.has("marketplaceSearch")) {
         start(controller) {
           const emit = (event, data) => controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
           emit("status", { message: "Ищем товар на маркетплейсах…" });
+          if (marketplaceParams.has("qwenCase")) {
+            const { localQuery } = JSON.parse(options.body);
+            if (localQuery) {
+              window.catalogRetry = localQuery;
+              if (window.emptyRetry) emit("error", { code: "marketplace_offers_not_found", error: "Новых предложений нет" });
+              else emit("done", { snapshot: { offers: [{ ...offer, title: "Чехол для iPhone 15 Pro Max", url: "https://market.yandex.ru/card/case/123" }] } });
+            } else {
+              emit("error", { code: "openrouter_offers_failed", error: "Не удалось связаться с OpenRouter", localFallback: true });
+            }
+            controller.close();
+            return;
+          }
           window.previewMarketplaceOffer = () => emit("offers", { offers: [offer] });
           window.finishMarketplaceSearch = (empty = false) => {
             if (options.signal.aborted) return;

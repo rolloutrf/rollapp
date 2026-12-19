@@ -60,3 +60,26 @@ test("closing the request still cancels the search after it previews a usable of
     onIndexError: assert.fail,
   }), (error) => error === reason);
 });
+
+test("a local query changes only catalog search terms and never calls the cloud model", async () => {
+  const { fetchMarketplaceResolvedOffers } = await import("./marketplace-resolvers.js");
+  const title = "Case for iPhone 15 Pro Max SKU: 95115014";
+  const searchQuery = "чехол iPhone 15 Pro Max";
+  const requests = [];
+  const { result } = await findWishMarketplaceOffers({ title, space: "products", price: 18500 }, {
+    credential, searchQuery, marketplaceIds: ["wildberries"], signal: new AbortController().signal,
+    aiSearch: async () => { requests.push("cloud"); },
+    searchCatalogs: (original, options) => fetchMarketplaceResolvedOffers(original, {
+      ...options,
+      fetchImpl: async url => {
+        requests.push(url.searchParams.get("query"));
+        return Response.json({ products: [
+          "iPhone 15 Pro Max", "Чехол iPhone 15 Pro", "Чехол для iPhone 16 Pro Max", "Чехол для iPhone 15 Pro Max",
+        ].map((name, index) => ({ name, id: index + 1, sizes: [{ price: { product: 1200000 } }] })) });
+      },
+    }),
+    searchIndex: assert.fail, onPreview() {}, onIndexError: assert.fail,
+  });
+  assert.deepEqual(requests, [searchQuery]);
+  assert.deepEqual(result.offers.map(offer => offer.url), ["https://www.wildberries.ru/catalog/4/detail.aspx"]);
+});

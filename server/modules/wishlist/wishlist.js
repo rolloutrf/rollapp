@@ -35,6 +35,7 @@ import { OpenRouterOffersError } from "../assistant/openrouter-marketplace-offer
 import { hasLiveMarketplaceOffer } from "../assistant/marketplace-resolvers.js";
 import { userCredentialsConfigured } from "../auth/user-credentials.js";
 import { hasAiCredential, sharedAiConfigured } from "../../ai-provider.js";
+import { localCatalogQuery } from "../../../shared/modules/assistant/marketplace-query.js";
 import { findWishMarketplaceOffers } from "../assistant/wish-marketplace-search.js";
 import { YandexAiError } from "../assistant/yandex-ai.js";
 import { createRateLimit } from "../runtime/rate-limit.js";
@@ -1061,9 +1062,12 @@ export function registerWishlistRoutes(app, {
     }
     if (!owned.rowCount) return res.status(404).json({ error: "Желание не найдено" });
 
+    const retry = req.body?.localQuery !== undefined;
+    const searchQuery = retry ? localCatalogQuery(owned.rows[0].title, req.body.localQuery) : undefined;
+    if (retry && !searchQuery) return res.status(400).json({ error: "Проверьте название товара и повторите поиск" });
     let openRouterCredential;
     try {
-      openRouterCredential = await resolveOpenRouterApiKey(req.user.id);
+      openRouterCredential = retry ? {} : await resolveOpenRouterApiKey(req.user.id);
     } catch (error) {
       return next(error);
     }
@@ -1079,6 +1083,7 @@ export function registerWishlistRoutes(app, {
 
     const controller = new AbortController();
     const searchStartedAt = Date.now();
+    let retryLocally = false;
     const timeout = setTimeout(() => controller.abort(new Error("AI search timed out")), 90_000);
     const keepAlive = setInterval(() => writeMarketplaceOfferEvent(res, "ping", { at: Date.now() }), 12_000);
     res.once("close", () => {
@@ -1108,6 +1113,7 @@ export function registerWishlistRoutes(app, {
       const wish = owned.rows[0];
       const { result, aiSearch, resolvedOffers } = await findWishMarketplaceOffers(wish, {
         credential: openRouterCredential,
+        searchQuery,
         marketplaceIds,
         signal: controller.signal,
         onPreview: (offers) => writeMarketplaceOfferEvent(res, "offers", { offers }),
@@ -1115,14 +1121,16 @@ export function registerWishlistRoutes(app, {
           code: error instanceof YandexAiError ? error.code : "yandex_search_failed",
         }),
       });
+      const localFallback = !retry && (aiSearch.status === "rejected" || !hasLiveMarketplaceOffer(aiSearch.value.offers));
       if (!hasLiveMarketplaceOffer(result.offers)) {
+        retryLocally = localFallback;
         if (aiSearch.status === "rejected") throw aiSearch.reason;
         throw new OpenRouterOffersError(vehicleSearch ? "Не удалось найти новые прямые объявления автомобиля" : "Не удалось найти новые прямые карточки товара", {
           status: 422,
           code: "marketplace_offers_not_found",
         });
       }
-      if (!hasAiCredential(openRouterCredential) && !openRouterCredential.warning) {
+      if (!retry && !hasAiCredential(openRouterCredential) && !openRouterCredential.warning) {
         writeMarketplaceOfferEvent(res, "warning", {
           warning: "Нейропоиск не настроен; показаны предложения с прямыми ссылками на магазины.",
           code: "openrouter_not_configured",
@@ -1179,6 +1187,7 @@ export function registerWishlistRoutes(app, {
       );
       if (!saved.rowCount) throw new OpenRouterOffersError("Нет доступа к предложениям", { status: 403, code: "marketplace_offers_forbidden" });
       writeMarketplaceOfferEvent(res, "done", {
+        localFallback,
         snapshot: parseMarketplaceOfferSnapshot(saved.rows[0], owned.rows[0].title),
       });
       console.info("Marketplace offer refresh completed", {
@@ -1194,6 +1203,7 @@ export function registerWishlistRoutes(app, {
         durationMs: Date.now() - searchStartedAt,
       });
       writeMarketplaceOfferEvent(res, "error", {
+        localFallback: retryLocally && !aborted,
         error: aborted ? "Поиск занял слишком много времени. Попробуйте ещё раз" : known ? error.message : "Не удалось обновить предложения",
         code: aborted ? "marketplace_offers_timeout" : known ? error.code : "marketplace_offers_failed",
       });

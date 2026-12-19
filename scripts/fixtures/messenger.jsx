@@ -88,6 +88,7 @@ const transport={
       const hold=window.messengerTest.assistantHolds.get(content);
       if(hold) return new Promise((resolve,reject)=>Object.assign(hold,{resolve,reject,signal}));
       await new Promise(resolve=>setTimeout(resolve,80));
+      if(window.messengerTest.localFallback) throw Object.assign(Error('Сбой модели'), {payload:{localFallback:true}});
       if(window.messengerTest.failAssistant) throw Error('Ассистент временно недоступен');
       if(body.noteTaskRevision) return {changes:[
         {row:1,change:{checked:false}},

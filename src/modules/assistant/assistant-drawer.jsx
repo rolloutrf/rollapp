@@ -5,6 +5,7 @@ import { ASSISTANT_CONTEXT_LIMIT, ASSISTANT_NAME, ASSISTANT_SECTIONS, ASSISTANT_
 import { NOTE_TASKS_PROMPT } from '../../../shared/modules/assistant/assistant-note-tasks.js';
 import { NoteTasksSource } from './assistant-note-tasks.jsx';
 import { localDateKey } from '../../../shared/modules/planning/planning.js';
+import { assistantReply } from './local-qwen.js';
 import { api } from '../runtime/api.js';
 import { AssistantPresets } from './assistant-presets.jsx';
 import { AssistantWishAction } from './assistant-wish-action.jsx';
@@ -27,6 +28,7 @@ function newChat(number) {
     draft: '',
     noteDraftId: null,
     sending: false,
+    localStatus: '',
     error: '',
     hasNewReply: false,
   };
@@ -108,25 +110,28 @@ export function useAssistantChats(open) {
     updateChat(item => ({ ...item, title: messages.length ? item.title : chatTitle(content), sending: true, error: '' }), id);
     try {
       const context = messages.slice(-(ASSISTANT_CONTEXT_LIMIT - 1)).map(({ role, content }) => ({ role, content }));
-      const { reply, actions } = await api.post('/messenger/assistant/reply', {
+      const { reply, actions, local } = await assistantReply(api.post, {
         messages: [...context, { role: 'user', content }],
         includePlanning: !noteId,
         ...(noteId && { noteId }),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      }, { signal: controller.signal });
+      }, controller.signal, localStatus => {
+        if (!controller.signal.aborted) updateChat(item => ({ ...item, localStatus }), id);
+      });
       if (controller.signal.aborted) return;
       if (typeof reply !== 'string' || !reply.trim()) throw new Error('Ассистент не вернул ответ.');
       const wasVisible = visible.current;
       updateChat((item, selectedId) => ({
         ...item,
-        messages: [...item.messages, { role: 'user', content }, { role: 'assistant', content: reply, actions }],
+        messages: [...item.messages, { role: 'user', content }, { role: 'assistant', content: reply, actions, local }],
         draft: '',
         noteDraftId: null,
         sending: false,
+        localStatus: '',
         hasNewReply: !wasVisible || selectedId !== id,
       }), id);
     } catch (err) {
-      if (!controller.signal.aborted) updateChat(item => ({ ...item, sending: false, error: err.message }), id);
+      if (!controller.signal.aborted) updateChat(item => ({ ...item, sending: false, localStatus: '', error: err.message }), id);
     } finally {
       if (pending.current.get(id) === controller) pending.current.delete(id);
     }
@@ -138,6 +143,12 @@ export function useAssistantChats(open) {
 
   return {
     chats, chat, createChat, selectChat, showList, submit, sortReviews, updateSortReview, startNote, noteReviews, updateNoteReview,
+    cancelLocal() {
+      if (!chat?.localStatus) return;
+      pending.current.get(id)?.abort();
+      pending.current.delete(id);
+      updateChat(item => ({ ...item, sending: false, localStatus: '' }));
+    },
     setDraft: (draft, noteDraftId = null) => updateChat(item => ({ ...item, draft: typeof draft === 'function' ? draft(item.draft) : draft, noteDraftId })),
   };
 }
@@ -238,7 +249,7 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
     if (atBottom.current && (chat.messages.length || chat.sending || chat.error)) {
       history.current.scrollTop = history.current.scrollHeight;
     }
-  }, [chat.messages, chat.sending, chat.error]);
+  }, [chat.messages, chat.sending, chat.error, chat.localStatus]);
   return <AssistantPresets draft={chat.draft} disabled={!open || chat.sending || voice.active} setDraft={setDraft} inputRef={input}
     enabledSpheres={enabledSpheres} noteId={noteId}>
     {({ menu, suggestions }) => <>
@@ -256,19 +267,24 @@ function AssistantConversation({ workspace, open, heading, onReviewWish, onWishl
         {!chat.messages.length && <div className="assistant-drawer__welcome typeset typeset-rollapp">
           <p>Помогу найти раздел, составить план или подготовить желание, задачу, событие или заметку.</p>
           {!chat.draft && suggestions}
-          <small className="text-muted-foreground">Сообщения обрабатывает модель Rollapp в Yandex Cloud или ваша модель OpenRouter.</small>
+          <small className="text-muted-foreground">Сообщения обрабатывает Yandex Cloud или OpenRouter. При сбое чат загрузит Qwen на устройство (до 320 МБ).</small>
         </div>}
-        {chat.messages.map(({ role, content, actions }, index) => <article key={index} className="messenger-message messenger-assistant-message" data-own={role === 'user' || undefined}
+        {chat.messages.map(({ role, content, actions, local }, index) => <article key={index} className="messenger-message messenger-assistant-message" data-own={role === 'user' || undefined}
           data-wish-sort={actions?.some?.(action => action?.type === 'review_wish_sort') || undefined}
-          aria-label={role === 'user' ? 'Ваше сообщение' : 'Ответ ассистента'}><p>{content}</p><AssistantActions actions={actions} onReviewWish={onReviewWish}
+          aria-label={role === 'user' ? 'Ваше сообщение' : 'Ответ ассистента'}>
+          {local && <div className="text-xs text-muted-foreground">Qwen на устройстве · только текст</div>}
+          <p>{content}</p><AssistantActions actions={actions} onReviewWish={onReviewWish}
             sortReviews={sortReviews} updateSortReview={updateSortReview} messageKey={`${chat.id}:${index}`} onWishlistChanged={onWishlistChanged} noteReviews={noteReviews} onReviewNoteTasks={onReviewNoteTasks} enabledSpheres={enabledSpheres} /></article>)}
-        {chat.sending && <p className="messenger-note" role="status">Ассистент готовит ответ…</p>}
+        {chat.sending && <p className="messenger-note" role="status">{chat.localStatus || 'Ассистент готовит ответ…'}</p>}
         {chat.error && <div className="messenger-send-error" role="alert">{chat.error} Черновик остался в поле ввода.</div>}
       </div>
       <MessageComposer stacked inputRef={input} placeholder="Сообщение…" draft={chat.draft} onDraftChange={setDraft}
         suggestedDraft={open && !chat.messages.length ? ASSISTANT_PRODUCT_EXAMPLE : undefined}
         sending={chat.sending} disabled={voice.active} onSubmit={submit}
-        extraAction={<Button type="button" data-control-icon size="icon" variant={voice.active ? 'default' : 'outline'}
+        extraAction={chat.localStatus ? <Button type="button" data-control-icon size="icon" variant="outline"
+          aria-label="Остановить Qwen" title="Остановить Qwen" onClick={workspace.cancelLocal}>
+          <Square aria-hidden="true" />
+        </Button> : <Button type="button" data-control-icon size="icon" variant={voice.active ? 'default' : 'outline'}
           aria-label="Диктовка" aria-pressed={voice.active} aria-keyshortcuts={voice.supported ? 'Space' : undefined}
           aria-describedby={voiceStatus ? 'assistant-voice-status' : undefined} title={voice.active ? 'Остановить диктовку' : 'Начать диктовку'}
           disabled={!voice.supported || chat.sending || voice.stopping} onClick={voice.toggle}>

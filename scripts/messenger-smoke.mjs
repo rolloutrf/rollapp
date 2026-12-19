@@ -509,6 +509,7 @@ async function checkAssistant(page, drawer, contactBounds, width, height) {
   assert.equal(new URL(page.url()).searchParams.get('tab'),'calendar');
   await openAssistant();
   await checkWishlistSort(page, chat, text, send, width, height);
+  await checkLocalQwen(page, chat, text, send, width, height);
   await close.click();
   await chat.waitFor({state:'hidden'});
   if (width===390 && height===844) {
@@ -1028,6 +1029,39 @@ async function checkNoteTasks(page, width, height) {
   } finally {
     await notePage.close();
   }
+}
+
+async function checkLocalQwen(page, chat, text, send, width, height) {
+  const worker = '**/qwen-worker.js*';
+  let starts = 0;
+  await page.route(worker, route => route.fulfill({
+    contentType: 'text/javascript',
+    body: ++starts === 1
+      ? 'self.onmessage = () => postMessage({progress: 42})'
+      : 'self.onmessage = ({data}) => postMessage({reply: data.at(-1).content + " — локально"})',
+  }));
+  await page.evaluate(() => { window.messengerTest.localFallback = true; });
+  await chat.getByRole('button', { name: 'Все диалоги', exact: true }).click();
+  await assistantRow(chat, 'Новый чат').click();
+  await text.fill('Привет');
+  await send.click();
+  await chat.getByRole('status').filter({ hasText: '42%' }).waitFor();
+  const stop = chat.getByRole('button', { name: 'Остановить Qwen' });
+  const box = await stop.boundingBox();
+  assert.equal(box.width, 48);
+  assert.equal(box.height, 48);
+  assert(box.y >= 0 && box.y + box.height <= height);
+  await stop.press('Enter');
+  assert.equal(await text.inputValue(), 'Привет');
+  await send.click();
+  await chat.getByText('Привет — локально', { exact: true }).waitFor();
+  await chat.getByText('Qwen на устройстве · только текст', { exact: true }).waitFor();
+  assert.equal(await text.inputValue(), '');
+  assert.equal(starts, 2);
+  assert(await chat.getByRole('log').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  if (width === 320 || width === 1440) await page.screenshot({path: `/tmp/rollapp-qwen-${width}-${height}.png`});
+  await page.unroute(worker);
+  await page.evaluate(() => { window.messengerTest.localFallback = false; });
 }
 
 async function checkWishlistSort(page, chat, text, send, width, height) {

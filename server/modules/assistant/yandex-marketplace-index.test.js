@@ -53,3 +53,24 @@ test("distinguishes no matches from upstream errors and honors cancellation", as
     ...options, signal: AbortSignal.abort(), tokenLoader: async () => assert.fail("Cancelled before authentication"),
   }), { name: "AbortError" });
 });
+
+test("local retries search only the selected store domains, matching against the original wish", async () => {
+  for (const [item, marketplace, url, query, match, other] of [
+    [{ space: 'food', title: 'Молоко 3 литра' }, 'samokat', 'https://samokat.ru/product/moloko-123', 'молоко 3', 'Молоко 3 литра', 'Сок 3 литра'],
+    [{ space: 'transport', title: 'BMW X5 2022', vehicleMake: 'BMW', vehicleModel: 'X5' }, 'auto-ru',
+      'https://auto.ru/cars/used/sale/bmw/x5/1234-abcd/', 'BMW X5 2022', 'BMW X5 2022', 'BMW X3 2022'],
+  ]) {
+    const results = await fetchIndexedMarketplaceOffers(item, {
+      ...options, searchQuery: query, marketplaceIds: [marketplace],
+      fetchImpl: async (_url, request) => {
+        assert.ok(JSON.parse(request.body).query.queryText.startsWith(query + ' (site:'));
+        return responseFor(`<yandexsearch><response><results><grouping><group>
+          <doc><url>${url}</url><title>${match}</title></doc>
+          <doc><url>${url}</url><title>${other}</title></doc>
+          <doc><url>${matchingUrl}</url><title>${match}</title></doc>
+        </group></grouping></results></response></yandexsearch>`);
+      },
+    });
+    assert.deepEqual(results.map(offer => offer.title), [match]);
+  }
+});

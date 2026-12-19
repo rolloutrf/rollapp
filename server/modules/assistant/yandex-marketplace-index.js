@@ -1,3 +1,4 @@
+import { vehicleOfferMatchesWish } from "../../../shared/modules/catalog-marketplace/vehicle-match.js";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { marketplaceProductQuery, marketplaceProductScore } from "../../../shared/modules/catalog-marketplace/product-match.js";
 import { buildOpenRouterMarketplaceRequest, directProductUrl } from "./openrouter-marketplace-offers.js";
@@ -29,18 +30,21 @@ function indexedDocuments(xml) {
   return (groups || []).flatMap(group => Array.isArray(group.doc) ? group.doc : []);
 }
 
-export async function fetchIndexedMarketplaceOffers(wish, { marketplaceIds, ...options } = {}) {
-  if (wish?.space !== "products") return [];
+export async function fetchIndexedMarketplaceOffers(wish, { marketplaceIds, searchQuery, ...options } = {}) {
+  if (wish?.space !== "products" && !(searchQuery && ["food", "transport"].includes(wish?.space))) return [];
   const { body } = buildOpenRouterMarketplaceRequest(wish, { marketplaceIds });
   const domains = body.tools[0].parameters.allowed_domains;
-  const documents = await fetchMarketplaceIndex(wish.title, { ...options, domains });
+  const documents = await fetchMarketplaceIndex(searchQuery || wish.title, { ...options, domains });
   const sourceKey = canonicalCatalogUrl(wish.url);
   const checkedAt = (options.now?.() || new Date()).toISOString();
   return documents.flatMap((doc, index) => {
     const direct = directProductUrl(doc.url, marketplaceIds);
     const title = typeof doc.title === "string" ? doc.title.split(/\s+[—–]\s+купить/iu, 1)[0].slice(0, 300) : "";
-    const score = marketplaceProductScore(wish, title);
-    if (!direct || score < 70 || canonicalCatalogUrl(direct.url) === sourceKey) return [];
+    if (!direct) return [];
+    const score = wish.space === "transport"
+      ? (vehicleOfferMatchesWish(wish, { title, marketplaceId: direct.marketplace.id }) ? 100 : 0)
+      : marketplaceProductScore(wish, title);
+    if (score < 70 || canonicalCatalogUrl(direct.url) === sourceKey) return [];
     return [{
       id: `index:${direct.marketplace.id}:${index}`,
       marketplaceId: direct.marketplace.id,

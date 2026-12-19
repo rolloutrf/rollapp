@@ -306,7 +306,47 @@ try {
         }
         console.log(`PASS ${width}x${height}: direct store refresh in both themes`);
       }
+      await checkQwenCase(page, width, height);
       assert.deepEqual(errors, []); await page.close();
     }
   }
 } finally { await browser.close(); await server.close(); }
+
+
+async function checkQwenCase(page, width, height) {
+  let starts = 0;
+  await page.route("**/qwen-worker.js*", route => route.fulfill({
+    contentType: "text/javascript",
+    body: ++starts === 1
+      ? 'self.onmessage = () => postMessage({progress: 35})'
+      : 'self.onmessage = ({data}) => postMessage({reply: JSON.stringify({query: data.title})})',
+  }));
+  await page.goto(`${origin}/__detail-actions?kind=product&marketplaceSearch=1&qwenCase=1${width >= 768 ? "&drawer=1" : ""}`);
+  await page.getByRole("link", { name: "Открыть карточку" }).click();
+  const section = page.getByRole("region", { name: "Предложения" });
+  const find = page.getByRole("button", { name: "Найти лучшие", exact: true });
+  await find.click();
+  await section.getByText(/Загрузка Qwen.*35%/).waitFor();
+  await checkOwnerRow(page, "Отменить подбор");
+  await page.getByRole("button", { name: "Отменить подбор" }).press("Enter");
+  await section.getByText("Подбор остановлен.").waitFor();
+  assert.equal(await page.evaluate(() => window.catalogRetry), undefined);
+  await find.click();
+  await section.getByText("Предложения найдены по запросу Qwen.").waitFor();
+  assert.equal(await page.evaluate(() => window.catalogRetry), "чехол для iPhone 15 Pro Max");
+  assert.equal(await section.getByRole("alert").count(), 0);
+  assert.equal(await section.getByRole("listitem").count(), 2);
+  assert.equal(await section.getByRole("listitem").first().getAttribute("href"), "https://market.yandex.ru/card/case/123");
+  for (const dark of [false, true]) {
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+    await checkOwnerRow(page, "Обновить");
+    if ([390,1440].includes(width)) await page.screenshot({path: `/tmp/rollapp-qwen-case-${width}x${height}-${dark}.png`});
+  }
+  await page.evaluate(() => { window.emptyRetry = true; });
+  await page.getByRole("button", { name: "Обновить", exact: true }).click();
+  await section.getByText(/Новых предложений по запросу «чехол для iPhone 15 Pro Max» не найдено/).waitFor();
+  assert.equal(await section.getByRole("listitem").count(), 2);
+  assert.equal(await section.getByRole("alert").count(), 0);
+  await checkOwnerRow(page, "Обновить");
+  console.log(`PASS ${width}x${height}: Qwen cancellation and catalog retry after OpenRouter failure`);
+}

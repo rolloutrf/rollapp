@@ -10,13 +10,13 @@ const AI_SEARCH_TIMEOUT_MS = 60_000;
 const EMPTY_AI_RESULT = { offers: [], summary: "", model: "", usage: null };
 
 export async function findWishMarketplaceOffers(wish, {
-  credential, marketplaceIds, signal, onPreview, onIndexError,
+  credential, marketplaceIds, searchQuery, signal, onPreview, onIndexError,
   aiSearch: searchWithAi = fetchMarketplaceAiOffers,
   searchCatalogs = fetchMarketplaceResolvedOffers,
   searchIndex = fetchIndexedMarketplaceOffers,
   aiTimeoutMs = AI_SEARCH_TIMEOUT_MS,
 }) {
-  const search = { marketplaceIds, signal };
+  const search = { marketplaceIds, signal, searchQuery };
   let sentPreview = false;
   function showOffers(offers) {
     if (sentPreview || signal.aborted || !offers.some((offer) => !offer.source)) return;
@@ -25,7 +25,7 @@ export async function findWishMarketplaceOffers(wish, {
   }
 
   async function searchAi() {
-    if (!hasAiCredential(credential)) return EMPTY_AI_RESULT;
+    if (searchQuery || !hasAiCredential(credential)) return EMPTY_AI_RESULT;
     // Leave time to finish catalog lookup and save usable offers when the model stalls.
     const deadline = AbortSignal.timeout(aiTimeoutMs);
     const aiSignal = AbortSignal.any([signal, deadline]);

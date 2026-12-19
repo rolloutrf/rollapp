@@ -242,7 +242,7 @@ test('assistant reports a missing key and shields upstream error details', async
   }, async request => {
     const response = await request(ask('Привет'));
     assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), { error: 'Ассистент временно недоступен.' });
+    assert.deepEqual(await response.json(), { error: 'Ассистент временно недоступен.', localFallback: true });
   });
 });
 
@@ -489,4 +489,44 @@ test('assistant omits a price supplied only by the search model', async () => {
     });
   assert.equal(result.wish?.url, url, result.reply);
   assert.equal(result.wish.price, null);
+});
+
+test('chat permits local text on provider failure, never on invalid input, app limits or structured requests', async () => {
+  const { ASSISTANT_WISH_SORT_PROMPT } = await import('../../../shared/modules/assistant/messenger-assistant.js');
+  const failures = [
+    () => { throw new TypeError('sensitive network detail'); },
+    () => new Response('invalid JSON'),
+    () => completion({ content: ' ' }),
+    () => new Response(null, { status: 503 }),
+  ];
+  await withAssistant({
+    env: {},
+    resolveCredential: async () => ({ apiKey: 'secret' }),
+    fetchImpl: async () => failures.shift()(),
+  }, async request => {
+    const denied = await request(ask('Привет'), false);
+    assert.equal(denied.status, 401);
+    assert.equal((await (await request(ask(''))).json()).localFallback, undefined);
+    for (let i = 0; i < 4; ++i) {
+      const response = await request(ask('Вопрос'));
+      assert.equal(response.status, 502);
+      const result = await response.json();
+      assert.equal(result.localFallback, true);
+      assert.doesNotMatch(JSON.stringify(result), /sensitive|secret/);
+    }
+    for (let i = 0; i < 3; ++i) await request(ask(''));
+    const limited = await request(ask('Привет'));
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).localFallback, undefined);
+  });
+  await withAssistant({
+    resolveCredential: async () => ({ apiKey: '' }),
+  }, async request => {
+    for (const body of [ask(ASSISTANT_WISH_SORT_PROMPT), { ...ask('Задачи'), noteId: 'meeting' }]) {
+      const response = await request(body);
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).localFallback, false);
+    }
+    assert.equal((await (await request(ask('Привет'))).json()).localFallback, true);
+  });
 });

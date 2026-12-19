@@ -54,8 +54,35 @@ function isModelCode(word) {
   return /[a-zа-я]/.test(word) && /[0-9]/.test(word) && !/^\d+(?:w|вт|v|в|g|г|kg|кг|ml|мл|mah|мач|mm|мм|cm|см)$/.test(word);
 }
 
+const SKU_SUFFIX = /\s+SKU\s*[:#№-]?\s*([a-z0-9-]+)\s*$/i;
+
+export function catalogTitle(title) {
+  return marketplaceProductQuery(title).replace(SKU_SUFFIX, "")
+    .replace(/\bcase\s+for\s+(?=iphone\b)/i, "чехол для ").trim();
+}
+
+function phoneCaseTitle(value) {
+  return catalogTitle(value).replace(/чехол\s+(?:на|для)\s+(?=iphone\b)/iu, "чехол ");
+}
+
+function iphoneVariant(value) {
+  return value.match(/\biphone\s*\d+(?:\s+(?:pro|plus|mini|max))*/i)?.[0].toLowerCase().replace(/\s+/g, "");
+}
+
 export function marketplaceProductScore(wish, candidate) {
-  const title = String(wish?.title || "").trim();
+  let title = String(wish?.title || "").trim();
+  if (wish?.space === "products" && /\biphone\b/i.test(title)) {
+    const wanted = phoneCaseTitle(title);
+    const offered = phoneCaseTitle(candidate);
+    if (/чехол/iu.test(wanted)) {
+      const sku = title.match(SKU_SUFFIX)?.[1].toLowerCase();
+      const otherSku = String(candidate).match(SKU_SUFFIX)?.[1].toLowerCase();
+      if (sku && otherSku && sku !== otherSku) return 0;
+      if (!/чехол/iu.test(offered) || iphoneVariant(wanted) !== iphoneVariant(offered)) return 0;
+      title = wanted;
+      candidate = offered;
+    } else if (/чехол/iu.test(offered)) return 0;
+  }
   const score = productScore(title, candidate);
   if (wish?.space !== "products" || score === 0) return score;
   const query = marketplaceProductQuery(title);

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MarketplaceLogo } from "@/modules/card/marketplace-logo.jsx";
 import { marketplaceOfferMatchesWish, marketplaceOffersForWish, mergeMarketplaceOffers } from "@/modules/assistant/marketplace-offers.js";
-import { refreshMarketplaceOffers } from "@/modules/assistant/marketplace-offer-stream.js";
+import { selectMarketplaceOffers } from "./marketplace-selection.js";
 import { useSession } from "@/modules/auth/session.jsx";
 import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
 
@@ -57,6 +57,8 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
   const [snapshot, setSnapshot] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [localPicking, setLocalPicking] = useState(false);
+  const [pickedUrl, setPickedUrl] = useState(null);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
   const [errorCode, setErrorCode] = useState("");
@@ -71,6 +73,8 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
   useEffect(() => {
     setAiConfigured(null);
     setSnapshot(null);
+    setLocalPicking(false);
+    setPickedUrl(null);
     setPreview(null);
     setLoading(false);
     setStatusMessage("");
@@ -95,7 +99,7 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
       refreshControllerRef.current = null;
       revealResultsRef.current = false;
     };
-  }, [owner, wish.id]);
+  }, [owner, wish.id, wish.title, wish.space, wish.url]);
 
   useEffect(() => {
     if (!retryAt) return undefined;
@@ -144,10 +148,16 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
     setErrorCode("");
     setWarning("");
     try {
-      await refreshMarketplaceOffers(wish.id, {
+      await selectMarketplaceOffers(wish, {
         signal: controller.signal,
         onMessage: ({ event, data }) => {
           if (refreshControllerRef.current !== controller) return;
+          if (event === "local" || event === "selection") {
+            setLocalPicking(event === "local");
+            if (event === "selection") setPickedUrl(data.url || null);
+            setStatusMessage(data.message);
+            setWarning("");
+          }
           if (event === "status") {
             setStatusMessage(data.message || "Ищем актуальные предложения…");
           }
@@ -158,16 +168,12 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
           if (event === "done") {
             setPreview(null);
             setSnapshot(data.snapshot || null);
+            setPickedUrl(null);
             setRetryAt(0);
             setStatusMessage("Предложения обновлены");
           }
           if (event === "warning") {
             setWarning(data.warning || "Нейропоиск недоступен. Найденные карточки можно открыть в магазинах.");
-          }
-          if (event === "error") {
-            const streamError = new Error(data.error || "Не удалось обновить предложения");
-            streamError.code = data.code || "";
-            throw streamError;
           }
         },
       });
@@ -184,15 +190,28 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
     } finally {
       if (refreshControllerRef.current === controller) {
         refreshControllerRef.current = null;
+        setLocalPicking(false);
         setLoading(false);
       }
     }
+  };
+
+  const cancelPicking = () => {
+    refreshControllerRef.current?.abort();
+    refreshControllerRef.current = null;
+    revealResultsRef.current = false;
+    setPreview(null);
+    setLocalPicking(false);
+    setLoading(false);
+    setStatusMessage("Подбор остановлен.");
   };
 
   const latestOffers = preview ?? snapshot?.offers;
   const aiOffers = (Array.isArray(latestOffers) ? latestOffers : [])
     .filter((offer) => marketplaceOfferMatchesWish(wish, offer));
   const offers = mergeMarketplaceOffers(aiOffers, savedOffers);
+  const picked = !preview && pickedUrl ? offers.findIndex(offer => !offer.source && offer.url === pickedUrl) : -1;
+  if (picked > 0) offers.unshift(...offers.splice(picked, 1));
   if (!offers.length && !owner) return null;
   const bestLiveOfferIndex = preview ? -1 : offers.findIndex((offer) => !offer.source);
   const retrySeconds = retryAt ? Math.max(0, Math.ceil((retryAt - clock) / 1_000)) : 0;
@@ -202,17 +221,18 @@ function MarketplaceOfferSearch({ wish, owner = false, formatPrice, renderLayout
   const actionLabel = loading ? (aiConfigured === false ? "Ищем в магазинах" : "Ищем") : retrySeconds > 0 ? `Через ${retryAfterLabel(retrySeconds)}` : aiConfigured === false ? (aiOffers.length ? "Обновить из магазинов" : "Найти в магазинах") : aiOffers.length ? "Обновить" : "Найти лучшие";
   const actionText = compactAction && !loading && !retrySeconds ? (aiOffers.length ? "Обновить" : "Найти лучшие") : compactAction && loading ? "Ищем" : actionLabel;
   const accessibleActionLabel = compactAction && aiConfigured === false && !loading && !retrySeconds ? `${actionText} предложения в магазинах` : actionLabel;
-  const refreshAction = <Button className="min-w-0 flex-1" type="button" size="sm" variant={actionVariant} disabled={loading || retrySeconds > 0} aria-label={accessibleActionLabel} aria-busy={loading || undefined} onClick={refresh}>
-    {actionText}
+  const refreshAction = <Button className="min-w-0 flex-1" type="button" size="sm" variant={actionVariant} disabled={!localPicking && (loading || retrySeconds > 0)} aria-label={localPicking ? "Отменить подбор" : accessibleActionLabel}
+    aria-busy={loading && !localPicking || undefined} onClick={localPicking ? cancelPicking : refresh}>
+    {localPicking ? "Отменить" : actionText}
   </Button>;
 
   const results = (
     <section ref={resultsRef} className="mx-auto grid min-w-0 w-full max-w-(--layout-compact-width) grid-cols-1 gap-3" aria-label="Предложения">
 
       {visibleError && <p className={`text-sm ${errorCode === "marketplace_offers_not_found" ? "text-muted-foreground" : "text-destructive"}`} role={errorCode === "marketplace_offers_not_found" ? "status" : "alert"}>{visibleError}</p>}
-      {statusMessage && !visibleError && <p className="text-sm text-muted-foreground" role="status">{statusMessage}</p>}
+      {statusMessage && !visibleError && <p className="wrap-anywhere text-sm text-muted-foreground" role="status">{statusMessage}</p>}
       {warning && <p className="text-sm text-muted-foreground" role="status">{warning}</p>}
-      {owner && aiConfigured === false && !visibleError && !warning && <p className="text-sm text-muted-foreground" role="status">Нейропоиск не настроен. Сейчас доступны только предложения из прямых каталогов магазинов.</p>}
+      {owner && aiConfigured === false && !visibleError && !warning && !statusMessage && <p className="text-sm text-muted-foreground" role="status">При поиске в магазинах может загрузиться Qwen на устройство (до 320 МБ).</p>}
       {offers.length > 0 ? <div className="grid min-w-0 grid-cols-1 gap-2" role="list">
         {offers.map((offer, index) => (
           <a

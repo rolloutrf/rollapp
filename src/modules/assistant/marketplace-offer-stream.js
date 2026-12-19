@@ -56,6 +56,7 @@ function timeoutError() {
 
 export async function refreshMarketplaceOffers(wishId, {
   fetchImpl = sessionFetch,
+  localQuery,
   signal,
   onMessage = () => {},
   timeoutMs = MARKETPLACE_OFFERS_CLIENT_TIMEOUT_MS,
@@ -80,12 +81,12 @@ export async function refreshMarketplaceOffers(wishId, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ localQuery }),
       signal: controller.signal,
     });
     let completed = false;
     await readMarketplaceOfferStream(response, (message) => {
-      if (message.event === "done") completed = true;
+      if (message.event === "done" || message.event === "error") completed = true;
       onMessage(message);
     });
     if (!completed) throw new Error("Поиск завершился без списка предложений");

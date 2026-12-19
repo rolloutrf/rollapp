@@ -154,10 +154,15 @@ export function registerMessengerAssistantRoute(app, {
 
     const credential = await resolveCredential(req.user.id);
     const { apiKey, model } = credential;
-    if (!hasAiCredential(credential)) return res.status(503).json({ error: 'Подключите OpenRouter в настройках профиля, чтобы написать ассистенту.' });
     const { includePlanning, messages, timeZone, noteId, noteTaskRevision } = parsed.data;
     const latest = messages.at(-1).content;
     const presetSort = latest === ASSISTANT_WISH_SORT_PROMPT;
+    // Only plain chat can be answered on the device. Never substitute text
+    // for a protected note, sort, product lookup or a failed access check.
+    const localFallback = !noteId && !noteTaskRevision && !presetSort;
+    if (!hasAiCredential(credential)) return res.status(503).json({
+      error: 'Подключите OpenRouter в настройках профиля, чтобы написать ассистенту.', localFallback,
+    });
     const today = localDay(timeZone, now());
     const planning = includePlanning && !presetSort && !noteId && !noteTaskRevision ? await readAssistantPlanningContext(query, req.user.id, today) : null;
     const enabledSpheres = enabledSphereIds(req.user);
@@ -167,6 +172,7 @@ export function registerMessengerAssistantRoute(app, {
     const connection = new AbortController();
     const cancel = () => connection.abort();
     res.once('close', cancel);
+    let awaitingChatReply = false;
     try {
       const chatMessages = [{ role: 'system', content: [
         instructions, `Сегодня ${today}, все даты и время местные. Доступные разделы: ${allowed.map(key => `${key} — ${ASSISTANT_SECTIONS[key].title}`).join(', ')}.`,
@@ -228,13 +234,15 @@ export function registerMessengerAssistantRoute(app, {
           ? { content, ...suggestions } : null;
       }
 
+      awaitingChatReply = true;
       let reply = await readReply();
       if (!reply && activeCredential.provider !== 'yandex' && yandexAiConfig(env).enabled) {
         signal.throwIfAborted();
         activeCredential = { provider: 'yandex' };
         reply = await readReply();
       }
-      if (!reply) return res.status(502).json({ error: 'Ассистент не вернул ответ.' });
+      awaitingChatReply = false;
+      if (!reply) return res.status(502).json({ error: 'Ассистент не вернул ответ.', localFallback });
 
       const { content, actions, wishSort, productSearch } = reply;
       if (wishSort) return res.json(await prepareSort());
@@ -248,9 +256,10 @@ export function registerMessengerAssistantRoute(app, {
       }
       return res.json({ reply: content || 'Подготовил для вас:', actions });
     } catch (error) {
-      if (!connection.signal.aborted && error instanceof YandexAiError) return res.status(error.status).json({ error: error.message, code: error.code });
-      if (!connection.signal.aborted && error instanceof AssistantProviderError) return res.status(error.status).json({ error: error.message });
-      if (!connection.signal.aborted) return res.status(502).json({ error: 'Не удалось получить ответ ассистента.' });
+      const fallback = awaitingChatReply ? { localFallback: true } : {};
+      if (!connection.signal.aborted && error instanceof YandexAiError) return res.status(error.status).json({ error: error.message, code: error.code, ...fallback });
+      if (!connection.signal.aborted && error instanceof AssistantProviderError) return res.status(error.status).json({ error: error.message, ...fallback });
+      if (!connection.signal.aborted) return res.status(502).json({ error: 'Не удалось получить ответ ассистента.', ...fallback });
     } finally {
       res.off('close', cancel);
     }
