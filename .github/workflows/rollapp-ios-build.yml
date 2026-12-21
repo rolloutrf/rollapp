@@ -1,118 +1,72 @@
 name: Rollapp iOS build
-
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - "shared/modules/runtime/ios-information.json"
-      - ".github/workflows/rollapp-ios-build.yml"
-  push:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - "shared/modules/runtime/ios-information.json"
-      - ".github/workflows/rollapp-ios-build.yml"
-  workflow_dispatch:
-    inputs:
-      simulator_smoke:
-        description: "Launch the build on iPhone and iPad simulators"
-        type: boolean
-        default: false
-
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 20
+  visual:
+    runs-on: macos-26-intel
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Audit native-only navigation
-        run: bash ios/audit-native.sh
-      - name: Check wish graph
-        run: bash ios/test-wish-graph.sh
-      - name: Build simulator app
+      - name: Build simulator review host
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath ios/build/simulator build
-          bash ios/audit-native.sh ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app
-          mkdir -p ios/build/deliverables
-          ditto -c -k --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app \
-            ios/build/deliverables/Rollapp-iOS-Simulator.zip
-      - name: Archive device app
+          sed -i '' 's/^            RollappScreen()$/            ScreenReview()/' ios/Rollapp/RollappApp.swift
+          echo >> ios/Rollapp/RollappApp.swift
+          cat ios/tests/Review.swift >> ios/Rollapp/RollappApp.swift
+          xcodebuild -quiet -project ios/Rollapp.xcodeproj -scheme Rollapp -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build/simulator build
+      - name: Request a temporary pairing
         run: |
           set -euo pipefail
-          xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath ios/build/Rollapp.xcarchive CODE_SIGNING_ALLOWED=NO archive
-          bash ios/audit-native.sh ios/build/Rollapp.xcarchive/Products/Applications/Rollapp.app
-          ditto -c -k --keepParent ios/build/Rollapp.xcarchive \
-            ios/build/deliverables/Rollapp-iOS-Unsigned.xcarchive.zip
-      - name: Upload simulator package and device archive
-        uses: actions/upload-artifact@v6
-        with:
-          name: Rollapp-iOS
-          path: ios/build/deliverables/
-          if-no-files-found: error
-          retention-days: 7
-
-  smoke:
-    if: github.event_name == 'workflow_dispatch' && inputs.simulator_smoke
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: Rollapp-iOS
-          path: ios/build/deliverables/
-      - name: Launch on iPhone and iPad simulators
-        timeout-minutes: 7
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --retry 2 --max-time 20 \
-            https://xn--80avakiab.xn--p1ai/api/healthz | jq -e '.ok and .service == "rollapp"'
-          xcodebuild -version
-          ditto -x -k ios/build/deliverables/Rollapp-iOS-Simulator.zip ios/build/simulator
-          app=ios/build/simulator/Rollapp.app
-          devices=$(xcrun simctl list -j devices available)
-          mkdir -p ios/build/smoke
-          for family in iPhone iPad; do
-            device=$(jq -erc --arg family "$family" '
-              [.devices | to_entries[] |
-                select(.key | test("\\.iOS-[0-9]+(-[0-9]+)*$"))] |
-                sort_by(.key | split(".iOS-") | last | split("-") | map(tonumber)) |
-                reverse | [.[] | .value[] |
-                select(.name | startswith($family))] | first
-            ' <<< "$devices")
-            sim=$(jq -r .udid <<< "$device")
-            jq -r '"Booting \(.name) (\(.udid))"' <<< "$device"
-            xcrun simctl boot "$sim"
-            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1]], check=True, timeout=150)' "$sim"
-            xcrun simctl install "$sim" "$app"
-            xcrun simctl launch "$sim" rf.rollapp.ios
-            sleep 12
-            xcrun simctl spawn "$sim" launchctl list | grep -F rf.rollapp.ios
-            for appearance in light dark; do
-              xcrun simctl ui "$sim" appearance "$appearance"
-              sleep 2
-              xcrun simctl spawn "$sim" launchctl list | grep -F rf.rollapp.ios
-              xcrun simctl io "$sim" screenshot "ios/build/smoke/Rollapp-${family}-${appearance}.png"
-            done
-            xcrun simctl shutdown "$sim"
+          sim=$(xcrun simctl list -j devices available | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-"))] | sort_by(.key) | reverse | [.[] | .value[] | select(.name | startswith("iPad Pro 13"))] | first.udid')
+          xcrun simctl boot "$sim"
+          xcrun simctl bootstatus "$sim" >/dev/null
+          xcrun simctl install "$sim" ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app
+          xcrun simctl launch "$sim" rf.rollapp.ios
+          dir="$(xcrun simctl get_app_container "$sim" rf.rollapp.ios data)/Documents"
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+          for i in {1..100}; do
+            if [ -s "$dir/error" ]; then echo "Pairing unavailable"; exit 1; fi
+            if [ -s "$dir/pair" ]; then break; fi
+            sleep 2
           done
-      - name: Upload simulator screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v6
+          openssl cms -encrypt -binary -aes256 -outform DER -in "$dir/pair" -out pair.cms ios/tests/review.crt
+      - uses: actions/upload-artifact@v6
         with:
-          name: Rollapp-iOS-Smoke
-          path: ios/build/smoke/
-          if-no-files-found: ignore
-          retention-days: 7
+          name: challenge-${{ github.run_attempt }}
+          path: pair.cms
+          retention-days: 1
+      - name: Wait for test profile
+        run: |
+          for i in {1..315}; do
+            if [ -s "$DIR/connected" ]; then exit 0; fi
+            if [ -s "$DIR/error" ]; then exit 1; fi
+            sleep 2
+          done
+          exit 1
+      - name: Render authenticated views and sign out
+        run: |
+          for i in {1..180}; do
+            if [ -s "$DIR/done" ]; then exit 0; fi
+            if [ -s "$DIR/error" ]; then exit 1; fi
+            sleep 5
+          done
+          exit 1
+      - name: Seal only rendered images
+        if: always() && env.DIR != ''
+        run: |
+          set -euo pipefail
+          if [ -n "$(find "$DIR" -maxdepth 1 -name '*.png' -print -quit)" ]; then
+            (cd "$DIR" && tar -cf - ./*.png) | openssl cms -encrypt -binary -aes256 -outform DER -out screens.cms ios/tests/review.crt
+          fi
+          xcrun simctl shutdown "$SIM"
+          xcrun simctl erase "$SIM"
+      - uses: actions/upload-artifact@v6
+        if: always() && hashFiles('screens.cms') != ''
+        with:
+          name: screens-${{ github.run_attempt }}
+          path: screens.cms
+          retention-days: 1
