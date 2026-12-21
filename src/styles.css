@@ -173,16 +173,16 @@ a:not([class*="group/button"]):focus-visible { outline: 3px solid color-mix(in o
 .auth-switch { margin: 4px 0 0; text-align: center; color: var(--muted-foreground); font-size: 13px; }
 .auth-switch a { color: var(--primary); font-weight: 800; }
 .auth-password-link {
-  min-height: 44px;
+  min-height: var(--layout-control-size);
   margin: 0;
   align-self: flex-end;
   display: inline-flex;
   align-items: center;
-  color: var(--blue);
+  color: var(--primary);
   font-size: 13px;
   font-weight: 750;
 }
-.auth-password-link:hover { color: #a9b9ff; }
+.auth-password-link:hover { text-decoration: underline; }
 .auth-config-loading {
   min-height: 176px;
   padding: 24px;
