@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      - "src/modules/reality/story.js"
+      - "src/modules/reality/assets/reference.webp"
       - "shared/modules/runtime/ios-information.json"
       - ".github/workflows/rollapp-ios-build.yml"
   push:
     branches: [main]
     paths:
       - "ios/**"
+      - "src/modules/reality/story.js"
+      - "src/modules/reality/assets/reference.webp"
       - "shared/modules/runtime/ios-information.json"
       - ".github/workflows/rollapp-ios-build.yml"
   workflow_dispatch:
@@ -33,6 +37,10 @@ jobs:
           persist-credentials: false
       - name: Audit native-only navigation
         run: bash ios/audit-native.sh
+      - name: Check wish graph and story content
+        run: |
+          bash ios/test-wish-graph.sh
+          node ios/tests/check-reality.mjs
       - name: Build simulator app
         run: |
           set -euo pipefail

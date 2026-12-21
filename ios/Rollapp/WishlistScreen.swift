@@ -252,6 +252,9 @@ struct WishlistScreen: View {
     private var acceptsCVAdd: Bool {
         spherePage == .content && sphere == .career && sphereTab?.id == "cv"
     }
+    private var showsWishGraph: Bool {
+        showsAdd && section == .wishes && account.accountType != "business"
+    }
     private var hasDockAdd: Bool {
         showsBusinessAdd || showsAdd || showsLabAdd || showsPerformanceImport || collectionAddSection != nil ||
             ((acceptsContactAdd || acceptsAboutAdd) && canAddCollectionRecord) || (acceptsCVAdd && !cvAddOptions.isEmpty)
@@ -424,7 +427,7 @@ struct WishlistScreen: View {
     private func page(width: CGFloat) -> some View {
         let desktop = width >= 768
         let contentTop = RollappStyle.headerTop(width) + RollappStyle.control + 28
-        let contentBottom = RollappDockMetrics.clearance(for: account, hasAdd: hasDockAdd)
+        let contentBottom = RollappDockMetrics.clearance(for: account, hasAdd: hasDockAdd, hasGraph: showsWishGraph)
         return ScrollViewReader { scroll in
             ZStack(alignment: .top) {
                 if let sphere, let sphereTab {
@@ -500,7 +503,7 @@ struct WishlistScreen: View {
                 if menu == .add {
                     dockMenu
                         .padding(.horizontal, RollappStyle.chromeInset(width))
-                        .padding(.bottom, RollappDockMetrics.clearance(for: account, hasAdd: true))
+                        .padding(.bottom, RollappDockMetrics.clearance(for: account, hasAdd: true, hasGraph: showsWishGraph))
                 } else if !desktop && menu == .spaces {
                     dockMenu
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -959,7 +962,7 @@ struct WishlistScreen: View {
     }
 
     private func dock(desktop: Bool, width: CGFloat) -> some View {
-        RollappActionDock(account: account, width: width, hasAdd: hasDockAdd,
+        RollappActionDock(account: account, width: width, hasAdd: hasDockAdd, hasGraph: showsWishGraph,
                           reopenAssistant: assistantReopen, beforeOpening: { menu = nil },
                           onAssistantDestination: openAssistantDestination,
                           openPlanning: { planning = .init($0) }) {

@@ -192,8 +192,8 @@ enum RollappDockMetrics {
     static let rowInset = RollappStyle.control + bottom + RollappStyle.gap
     static let step = RollappStyle.control + RollappStyle.gap
 
-    static func clearance(for account: RollappAccount, hasAdd: Bool = false) -> CGFloat {
-        let slots = 2 + (account.canOpenPlanning ? 1 : 0) + (account.notificationsEnabled == true ? 1 : 0) + (hasAdd ? 1 : 0)
+    static func clearance(for account: RollappAccount, hasAdd: Bool = false, hasGraph: Bool = false) -> CGFloat {
+        let slots = 3 + (hasGraph ? 1 : 0) + (account.canOpenPlanning ? 1 : 0) + (account.notificationsEnabled == true ? 1 : 0) + (hasAdd ? 1 : 0)
         return bottom + CGFloat(slots) * step
     }
 }
@@ -263,16 +263,47 @@ struct RollappBusinessCategoryLabel: View {
     }
 }
 
+/// Keep the action on the bottom right and leave the navigation row free when wrapping.
+private struct DockColumns: Layout {
+    private func rows(_ proposal: ProposedViewSize, count: Int) -> Int {
+        let available = proposal.height ?? .infinity
+        guard available.isFinite else { return max(1, count) }
+        return max(2, min(count, Int((available + RollappStyle.gap) / RollappDockMetrics.step)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = rows(proposal, count: subviews.count)
+        let columns = 1 + max(0, subviews.count - 2) / max(1, height - 1)
+        return CGSize(width: CGFloat(columns) * RollappDockMetrics.step - RollappStyle.gap,
+                      height: CGFloat(height) * RollappDockMetrics.step - RollappStyle.gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let height = rows(proposal, count: subviews.count)
+        let size = ProposedViewSize(width: RollappStyle.control, height: RollappStyle.control)
+        for (index, view) in subviews.reversed().enumerated() {
+            let column = index == 0 ? 0 : (index - 1) / (height - 1)
+            let row = index == 0 ? 0 : 1 + (index - 1) % (height - 1)
+            view.place(at: CGPoint(x: bounds.maxX - CGFloat(column) * RollappDockMetrics.step,
+                                   y: bounds.maxY - CGFloat(row) * RollappDockMetrics.step),
+                       anchor: .bottomTrailing, proposal: size)
+        }
+    }
+}
+
 struct RollappActionDock<Navigation: View, Add: View>: View {
     @Environment(\.nativeAssistantHost) private var assistant
     @Environment(\.rollappNotificationBadge) private var notifications
     @Environment(\.rollappShellNavigation) private var navigate
     @State private var showingNotifications = false
+    @State private var showingGraph = false
+    @State private var showingReality = false
     @State private var afterNotifications: RollappShellAction?
     let account: RollappAccount
     let width: CGFloat
     var planner: RollappPlanningNavigation?
     var hasAdd = false
+    var hasGraph = false
     var noteID: String?
     var reopenAssistant: UUID?
     var beforeOpening: () -> Void = {}
@@ -289,7 +320,13 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .trailing, spacing: RollappStyle.gap) {
+            DockColumns {
+                Button { beforeOpening(); showingReality = true } label: { RollappControl(symbol: "atom") }
+                    .accessibilityLabel("Природа реальности")
+                if hasGraph {
+                    Button { beforeOpening(); showingGraph = true } label: { RollappControl(symbol: "network") }
+                        .accessibilityLabel("Открыть граф желаний")
+                }
                 services
                 if hasAdd { add() }
             }
@@ -297,6 +334,8 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
         .padding(.horizontal, RollappStyle.chromeInset(width))
         .padding(.bottom, RollappDockMetrics.bottom)
         .buttonStyle(.plain)
+        .fullScreenCover(isPresented: $showingReality) { NativeReality() }
+        .fullScreenCover(isPresented: $showingGraph) { NativeWishGraph(account: account) }
         .sheet(isPresented: $showingNotifications, onDismiss: finishNotifications) {
             if let notifications {
                 NativeNotificationsScreen(account: account, hasUnread: notifications.unread) { action in
