@@ -100,6 +100,7 @@ private struct RollappScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RollappStyle.background.ignoresSafeArea())
         .foregroundStyle(RollappStyle.foreground)
+        .preferredColorScheme(.dark)
         .task { await store.refresh() }
         .task(id: foregroundAccountID) {
             guard let id = foregroundAccountID else { return }
@@ -170,30 +171,32 @@ private struct RollappScreen: View {
             let width = geometry.size.width
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Image("RollappMark").renderingMode(.template).resizable().scaledToFit().foregroundStyle(RollappStyle.foreground)
-                        .frame(width: 34, height: 34)
-                        .accessibilityHidden(true)
-
                     VStack(alignment: .leading, spacing: 8) {
                         Text("С возвращением".uppercased())
                             .font(RollappStyle.font(13, weight: 600)).tracking(1.04)
-                            .foregroundStyle(RollappStyle.muted)
+                            .foregroundStyle(RollappStyle.primary)
+                            .padding(.bottom, 8)
                         Text("Войти в Rollapp")
                             .font(RollappStyle.font(width <= 560 ? 34 : 42, weight: 570))
-                            .tracking(-1.5)
+                            .tracking(width <= 560 ? -1.53 : -1.89)
                             .accessibilityAddTraits(.isHeader)
                         Text("Подключите \(RollappDevice.name) к своему аккаунту Rollapp по одноразовому коду.")
                             .font(RollappStyle.font(18)).lineSpacing(6)
                             .foregroundStyle(RollappStyle.muted)
                     }
-                    signInButton.buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                    Button("Открыть ссылку Rollapp", action: enterLink)
-                        .buttonStyle(RollappPageActionStyle(stretches: true))
+                    Button { showingSignIn = true } label: {
+                        Text("Подключить \(RollappDevice.name)")
+                            .font(RollappStyle.font(16, weight: 650))
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                            .foregroundStyle(.black)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
                     VStack(spacing: 0) {
                         ForEach(NativeAppInformation.Page.allCases) { page in
                             Button { information = page } label: {
                                 Text(page.label)
-                                    .font(RollappStyle.font(16))
+                                    .font(RollappStyle.font(13))
                                     .foregroundStyle(RollappStyle.muted)
                                     .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
                                     .contentShape(Rectangle())
@@ -205,16 +208,24 @@ private struct RollappScreen: View {
                 }
                 .frame(maxWidth: 448, alignment: .leading)
                 .padding(.horizontal, RollappStyle.inset(width))
-                .padding(.vertical, 24)
+                .padding(.top, 80)
+                .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
-        }
-    }
-
-    private var signInButton: some View {
-        Button { showingSignIn = true } label: {
-            Text("Подключить \(RollappDevice.name)")
+            .overlay(alignment: .top) {
+                HStack {
+                    Image("RollappMark").resizable().scaledToFit()
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+                    Spacer()
+                    Button(action: enterLink) { RollappControl(symbol: "link") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Открыть ссылку Rollapp")
+                }
+                .padding(.horizontal, RollappStyle.inset(width))
+                .padding(.top, 8)
+            }
         }
     }
 

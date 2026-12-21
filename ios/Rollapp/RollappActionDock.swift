@@ -193,7 +193,7 @@ enum RollappDockMetrics {
     static let step = RollappStyle.control + RollappStyle.gap
 
     static func clearance(for account: RollappAccount, hasAdd: Bool = false, hasGraph: Bool = false) -> CGFloat {
-        let slots = 3 + (hasGraph ? 1 : 0) + (account.canOpenPlanning ? 1 : 0) + (account.notificationsEnabled == true ? 1 : 0) + (hasAdd ? 1 : 0)
+        let slots = 2 + (hasGraph ? 1 : 0) + (account.canOpenPlanning ? 1 : 0) + (account.notificationsEnabled == true ? 1 : 0) + (hasAdd ? 1 : 0)
         return bottom + CGFloat(slots) * step
     }
 }
@@ -297,7 +297,6 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
     @Environment(\.rollappShellNavigation) private var navigate
     @State private var showingNotifications = false
     @State private var showingGraph = false
-    @State private var showingReality = false
     @State private var afterNotifications: RollappShellAction?
     let account: RollappAccount
     let width: CGFloat
@@ -321,8 +320,6 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
                     .accessibilityHidden(true)
             }
             DockColumns {
-                Button { beforeOpening(); showingReality = true } label: { RollappControl(symbol: "atom") }
-                    .accessibilityLabel("Природа реальности")
                 if hasGraph {
                     Button { beforeOpening(); showingGraph = true } label: { RollappControl(symbol: "network") }
                         .accessibilityLabel("Открыть граф желаний")
@@ -334,7 +331,6 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
         .padding(.horizontal, RollappStyle.chromeInset(width))
         .padding(.bottom, RollappDockMetrics.bottom)
         .buttonStyle(.plain)
-        .fullScreenCover(isPresented: $showingReality) { NativeReality() }
         .fullScreenCover(isPresented: $showingGraph) { NativeWishGraph(account: account) }
         .sheet(isPresented: $showingNotifications, onDismiss: finishNotifications) {
             if let notifications {

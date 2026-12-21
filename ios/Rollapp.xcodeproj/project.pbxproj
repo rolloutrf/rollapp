@@ -29,7 +29,6 @@
 		A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000018 /* NativeCommerceScreen.swift */; };
 		A41000000000000000000016 /* NativeContactsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000019 /* NativeContactsScreen.swift */; };
 		A4100000000000000000008D /* NativeContactGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000008F /* NativeContactGraph.swift */; };
-		B11000000000000000000002 /* NativeReality.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12000000000000000000002 /* NativeReality.swift */; };
 		B11000000000000000000001 /* NativeWishGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12000000000000000000001 /* NativeWishGraph.swift */; };
 		B11000000000000000000000 /* WishGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12000000000000000000000 /* WishGraph.swift */; };
 		A4100000000000000000008E /* NativeContactCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42000000000000000000090 /* NativeContactCards.swift */; };
@@ -54,8 +53,6 @@
 		A410000000000000000000B3 /* profile-name-rules.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B3 /* profile-name-rules.json */; };
 		A410000000000000000000BB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BB /* PrivacyInfo.xcprivacy */; };
 		A410000000000000000000BC /* ios-information.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BC /* ios-information.json */; };
-		B11000000000000000000004 /* reference.webp in Resources */ = {isa = PBXBuildFile; fileRef = B12000000000000000000004 /* reference.webp */; };
-		B11000000000000000000003 /* reality-story.json in Resources */ = {isa = PBXBuildFile; fileRef = B12000000000000000000003 /* reality-story.json */; };
 		A410000000000000000000BD /* NativeAppInformation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000BD /* NativeAppInformation.swift */; };
 		A410000000000000000000B6 /* mcp-setup.json in Resources */ = {isa = PBXBuildFile; fileRef = A420000000000000000000B6 /* mcp-setup.json */; };
 		A4100000000000000000000B /* Geist-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4200000000000000000000D /* Geist-OFL.txt */; };
@@ -202,7 +199,6 @@
 		A42000000000000000000018 /* NativeCommerceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeCommerceScreen.swift"; sourceTree = "<group>"; };
 		A42000000000000000000019 /* NativeContactsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactsScreen.swift"; sourceTree = "<group>"; };
 		A4200000000000000000008F /* NativeContactGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactGraph.swift"; sourceTree = "<group>"; };
-		B12000000000000000000002 /* NativeReality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeReality.swift"; sourceTree = "<group>"; };
 		B12000000000000000000001 /* NativeWishGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeWishGraph.swift"; sourceTree = "<group>"; };
 		B12000000000000000000000 /* WishGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WishGraph.swift"; sourceTree = "<group>"; };
 		A42000000000000000000090 /* NativeContactCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeContactCards.swift"; sourceTree = "<group>"; };
@@ -227,8 +223,6 @@
 		A420000000000000000000B3 /* profile-name-rules.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/profile/profile-name-rules.json"; sourceTree = SOURCE_ROOT; };
 		A420000000000000000000BB /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
 		A420000000000000000000BC /* ios-information.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/runtime/ios-information.json"; sourceTree = SOURCE_ROOT; };
-		B12000000000000000000004 /* reference.webp */ = {isa = PBXFileReference; lastKnownFileType = file; path = "../src/modules/reality/assets/reference.webp"; sourceTree = SOURCE_ROOT; };
-		B12000000000000000000003 /* reality-story.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Rollapp/Resources/reality-story.json"; sourceTree = SOURCE_ROOT; };
 		A420000000000000000000BD /* NativeAppInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeAppInformation.swift"; sourceTree = "<group>"; };
 		A420000000000000000000B6 /* mcp-setup.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../shared/modules/profile/mcp-setup.json"; sourceTree = SOURCE_ROOT; };
 		A4200000000000000000000D /* Geist-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Resources/Geist-OFL.txt"; sourceTree = "<group>"; };
@@ -388,7 +382,6 @@
 				A42000000000000000000018 /* NativeCommerceScreen.swift */,
 				A42000000000000000000019 /* NativeContactsScreen.swift */,
 				A4200000000000000000008F /* NativeContactGraph.swift */,
-				B12000000000000000000002 /* NativeReality.swift */,
 				B12000000000000000000001 /* NativeWishGraph.swift */,
 				B12000000000000000000000 /* WishGraph.swift */,
 				A42000000000000000000090 /* NativeContactCards.swift */,
@@ -517,8 +510,6 @@
 				A420000000000000000000B3 /* profile-name-rules.json */,
 				A420000000000000000000BB /* PrivacyInfo.xcprivacy */,
 				A420000000000000000000BC /* ios-information.json */,
-				B12000000000000000000004 /* reference.webp */,
-				B12000000000000000000003 /* reality-story.json */,
 				A420000000000000000000BD /* NativeAppInformation.swift */,
 				A420000000000000000000B6 /* mcp-setup.json */,
 				A4200000000000000000000D /* Geist-OFL.txt */,
@@ -612,8 +603,6 @@
 				A410000000000000000000B3 /* profile-name-rules.json in Resources */,
 				A410000000000000000000BB /* PrivacyInfo.xcprivacy in Resources */,
 				A410000000000000000000BC /* ios-information.json in Resources */,
-				B11000000000000000000004 /* reference.webp in Resources */,
-				B11000000000000000000003 /* reality-story.json in Resources */,
 				A410000000000000000000B6 /* mcp-setup.json in Resources */,
 				A4100000000000000000000B /* Geist-OFL.txt in Resources */,
 				A4100000000000000000001A /* Lucide-LICENSE.txt in Resources */,
@@ -648,7 +637,6 @@
 				A41000000000000000000015 /* NativeCommerceScreen.swift in Sources */,
 				A41000000000000000000016 /* NativeContactsScreen.swift in Sources */,
 				A4100000000000000000008D /* NativeContactGraph.swift in Sources */,
-				B11000000000000000000002 /* NativeReality.swift in Sources */,
 				B11000000000000000000001 /* NativeWishGraph.swift in Sources */,
 				B11000000000000000000000 /* WishGraph.swift in Sources */,
 				A4100000000000000000008E /* NativeContactCards.swift in Sources */,

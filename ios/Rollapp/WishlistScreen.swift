@@ -3,31 +3,16 @@ import SwiftUI
 import UIKit
 
 enum RollappStyle {
-    // Neutral sRGB equivalents of the CSS light and dark tokens in src/index.css.
-    private static func adaptive(_ light: UIColor, _ dark: UIColor) -> Color {
-        Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? dark : light })
-    }
-
-    private static func neutral(_ light: CGFloat, _ dark: CGFloat) -> Color {
-        adaptive(UIColor(white: light / 255, alpha: 1), UIColor(white: dark / 255, alpha: 1))
-    }
-
-    static let background = neutral(255, 10)
-    static let foreground = neutral(10, 250)
-    static let card = neutral(255, 23)
-    static let secondary = neutral(245, 38)
-    static let muted = neutral(99, 163)
-    static let primary = neutral(23, 229)
-    static let destructive = adaptive(
-        UIColor(red: 231.0 / 255, green: 0, blue: 11.0 / 255, alpha: 1),
-        UIColor(red: 1, green: 100.0 / 255, blue: 103.0 / 255, alpha: 1))
-    static let destructiveSurface = adaptive(
-        UIColor(red: 1, green: 235.0 / 255, blue: 236.0 / 255, alpha: 1),
-        UIColor(red: 54.0 / 255, green: 35.0 / 255, blue: 34.0 / 255, alpha: 1))
-    static let disabledDestructiveSurface = adaptive(
-        UIColor(red: 1, green: 243.0 / 255, blue: 243.0 / 255, alpha: 1),
-        UIColor(red: 54.0 / 255, green: 44.0 / 255, blue: 43.0 / 255, alpha: 1))
-    static let border = adaptive(UIColor(white: 229.0 / 255, alpha: 1), UIColor.white.withAlphaComponent(0.15))
+    static let background = Color(white: 10.0 / 255)
+    static let foreground = Color(white: 250.0 / 255)
+    static let card = Color(white: 23.0 / 255)
+    static let secondary = Color(white: 38.0 / 255)
+    static let muted = Color(white: 163.0 / 255)
+    static let primary = Color(white: 229.0 / 255)
+    static let destructive = Color(red: 1, green: 100.0 / 255, blue: 103.0 / 255)
+    static let destructiveSurface = Color(red: 54.0 / 255, green: 35.0 / 255, blue: 34.0 / 255)
+    static let disabledDestructiveSurface = Color(red: 54.0 / 255, green: 44.0 / 255, blue: 43.0 / 255)
+    static let border = Color.white.opacity(0.15)
     static let control: CGFloat = 48
     static let gap: CGFloat = 8
     static let formWidth: CGFloat = 576
