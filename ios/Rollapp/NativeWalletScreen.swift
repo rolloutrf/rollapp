@@ -160,14 +160,7 @@ struct NativeWalletScreen: View {
             }
             .background(RollappStyle.background.ignoresSafeArea())
             .foregroundStyle(RollappStyle.foreground)
-            .navigationTitle("Финансы")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
-                }
-            }
+            .modifier(RollappSectionChrome(title: "Финансы", close: { dismiss() }))
         }
         .sheet(isPresented: $transferOpen) {
             if let accountID {

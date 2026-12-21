@@ -131,3 +131,46 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
         .disabled(busy)
     }
 }
+
+/// Shared with profile sections opened from the dock, links or settings.
+struct RollappSectionChrome: ViewModifier {
+    let title: String
+    let close: () -> Void
+
+    private var back: some View {
+        Button(action: close) { RollappControl(symbol: "arrow.left") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Назад")
+            .keyboardShortcut(.cancelAction)
+    }
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 768
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    HStack(spacing: RollappStyle.gap) {
+                        if !compact { back }
+                        Text(title)
+                            .font(RollappStyle.font(compact ? 24 : 18, weight: 600))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: 720, minHeight: 32, alignment: .leading)
+                    .padding(16)
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if compact {
+                        RollappSheetFooter {
+                            back
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+        }
+        .background(RollappStyle.background.ignoresSafeArea())
+        .foregroundStyle(RollappStyle.foreground)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}

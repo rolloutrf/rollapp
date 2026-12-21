@@ -602,38 +602,26 @@ struct NativeRecordForm: View {
     }
 
     private var standardForm: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    editorFields
-                }
-                .frame(maxWidth: 720)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-            }
-            .rollappTransparentScrollEdge()
-            .background(RollappStyle.background.ignoresSafeArea())
-            .foregroundStyle(RollappStyle.foreground)
-            .navigationTitle(grant == nil ? (route.recordID == nil ? "Добавить \(configuration.singular)" : "Изменить") :
-                Self.string(route.values[configuration.titleKey]).nonempty ?? page.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(grant == nil ? "Отмена" : "Закрыть", systemImage: "xmark") { dismiss() }
-                }
-                if grant == nil {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Сохранить") { Task { await save() } }
-                            .disabled(!valid || busy)
+        let title = grant == nil ? (route.recordID == nil ? "Добавить \(configuration.singular)" : "Изменить") :
+            Self.string(route.values[configuration.titleKey]).nonempty ?? page.title
+        return NativeCollectionFormSurface(title: title, subtitle: nil, busy: grant == nil && busy,
+            closeLabel: "Закрыть", close: { dismiss() }, identifierPrefix: "record") {
+            editorFields
+        } actions: { _ in
+            if grant == nil {
+                Button("Сохранить") { Task { await save() } }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                    .disabled(!valid || busy)
+                if route.recordID != nil, configuration.allowsDelete {
+                    Button(role: .destructive) { confirmDelete = true } label: {
+                        RollappControl(symbol: "trash", destructive: true)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Удалить запись")
+                    .disabled(busy)
                 }
-                if grant == nil, route.recordID != nil, configuration.allowsDelete {
-                    ToolbarItem(placement: .bottomBar) {
-                        Button("Удалить", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                            .disabled(store.isSaving || store.isRefreshing)
-                    }
-                }
+            } else {
+                Spacer(minLength: 0)
             }
         }
     }

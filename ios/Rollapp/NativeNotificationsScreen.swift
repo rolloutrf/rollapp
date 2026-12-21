@@ -1,10 +1,42 @@
+import Foundation
+#if canImport(UIKit)
 import SwiftUI
+#endif
+
+// One incompatible entry must not discard the rest of the inbox.
+private struct InboxEntry<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) throws {
+        do { value = try Value(from: decoder) }
+        catch is DecodingError { value = nil }
+    }
+}
 
 struct NativeNotificationInbox: Decodable {
     fileprivate var notifications: [NativeNotice]
     fileprivate var preferences: NativeNotificationPreferences?
     fileprivate let reminders: [NativeReminder]
-    fileprivate let delivery: Delivery
+    fileprivate let delivery: Delivery?
+    let incomplete: Bool
+    let preferencesAvailable: Bool
+
+    private enum CodingKeys: CodingKey { case notifications, preferences, reminders, delivery }
+
+    init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        let notices = try data.decode([InboxEntry<NativeNotice>].self, forKey: .notifications)
+        let scheduled = try data.decodeIfPresent([InboxEntry<NativeReminder>].self, forKey: .reminders)
+        let settings = try data.decodeIfPresent(InboxEntry<NativeNotificationPreferences>.self, forKey: .preferences)
+        notifications = notices.compactMap(\.value)
+        reminders = scheduled?.compactMap(\.value) ?? []
+        preferences = settings?.value
+        // Explicit null means the server has no settings yet. Never overwrite unreadable preferences.
+        preferencesAvailable = data.contains(.preferences) && (settings == nil || settings?.value != nil)
+        delivery = try data.decodeIfPresent(InboxEntry<Delivery>.self, forKey: .delivery)?.value
+        incomplete = notifications.count != notices.count || reminders.count != scheduled?.count ||
+            !preferencesAvailable || delivery == nil
+    }
+
 
     var hasUnread: Bool { notifications.contains { !$0.read } }
 
@@ -12,10 +44,12 @@ struct NativeNotificationInbox: Decodable {
         let emailEnabled: Bool
     }
 
+    #if canImport(UIKit)
     static func load(store: RollappStore, preview: Bool) async throws -> Self {
         let path = preview ? "/api/notifications?preview=1" : "/api/notifications"
         return try JSONDecoder().decode(Self.self, from: await store.nativeData(path: path))
     }
+    #endif
 }
 
 private struct NativeNotice: Decodable, Identifiable {
@@ -32,6 +66,7 @@ private struct NativeNotice: Decodable, Identifiable {
     let actionPath: String?
     var read: Bool
 
+    #if canImport(UIKit)
     var subscriptionDay: String? {
         guard kind == "custom", let path = actionPath, path.hasPrefix("/app/planning?"),
               let url = URL(string: path, relativeTo: RollappURL.origin)?.absoluteURL,
@@ -40,6 +75,7 @@ private struct NativeNotice: Decodable, Identifiable {
               planner.section == .calendar, planner.space == NativeCalendarSubscription.spaceID else { return nil }
         return planner.day
     }
+    #endif
 
     var category: (label: String, symbol: String) {
         if kind.hasPrefix("booking_") { return ("Запись", "calendar.badge.checkmark") }
@@ -72,6 +108,7 @@ private struct NativeReminder: Decodable, Identifiable {
     let repeatsDaily: Bool
 }
 
+#if canImport(UIKit)
 struct NativeNotificationsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -119,16 +156,32 @@ struct NativeNotificationsScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        RollappMessagePanel { _ in
             VStack(spacing: 0) {
+                HStack(spacing: RollappStyle.gap) {
+                    Text("Оповещения").font(RollappStyle.font(24, weight: 600))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { dismiss() } label: { RollappControl(symbol: "xmark") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Закрыть оповещения")
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding([.horizontal, .top], 16)
                 if let model {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
+                            if model.incomplete {
+                                Text("Часть данных не удалось загрузить. Обновите оповещения.")
+                                    .font(RollappStyle.fieldHint).foregroundStyle(RollappStyle.muted)
+                                Button("Обновить") { revision += 1 }
+                                    .buttonStyle(RollappPageActionStyle())
+                            }
                             switch section {
                             case .inbox: inbox(model)
                             case .preferences:
                                 reminders(model)
-                                preferences(model)
+                                if model.preferencesAvailable { preferences(model) }
                             }
                         }
                         .frame(maxWidth: 720, alignment: .leading)
@@ -139,12 +192,14 @@ struct NativeNotificationsScreen: View {
                     .rollappTransparentScrollEdge(.vertical)
                     .refreshable { await load() }
                 } else if let loadError {
-                    ContentUnavailableView {
-                        Label("Оповещения недоступны", systemImage: "bell.slash")
-                    } description: {
-                        Text(loadError)
-                    } actions: {
-                        Button("Повторить") { revision += 1 }
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            RollappEmptyState(symbol: "bell.slash", title: "Оповещения недоступны",
+                                              message: loadError, compact: true)
+                            Button("Повторить") { revision += 1 }
+                                .buttonStyle(RollappPageActionStyle(stretches: true))
+                        }
+                        .padding(16)
                     }
                 } else {
                     Spacer()
@@ -152,24 +207,14 @@ struct NativeNotificationsScreen: View {
                     Spacer()
                 }
             }
-            .background(RollappStyle.background.ignoresSafeArea())
-            .foregroundStyle(RollappStyle.foreground)
-            .navigationTitle("Оповещения")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
-                }
-            }
             .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         }
         .task(id: "\(scenePhase)-\(revision)") {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                if !store.isSaving && reminderRoute == nil {
-                    await load()
-                }
-                try? await Task.sleep(for: .seconds(60))
+                if !store.isSaving && reminderRoute == nil { await load() }
+                let waiting = model == nil && loadError == nil
+                try? await Task.sleep(for: .seconds(waiting ? 1 : 60))
             }
         }
         .sheet(item: $reminderRoute, onDismiss: { revision += 1 }) { route in
@@ -224,7 +269,7 @@ struct NativeNotificationsScreen: View {
                         .accessibilityLabel("Назад к оповещениям")
                     Button("Добавить напоминание") { edit(nil, model: model) }
                         .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                        .disabled(store.isSaving || store.isRefreshing)
+                        .disabled(!model.preferencesAvailable || store.isSaving || store.isRefreshing)
                 } else if model.hasUnread {
                     Button("Прочитать всё") { Task { await markRead() } }
                         .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
@@ -241,9 +286,9 @@ struct NativeNotificationsScreen: View {
     }
 
     @ViewBuilder private func inbox(_ model: NativeNotificationInbox) -> some View {
-        if model.notifications.isEmpty {
-            ContentUnavailableView("Пока тихо", systemImage: "bell",
-                description: Text("Здесь появятся напоминания и события Rollapp."))
+        if model.notifications.isEmpty && !model.incomplete {
+            RollappEmptyState(symbol: "bell", title: "Пока тихо",
+                message: "Новые события появятся здесь, а непрочитанные будут отмечены на колокольчике.", compact: true)
         }
         ForEach(model.notifications) { notice in
             VStack(alignment: .leading, spacing: 10) {
@@ -370,7 +415,7 @@ struct NativeNotificationsScreen: View {
             Divider()
             Text("Записи на услуги").font(RollappStyle.font(18, weight: 600))
             preferenceToggle("Email", detail: "Письма о новых запросах и изменениях записи.",
-                             key: \.bookingEmail, settings: settings, available: model.delivery.emailEnabled)
+                             key: \.bookingEmail, settings: settings, available: model.delivery?.emailEnabled == true)
             Text("Часовой пояс · \(settings.timeZone)")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
         }
@@ -406,7 +451,7 @@ struct NativeNotificationsScreen: View {
         } catch is CancellationError {
             return
         } catch {
-            if model == nil { loadError = error.localizedDescription }
+            if model == nil { loadError = error is DecodingError ? "Сервер вернул неполные данные." : error.localizedDescription }
         }
     }
 
@@ -529,3 +574,5 @@ private func scheduleLabel(day: String, time: String, daily: Bool) -> String {
     let label = date.map(formatter.string(from:)) ?? day
     return daily ? "Каждый день с \(label) в \(time)" : "\(label) в \(time)"
 }
+
+#endif

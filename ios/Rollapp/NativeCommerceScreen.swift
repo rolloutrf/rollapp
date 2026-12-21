@@ -518,12 +518,7 @@ struct NativeOrdersScreen: View {
             .rollappTransparentScrollEdge()
             .refreshable { await load() }
             .background(RollappStyle.background.ignoresSafeArea()).foregroundStyle(RollappStyle.foreground)
-            .navigationTitle("Заказы").navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
-                    .buttonStyle(.plain).accessibilityLabel("Назад")
-            } }
+            .modifier(RollappSectionChrome(title: "Заказы", close: { dismiss() }))
         }
         .task(id: accountID) {
             orders = []

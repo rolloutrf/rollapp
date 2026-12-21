@@ -130,38 +130,40 @@ struct NativeAnnouncementEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Заголовок объявления") { TextField("Заголовок объявления", text: $title) }
-                Section("Текст объявления") {
-                    TextEditor(text: $text)
-                        .frame(minHeight: 124)
-                        .accessibilityLabel("Текст объявления")
-                }
-                if item != nil {
-                    Button("Удалить объявление", role: .destructive) { confirmDelete = true }
-                }
+        NativeCollectionFormSurface(title: item == nil ? "Добавить объявление" : "Редактировать объявление",
+            subtitle: nil, busy: saving, closeLabel: "Закрыть объявление", close: { dismiss() },
+            identifierPrefix: "announcement") {
+            VStack(alignment: .leading, spacing: RollappStyle.gap) {
+                Text("Заголовок объявления").font(RollappStyle.fieldLabel)
+                TextField("Заголовок объявления", text: $title)
+                    .rollappFormInput()
+                Text("Текст объявления").font(RollappStyle.fieldLabel).padding(.top, 8)
+                TextEditor(text: $text)
+                    .scrollContentBackground(.hidden)
+                    .padding(10)
+                    .frame(minHeight: 140)
+                    .rollappFieldSurface()
+                    .accessibilityLabel("Текст объявления")
             }
-            .font(RollappStyle.font(18))
             .disabled(saving)
-            .scrollContentBackground(.hidden)
-            .background(RollappStyle.background.ignoresSafeArea())
-            .navigationTitle(item == nil ? "Добавить объявление" : "Редактировать объявление")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Назад") { dismiss() }.disabled(saving) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(item == nil ? "Опубликовать" : "Сохранить") { Task { await submit() } }
-                        .disabled(saving || store.isSaving || title.trimmed.isEmpty || title.trimmed.count > 160 ||
-                                  text.trimmed.isEmpty || text.trimmed.count > 4000)
+        } actions: { _ in
+            Button(item == nil ? "Опубликовать" : "Сохранить") { Task { await submit() } }
+                .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                .disabled(saving || store.isSaving || title.trimmed.isEmpty || title.trimmed.count > 160 ||
+                          text.trimmed.isEmpty || text.trimmed.count > 4000)
+            if item != nil {
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    RollappControl(symbol: "trash", destructive: true)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Удалить объявление")
+                .disabled(saving || store.isSaving)
             }
-            .interactiveDismissDisabled(saving)
-            .confirmationDialog("Удалить объявление?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) { Task { await submit(delete: true) } }
-            }
-            .rollappError($error)
         }
+        .confirmationDialog("Удалить объявление?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { Task { await submit(delete: true) } }
+        }
+        .rollappError($error)
     }
 
     private func submit(delete: Bool = false) async {

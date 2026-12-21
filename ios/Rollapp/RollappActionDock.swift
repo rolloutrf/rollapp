@@ -332,7 +332,7 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
         .padding(.bottom, RollappDockMetrics.bottom)
         .buttonStyle(.plain)
         .fullScreenCover(isPresented: $showingGraph) { NativeWishGraph(account: account) }
-        .sheet(isPresented: $showingNotifications, onDismiss: finishNotifications) {
+        .fullScreenCover(isPresented: $showingNotifications, onDismiss: finishNotifications) {
             if let notifications {
                 NativeNotificationsScreen(account: account, hasUnread: notifications.unread) { action in
                     afterNotifications = action
