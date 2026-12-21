@@ -1294,12 +1294,13 @@ final class RollappStore: ObservableObject {
         }
     }
 
-    func reportPresence(accountID: String) async {
-        _ = try? await read { cookie, account in
+    func reportPresence(accountID: String) async -> Bool {
+        let response = try? await read { cookie, account in
             guard account.id == accountID else { throw CancellationError() }
             return try await api.nativeJSON(path: "/api/presence", method: "POST", body: Data("{}".utf8),
                                             cookie: cookie, accountID: account.id)
         }
+        return response != nil
     }
 
     func nativeJSON(path: String, method: String, object: Any?, expectedAccountID: String? = nil,

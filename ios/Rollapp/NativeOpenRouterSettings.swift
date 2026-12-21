@@ -153,7 +153,7 @@ struct NativeOpenRouterSettings: View {
 
     private var footer: some View {
         HStack(spacing: RollappStyle.gap) {
-            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+            Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Назад")
                 .disabled(busy)

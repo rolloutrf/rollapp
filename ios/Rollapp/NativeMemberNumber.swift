@@ -207,7 +207,7 @@ struct NativeMemberNumberScreen: View {
             }
             .rollappTransparentScrollEdge()
             .safeAreaInset(edge: .top, spacing: 0) {
-                Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel(backLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)

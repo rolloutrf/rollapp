@@ -140,7 +140,7 @@ struct NativeContactCardScreen: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+            Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fromSettings ? "Назад" : "Закрыть визитку")
             if let card {

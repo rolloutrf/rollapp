@@ -24,6 +24,7 @@ struct RollappApp: App {
     var body: some Scene {
         WindowGroup {
             RollappScreen()
+                .font(RollappStyle.font(18))
                 .tint(.primary)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
         }
@@ -35,6 +36,7 @@ private struct RollappScreen: View {
     @StateObject private var store = RollappStore()
     @StateObject private var calendarSync = NativeCalendarSync()
     @StateObject private var friendLocation = NativeFriendLocation()
+    @State private var onlineAccount: String?
     @State private var showingSignIn = false
     @State private var information: NativeAppInformation.Page?
     @State private var enteringLink = false
@@ -84,7 +86,8 @@ private struct RollappScreen: View {
             case .signedOut:
                 signInScreen
             case let .signedIn(account):
-                WishlistScreen(account: account, incomingLink: $signedInLink).id(account.id)
+                WishlistScreen(account: account, incomingLink: $signedInLink)
+                    .environment(\.rollappOnlineAccount, onlineAccount).id(account.id)
             case let .failed(message):
                 ContentUnavailableView {
                     Label("Не удалось открыть Rollapp", systemImage: "wifi.exclamationmark")
@@ -103,9 +106,12 @@ private struct RollappScreen: View {
         .preferredColorScheme(.dark)
         .task { await store.refresh() }
         .task(id: foregroundAccountID) {
+            onlineAccount = nil
             guard let id = foregroundAccountID else { return }
             while !Task.isCancelled {
-                await store.reportPresence(accountID: id)
+                let online = await store.reportPresence(accountID: id)
+                guard !Task.isCancelled, foregroundAccountID == id else { return }
+                onlineAccount = online ? id : nil
                 try? await Task.sleep(for: .seconds(15))
             }
         }
@@ -332,10 +338,10 @@ struct RollappSignInScreen: View {
                         .font(.system(size: 28, weight: .semibold, design: .monospaced))
                         .textSelection(.enabled)
                         .accessibilityLabel("Код подключения: \(pairing.code)")
-                    Button("Скопировать код", systemImage: "doc.on.doc") {
+                    Button("Скопировать код") {
                         UIPasteboard.general.string = pairing.code
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RollappPageActionStyle())
                     ProgressView("Ждём подтверждения…")
                     Text("Код одноразовый и действует десять минут. Rollapp не открывает браузер и не передаёт ваш пароль приложению.")
                         .font(.footnote)

@@ -197,7 +197,7 @@ struct NativeNoteTasksScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 HStack(spacing: RollappStyle.gap) {
-                    Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                    Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                         .buttonStyle(.plain).accessibilityLabel("Назад").disabled(saving)
                     if saved != nil {
                         Button("Открыть To Do") { showToDo = true }

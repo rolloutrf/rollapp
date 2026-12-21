@@ -491,21 +491,21 @@ private struct NativeRollTransferScreen: View {
 
     private func confirmation(_ intent: NativeTransferIntent) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Проверьте перевод").font(RollappStyle.font(26, weight: 680))
+            Text("Проверьте перевод").font(RollappStyle.font(24, weight: 600))
             summary("Получатель", "\(intent.recipient.name) · @\(intent.recipient.username)")
             summary("Сумма", "\(intent.amount) роллов")
             if !intent.note.isEmpty { summary("Комментарий", intent.note) }
             if pendingExists {
                 Button("Проверить перевод") { Task { await check(intent) } }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                Button("Повторить отправку", systemImage: "paperplane") { Task { await send(intent) } }
-                    .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Повторить отправку") { Task { await send(intent) } }
+                    .buttonStyle(RollappPageActionStyle(stretches: true))
                 Button("Отменить восстановление", role: .destructive) { clear(); self.intent = nil }
                     .frame(maxWidth: .infinity, minHeight: 48)
             } else {
                 Button("Перевести") { Task { await send(intent) } }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                Button("Назад") { self.intent = nil }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Назад") { self.intent = nil }.buttonStyle(RollappPageActionStyle(stretches: true))
             }
         }
     }

@@ -103,7 +103,19 @@ struct RollappControl: View {
     }
 }
 
+private struct RollappOnlineAccountKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    var rollappOnlineAccount: String? {
+        get { self[RollappOnlineAccountKey.self] }
+        set { self[RollappOnlineAccountKey.self] = newValue }
+    }
+}
+
 struct WishlistScreen: View {
+    @Environment(\.rollappOnlineAccount) private var onlineAccount
     @EnvironmentObject private var store: RollappStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.rollappOpenLink) private var openLink
@@ -535,7 +547,7 @@ struct WishlistScreen: View {
     }
 
     private func clientsHero(width: CGFloat) -> some View {
-        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }) {
+        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }, online: onlineAccount == account.id) {
             if let number = account.memberNumber?.nonempty {
                 Text("ID #\(number)").font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
             }
@@ -579,7 +591,7 @@ struct WishlistScreen: View {
     }
 
     private func sphereHero(_ sphere: NativeSphere, width: CGFloat) -> some View {
-        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }) {
+        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }, online: onlineAccount == account.id) {
             RollappHorizontalRail(width: width, inset: RollappStyle.chromeInset(width)) {
                 ForEach(NativeSphereLink.Page.allCases) { page in
                     let label = page == .content ? sphere.rawValue : page == .brands ? "Каталог брендов" : "Предложения"
@@ -643,7 +655,7 @@ struct WishlistScreen: View {
     }
 
     private func hero(width: CGFloat) -> some View {
-        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }) {
+        RollappProfileHero(account: account, width: width, openProfile: { showingProfileSettings = true }, online: onlineAccount == account.id) {
             HStack(spacing: RollappStyle.gap) {
                 if let number = account.memberNumber?.nonempty { Text("ID #\(number)") }
                 Button { showingFriends = true } label: {
@@ -825,7 +837,7 @@ struct WishlistScreen: View {
             Text("Не удалось загрузить Вишлист").font(RollappStyle.font(18, weight: 600))
             Text(message).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
             Button("Повторить") { Task { await store.refresh() } }
-                .buttonStyle(.bordered)
+                .buttonStyle(RollappPageActionStyle())
                 .disabled(store.isRefreshing)
         }
         .padding(16)

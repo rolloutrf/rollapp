@@ -557,7 +557,7 @@ private struct NativePerformanceReader: View {
     private func metric(_ count: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(count.formatted()).font(RollappStyle.font(24, weight: 500)).monospacedDigit()
-            Text(label).font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
+            Text(label).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
@@ -919,10 +919,10 @@ private struct NativePerformanceCycleEditor: View {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .bottom, spacing: 8) {
                                 performanceField("Заголовок секции", text: project.sections[index].label)
-                                Button("Удалить", systemImage: "trash", role: .destructive) {
+                                Button(role: .destructive) {
                                     project.wrappedValue.sections.removeAll { $0.id == section.id }
-                                }
-                                .labelStyle(.iconOnly).frame(width: 48, height: 48).buttonStyle(.bordered)
+                                } label: { RollappControl(symbol: "trash", destructive: true) }
+                                .buttonStyle(.plain).accessibilityLabel("Удалить")
                             }
                             blocksEditor("Содержимое секции", blocks: project.sections[index].blocks)
                         }
@@ -931,7 +931,7 @@ private struct NativePerformanceCycleEditor: View {
                 Button("Добавить секцию") {
                     project.wrappedValue.sections.append(.init(label: "Новая секция",
                         blocks: [.init(type: "paragraph", value: "")]))
-                }.buttonStyle(.bordered).frame(minHeight: 48)
+                }.buttonStyle(RollappPageActionStyle())
             }
             performanceSection("Отзывы о проекте") {
                 ForEach(project.wrappedValue.reviewers) { reviewer in
@@ -948,10 +948,10 @@ private struct NativePerformanceCycleEditor: View {
                 }
                 Button("Добавить отзыв") {
                     project.wrappedValue.reviewers.append(.empty(interaction: false))
-                }.buttonStyle(.bordered).frame(minHeight: 48)
+                }.buttonStyle(RollappPageActionStyle())
             }
             Button("Удалить проект", role: .destructive, action: remove)
-                .buttonStyle(.bordered).frame(minHeight: 48)
+                .buttonStyle(RollappPageActionStyle())
         }
     }
 
@@ -969,7 +969,7 @@ private struct NativePerformanceCycleEditor: View {
                 blocksEditor("Что можно улучшить", blocks: reviewer.improve)
             }
             Button("Удалить отзыв", role: .destructive, action: remove)
-                .buttonStyle(.bordered).frame(minHeight: 48)
+                .buttonStyle(RollappPageActionStyle())
         }
     }
 
@@ -987,10 +987,10 @@ private struct NativePerformanceCycleEditor: View {
                                 Text("Нумерованный список").tag("ordered-list")
                             }
                             .pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            Button("Удалить блок", systemImage: "trash", role: .destructive) {
+                            Button(role: .destructive) {
                                 blocks.wrappedValue.removeAll { $0.id == block.id }
-                            }
-                            .labelStyle(.iconOnly).frame(width: 48, height: 48).buttonStyle(.bordered)
+                            } label: { RollappControl(symbol: "trash", destructive: true) }
+                            .buttonStyle(.plain).accessibilityLabel("Удалить блок")
                         }
                         TextField(block.type == "paragraph" ? "Текст абзаца" : "Каждый пункт с новой строки",
                                   text: blocks[index].value, axis: .vertical)
@@ -1004,14 +1004,14 @@ private struct NativePerformanceCycleEditor: View {
                 Button("Абзац") { blocks.wrappedValue.append(.init(type: "paragraph", value: "")) }
                 Button("Список") { blocks.wrappedValue.append(.init(type: "unordered-list", value: "")) }
             }
-            .buttonStyle(.bordered).frame(minHeight: 48)
+            .buttonStyle(RollappPageActionStyle())
         }
     }
 
     @ViewBuilder
     private func performanceSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(RollappStyle.font(22, weight: 650)); content()
+            Text(title).font(RollappStyle.font(24, weight: 600)); content()
         }
     }
 

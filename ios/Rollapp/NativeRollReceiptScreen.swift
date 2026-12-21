@@ -91,7 +91,7 @@ struct NativeRollReceiptScreen: View {
     }
 
     private var back: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+        Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
             .buttonStyle(.plain)
             .accessibilityLabel("Назад")
             .keyboardShortcut(.cancelAction)

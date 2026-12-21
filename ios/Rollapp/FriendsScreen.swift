@@ -1192,7 +1192,7 @@ struct SocialLoadError: View {
         } description: {
             Text(error.localizedDescription)
         } actions: {
-            Button("Повторить", action: retry).buttonStyle(.bordered)
+            Button("Повторить", action: retry).buttonStyle(RollappPageActionStyle())
         }
     }
 }

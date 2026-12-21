@@ -918,14 +918,14 @@ struct NativeRecordForm: View {
             Button(emptyLabel, systemImage: components == .date ? "calendar" : "clock") {
                 selection.wrappedValue = Date()
             }
-            .buttonStyle(.bordered).frame(minHeight: 48)
+            .buttonStyle(RollappPageActionStyle())
         } else {
             HStack(spacing: 8) {
                 DatePicker(field.label, selection: selection, displayedComponents: components)
                     .labelsHidden().frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 if !field.required {
-                    Button("Очистить", systemImage: "xmark") { values[field.key] = "" }
-                        .labelStyle(.iconOnly).frame(width: 48, height: 48).buttonStyle(.bordered)
+                    Button { values[field.key] = "" } label: { RollappControl(symbol: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Очистить")
                 }
             }
         }
@@ -1552,14 +1552,14 @@ struct NativeProfileSettingsScreen: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Планирование").font(RollappStyle.font(20, weight: 600))
                             Text("Включите нужные инструменты. По умолчанию они выключены; если не выбрать ни одного, вход в планирование будет скрыт.")
-                                .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                                .font(RollappStyle.font(18)).lineSpacing(6).foregroundStyle(RollappStyle.muted)
                             planningToggles
                         }
                     }
                 } else if page == .planning {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Если выключить все разделы, вход в планирование будет скрыт.")
-                            .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
+                            .font(RollappStyle.font(18)).lineSpacing(6).foregroundStyle(RollappStyle.muted)
                         planningToggles
                     }
                 }

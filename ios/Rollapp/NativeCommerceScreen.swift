@@ -133,7 +133,7 @@ struct NativeStoreScreen: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Покупка ожидает проверки").font(RollappStyle.font(17, weight: 650))
                         Text("\(pending.cat.title) · \(pending.expectedPrice) роллов")
-                            .font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
+                            .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                     }
                     Spacer()
                     Button("Проверить") { checkout = pending.cat }
@@ -261,12 +261,12 @@ private struct NativeCatCheckoutScreen: View {
             }
             commerceField("Адрес пункта выдачи", text: $search, prompt: "Улица и номер дома")
                 .disabled(cityCode.isEmpty)
-            Button("Найти пункты", systemImage: "magnifyingglass") { Task { await findPoints(offset: 0) } }
-                .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+            Button("Найти пункты") { Task { await findPoints(offset: 0) } }
+                .buttonStyle(RollappPageActionStyle(stretches: true))
                 .disabled(cityCode.isEmpty || searching)
             if searching { ProgressView("Ищем пункты CDEK…") }
             else if !points.isEmpty {
-                Text("Найдено пунктов: \(total)").font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
+                Text("Найдено пунктов: \(total)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                 ForEach(points) { item in
                     Button { point = item } label: {
                         HStack(alignment: .top, spacing: 12) {
@@ -308,13 +308,13 @@ private struct NativeCatCheckoutScreen: View {
             if restored != nil || verification != nil {
                 Button("Проверить покупку") { Task { await check() } }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                Button("Повторить оплату", systemImage: "circle.hexagongrid") { Task { await purchase(point) } }
-                    .buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 48)
+                Button("Повторить оплату") { Task { await purchase(point) } }
+                    .buttonStyle(RollappPageActionStyle(stretches: true))
             } else {
                 Button("Купить за 1 000") { Task { await purchase(point) } }
                     .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             }
-            Button("Изменить пункт") { review = false }.buttonStyle(.bordered)
+            Button("Изменить пункт") { review = false }.buttonStyle(RollappPageActionStyle())
                 .frame(maxWidth: .infinity, minHeight: 48).disabled(store.isSaving)
         }
     }
@@ -344,7 +344,7 @@ private struct NativeCatCheckoutScreen: View {
 
     private func pointDetails(_ point: NativeCDEKPoint) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(point.city), \(point.address)").font(RollappStyle.font(17, weight: 600))
+            Text("\(point.city), \(point.address)").font(RollappStyle.font(18, weight: 600))
             Text("\(point.region) · CDEK \(point.code)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             if !point.workTime.isEmpty { Text(point.workTime).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted) }
             if !point.metro.isEmpty { Text("Метро: \(point.metro)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted) }
@@ -521,7 +521,7 @@ struct NativeOrdersScreen: View {
             .navigationTitle("Заказы").navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                     .buttonStyle(.plain).accessibilityLabel("Назад")
             } }
         }
@@ -609,7 +609,7 @@ struct NativeOrdersScreen: View {
     private func orderCard(_ order: NativeOrder) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             orderHeader(order)
-            Text(order.title).font(RollappStyle.font(22, weight: 650))
+            Text(order.title).font(RollappStyle.font(24, weight: 600))
             if let settlement = order.settlement {
                 Text("\(settlement.role == "buyer" ? "Продавец" : "Покупатель"): \(settlement.participant)")
                     .font(RollappStyle.font(16)).foregroundStyle(RollappStyle.muted)
@@ -675,7 +675,7 @@ struct NativeOrdersScreen: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(Self.eventLabel(event.action)).font(RollappStyle.font(15, weight: 600))
                             if !event.note.isEmpty {
-                                Text(event.note).font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
+                                Text(event.note).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                             }
                             Text(NativeRollDate.history(event.createdAt)).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                         }
@@ -700,7 +700,7 @@ struct NativeOrdersScreen: View {
                                 .buttonStyle(RollappPageActionStyle(filled: true))
                         } else {
                             Button(Self.actionLabel(name)) { action = .init(order: order, action: name) }
-                                .buttonStyle(.bordered).frame(minHeight: 48)
+                                .buttonStyle(RollappPageActionStyle())
                         }
                     }
                 }

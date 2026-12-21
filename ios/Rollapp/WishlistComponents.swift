@@ -148,15 +148,24 @@ struct RollappPageActionStyle: ButtonStyle {
     var secondary = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(RollappStyle.font(18))
+        let warning = configuration.role == .destructive
+        let ink = warning ? RollappStyle.destructive : filled ? RollappStyle.card : RollappStyle.foreground
+        let surface = warning ? RollappStyle.destructiveSurface :
+            filled ? RollappStyle.primary : secondary ? RollappStyle.secondary : RollappStyle.card
+        let shape = RoundedRectangle(cornerRadius: RollappStyle.control / 2, style: .circular)
+        return configuration.label
+            .font(RollappStyle.font(18, weight: 500))
             .multilineTextAlignment(.center)
+            .lineSpacing(6)
             .padding(.horizontal, 24)
+            .padding(.vertical, 4)
             .frame(maxWidth: stretches ? .infinity : nil, minHeight: RollappStyle.control)
-            .foregroundStyle(isEnabled ? (filled ? RollappStyle.card : RollappStyle.foreground) : RollappStyle.muted)
-            .background(isEnabled ? (filled ? RollappStyle.primary : secondary ? RollappStyle.secondary : RollappStyle.card) : RollappStyle.secondary, in: Capsule())
-            .overlay(Capsule().strokeBorder(filled && isEnabled ? .clear : RollappStyle.border))
-            .opacity(configuration.isPressed ? 0.84 : 1)
+            .foregroundStyle(isEnabled ? ink : RollappStyle.muted)
+            .background(isEnabled ? surface : RollappStyle.secondary, in: shape)
+            .overlay(shape.strokeBorder(warning ? RollappStyle.destructive.opacity(0.24) :
+                filled || secondary ? .clear : RollappStyle.border))
+            .contentShape(shape)
+            .offset(y: configuration.isPressed ? 1 : 0)
     }
 }
 
@@ -167,12 +176,12 @@ struct RollappEmptyState: View {
     var compact = false
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: RollappStyle.gap) {
             RollappGlyph(symbol: symbol)
                 .frame(width: 32, height: 32)
                 .background(RollappStyle.secondary, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
-            Text(title).font(RollappStyle.font(14, weight: 600))
+            Text(title).font(RollappStyle.font(14, weight: 500)).tracking(-0.35)
                 .accessibilityAddTraits(.isHeader)
             if let message {
                 Text(message).font(RollappStyle.font(14)).foregroundStyle(RollappStyle.muted)
@@ -190,12 +199,24 @@ struct RollappProfileHero<Actions: View>: View {
     let account: RollappAccount
     let width: CGFloat
     let openProfile: (() -> Void)?
+    var online = false
     var selectAvatar: Binding<PhotosPickerItem?>? = nil
     @ViewBuilder let actions: Actions
 
     var body: some View {
         let size: CGFloat = width <= 560 ? 96 : width <= 820 ? 112 : width <= 1180 ? 136 : 160
+        let heading: CGFloat = width <= 560 ? 30 : width <= 820 ? 36 :
+            min(width <= 1180 ? 52 : 60, max(40, width * 0.06))
         let avatar = AvatarImage(account: account, size: size)
+            .overlay(alignment: .bottomTrailing) {
+                if online {
+                    Circle().fill(Color(red: 0, green: 201.0 / 255, blue: 80.0 / 255))
+                        .overlay(Circle().strokeBorder(RollappStyle.background, lineWidth: 3))
+                        .frame(width: size * 0.14, height: size * 0.14)
+                        .padding(size * 0.08)
+                        .accessibilityLabel("В сети")
+                }
+            }
         VStack(spacing: width <= 640 ? 12 : 16) {
             if let selectAvatar {
                 PhotosPicker(selection: selectAvatar, matching: .images) { avatar }
@@ -210,8 +231,9 @@ struct RollappProfileHero<Actions: View>: View {
             }
             VStack(spacing: 0) {
                 Text(account.name)
-                    .font(RollappStyle.font(width <= 560 ? 30 : width <= 820 ? 36 : 52, weight: 760))
-                    .tracking(width <= 560 ? -1.5 : -1.8)
+                    .font(RollappStyle.font(heading, weight: 760))
+                    .tracking(-heading * 0.05)
+                    .frame(maxWidth: RollappStyle.collectionWidth)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, RollappStyle.inset(width))
                     .accessibilityAddTraits(.isHeader)
@@ -240,9 +262,11 @@ struct AvatarImage: View {
     var body: some View {
         NativeRemoteImage(url: RollappURL.link(avatarURL)) {
             Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined())
-                .font(RollappStyle.font(size / 4, weight: 700))
+                .font(RollappStyle.font(size >= 96 ? (size >= 160 ? 38 : size >= 136 ? 32 : size >= 112 ? 27 : 24) : size / 4, weight: 700))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RollappStyle.secondary)
+                .background(LinearGradient(colors: [RollappStyle.secondary, RollappStyle.background],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(Circle().strokeBorder(RollappStyle.foreground.opacity(0.13), lineWidth: size >= 96 ? 2 : 1))
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
@@ -270,7 +294,7 @@ struct RollappListTileContent: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 4) {
-                        if locked { Image(systemName: "lock").font(.system(size: 12)) }
+                        if locked { RollappGlyph(symbol: "lock", size: 12) }
                         Text(count)
                             .font(RollappStyle.font(24, weight: 600))
                             .monospacedDigit()
@@ -307,25 +331,41 @@ struct RollappListTileBackground: View {
     let selected: Bool
     let mood: Int?
 
-    var body: some View {
-        let shape = RollappListTileContent.shape
-        if selected {
-            shape.fill(RadialGradient(stops: [
-                .init(color: tint, location: 0),
-                .init(color: tint.opacity(0.85), location: 0.41),
-                .init(color: Color(white: 0.08), location: 1)
-            ], center: UnitPoint(x: 0.45, y: 1.1), startRadius: 0, endRadius: 73))
-            .overlay(shape.strokeBorder(tint.opacity(0.38)))
-        } else {
-            shape.fill(RollappStyle.secondary)
+    // sRGB samples of the two CSS reflections in src/index.css, by profile mood.
+    private var palette: [Color] {
+        let values: [UInt32]
+        switch mood.flatMap(NativeProfileMood.init(rawValue:)) ?? .neutral {
+        case .veryLow: values = [0x140a0e, 0xffa9db, 0xe52c8f, 0x720040, 0x9c105e, 0xec90b6, 0xf372ab]
+        case .low: values = [0x090d16, 0xa7d1ff, 0x4676ff, 0x152c8c, 0x294bba, 0x8eaffe, 0x739eff]
+        case .neutral: values = [0x0d0d0d, 0xd4d4d4, 0x868686, 0x3a3a3a, 0x585858, 0xb1b1b1, 0xa4a4a4]
+        case .good: values = [0x05100c, 0x4cf4c8, 0x00ae74, 0x00512f, 0x00744b, 0x50caa7, 0x00c597]
+        case .great: values = [0x120c04, 0xffc851, 0xcc6b00, 0x642700, 0x8a4300, 0xd9a850, 0xdc9500]
+        }
+        return values.map { rgb in
+            Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
         }
     }
 
-    private var tint: Color {
-        guard let value = mood.flatMap(NativeProfileMood.init(rawValue:)), value != .neutral else {
-            return Color(white: 0.76)
+    var body: some View {
+        let shape = RollappListTileContent.shape
+        if selected {
+            let colors = palette
+            let origin = UnitPoint(x: 0.45, y: 1.1)
+            shape.fill(colors[0])
+                .overlay(EllipticalGradient(colors: [colors[4].opacity(0.7), colors[4].opacity(0)],
+                                            center: .bottomTrailing, endRadiusFraction: 1.018))
+                .overlay(EllipticalGradient(stops: [
+                    .init(color: colors[1], location: 0),
+                    .init(color: colors[2], location: 0.41),
+                    .init(color: colors[3].opacity(0.7), location: 0.72),
+                    .init(color: colors[3].opacity(0), location: 1)
+                ], center: origin, endRadiusFraction: 0.6).scaleEffect(x: 1.5, y: 1, anchor: origin))
+                .overlay(shape.strokeBorder(colors[6].opacity(0.52), lineWidth: 3).blur(radius: 4).offset(y: -2))
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(colors[5].opacity(0.38)))
+        } else {
+            shape.fill(RollappStyle.secondary)
         }
-        return value.color
     }
 }
 
@@ -1229,7 +1269,7 @@ struct RollappSnippet<MediaAction: View>: View {
     }
 
     private var snippet: some View {
-        VStack(alignment: .leading, spacing: width <= 820 ? 0 : 6) {
+        VStack(alignment: .leading, spacing: 0) {
             WishCover(url: cover, symbol: space?.symbol ?? "gift",
                       ratio: video ? 16.0 / 9 : 236.0 / 286, corner: width <= 820 ? 15 : 20,
                       localImage: localCover, artwork: artwork, centeredCrop: video)
@@ -1253,6 +1293,8 @@ struct RollappSnippet<MediaAction: View>: View {
             Text(title)
                 .font(RollappStyle.font(fontSize, weight: 500))
                 .lineLimit(1)
+                .frame(minHeight: lineHeight)
+                .padding(.bottom, width <= 820 ? 0 : 6)
                 .foregroundStyle(RollappStyle.foreground)
             if let address {
                 Text(address).font(RollappStyle.font(13)).lineLimit(2)
@@ -1261,6 +1303,7 @@ struct RollappSnippet<MediaAction: View>: View {
             if let price {
                 Text(price)
                     .font(RollappStyle.font(fontSize, weight: 500))
+                    .frame(minHeight: lineHeight)
                     .foregroundStyle(RollappStyle.muted)
             }
             if let attribution {
@@ -1277,6 +1320,7 @@ struct RollappSnippet<MediaAction: View>: View {
         .contentShape(Rectangle())
     }
 
+    private var lineHeight: CGFloat { min(21, max(17, width * 0.053125)) }
     private var fontSize: CGFloat { min(18, max(14, width * 0.04375)) }
 }
 
@@ -1632,7 +1676,7 @@ struct RollappForm<Fields: View>: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom) {
                     HStack(spacing: 8) {
-                        Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                        Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                             .accessibilityLabel("Назад")
                             .disabled(store.isSaving)
                         Button {
@@ -1642,11 +1686,8 @@ struct RollappForm<Fields: View>: View {
                             }
                         } label: {
                             Text(store.isSaving ? "Сохраняем…" : saveLabel)
-                                .font(RollappStyle.font(18, weight: 500))
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .foregroundStyle(saveEnabled ? RollappStyle.card : RollappStyle.muted)
-                                .background(saveEnabled ? RollappStyle.primary : RollappStyle.secondary, in: Capsule())
                         }
+                        .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                         .disabled(!saveEnabled)
                         if delete != nil {
                             Button { confirmDelete = true } label: {

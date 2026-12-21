@@ -208,7 +208,7 @@ struct PlanningTasksScreen: View {
                 .overlay(alignment: .bottom) {
                     if let planner, case let .signedIn(account) = store.session {
                         RollappActionDock(account: account, width: geometry.size.width, planner: planner, hasAdd: true) {
-                            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                            Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                                 .accessibilityLabel("Назад в приложение")
                                 .keyboardShortcut(.cancelAction)
                             if !desktop {
@@ -725,7 +725,7 @@ struct PlanningTasksScreen: View {
                     .frame(maxWidth: .infinity)
             }
             HStack(spacing: RollappStyle.gap) {
-                Button { choosingDay = false } label: { RollappControl(symbol: "chevron.left") }
+                Button { choosingDay = false } label: { RollappControl(symbol: "arrow.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад")
                     .keyboardShortcut(.cancelAction)

@@ -226,14 +226,14 @@ struct NativeIdentityReportsScreen: View {
                                     Text(line.title).font(RollappStyle.font(line.level == 0 ? 22 : 17,
                                                                            weight: line.level <= 1 ? 650 : 500))
                                     if let value = line.value?.nonempty {
-                                        Text(value).font(RollappStyle.font(17)).foregroundStyle(RollappStyle.muted)
+                                        Text(value).font(RollappStyle.font(18)).foregroundStyle(RollappStyle.muted)
                                     }
                                 }
                                 .padding(.leading, CGFloat(min(line.level, 3)) * 10)
                             }
                         }
                         if !payload.files.isEmpty {
-                            Text("Исходные PDF").font(RollappStyle.font(22, weight: 650))
+                            Text("Исходные PDF").font(RollappStyle.font(24, weight: 600))
                             ForEach(payload.files) { file in
                                 HStack(spacing: 12) {
                                     Image(systemName: "doc.richtext").frame(width: 40, height: 40)

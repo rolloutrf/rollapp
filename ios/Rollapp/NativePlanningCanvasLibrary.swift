@@ -93,7 +93,7 @@ struct NativePlanningCanvasLibrary: View {
             }
             .overlay(alignment: .bottom) {
                 RollappActionDock(account: account, width: width, planner: planner, hasAdd: true) {
-                    Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
+                    Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                         .accessibilityLabel("Назад")
                     if width < 768 { scope }
                     else { Spacer(minLength: 0) }

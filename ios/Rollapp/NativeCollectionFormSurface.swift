@@ -63,14 +63,14 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
 
     private func heading(wide: Bool, compactHeight: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(RollappStyle.font(wide ? 16 : 24, weight: wide ? 500 : 600))
+            Text(title).font(RollappStyle.font(wide ? 18 : 24, weight: 600))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(identifierPrefix + "-form-title")
             if let subtitle {
                 if compactHeight {
                     Text(subtitle).frame(height: 0).clipped().accessibilityHidden(false)
                 } else {
-                    Text(subtitle).font(RollappStyle.font(wide ? 14 : 18)).foregroundStyle(RollappStyle.muted)
+                    Text(subtitle).font(RollappStyle.font(wide ? 13 : 18)).foregroundStyle(RollappStyle.muted)
                 }
             }
         }

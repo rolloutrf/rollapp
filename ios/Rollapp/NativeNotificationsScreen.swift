@@ -303,13 +303,13 @@ struct NativeNotificationsScreen: View {
 
     private func noticeContent(_ notice: NativeNotice) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: notice.category.symbol)
-                .font(.system(size: 20)).foregroundStyle(RollappStyle.muted).accessibilityHidden(true)
+            RollappGlyph(symbol: notice.category.symbol)
+                .foregroundStyle(RollappStyle.muted).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.category.label).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                 Text(notice.title).font(RollappStyle.font(18, weight: 600))
                 Text("\(notice.localDay) · \(notice.localTime)").font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
-                if let preview = notice.preview?.nonempty { Text(preview).font(RollappStyle.font(16)) }
+                if let preview = notice.preview?.nonempty { Text(preview).font(RollappStyle.font(18)).lineSpacing(6) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !notice.read {
@@ -337,7 +337,7 @@ struct NativeNotificationsScreen: View {
         ForEach(model.reminders) { reminder in
             Button { edit(reminder, model: model) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "alarm").font(.system(size: 20)).accessibilityHidden(true)
+                    RollappGlyph(symbol: "alarm").accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(reminder.title).font(RollappStyle.font(18, weight: 600))
                         Text(scheduleLabel(
