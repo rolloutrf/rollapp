@@ -12,10 +12,7 @@ import { publicSpacePath, publicPublicationPath, profilePublicationSection } fro
 import { useSession, SessionProvider } from "./modules/auth/session.jsx";
 import { LoadingScreen, NotFound } from "./modules/shell/page-feedback.jsx";
 import { AppShell } from "./modules/shell/app-shell.jsx";
-import { lazy, Suspense, useRef, useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { ControlBar } from "@/components/control-bar";
-import { Spinner } from "@/components/ui/spinner";
+import { useState, useEffect } from "react";
 import { WishesPage } from "./modules/wishlist/wishes-page.jsx";
 import { WishModal } from "./modules/wishlist/wish-editor.jsx";
 import { McpConsent } from "./modules/auth/mcp-consent.jsx";
@@ -28,7 +25,6 @@ import {
   APP_CATALOG_ITEM_ROUTE_PATH,
   APP_CLASSIFIEDS_PATH,
   APP_ORDERS_PATH,
-  APP_REALITY_PATH,
   APP_BUSINESS_ACCESS_PATH,
   APP_SHELL_ROUTE_PATH,
   APP_STORE_PATH,
@@ -69,18 +65,6 @@ import { BusinessProfileLayout } from "./modules/profile/business-profile-layout
 import { LegacyProfileRedirect } from "./modules/profile/profile-redirect.jsx";
 import { CatalogBusinessDirectoryScope } from "./modules/catalog-marketplace/catalog-scope.jsx";
 import { SPHERE_SECTIONS, sphereSectionPath } from "../shared/modules/access/sphere-sharing.js";
-
-function RealityLoadError() {
-  return (
-    <div className="page-loader rollapp-body flex-col" role="alert">
-      <p>Не удалось загрузить раздел.</p>
-      <ControlBar><Button onClick={() => window.location.reload()}>Перезагрузить страницу</Button></ControlBar>
-    </div>
-  );
-}
-
-// An open tab may point at a retired chunk after a release.
-const RealityPage = lazy(() => import("./modules/reality/reality-page.jsx").catch(() => ({ default: RealityLoadError })));
 
 function CareerSpherePage() {
   const location = useLocation();
@@ -272,8 +256,6 @@ function ApplicationRedirect({ to }) {
 
 export default function App({ application = null }) {
   useVisualViewport();
-  // Visiting the public scene temporarily unmounts PlanningFab and its session.
-  const planningOrigin = useRef(null);
   const { pathname, search, hash } = useLocation();
   const redirect = applicationRedirect({
     application, pathname, search, hash,
@@ -283,14 +265,6 @@ export default function App({ application = null }) {
   const linkingResult = pathname === "/login" && new URLSearchParams(search).get("auth_success") === "YANDEX_LINKED";
   const standaloneAuth = linkingResult || matchPath("/oauth/commerce/authorize", pathname) || matchPath("/oauth/mcp/authorize", pathname);
   if (redirect) return <ApplicationRedirect to={redirect} />;
-  // A direct link to the public scene needs neither account data nor application chrome.
-  if (!application && matchPath(APP_REALITY_PATH, pathname)) {
-    return (
-      <Suspense fallback={<div className="page-loader" role="status"><Spinner aria-hidden="true" />Загружаем сцену…</div>}>
-        <RealityPage />
-      </Suspense>
-    );
-  }
   return (
     <ToastProvider>
       <SessionProvider>
@@ -300,7 +274,7 @@ export default function App({ application = null }) {
           <CatalogBusinessDirectoryScope>
           <AppPlanningSpaces>
           {!standaloneAuth && <GlobalAppChrome />}
-          {!standaloneAuth && <PlanningFab origin={planningOrigin} />}
+          {!standaloneAuth && <PlanningFab />}
           <Routes>
             {!application && <>
               <Route path="/" element={<RootRoute />} />

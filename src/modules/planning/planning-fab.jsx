@@ -6,8 +6,7 @@ import { MessengerDrawer } from "@/components/messenger";
 import { NotificationDrawer } from "@/modules/notifications/notification-drawer.jsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Columns3, Network, Orbit, X } from "lucide-react";
-import { platformLink } from "@/applications/location.js";
+import { ArrowLeft, Columns3, Network, X } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { PlanningSpaceSwitcher } from "@/modules/planning/planning-space-switcher.jsx";
 import { PLANNING_TABS } from "@/modules/planning/planning-space.jsx";
@@ -17,7 +16,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { useIsMobile } from "@/hooks/use-mobile";
 import { canAccessSphere } from "../shell/service-navigation.js";
 import { enabledSphereIds } from "../../../shared/modules/profile/profile-spheres.js";
-import { isPublicWishDetailPath, APP_REALITY_PATH, APP_WISH_CATALOG_PATH } from "../shell/app-routing.js";
+import { isPublicWishDetailPath, APP_WISH_CATALOG_PATH } from "../shell/app-routing.js";
 import { publicWishPath } from "../../../shared/modules/profile/profile-links.js";
 import { APP_HOME } from "../shell/home-path.jsx";
 import { useProfileEditor } from "../profile/profile-editor.jsx";
@@ -26,22 +25,21 @@ import { wishlistSpace } from "../wishlist/wishlist-business.jsx";
 import { WishModal } from "../wishlist/wish-editor.jsx";
 import { hasEnabledPlanningSections, isPlanningSectionEnabled, resolvePlanningSectionId } from "../../../shared/modules/profile/profile-planning.js";
 
-export function PlanningFab({ origin }) {
-  const localOrigin = useRef(null);
+export function PlanningFab() {
   const { user } = useSession();
-  return user ? <PlanningControls key={user.id} user={user} origin={origin ?? localOrigin} /> : null;
+  return user ? <PlanningControls key={user.id} user={user} /> : null;
 }
 
-function PlanningControls({ user, origin }) {
+function PlanningControls({ user }) {
   const location = useLocation();
   const isMobile = useIsMobile();
-  const returnPath = origin.current && origin.current.owner === user.id ? origin.current.path : APP_HOME;
+  const returnPath = useRef(APP_HOME);
   useEffect(() => {
     if (new URLSearchParams(location.search).has("formScreen")) return;
     if (location.pathname !== PLANNING_SERVICE.path && !isAssistantPath(location.pathname)) {
-      origin.current = { owner: user.id, path: `${location.pathname}${location.search}${location.hash}` };
+      returnPath.current = `${location.pathname}${location.search}${location.hash}`;
     }
-  }, [location.pathname, location.search, location.hash, origin, user.id]);
+  }, [location.pathname, location.search, location.hash]);
   const [open, setOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -168,19 +166,11 @@ function PlanningControls({ user, origin }) {
   const backNotesSearch = new URLSearchParams({ tab: "notes" });
   if (search.get("note") && noteGroupId) backNotesSearch.set("noteGroup", noteGroupId);
   const backTarget = backToNotes ? `${PLANNING_SERVICE.path}?${backNotesSearch}`
-    : backToCanvases ? `${PLANNING_SERVICE.path}?tab=canvas` : returnPath;
+    : backToCanvases ? `${PLANNING_SERVICE.path}?tab=canvas` : returnPath.current;
   const backLabel = backToNotes ? "Назад к заметкам" : backToCanvases ? "Назад к холстам" : "Назад в приложение";
   return (
     <ControlBar className="planning-fab-controls" data-has-back={inPlanning || undefined} data-daily-todo={inPlanning && currentTab === "todo" || undefined}>
       <div className="planning-fab-extras">
-        <Link
-          data-control-icon
-          to={platformLink(APP_REALITY_PATH, window.location)}
-          state={{ realityFromApp: true }}
-          className={buttonVariants({ variant: "outline", size: "icon", className: "reality-fab" })}
-          aria-label="Природа реальности"
-          title="Природа реальности"
-        ><Orbit aria-hidden="true" /></Link>
         {location.pathname.replace(/\/+$/, "") === APP_HOME && user.accountType !== "business" && !search.has("owner") && !search.has("publication") &&
           <ShadcnButton type="button" variant="outline" size="icon" className="wish-graph-fab" data-control-icon="" aria-label="Открыть граф желаний"
             title="Граф желаний" aria-haspopup="dialog" onClick={() => navigate(location.pathname + location.search, {

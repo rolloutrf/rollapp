@@ -42,7 +42,6 @@
 | 30 | [Запуск и эксплуатация](30-runtime.md) | API-транспорт, БД, health, фоновые процессы и выпуск | [Клиент](../../src/modules/runtime/) · [Сервер](../../server/modules/runtime/) |
 | 31 | [Оповещения](../notifications.md) | Напоминания, запросы на запись, in-app/email/web-push, статус прочтения и обработчик eve | [Клиент](../../src/modules/notifications/) · [Сервер](../../server/modules/notifications/) · [Обработчик](../../eve/) |
 | 32 | [Карта друзей и мест](32-friend-map.md) | Избранные места, добровольная геопозиция взаимных друзей и proximity-оповещения | [Клиент](../../src/modules/map/) · [Сервер](../../server/modules/map/) |
-| 33 | [Природа реальности](33-reality.md) | Дворцовая площадь, интерактивная история и персонажи взаимных друзей | [Клиент](../../src/modules/reality/) · [Сервер](../../server/modules/social/reality.js) |
 
 ## Работа с модулем
 

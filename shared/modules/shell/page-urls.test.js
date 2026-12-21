@@ -8,7 +8,6 @@ test("browser routes localize Rollapp vocabulary while preserving usernames, IDs
     ["/app/spheres/career/business/store?tab=contacts&owner=Smith", "/приложение/сферы/карьера/бизнес/магазин?раздел=контакты&владелец=Smith"],
     ["/app/planning?tab=calendar&view=week&space=list-a", "/приложение/планирование?раздел=календарь&вид=неделя&список=list-a"],
     ["/app/planning?tab=canvas", "/приложение/планирование?раздел=холст"],
-    ["/app/reality", "/приложение/реальность"],
     ["/app/wishes?space=products", "/приложение/желания?список=товары"],
     ["/app/wishes?tab=property", "/приложение/желания?раздел=пространство"],
     ["/app/friends/followers", "/приложение/друзья/подписчики"],

@@ -10,7 +10,6 @@
 | --- | --- |
 | `/`, `/login`, `/register`, `/forgot-password`, `/reset-password` | 01 авторизация, 02 идентификация, 29 оболочка |
 | `/app/wishes` | 15 вишлист, 04 категории, 05 карточки, 13 рекомендации, 28 импорт, 12 награды |
-| `/app/reality` | 33 [Природа реальности](33-reality.md), 29 оболочка и возврат к исходному экрану |
 | `/:username`, `/:username/:space`, `/:username/lists/:listId`, `/:username/wishes/:wishId` | 03 профиль, 15 вишлист, 04 категории, 05 карточка и детали, 14 доступ, 17 подписки |
 | `/s/:token`, `/s/:token/wishes/:wishId` | 14 доступ, 03 профиль, 15 вишлист, 05 детали |
 | `/app/wishes/catalog`, `/app/wishes/catalog/item/:itemId` | 16 каталог и бренды, 05 детали, 13 предложения, 15 добавление, 12 награды |
@@ -46,7 +45,6 @@
 | `/api/me/phone/**`, `POST /api/me/telegram/link` | 02 подтверждение и привязка |
 | `PATCH /api/me`, `/api/me/mood/**`, `GET /api/profile/:username` | 03 профиль. 14 доступ и 15 сводка вишлиста для публичной страницы |
 | `/api/sphere-shares/**`, `/api/sphere-access-requests/**`, `/api/business-access/**`, `GET /api/shared/:token` | 14 ранее выданные права и доступ по ссылке |
-| `GET /api/reality` | 17 взаимные подписки активного аккаунта, 33 персональные персонажи у озера |
 | `GET /api/people`, `POST /api/profile/:username/follow` | 17 социальные связи. 03 публичная проекция. 14 использует отношение при проверке списков |
 | `GET /api/dashboard`, `/api/lists/**`, `/api/wishes/**` | 15 коллекции, группы, резервы, исполнение, заметки и копирование. 14 доступ. 12 награда при создании |
 | `/api/wishes/:id/marketplace-offers/**`, `GET /api/gift-suggestions`, `/api/me/openrouter/**` | 13 поиск, результаты и настройки |

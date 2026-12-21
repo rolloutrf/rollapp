@@ -697,10 +697,8 @@ async function checkNotifications(page, width, height) {
   });
   const notificationPage = `${smokeOrigin(server)}/app/wishes?notificationFixture=1`;
   await page.goto(`${notificationPage}&withPlanning`, { waitUntil: 'networkidle', timeout: 120_000 });
-  const reality = page.getByRole('link', { name: 'Природа реальности', exact: true });
-  await reality.waitFor();
   const stack = await page.evaluate(() => {
-    const selectors = ['.reality-fab', '.wish-graph-fab', '.notification-fab', '.assistant-fab', '.messenger-fab', '.planning-fab--launcher', '[data-add-fab] button'];
+    const selectors = ['.wish-graph-fab', '.notification-fab', '.assistant-fab', '.messenger-fab', '.planning-fab--launcher', '[data-add-fab] button'];
     const controls = selectors.map(selector => {
       const control = document.querySelector(selector);
       const { x, y, width, height } = control.getBoundingClientRect();
@@ -712,17 +710,15 @@ async function checkNotifications(page, width, height) {
       tail: parseFloat(getComputedStyle(document.querySelector('.app-page')).paddingBottom),
     };
   });
-  const [top, graph, next] = stack.controls;
+  const [top, next] = stack.controls;
   assert(stack.controls.every(item => item.width === 48 && item.height === 48 && item.reachable), JSON.stringify(stack));
-  assert(top.y >= stack.header + 8, 'The reality shortcut must clear the header');
+  assert(top.y >= stack.header + 8, 'The graph shortcut must clear the header');
   assert.equal(stack.tail, height - top.y + 16, 'Scroll clearance must match the actual stack');
   if (height === 400) {
     assert.equal(top.y, next.y);
-    assert.equal(graph.x, top.x);
-    assert.equal(graph.y - top.y - top.height, 8);
     assert.equal(next.x - top.x - top.width, 8, 'The top shortcut must wrap to the left on short viewports');
   }
-  for (let i = height === 400 ? 3 : 1; i < stack.controls.length; i++) {
+  for (let i = height === 400 ? 2 : 1; i < stack.controls.length; i++) {
     const current = stack.controls[i], previous = stack.controls[i - 1];
     assert.equal(current.x, previous.x);
     assert.equal(current.y - previous.y - previous.height, 8);
@@ -734,18 +730,9 @@ async function checkNotifications(page, width, height) {
   const assistant = await page.getByRole('button', { name: 'Ассистент Rollapp', exact: true }).boundingBox();
   const messages = await page.getByRole('button', { name: 'Открыть сообщения', exact: true }).boundingBox();
   const add = await page.getByRole('button', { name: 'Добавить запись', exact: true }).boundingBox();
-  const orbit = await reality.boundingBox();
   const wishes = await page.locator('.wish-graph-fab').boundingBox();
   assert.equal(wishes.x, bell.x);
   assert.equal(bell.y - wishes.y - wishes.height, 8);
-  if (height === 400) {
-    assert.equal(wishes.x - orbit.x - orbit.width, 8);
-    assert.equal(orbit.y, wishes.y);
-  } else {
-    assert.equal(orbit.x, wishes.x);
-    assert.equal(wishes.y - orbit.y - orbit.height, 8);
-  }
-  assert.equal(await reality.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
   assert.equal(bell.x, assistant.x);
   assert.equal(bell.width, 48);
   assert.equal(bell.height, 48);
@@ -758,7 +745,7 @@ async function checkNotifications(page, width, height) {
   assert.equal(await unreadBell.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
   if (width === 390 && height === 844) {
     await page.screenshot({ path: '/tmp/rollapp-notifications-rail.png', clip: {
-      x: orbit.x - 8, y: orbit.y - 8, width: 64, height: 288,
+      x: wishes.x - 8, y: wishes.y - 8, width: 64, height: 288,
     } });
   }
   await unreadBell.click();
