@@ -23,4 +23,4 @@ export const Unavailable = { ...Yandex, name: "Провайдер недосту
 export const Loading = { name: "Проверка способов входа", render: Auth, args: { status: "loading" } };
 export const Forgot = { name: "Забыли пароль", render: Auth, args: { provider: "legacy", recovery: "forgot" } };
 export const Reset = { name: "Новый пароль", render: Auth, args: { provider: "legacy", recovery: "reset" } };
-export const Registration = { name: "Регистрация по приглашению", render: () => <Scenario user={null} routes={{ "POST /auth/register": invalidCredentials }}><Page><RegistrationForm invite={{ token: "storybook" }} email="example@example.test" /></Page></Scenario> };
+export const Registration = { name: "Регистрация по приглашению", render: () => <Scenario user={null} routes={{ "POST /auth/register": invalidCredentials }}><Page><RegistrationForm emailRegistration invite={"a".repeat(43)} email="example@example.test" /></Page></Scenario> };

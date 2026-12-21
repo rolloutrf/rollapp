@@ -56,6 +56,7 @@ async function fixture(viewport, accountCount = 2) {
       if (method === "PATCH") staleWrites++;
       return reply({ code: "ACTIVE_ACCOUNT_CHANGED" }, 409);
     }
+    if (pathname === "/api/presence" && method === "POST") return reply({ online: true });
     if (pathname === "/api/me" && method === "GET") return reply({ user: active });
     if (pathname === "/api/me/openrouter") return reply({ available: false, configured: false });
     if (pathname === "/api/me/openrouter/models") return reply({ models: [] });
@@ -291,7 +292,8 @@ try {
     const yandex = page.getByRole("link", { name: "Войти с Яндекс ID", exact: true });
     await yandex.waitFor();
     assert.equal(new URL(await yandex.getAttribute("href"), origin).searchParams.get("add_account"), "1");
-    assert.equal(await page.locator(".auth-form input, .auth-method-switch, .auth-password-link, .auth-form .or").count(), 0);
+    assert.equal(await page.locator(".auth-method-switch, .auth-password-link").count(), 0);
+    assert.equal(await page.locator(".auth-form input[type=email], .auth-form input[type=password]").count(), 2);
     await page.getByRole("link", { name: "Отмена", exact: true }).click();
     await home(page).waitFor();
     assert.equal(decodeURI(new URL(page.url()).search), "?список=товары");
@@ -322,7 +324,7 @@ try {
     await page.getByRole("button", { name: "Персональная информация" }).click();
     await page.getByRole("button", { name: "Выйти на этом устройстве", exact: true }).click();
     await page.getByText("Нет активного аккаунта").waitFor();
-    console.log("PASS: retry, cancel, Yandex-only add, OAuth cancellation/retry, switch back, stale tab write guard, remove, logout");
+    console.log("PASS: retry, cancel, Yandex and email options, OAuth cancellation/retry, switch back, stale tab write guard, remove, logout");
   } finally {
     await context.close();
   }

@@ -41,7 +41,24 @@ try {
           assert.equal(await page.locator("form button[type=submit]").count(), 1);
           assert.equal(await page.locator("form input[type=password], form input[type=email], .or, .member-flip-board").count(), 0);
           assert(await page.getByText("invited@example.com").isVisible());
-          assert(await page.getByText(/Выберите Яндекс ID, с которым будете входить/).isVisible());
+          const emailButton = page.getByRole("button", { name: "Регистрация по почте" });
+          await emailButton.press("Enter");
+          assert.equal(await page.getByLabel("Почта", { exact: true }).inputValue(), "invited@example.com");
+          assert.equal(await page.getByLabel("Почта", { exact: true }).isEditable(), false);
+          if (variant === authVariant) {
+            for (const theme of ["light", "dark"]) {
+              await page.evaluate(value => document.documentElement.classList.toggle("dark", value === "dark"), theme);
+              await page.evaluate(() => document.fonts.ready);
+              const create = page.getByRole("button", { name: "Создать аккаунт", exact: true });
+              await create.focus();
+              assert(await create.evaluate(button => button === document.activeElement && button.getBoundingClientRect().height >= 48));
+              assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+              if ([390, 1440].includes(width)) {
+                await page.screenshot({ path: `/tmp/rollapp-member-invites/${width}-${height}-email-${theme}.png`, fullPage: true, animations: "disabled" });
+              }
+            }
+          }
+          await page.getByRole("button", { name: "Вернуться к Яндекс ID" }).click();
           const missingEmail = variant.includes("YANDEX_EMAIL_REQUIRED");
           if (missingEmail) {
             assert(await page.getByText("Яндекс не передал email", { exact: true }).isVisible());
@@ -159,7 +176,7 @@ try {
         const { invite } = route.request().postDataJSON();
         if (invite === expiredToken) return route.fulfill({ status: 403, json: { code: "INVITE_INVALID" } });
         assert.equal(invite, token);
-        return route.fulfill({ json: { valid: true, email: "invited@example.com" } });
+        return route.fulfill({ json: { valid: true, emailRegistration: !token.startsWith("v1."), email: "invited@example.com" } });
       });
       await page.goto(origin + localizedPageUrl(`/login?next=${encodeURIComponent(nextPath)}&auth_error=INVITE_REQUIRED`));
       const existingLogin = page.getByRole("link", { name: "Войти с Яндекс ID", exact: true });
@@ -187,6 +204,29 @@ try {
       await input.fill(origin + localizedPageUrl(`/register#invite=${token}`));
       await input.press("Enter");
       const signup = page.getByRole("button", { name: "Создать с Яндекс ID", exact: true });
+      await signup.waitFor();
+      const emailSignup = page.getByRole("button", { name: "Регистрация по почте" });
+      assert.equal(await emailSignup.count(), token.startsWith("v1.") ? 0 : 1);
+      if (!token.startsWith("v1.")) {
+        await page.route("**/api/auth/register", route => route.fulfill({ status: 409, json: { error: "Аккаунт уже существует" } }));
+        await emailSignup.click();
+        await page.getByLabel("Имя", { exact: true }).fill("Анна");
+        const password = page.getByLabel("Пароль", { exact: true });
+        await password.fill("short");
+        assert.equal(await password.evaluate(input => input.checkValidity()), false);
+        await password.fill("sample-test-only");
+        const [registration] = await Promise.all([
+          page.waitForRequest(req => new URL(req.url()).pathname === "/api/auth/register"),
+          password.press("Enter"),
+        ]);
+        assert.deepEqual(registration.postDataJSON(), {
+          invite: token, email: "invited@example.com", name: "Анна", password: "sample-test-only",
+          accountType: "personal", businessCategory: null, sellerSpace: null,
+        });
+        await page.getByText("Аккаунт уже существует").waitFor();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.getByRole("button", { name: "Вернуться к Яндекс ID" }).click();
+      }
       const [request] = await Promise.all([
         page.waitForRequest(req => new URL(req.url()).pathname === "/api/auth/yandex/start"),
         signup.click(),
