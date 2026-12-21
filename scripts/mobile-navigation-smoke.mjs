@@ -103,14 +103,6 @@ try{
    const sphere=page.getByRole('button',{name:'Открыть переключатель сфер',exact:true}),select=page.locator('.global-service-select');
    await select.waitFor();
    assert.equal(await sphere.count(),guest?0:1);assert.equal(await select.count(),1);
-   const reality=page.getByRole('link',{name:'Природа реальности',exact:true});
-   assert.equal(await reality.count(),guest?0:1);
-   if(!guest){
-    assert.equal(await reality.getAttribute('href'),'/app/reality');
-    assert.equal(await reality.getAttribute('title'),'Природа реальности');
-    assert.equal(await reality.locator('svg.lucide-orbit[aria-hidden="true"]').count(),1);
-    assert(await reality.evaluate(node=>node===node.parentElement.querySelector('[data-control-icon]')));
-   }
    for(const dark of [true,false]){
     await page.evaluate(value=>document.documentElement.classList.toggle('dark',value),dark);
     const surface=await page.locator('.global-app-chrome').evaluate(element=>{
@@ -221,29 +213,17 @@ try{
   }
   console.log(`PASS ${width} friends: full-width toggle, mouse and keyboard selection, shell actions, browser Back`);
   await page.goto(origin+wishesRoute);
-  const reality=page.getByRole('link',{name:'Природа реальности',exact:true});
-  await reality.focus();
-  await page.keyboard.press('Tab');
+  await page.locator('.wish-graph-fab').focus();
   assert(await page.locator('.wish-graph-fab').evaluate(node=>node===document.activeElement));
   await page.keyboard.press('Tab');
   assert(await page.locator('.assistant-fab').evaluate(node=>node===document.activeElement));
   await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
-  assert(await reality.evaluate(node=>node.matches(':focus-visible')));
-  await page.keyboard.press('Enter');
-  await page.waitForURL('**/app/reality');
-  assert.equal(await page.evaluate(()=>history.state?.usr?.realityFromApp),true);
-  await page.goBack();
-  await page.waitForURL(`**${wishesRoute}`);
+  assert(await page.locator('.wish-graph-fab').evaluate(node=>node.matches(':focus-visible')));
   if(width===390 || width===1440){
    await page.goto(origin+'/app/friends/search?tab=food');
    await page.getByRole('button',{name:'Открыть планирование'}).click();
    await page.getByRole('navigation',{name:'Инструменты планирования'}).locator('a[href*="tab=todo"]').click();
    await page.waitForURL('**/app/planning?tab=todo');
-   await reality.click();
-   await page.waitForURL('**/app/reality');
-   await reality.waitFor({state:'detached'});
-   await page.goBack();
    await page.getByRole('link',{name:'Назад в приложение',exact:true}).click();
    await page.waitForURL('**/app/friends/search?tab=food');
   }

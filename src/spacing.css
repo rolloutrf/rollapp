@@ -41,7 +41,6 @@
   :root:has(.planning-fab-extras > :nth-child(2 of [data-control-icon])) { --layout-floating-extras-count: 2; }
   :root:has(.planning-fab-extras > :nth-child(3 of [data-control-icon])) { --layout-floating-extras-count: 3; }
   :root:has(.planning-fab-extras > :nth-child(4 of [data-control-icon])) { --layout-floating-extras-count: 4; }
-  :root:has(.planning-fab-extras > :nth-child(5 of [data-control-icon])) { --layout-floating-extras-count: 5; }
 
   /* Only count complete rows between the header and the lower actions. Each
      row includes its leading gap, also when the keyboard shrinks the viewport. */
@@ -771,6 +770,5 @@ html:has(.global-app-chrome):has(:is(.inline-editor__content[contenteditable="tr
   .planning-fab-extras > .assistant-fab { order: 1; }
   .planning-fab-extras > .notification-fab { order: 2; }
   .planning-fab-extras > .wish-graph-fab { order: 3; }
-  .planning-fab-extras > .reality-fab { order: 4; }
   .planning-fab-extras > [data-control-icon] { pointer-events: auto; }
 }

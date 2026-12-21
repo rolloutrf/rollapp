@@ -105,26 +105,19 @@ async function floatingControls(page, label) {
       const rect = button.getBoundingClientRect(), style = getComputedStyle(button);
       return { right: rect.right, top: rect.top, bottom: rect.bottom, background: style.backgroundColor, border: style.borderTopColor };
     };
-    const controls = [".reality-fab", ".wish-graph-fab", ".assistant-fab", ".messenger-fab", ".planning-fab--launcher", "[data-add-fab] button"]
+    const controls = [".wish-graph-fab", ".assistant-fab", ".messenger-fab", ".planning-fab--launcher", "[data-add-fab] button"]
       .map(selector => measure(document.querySelector(selector)));
     return { controls, headerBottom: document.querySelector(".global-app-chrome")?.getBoundingClientRect().bottom ?? 0 };
   });
-  const [reality, , assistant, messages, planner, add] = controls;
-  assert(reality && assistant && messages, `${label}: floating shortcuts are missing`);
-  assert.equal(reality.background, messages.background, `${label}: reality should share the neutral surface`);
-  assert.equal(reality.border, messages.border, `${label}: reality should share the neutral outline`);
-  assert(reality.top >= headerBottom + 8, `${label}: shortcut overlaps the header`);
+  const [graph, assistant, messages, planner, add] = controls;
+  assert(assistant && messages, `${label}: floating shortcuts are missing`);
+  assert((graph ?? assistant).top >= headerBottom + 8, `${label}: shortcut overlaps the header`);
   assert.equal(Boolean(planner), !new URL(page.url()).searchParams.has("no-planning"));
   if (planner) {
     assert.equal(planner.background, messages.background, `${label}: planning should share the neutral surface`);
     assert.equal(planner.border, messages.border, `${label}: planning should share the neutral outline`);
   }
   const stack = controls.filter(Boolean);
-  if (page.viewportSize().height === 400 && planner && add && controls[1]) {
-    assert.equal(stack[1].right - stack[0].right, 56, label);
-    assert.equal(stack[0].top, stack[1].top, label);
-    stack.shift();
-  }
   for (let index = 1; index < stack.length; index++) {
     assert.equal(stack[index].right, stack[0].right, `${label}: floating controls do not share a right edge`);
     assert.equal(stack[index].top - stack[index - 1].bottom, 8, `${label}: floating controls must follow the same order and gap`);

@@ -1,6 +1,6 @@
-import React,{useRef,useState} from 'react';
+import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {BrowserRouter,Link,Route,Routes,useLocation} from 'react-router-dom';
+import {BrowserRouter,Link,Route,Routes} from 'react-router-dom';
 import {FriendsPage,GlobalAppChrome,PlanningFab,SessionContext,ToastContext,CollectionNavigationContext} from '@/App.jsx?navigation-smoke';
 import {MobileFormPages} from '@/components/mobile-form-pages';
 import {Drawer,DrawerContent,DrawerHeader,DrawerTitle,DrawerFooter} from '@/components/form-surface';
@@ -11,15 +11,12 @@ import '../../src/styles.css';
 import '../../src/index.css';
 function Fixture(){
  useVisualViewport();const[form,setForm]=useState(false);
- const planningOrigin=useRef(null);
- const {pathname}=useLocation();
- if(pathname==='/app/reality')return <main>Природа реальности</main>;
  // Presentation props only; no SessionProvider, API calls or persisted records.
  const user=new URLSearchParams(location.search).has('guest')?null:{
    canDiscoverSpheres:true,accountType:'personal',enabledPlanningSections:['canvas','notes','kanban','calendar','todo']
  };
  return <SessionContext.Provider value={{user}}><ToastContext.Provider value={()=>{}}><CollectionNavigationContext.Provider value={{collection:null}}><MobileFormPages>
-  <GlobalAppChrome/><PlanningFab origin={planningOrigin}/>
+  <GlobalAppChrome/><PlanningFab/>
   <div className="app-layout app-layout--dark"><main className="app-main"><div className="app-shell-chrome-spacer"/><Routes>
    <Route path="/app/friends/:section" element={<FriendsPage/>}/>
    <Route path="*" element={<article className="app-page rollapp-body">

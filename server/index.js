@@ -60,7 +60,6 @@ import { z } from "zod";
 import { initializeDatabase } from "./schema.js";
 import { isMemoryDatabase, pool, query, transaction } from "./db.js";
 import { addDefaultFriend } from "./modules/social/default-friend.js";
-import { registerRealityRoute } from "./modules/social/reality.js";
 import { enrollWishRewards } from "./modules/loyalty/roll-rewards.js";
 import { ensureRollWallet } from "./modules/payments/rolls.js";
 import { registerRollsRoutes } from "./modules/payments/rolls-routes.js";
@@ -723,7 +722,6 @@ function requireTrustedSessionMutation(req, res, next) {
 
 app.use("/api", requireTrustedSessionMutation);
 app.use("/api", requireExpectedAccount);
-if (!sphereApplication) registerRealityRoute(app, { query, asyncRoute });
 registerPresence(app, requireAuth);
 mcpHttp?.registerRoutes(app, { asyncRoute, requireAuth, transaction });
 
