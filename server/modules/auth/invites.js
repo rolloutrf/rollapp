@@ -38,6 +38,10 @@ export function inviteTokenHash(token) {
 const emailTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const shareTokenPattern = /^v1\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.[A-Za-z0-9_-]{43}$/;
 
+export function isEmailInviteToken(token) {
+  return typeof token === "string" && emailTokenPattern.test(token);
+}
+
 export function isAccountInviteToken(token) {
   return typeof token === "string" && (emailTokenPattern.test(token) || shareTokenPattern.test(token));
 }
@@ -79,14 +83,14 @@ export function createInvite({ email, creatorId, now = new Date() }) {
   };
 }
 
-export async function readRegistrationInvite(client, tokenHash) {
+export async function readRegistrationInvite(client, tokenHash, email) {
   const result = await client.query(
-    `SELECT id FROM account_invites WHERE token_hash=$1
+    `SELECT id,recipient_email FROM account_invites WHERE token_hash=$1
      AND delivery_status='sent' AND consumed_by IS NULL AND expires_at>CURRENT_TIMESTAMP FOR UPDATE`,
     [tokenHash],
   );
   const invite = result.rows[0];
-  if (!invite) return { kind: "invite-invalid" };
+  if (!invite || (email !== undefined && invite.recipient_email !== email)) return { kind: "invite-invalid" };
   return { kind: "success", id: invite.id };
 }
 

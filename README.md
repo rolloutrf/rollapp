@@ -237,12 +237,14 @@ secret; the browser never receives it. Otherwise provider tokens are discarded
 after profile lookup.
 For an existing account, connect Yandex ID in profile settings from an active
 Rollapp session. Linking requires control of the Rollapp session and of the
-Yandex account. New accounts register with Yandex ID using an invitation.
+Yandex account. An invitation delivered by email supports
+Yandex ID or password registration on the web. The password option is bound
+to the original email token and its recipient. Sender-copyable links support
+Yandex ID only. Password accounts can sign in and request a reset by email.
 
-Yandex ID is the only sign-in method by default. The login page and API pause
-email/password, password recovery, phone OTP, Telegram sign-in and demo sign-in.
-To restore the previous methods, set `ROLLAPP_LEGACY_SIGN_IN=true` in the
-server environment and restart. Each method still requires its own configuration.
+To enable phone OTP, Telegram sign-in and demo sign-in, set
+`ROLLAPP_LEGACY_SIGN_IN=true` in the server environment and restart.
+Each method still requires its own configuration.
 
 Create exactly one Yandex OAuth application named **Rollapp** of type **For user
 authentication** with the web platform. Enable login/name, email and
