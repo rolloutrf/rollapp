@@ -99,12 +99,12 @@ struct NativePurchaseNeedScreen: View {
         Group {
             NativePurchaseField("Что нужно") {
                 TextField("Название потребности", text: $draft.title)
-                    .rollappPurchaseInput().accessibilityLabel("Что нужно")
+                    .rollappFormInput().accessibilityLabel("Что нужно")
             }
             NativePurchaseField("Требования к товару") {
                 TextField("Необязательно", text: $draft.criteria, axis: .vertical)
                     .lineLimit(2...5)
-                    .padding(.vertical, 8).rollappPurchaseInput()
+                    .padding(.vertical, 8).rollappFormInput()
                     .accessibilityLabel("Требования к товару")
                 hint("Например, совместимая модель или объём упаковки.")
             }
@@ -115,7 +115,7 @@ struct NativePurchaseNeedScreen: View {
                 Picker("Валюта", selection: Binding(get: { draft.currency }, set: changeCurrency)) {
                     ForEach(currencies, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+                .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
                 .disabled(plan?.replenishment != nil)
             }
             NativePurchaseField("Уже отложили") {
@@ -152,7 +152,7 @@ struct NativePurchaseNeedScreen: View {
                     Spacer(minLength: 0)
                     RollappGlyph(symbol: "chevron.down")
                 }
-                .rollappPurchaseInput()
+                .rollappFormInput()
             }
             .buttonStyle(.plain)
             .disabled(choices.isEmpty || draft.variants.count >= 3)
@@ -184,7 +184,7 @@ struct NativePurchaseNeedScreen: View {
     }
 
     private func number(_ label: String, value: Binding<String>) -> some View {
-        TextField("Сумма", text: value).keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+        TextField("Сумма", text: value).keyboardType(.numbersAndPunctuation).rollappFormInput()
             .accessibilityLabel(label)
     }
 

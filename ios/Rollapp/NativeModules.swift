@@ -807,14 +807,13 @@ struct NativeRecordForm: View {
             NativeMedicationScheduleFields(times: $medicationTimes, frequency: medicationFrequency,
                                            error: medicationTimeError, disabled: busy)
         case .multiline:
-            Text(field.label).font(RollappStyle.font(16, weight: 600))
+            Text(field.label).font(RollappStyle.fieldLabel)
             TextEditor(text: binding(field.key))
                 .font(RollappStyle.font(18)).scrollContentBackground(.hidden)
                 .accessibilityLabel(field.label)
                 .accessibilityIdentifier("native-record-field-" + field.key)
                 .padding(10).frame(minHeight: 132)
-                .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                .rollappFieldSurface()
                 .overlay(alignment: .topLeading) {
                     if let section = collectionSection, values[field.key, default: ""].isEmpty {
                         Text(section.formPlaceholder(field.key))
@@ -825,7 +824,7 @@ struct NativeRecordForm: View {
                 }
         case .date:
             if let prefix = fieldPrefix {
-                Text(field.label).font(RollappStyle.font(16, weight: 600))
+                Text(field.label).font(RollappStyle.fieldLabel)
                 NativePlanningDateField(label: field.label, identifier: prefix + "-date-" + field.key,
                     value: binding(field.key), minimum: field.key == collectionEndField ? collectionStartKey : nil,
                     clearable: !field.required, disabled: busy, invalid: field.key == collectionEndField && collectionDateError != nil)
@@ -834,27 +833,25 @@ struct NativeRecordForm: View {
             }
         case .time:
             if let prefix = fieldPrefix {
-                Text(field.label).font(RollappStyle.font(16, weight: 600))
+                Text(field.label).font(RollappStyle.fieldLabel)
                 NativePlanningTimeField(label: field.label, identifier: prefix + "-time-" + field.key,
                     value: binding(field.key), clearable: !field.required, disabled: busy)
             } else {
                 nativeDateField(field, components: .hourAndMinute, format: "HH:mm", emptyLabel: "Выбрать время")
             }
         default:
-            Text(field.label).font(RollappStyle.font(16, weight: 600))
+            Text(field.label).font(RollappStyle.fieldLabel)
             TextField(placeholder(field), text: binding(field.key))
                 .font(RollappStyle.font(18)).textInputAutocapitalization(capitalization(field))
                 .keyboardType(keyboard(field))
                 .accessibilityLabel(field.label)
                 .accessibilityIdentifier("native-record-field-" + field.key)
-                .padding(.horizontal, 14).frame(minHeight: 48)
-                .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                .rollappFormInput()
         }
     }
 
     @ViewBuilder private func choiceField(_ field: NativeField, options: [(String, String)]) -> some View {
-        Text(field.label).font(RollappStyle.font(16, weight: 600))
+        Text(field.label).font(RollappStyle.fieldLabel)
         Group {
             if fieldPrefix != nil {
                 let selected = values[field.key, default: ""]
@@ -890,9 +887,8 @@ struct NativeRecordForm: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: RollappStyle.control, alignment: .leading)
-        .padding(.horizontal, 12)
-        .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+        .padding(.horizontal, 16)
+        .rollappFieldSurface()
         .accessibilityIdentifier(choiceIdentifier(field))
     }
 
@@ -1234,7 +1230,7 @@ struct NativeProfileSettingsPresentation: View {
                         .onTapGesture(perform: requestClose)
                         .accessibilityHidden(true)
                 }
-                profile(width: width, wide: wide)
+                profile(width: width, viewportWidth: geometry.size.width, wide: wide)
                     .environment(\.rollappTemporalFieldLayout,
                                  .init(compact: !wide, viewport: geometry.frame(in: .global)))
                     .frame(width: width, height: geometry.size.height)
@@ -1255,11 +1251,18 @@ struct NativeProfileSettingsPresentation: View {
         .rollappError($avatarError)
     }
 
-    private func profile(width: CGFloat, wide: Bool) -> some View {
+    private func profile(width: CGFloat, viewportWidth: CGFloat, wide: Bool) -> some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    RollappProfileHero(account: currentAccount ?? account, width: width, openProfile: nil,
+                    if !wide {
+                        Text("Настройки профиля")
+                            .font(RollappStyle.font(24, weight: 600))
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.bottom, 20)
+                    }
+                    RollappProfileHero(account: currentAccount ?? account, width: viewportWidth, openProfile: nil,
                                        selectAvatar: $selectedPhoto) {
                         if imageUploading {
                             ProgressView("Загружаем фото…")
@@ -1285,12 +1288,12 @@ struct NativeProfileSettingsPresentation: View {
                             NavigationLink {
                                 NativeProfileSettingsScreen(account: currentAccount ?? account, page: .spheres,
                                                             preferencesChanged: $preferencesChanged)
-                            } label: { settingsRow("Сферы") }
+                            } label: { settingsRow("Разделы") }
                         } else {
                             NavigationLink {
                                 NativeProfileSettingsScreen(account: currentAccount ?? account, page: .planning,
                                                             preferencesChanged: $preferencesChanged)
-                            } label: { settingsRow("Планирование") }
+                            } label: { settingsRow("Разделы") }
                         }
                         if account.accountType != "business" {
                             NavigationLink {
@@ -1355,19 +1358,24 @@ struct NativeProfileSettingsPresentation: View {
                 .frame(maxWidth: .infinity)
                 .disabled(busy)
             }
-            .background(RollappStyle.background.ignoresSafeArea())
+            .background((wide ? RollappStyle.card : RollappStyle.background).ignoresSafeArea())
             .foregroundStyle(RollappStyle.foreground)
             .accessibilityIdentifier("native-profile-menu-scroll")
             .rollappTransparentScrollEdge()
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .navigationTitle(wide ? "" : "Настройки профиля")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if #available(iOS 26.0, *) {
-                    ToolbarItem(placement: .topBarTrailing) { closeProfile }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) { closeProfile }
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if wide {
+                    closeProfile(wide: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding([.top, .trailing], 8)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !wide {
+                    RollappSheetFooter(inset: RollappStyle.inset(width)) {
+                        closeProfile(wide: false)
+                        Spacer(minLength: 0)
+                    }
                 }
             }
         }
@@ -1396,12 +1404,12 @@ struct NativeProfileSettingsPresentation: View {
         }
     }
 
-    private var closeProfile: some View {
-        Button(action: requestClose) { RollappControl(symbol: "xmark") }
+    private func closeProfile(wide: Bool) -> some View {
+        Button(action: requestClose) { RollappControl(symbol: wide ? "xmark" : "arrow.left") }
             .buttonStyle(.plain)
             .disabled(busy)
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Закрыть")
+            .accessibilityLabel(wide ? "Закрыть" : "Назад")
             .accessibilityIdentifier("native-profile-menu-close")
     }
 
@@ -1458,10 +1466,10 @@ struct NativeProfileSettingsPresentation: View {
 
     private func settingsRow(_ title: String, showsDivider: Bool = true) -> some View {
         Text(title)
-            .font(RollappStyle.font(18))
+            .font(RollappStyle.font(18, weight: 500))
             .multilineTextAlignment(.leading)
             .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: RollappStyle.control, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 55, alignment: .leading)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
                 if showsDivider {
@@ -1478,8 +1486,7 @@ struct NativeProfileSettingsScreen: View {
         var title: String {
             switch self {
             case .personal: "Персональная информация"
-            case .spheres: "Сферы"
-            case .planning: "Планирование"
+            case .spheres, .planning: "Разделы"
             }
         }
     }
@@ -1503,18 +1510,18 @@ struct NativeProfileSettingsScreen: View {
     @State private var memberNumberPresented = false
     @State private var returningFromMemberNumber = false
 
-    private let optionalSpheres: [(String, String, String)] = [
-        ("identity", "Идентичность", "touchid"),
-        ("health", "Здоровье", "heart.text.square"),
-        ("education", "Образование", "graduationcap"),
-        ("career", "Карьера", "briefcase"),
+    private let optionalSpheres: [(String, String)] = [
+        ("identity", "Идентичность"),
+        ("health", "Здоровье"),
+        ("education", "Образование"),
+        ("career", "Карьера"),
     ]
-    private let planningSections: [(String, String, String)] = [
-        ("canvas", "Холст", "point.3.connected.trianglepath.dotted"),
-        ("notes", "Заметки", "doc.text"),
-        ("kanban", "Kanban-доска", "rectangle.split.3x1"),
-        ("calendar", "Календарь", "calendar"),
-        ("todo", "To Do на каждый день", "checklist"),
+    private let planningSections: [(String, String)] = [
+        ("canvas", "Холст"),
+        ("notes", "Заметки"),
+        ("kanban", "Kanban-доска"),
+        ("calendar", "Календарь"),
+        ("todo", "To Do на каждый день"),
     ]
 
     init(account: RollappAccount, page: Page, personalDraft: Binding<NativePersonalProfileDraft?> = .constant(nil),
@@ -1535,31 +1542,30 @@ struct NativeProfileSettingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if temporalLayout.compact { settingsTitle }
                 if page == .personal {
                     personalFields
                 } else if page == .spheres && account.accountType != "business" {
                     VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 16) {
-                            preferenceToggle("Вишлист", symbol: "gift", identifier: "wishlist", value: .constant(true))
+                            Text("Сферы").font(RollappStyle.font(20, weight: 600)).accessibilityAddTraits(.isHeader)
+                            preferenceToggle("Вишлист", detail: "Главная сфера Rollapp — она всегда включена.", identifier: "wishlist", value: .constant(true))
                                 .disabled(true)
                                 .accessibilityHint("Вишлист включён всегда")
-                            ForEach(optionalSpheres, id: \.0) { id, title, symbol in
-                                preferenceToggle(title, symbol: symbol, identifier: id,
+                            ForEach(optionalSpheres, id: \.0) { id, title in
+                                preferenceToggle(title, detail: "Выключение скрывает сферу, но сохраняет все данные.", identifier: id,
                                     value: preferenceBinding(id, selection: $enabledSpheres))
                             }
                         }
 
                         VStack(alignment: .leading, spacing: 16) {
                             Text("Планирование").font(RollappStyle.font(20, weight: 600))
-                            Text("Включите нужные инструменты. По умолчанию они выключены; если не выбрать ни одного, вход в планирование будет скрыт.")
-                                .font(RollappStyle.font(18)).lineSpacing(6).foregroundStyle(RollappStyle.muted)
                             planningToggles
                         }
                     }
                 } else if page == .planning {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Если выключить все разделы, вход в планирование будет скрыт.")
-                            .font(RollappStyle.font(18)).lineSpacing(6).foregroundStyle(RollappStyle.muted)
+                        Text("Планирование").font(RollappStyle.font(20, weight: 600)).accessibilityAddTraits(.isHeader)
                         planningToggles
                     }
                 }
@@ -1577,22 +1583,11 @@ struct NativeProfileSettingsScreen: View {
         .rollappTransparentScrollEdge(.vertical)
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier(page == .personal ? "native-profile-personal-scroll" : "")
-        .navigationTitle(page.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(page == .personal ? .hidden : .visible, for: .navigationBar)
-        .toolbar {
-            if page != .personal {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") { Task { await save() } }.disabled(busy)
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if page == .personal, !temporalLayout.compact { personalHeader }
+            if !temporalLayout.compact { settingsHeader }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if page == .personal { personalFooter }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { settingsFooter }
         .background(RollappStyle.background.ignoresSafeArea())
         .onChange(of: preferencesAreDirty, initial: true) { _, dirty in
             if page != .personal { preferencesChanged = dirty }
@@ -1608,8 +1603,8 @@ struct NativeProfileSettingsScreen: View {
     }
 
     private var planningToggles: some View {
-        ForEach(planningSections, id: \.0) { id, title, symbol in
-            preferenceToggle(title, symbol: symbol, identifier: id,
+        ForEach(planningSections, id: \.0) { id, title in
+            preferenceToggle(title, detail: "Выключение скрывает раздел, но сохраняет все данные.", identifier: id,
                 value: preferenceBinding(id, selection: $enabledPlanningSections))
         }
     }
@@ -1622,13 +1617,16 @@ struct NativeProfileSettingsScreen: View {
         return planningDiffers || (page == .spheres && spheresDiffer)
     }
 
-    private func preferenceToggle(_ title: String, symbol: String, identifier: String,
+    private func preferenceToggle(_ title: String, detail: String, identifier: String,
                                   value: Binding<Bool>) -> some View {
         Toggle(isOn: value) {
-            HStack(spacing: RollappStyle.gap) {
-                RollappGlyph(symbol: symbol).frame(width: 28)
-                Text(title).font(RollappStyle.font(18, weight: 500))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(RollappStyle.fieldLabel)
+                Text(detail).font(RollappStyle.fieldHint).foregroundStyle(RollappStyle.muted)
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         }
         .toggleStyle(ProfilePreferenceSwitchStyle())
         .disabled(busy)
@@ -1670,22 +1668,19 @@ struct NativeProfileSettingsScreen: View {
 
     private var personalFields: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if temporalLayout.compact { personalTitle }
             VStack(alignment: .leading, spacing: 8) {
                 let title = business ? "Название бизнеса" : "Имя"
-                Text(title).font(RollappStyle.font(16, weight: 600))
+                Text(title).font(RollappStyle.fieldLabel)
                 TextField(business ? "" : "Имя Фамилия", text: fields.name)
                     .font(RollappStyle.font(18))
                     .textInputAutocapitalization(.words)
-                    .padding(.horizontal, 14).frame(minHeight: RollappStyle.control)
-                    .background(RollappStyle.card, in: .rect(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                    .rollappFormInput()
                     .accessibilityLabel(title)
                     .accessibilityIdentifier("native-profile-name")
                     .disabled(busy)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Адрес профиля").font(RollappStyle.font(16, weight: 600))
+                Text("Адрес профиля").font(RollappStyle.fieldLabel)
                 HStack(spacing: 0) {
                     Text("роллапп.рф/").foregroundStyle(RollappStyle.muted)
                     Text(address ?? "—")
@@ -1693,10 +1688,9 @@ struct NativeProfileSettingsScreen: View {
                         .textSelection(.enabled)
                 }
                 .font(RollappStyle.font(18))
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: RollappStyle.control, alignment: .leading)
-                .background(RollappStyle.card, in: .rect(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                .rollappFieldSurface()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Адрес профиля")
                 .accessibilityValue(address.map { "роллапп.рф/" + $0 } ?? "Недоступен")
@@ -1706,7 +1700,7 @@ struct NativeProfileSettingsScreen: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 let title = business ? "Описание бизнеса" : "О себе"
-                Text(title).font(RollappStyle.font(16, weight: 600))
+                Text(title).font(RollappStyle.fieldLabel)
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: fields.bio)
                         .font(RollappStyle.font(18)).scrollContentBackground(.hidden)
@@ -1721,11 +1715,10 @@ struct NativeProfileSettingsScreen: View {
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                .background(RollappStyle.card, in: .rect(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                .rollappFieldSurface()
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("День рождения").font(RollappStyle.font(16, weight: 600))
+                Text("День рождения").font(RollappStyle.fieldLabel)
                 NativePlanningDateField(label: "День рождения", identifier: "native-profile-birthday",
                                         value: fields.birthday, maximum: PlanningDateKey.string(Date()),
                                         clearable: true, disabled: busy)
@@ -1741,27 +1734,27 @@ struct NativeProfileSettingsScreen: View {
         }
     }
 
-    private var personalTitle: some View {
+    private var settingsTitle: some View {
         Text(page.title).font(RollappStyle.font(temporalLayout.compact ? 24 : 18, weight: 600))
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("native-profile-personal-title")
+            .accessibilityIdentifier(page == .personal ? "native-profile-personal-title" : "native-profile-sections-title")
     }
 
-    private var personalHeader: some View {
+    private var settingsHeader: some View {
         HStack(spacing: RollappStyle.gap) {
             backButton
-            personalTitle
+            settingsTitle
             Spacer(minLength: 0)
         }
         .padding([.horizontal, .top], 16)
     }
 
-    private var personalFooter: some View {
+    private var settingsFooter: some View {
         HStack(spacing: RollappStyle.gap) {
             if temporalLayout.compact { backButton }
             Button("Сохранить") { Task { await save() } }
                 .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
-                .disabled(busy || currentAccount == nil || personal == initial || !valid)
+                .disabled(busy || currentAccount == nil || (page == .personal ? (personal == initial || !valid) : !preferencesAreDirty))
                 .accessibilityIdentifier("native-profile-save")
             if let signOut {
                 Button(action: signOut) {

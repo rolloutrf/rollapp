@@ -481,7 +481,7 @@ struct NativeGiftCardManager: View {
             }
             Text("Сколько роллов добавить").font(RollappStyle.font(16, weight: 600))
             TextField("Сколько роллов добавить", text: $amount)
-                .keyboardType(.numberPad).rollappWishInput().disabled(locked || !walletReady)
+                .keyboardType(.numberPad).rollappFormInput().disabled(locked || !walletReady)
                 .focused($field, equals: .amount)
                 .accessibilityIdentifier("native-gift-amount")
             Text(amountHint).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
@@ -502,7 +502,7 @@ struct NativeGiftCardManager: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Кому подарить").font(RollappStyle.font(16, weight: 600))
             TextField("Имя или @username", text: $query)
-                .autocorrectionDisabled().textInputAutocapitalization(.never).rollappWishInput().disabled(locked)
+                .autocorrectionDisabled().textInputAutocapitalization(.never).rollappFormInput().disabled(locked)
                 .focused($field, equals: .recipient)
                 .accessibilityIdentifier("native-gift-recipient-query")
                 .onChange(of: query) { _, _ in gift = nil; people = [] }

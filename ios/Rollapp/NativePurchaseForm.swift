@@ -167,16 +167,6 @@ struct NativePurchaseDateField: View {
     }
 }
 
-extension View {
-    func rollappPurchaseInput() -> some View {
-        font(RollappStyle.font(18))
-            .padding(.horizontal, 16)
-            .frame(minHeight: RollappStyle.control)
-            .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RollappStyle.border).allowsHitTesting(false))
-    }
-}
-
 struct NativePurchaseLimitPreview: View {
     struct Previous {
         let dueOn: String

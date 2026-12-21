@@ -429,7 +429,7 @@ private struct NativeStorefrontEditor: View {
                 label("Описание")
                 TextField("Описание", text: $draft.description, prompt: Text("Расскажите, что важно знать покупателю"), axis: .vertical)
                     .font(RollappStyle.font(18)).lineLimit(4...9)
-                    .padding(12).rollappWishInput()
+                    .padding(12).rollappFormInput()
                     .accessibilityIdentifier("native-storefront-description")
                 caption("\(draft.description.utf16.count) / 4000").frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -461,7 +461,7 @@ private struct NativeStorefrontEditor: View {
 
     private func input(_ title: String, prompt: String, text: Binding<String>, id: String) -> some View {
         TextField(title, text: text, prompt: Text(prompt)).font(RollappStyle.font(18))
-            .rollappWishInput().accessibilityLabel(title).accessibilityIdentifier(id)
+            .rollappFormInput().accessibilityLabel(title).accessibilityIdentifier(id)
     }
 
     private func previewSection(width: CGFloat) -> some View {
@@ -763,7 +763,7 @@ private struct NativeStorefrontDetails: View {
                             Text("Выберите покупателя").tag("")
                             ForEach(people) { person in Text("\(person.name) · @\(person.username)").tag(person.id) }
                         }
-                        .pickerStyle(.menu).rollappWishInput()
+                        .pickerStyle(.menu).rollappFormInput()
                         .accessibilityIdentifier("native-storefront-buyer")
                     }
                 }
@@ -780,7 +780,7 @@ private struct NativeStorefrontDetails: View {
                         Text(name).tag(value)
                     }
                 }
-                .pickerStyle(.menu).rollappWishInput()
+                .pickerStyle(.menu).rollappFormInput()
                 .accessibilityIdentifier("native-storefront-offer-duration")
             }
         }
@@ -805,7 +805,7 @@ private struct NativeStorefrontDetails: View {
                         Text("Общее предложение").tag("")
                         ForEach(entries) { wish in Text(wish.title).tag(wish.id) }
                     }
-                    .pickerStyle(.menu).rollappWishInput()
+                    .pickerStyle(.menu).rollappFormInput()
                     if let description = entries.first(where: { $0.id == wishID })?.description?.nonempty {
                         Text(description).font(RollappStyle.font(18))
                     }
@@ -818,7 +818,7 @@ private struct NativeStorefrontDetails: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(RollappStyle.font(16, weight: 500))
             TextField(title, text: text, prompt: prompt.map { Text($0) })
-                .font(RollappStyle.font(18)).rollappWishInput()
+                .font(RollappStyle.font(18)).rollappFormInput()
                 .accessibilityLabel(title).accessibilityIdentifier(id)
         }
     }

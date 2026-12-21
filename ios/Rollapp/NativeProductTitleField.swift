@@ -38,7 +38,7 @@ struct NativeProductTitleField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if bordered { field.rollappWishInput() }
+            if bordered { field.rollappFormInput() }
             else { field.frame(minHeight: RollappStyle.control) }
             if let request {
                 VStack(alignment: .leading, spacing: 0) {

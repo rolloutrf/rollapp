@@ -20,12 +20,6 @@ struct NativeWishFormRoute: Identifiable {
 }
 
 extension View {
-    func rollappWishInput() -> some View {
-        padding(.horizontal, 14).frame(minHeight: RollappStyle.control)
-            .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border).allowsHitTesting(false))
-    }
-
     func rollappWishEditor(item: Binding<NativeWishFormRoute?>, didSave: @escaping (RollappWish) -> Void = { _ in },
                            didDelete: @escaping (String) -> Void = { _ in }, onDismiss: @escaping () -> Void = {}) -> some View {
         accessibilityHidden(item.wrappedValue != nil)
@@ -232,11 +226,11 @@ private struct NativeWishEditor: View {
         HStack(alignment: .top, spacing: RollappStyle.gap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(route.wish.map { "Редактирование желания «\($0.title)»" } ?? "Добавить желание")
-                    .font(RollappStyle.font(18, weight: 600)).accessibilityAddTraits(.isHeader)
+                    .font(RollappStyle.font(wide ? 18 : 24, weight: 600)).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("native-wish-form-title")
                 Text(editing ? "Обновите информацию, изображение и списки желания." :
                                "Добавьте изображение и заполните основную информацию.")
-                    .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
+                    .font(RollappStyle.fieldHint).foregroundStyle(RollappStyle.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if wide {
@@ -326,9 +320,7 @@ private struct NativeWishEditor: View {
             .lineLimit(3...6)
             .font(RollappStyle.font(18))
             .accessibilityLabel("Описание желания").accessibilityIdentifier("native-wish-description")
-            .padding(12)
-            .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+            .rollappFormInput(multiline: true)
     }
 
     private var priceField: some View {
@@ -344,8 +336,7 @@ private struct NativeWishEditor: View {
                     Text(Self.currencies.first { $0.0 == currency }?.1 ?? currency)
                         .font(RollappStyle.font(18))
                         .frame(width: 84, height: RollappStyle.control)
-                        .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border))
+                        .rollappFieldSurface()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Валюта")
@@ -395,7 +386,7 @@ private struct NativeWishEditor: View {
         .accessibilityIdentifier("native-wish-" + id)
     }
 
-    private func fieldLabel(_ label: String) -> some View { Text(label).font(RollappStyle.font(16, weight: 600)) }
+    private func fieldLabel(_ label: String) -> some View { Text(label).font(RollappStyle.fieldLabel) }
 
     @ViewBuilder private var titleField: some View {
         let value = tracked($title, .title)
@@ -435,7 +426,7 @@ private struct NativeWishEditor: View {
             .textInputAutocapitalization(keyboard == .URL ? .never : .sentences)
             .autocorrectionDisabled(keyboard == .URL)
             .accessibilityLabel(label).accessibilityIdentifier("native-wish-" + id)
-            .rollappWishInput()
+            .rollappFormInput()
     }
 
     private func footer(wide: Bool) -> some View {

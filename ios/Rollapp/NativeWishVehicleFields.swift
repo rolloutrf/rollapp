@@ -123,7 +123,7 @@ struct NativeWishVehicleFields: View {
                 Spacer(minLength: 0)
                 RollappGlyph(symbol: "chevron.down").foregroundStyle(RollappStyle.muted).accessibilityHidden(true)
             }
-            .rollappWishInput()
+            .rollappFormInput()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -138,7 +138,7 @@ struct NativeWishVehicleFields: View {
             .font(RollappStyle.font(18)).autocorrectionDisabled()
             .focused(focus, equals: id)
             .accessibilityLabel(title).accessibilityIdentifier("native-wish-" + id)
-            .rollappWishInput()
+            .rollappFormInput()
     }
 
     private func status(_ message: String) -> some View {

@@ -283,12 +283,12 @@ struct NativeCalendarSubscriptionEditor: View {
             NativePurchaseField("Сервис") {
                 TextField("Например, Яндекс Плюс", text: $service)
                     .focused($focusedField, equals: .service)
-                    .rollappPurchaseInput().accessibilityIdentifier("calendar-subscription-service")
+                    .rollappFormInput().accessibilityIdentifier("calendar-subscription-service")
             }
             HStack(alignment: .top, spacing: RollappStyle.gap) {
                 NativePurchaseField("Сумма списания") {
                     TextField("Не указана", text: $amount).keyboardType(.decimalPad)
-                        .focused($focusedField, equals: .amount).rollappPurchaseInput()
+                        .focused($focusedField, equals: .amount).rollappFormInput()
                         .accessibilityLabel("Сумма списания").accessibilityIdentifier("calendar-subscription-amount")
                 }
                 NativePurchaseField("Валюта") {
@@ -299,7 +299,7 @@ struct NativeCalendarSubscriptionEditor: View {
                 TextField("Ссылка на сервис", text: $location, prompt: Text(verbatim: "https://example.com"))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     .focused($focusedField, equals: .location)
-                    .rollappPurchaseInput().accessibilityIdentifier("calendar-subscription-link")
+                    .rollappFormInput().accessibilityIdentifier("calendar-subscription-link")
                     .onChange(of: location) { copied = false }
                 if !location.trimmed.isEmpty, NativeCalendarSubscription.validLink(location.trimmed) {
                     Button(copied ? "Адрес скопирован" : "Скопировать адрес сервиса") {
@@ -311,7 +311,7 @@ struct NativeCalendarSubscriptionEditor: View {
             }
             NativePurchaseField("Заметка") {
                 TextField("Тариф, стоимость и другие детали", text: $note, axis: .vertical)
-                    .lineLimit(4...8).focused($focusedField, equals: .note).rollappPurchaseInput()
+                    .lineLimit(4...8).focused($focusedField, equals: .note).rollappFormInput()
                     .accessibilityIdentifier("calendar-subscription-note")
             }
             NativePurchaseDateField(label: "Следующее списание", value: $dueOn)
@@ -392,7 +392,7 @@ struct NativeCalendarSubscriptionEditor: View {
             Spacer()
             Image(systemName: "chevron.down").font(RollappStyle.font(13))
         }
-        .rollappPurchaseInput()
+        .rollappFormInput()
     }
 
     private func save() async {
@@ -477,7 +477,7 @@ private struct NativeCalendarCurrencyPicker: View {
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down").font(RollappStyle.font(13))
             }
-            .rollappPurchaseInput()
+            .rollappFormInput()
         }
         .buttonStyle(.plain).accessibilityLabel("Валюта").accessibilityValue(currency)
         .sheet(isPresented: $presented) {

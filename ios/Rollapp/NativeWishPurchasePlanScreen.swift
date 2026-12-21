@@ -59,7 +59,7 @@ struct NativeWishPurchasePlanScreen: View {
         Group {
             NativePurchaseField("Бюджет, \(currency)") {
                 TextField("Сумма", text: $budget)
-                    .keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+                    .keyboardType(.numbersAndPunctuation).rollappFormInput()
                     .accessibilityLabel("Бюджет покупки")
             }
             if !budget.trimmed.isEmpty && amount == nil {

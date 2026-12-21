@@ -292,7 +292,7 @@ private struct NativeBusinessCheckout: View {
                 Spacer(minLength: 0)
                 RollappGlyph(symbol: "chevron.down")
             }
-            .rollappWishInput()
+            .rollappFormInput()
         }
         .menuOrder(.fixed)
         .disabled(checkout.busy)

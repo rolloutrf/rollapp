@@ -1578,20 +1578,20 @@ struct WishListForm: View {
             identifierPrefix: "wishlist-list", compactSheet: true) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Название")
+                    Text("Название").font(RollappStyle.fieldLabel)
                     TextField("Название", text: $title, prompt: Text("Например, Новоселье"))
                         .accessibilityIdentifier("wishlist-list-name")
-                        .rollappWishInput()
+                        .rollappFormInput()
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Описание")
+                    Text("Описание").font(RollappStyle.fieldLabel)
                     TextField("Описание", text: $description, prompt: Text("Расскажите друзьям о списке"), axis: .vertical)
                         .lineLimit(2...6)
-                        .rollappWishInput()
+                        .rollappFormInput(multiline: true)
                 }
                 Toggle(isOn: Binding(get: { privacy == "private" }, set: { privacy = $0 ? "private" : "public" })) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Секретный список")
+                        Text("Секретный список").font(RollappStyle.fieldLabel)
                         Text("Все желания в этом списке будут видны только вам.")
                             .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
                     }

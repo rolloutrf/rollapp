@@ -270,7 +270,7 @@ private struct NativeWishlistBuyers: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Покупатели, которые открыли доступ").font(RollappStyle.font(24, weight: 600))
                 .accessibilityAddTraits(.isHeader)
-            TextField("Поиск покупателей", text: $search).rollappWishInput().autocorrectionDisabled()
+            TextField("Поиск покупателей", text: $search).rollappFormInput().autocorrectionDisabled()
             switch buyers {
             case nil:
                 ProgressView("Загружаем покупателей…")

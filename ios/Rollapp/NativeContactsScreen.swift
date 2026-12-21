@@ -834,7 +834,7 @@ private struct NativeSharedContact: View {
     @ViewBuilder private func value(_ label: String, _ value: String) -> some View {
         if !value.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(RollappStyle.font(16, weight: 600))
+                Text(label).font(RollappStyle.fieldLabel)
                 Text(value).font(RollappStyle.font(18)).textSelection(.enabled)
             }
         }
@@ -977,7 +977,7 @@ private struct NativeContactEditor: View {
             contactsField("Статус", text: $status, prompt: "Например, в работе")
             linkFields
             VStack(alignment: .leading, spacing: RollappStyle.gap) {
-                Text("Заметки").font(RollappStyle.font(16, weight: 600))
+                Text("Заметки").font(RollappStyle.fieldLabel)
                 TextField("Добавьте контекст, договорённости или историю общения", text: $notes, axis: .vertical)
                     .font(RollappStyle.font(18)).lineLimit(8...)
                     .padding(12)
@@ -1048,7 +1048,7 @@ private struct NativeContactEditor: View {
 
     private var categoryField: some View {
         VStack(alignment: .leading, spacing: RollappStyle.gap) {
-            Text("Направление").font(RollappStyle.font(16, weight: 600))
+            Text("Направление").font(RollappStyle.fieldLabel)
             Menu {
                 Picker("Направление", selection: $category) {
                     Text("Без направления").tag("")
@@ -1346,13 +1346,11 @@ struct NativeContactAvatar: View {
 private func contactsField(_ label: String, text: Binding<String>, prompt: String = "",
                            identifier: String? = nil, focus: FocusState<Bool>.Binding? = nil) -> some View {
     let field = TextField(prompt, text: text).font(RollappStyle.font(18))
-        .padding(.horizontal, 14).frame(minHeight: RollappStyle.control)
-        .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border).allowsHitTesting(false))
+        .rollappFormInput()
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier ?? "")
     return VStack(alignment: .leading, spacing: RollappStyle.gap) {
-        Text(label).font(RollappStyle.font(16, weight: 600))
+        Text(label).font(RollappStyle.fieldLabel)
         if let focus { field.focused(focus) } else { field }
     }
 }

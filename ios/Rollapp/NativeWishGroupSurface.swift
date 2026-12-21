@@ -346,7 +346,7 @@ private struct NativeWishFundraiserPanel: View {
                 .focused($field, equals: .target)
                 .onSubmit(saveTarget)
                 .accessibilityLabel("Цель сбора, роллы").accessibilityIdentifier("native-fundraiser-target")
-                .rollappWishInput().disabled(busy)
+                .rollappFormInput().disabled(busy)
             Text("От \(NativeRollAmount(minimumTarget).number) до \(NativeRollAmount(NativeWishFundraiser.maximumTransfer).number) роллов.")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
         }
@@ -358,7 +358,7 @@ private struct NativeWishFundraiserPanel: View {
             TextField("Целое число", text: pending.map { .constant(String($0.amount)) } ?? $amount)
                 .keyboardType(.numberPad).focused($field, equals: .amount).onSubmit(confirmContribution)
                 .accessibilityLabel("Сумма взноса, роллы").accessibilityIdentifier("native-fundraiser-amount")
-                .rollappWishInput().disabled(busy || pending != nil)
+                .rollappFormInput().disabled(busy || pending != nil)
             if let balance = data?.balance {
                 Text("На балансе \(NativeRollAmount(balance).text). " +
                      (!amount.isEmpty && enteredAmount == nil && pending == nil ?
@@ -397,12 +397,12 @@ private struct NativeWishFundraiserPanel: View {
                     Text("Тестовый магазин").font(RollappStyle.font(16, weight: 600))
                     TextField("Название магазина", text: $merchant).focused($field, equals: .merchant)
                         .accessibilityLabel("Тестовый магазин").accessibilityIdentifier("native-fundraiser-demo-merchant")
-                        .rollappWishInput()
+                        .rollappFormInput()
                     Text("Сумма тестовой покупки, роллы").font(RollappStyle.font(16, weight: 600))
                     TextField("Целое число", text: $purchaseAmount).keyboardType(.numberPad)
                         .focused($field, equals: .purchaseAmount).onSubmit(confirmDemoPurchase)
                         .accessibilityLabel("Сумма тестовой покупки").accessibilityIdentifier("native-fundraiser-demo-amount")
-                        .rollappWishInput()
+                        .rollappFormInput()
                 }
                 .disabled(busy || purchase != nil)
                 if let purchase { Text("Подтвердить тестовую покупку в «\(purchase.merchant)» на \(NativeRollAmount(purchase.amount).text)?") }

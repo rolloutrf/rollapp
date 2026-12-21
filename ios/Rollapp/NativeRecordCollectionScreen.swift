@@ -1195,16 +1195,16 @@ private struct NativeCollectionContainerForm: View {
             closeLabel: medicationGroup ? "Закрыть настройки группы" : "Закрыть настройки списка",
             close: { dismiss() }, identifierPrefix: identifierPrefix) {
             VStack(alignment: .leading, spacing: RollappStyle.gap) {
-                Text(nameLabel).font(RollappStyle.font(16, weight: 600))
+                Text(nameLabel).font(RollappStyle.fieldLabel)
                 TextField(nameLabel, text: $name)
-                    .rollappPurchaseInput().accessibilityIdentifier(identifierPrefix + "-name")
+                    .rollappFormInput().accessibilityIdentifier(identifierPrefix + "-name")
                     .disabled(busy)
             }
             if !medicationGroup {
                 VStack(alignment: .leading, spacing: RollappStyle.gap) {
-                    Text("Описание").font(RollappStyle.font(16, weight: 600))
+                    Text("Описание").font(RollappStyle.fieldLabel)
                     TextField("Коротко опишите назначение списка", text: $description, axis: .vertical)
-                        .rollappPurchaseInput().lineLimit(3...6).disabled(busy)
+                        .rollappFormInput().lineLimit(3...6).disabled(busy)
                 }
             }
             if let error { Text(error).foregroundStyle(.red).font(RollappStyle.font(13)) }
@@ -1276,7 +1276,7 @@ struct RollappGroupNameField: View {
 
     var body: some View {
         TextField("Название группы", text: $input)
-            .rollappPurchaseInput()
+            .rollappFormInput()
             .submitLabel(.done)
             .focused($focused)
             .disabled(busy || committing)

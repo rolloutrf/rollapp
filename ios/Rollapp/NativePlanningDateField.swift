@@ -448,7 +448,6 @@ struct NativeTemporalFieldLabel: View {
     var invalid = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
         HStack(spacing: RollappStyle.gap) {
             Text(text).font(RollappStyle.font(18))
                 .foregroundStyle(placeholder ? RollappStyle.muted : RollappStyle.foreground)
@@ -456,10 +455,9 @@ struct NativeTemporalFieldLabel: View {
             Spacer(minLength: 0)
             RollappGlyph(symbol: symbol).foregroundStyle(RollappStyle.muted).accessibilityHidden(true)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
-        .background(RollappStyle.card, in: shape)
-        .overlay(shape.strokeBorder(invalid ? Color.red : RollappStyle.border))
+        .rollappFieldSurface(invalid: invalid)
         .contentShape(Rectangle())
     }
 }

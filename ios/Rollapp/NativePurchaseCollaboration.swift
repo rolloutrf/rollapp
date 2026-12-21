@@ -256,19 +256,19 @@ struct NativePurchaseCollaborationScreen: View {
                 Picker("Кого пригласить", selection: $inviteRole) {
                     ForEach(InviteRole.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+                .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
             }
             let label = inviteRole == .seller ? "Имя бизнес-аккаунта" : "Имя пользователя"
             NativePurchaseField(label) {
                 TextField("@имя", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .rollappPurchaseInput().accessibilityLabel(label)
+                    .rollappFormInput().accessibilityLabel(label)
                 Text(inviteRole == .seller ? "Продавец увидит требования, город и нужную дату."
                      : "Участник увидит требования, бюджет и статус этой покупки.")
                     .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
             }
             if inviteRole == .seller {
                 NativePurchaseField("Город доставки") {
-                    TextField("Город", text: $city).rollappPurchaseInput().accessibilityLabel("Город доставки")
+                    TextField("Город", text: $city).rollappFormInput().accessibilityLabel("Город доставки")
                 }
             }
         }
@@ -287,17 +287,17 @@ struct NativePurchaseCollaborationScreen: View {
             }
             if seller {
                 NativePurchaseField("Товар") {
-                    TextField("Название товара", text: $product).rollappPurchaseInput().accessibilityLabel("Товар")
+                    TextField("Название товара", text: $product).rollappFormInput().accessibilityLabel("Товар")
                 }
                 NativePurchaseField("Ссылка на товар") {
                     TextField("Адрес", text: $productURL).keyboardType(.URL).textInputAutocapitalization(.never)
-                        .autocorrectionDisabled().rollappPurchaseInput().accessibilityLabel("Ссылка на товар")
+                        .autocorrectionDisabled().rollappFormInput().accessibilityLabel("Ссылка на товар")
                 }
                 NativePurchaseDateField(label: "Дата доставки", value: $deliveryDate)
             }
             let label = seller ? "Итого с доставкой" : "Готов внести"
             NativePurchaseField(label + ", " + record.currency) {
-                TextField("Сумма", text: $amount).keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+                TextField("Сумма", text: $amount).keyboardType(.numbersAndPunctuation).rollappFormInput()
                     .accessibilityLabel(label)
                 if !seller {
                     Text("Это обещанная доля. Для её отмены укажите 0.")

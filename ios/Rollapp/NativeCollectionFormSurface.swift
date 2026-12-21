@@ -1,5 +1,26 @@
 import SwiftUI
 
+extension RollappStyle {
+    static var fieldLabel: Font { font(14, weight: 500) }
+    static var fieldHint: Font { font(14) }
+}
+
+extension View {
+    func rollappFieldSurface(invalid: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .circular)
+        return background(Color.white.opacity(0.045), in: shape)
+            .overlay(shape.strokeBorder(invalid ? RollappStyle.destructive : RollappStyle.border).allowsHitTesting(false))
+    }
+
+    func rollappFormInput(multiline: Bool = false) -> some View {
+        font(RollappStyle.font(18))
+            .padding(.horizontal, 16)
+            .padding(.vertical, multiline ? 10 : 0)
+            .frame(minHeight: multiline ? 96 : RollappStyle.control, alignment: multiline ? .topLeading : .center)
+            .rollappFieldSurface()
+    }
+}
+
 struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
     let title: String
     let subtitle: String?
@@ -70,7 +91,7 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
                 if compactHeight {
                     Text(subtitle).frame(height: 0).clipped().accessibilityHidden(false)
                 } else {
-                    Text(subtitle).font(RollappStyle.font(wide ? 13 : 18)).foregroundStyle(RollappStyle.muted)
+                    Text(subtitle).font(RollappStyle.fieldHint).foregroundStyle(RollappStyle.muted)
                 }
             }
         }

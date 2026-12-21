@@ -821,7 +821,7 @@ struct NativeBusinessItems: View {
                                 Text("Все бренды").tag("")
                                 ForEach(available, id: \.self) { Text($0).tag($0) }
                             }
-                            .pickerStyle(.menu).rollappWishInput()
+                            .pickerStyle(.menu).rollappFormInput()
                             .accessibilityIdentifier("native-storefront-public-brand")
                         }
                         NativeBusinessItemGrid(items: brand.isEmpty || !available.contains(brand) ? items : items.filter { $0.brand == brand },

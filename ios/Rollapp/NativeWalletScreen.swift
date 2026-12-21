@@ -193,7 +193,7 @@ struct NativeWalletScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if let issue { issueView(issue) { Task { await load() } } }
-                    if let snapshot { balance(snapshot) }
+                    if let snapshot { balance(snapshot, width: min(720, size.size.width - 32)) }
                     if let accounts = snapshot?.fundraiserAccounts, !accounts.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Счета сборов").font(RollappStyle.font(24, weight: 600)).accessibilityAddTraits(.isHeader)
@@ -219,11 +219,12 @@ struct NativeWalletScreen: View {
         .task(id: accountID) { await load() }
     }
 
-    private func balance(_ wallet: NativeWalletSnapshot) -> some View {
+    private func balance(_ wallet: NativeWalletSnapshot, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(spacing: 16) {
                 Text(wallet.balance.number)
-                    .font(RollappStyle.font(52, weight: 650)).monospacedDigit()
+                    .font(RollappStyle.font(min(48, max(32, width * 0.1)), weight: 600)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.65)
                     .multilineTextAlignment(.center)
                     .accessibilityLabel(wallet.balance.text)
                 Button { transferOpen = true } label: {
@@ -253,7 +254,7 @@ struct NativeWalletScreen: View {
 
     private func history(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Операции с роллами").font(RollappStyle.font(24, weight: 650))
+            Text("Операции с роллами").font(RollappStyle.font(24, weight: 600))
                 .accessibilityAddTraits(.isHeader)
             if let snapshot {
                 if snapshot.transactions.isEmpty {

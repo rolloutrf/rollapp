@@ -197,7 +197,7 @@ struct NativePurchaseReviewScreen: View {
                 }
                 NativePurchaseField("Фактическая сумма, \(data.plan.currency)") {
                     TextField("Необязательно", text: $amount)
-                        .keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+                        .keyboardType(.numbersAndPunctuation).rollappFormInput()
                         .accessibilityLabel("Фактическая сумма")
                 }
                 if !amount.trimmed.isEmpty, NativePurchaseMoney.minor(amount) == nil {
@@ -209,14 +209,14 @@ struct NativePurchaseReviewScreen: View {
                         Picker("Товар подошёл?", selection: $feedback) {
                             ForEach(Feedback.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+                        .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
                     }
                 }
                 Toggle("Регулярная покупка", isOn: $recurring)
                     .frame(minHeight: RollappStyle.control)
                 if recurring {
                     NativePurchaseField("Интервал пополнения, дней") {
-                        TextField("Дни", text: $interval).keyboardType(.numberPad).rollappPurchaseInput()
+                        TextField("Дни", text: $interval).keyboardType(.numberPad).rollappFormInput()
                             .accessibilityLabel("Интервал пополнения, дней")
                     }
                     if let days = intervalDays, let next = NativePurchaseSchedule.add(days: days, to: today) {
@@ -245,7 +245,7 @@ struct NativePurchaseReviewScreen: View {
                                 Text("Выбрать желание").tag("")
                                 ForEach(alternatives) { Text($0.title).tag($0.id) }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+                            .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
                         }
                         Text("Выбранный товар появится в последующих пополнениях. Дата, бюджет и интервал сохранятся.")
                             .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)

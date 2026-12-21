@@ -173,18 +173,18 @@ struct NativePurchaseSubscriptionScreen: View {
         Group {
             NativePurchaseField("Сервис") {
                 TextField("Название сервиса", text: $draft.title)
-                    .rollappPurchaseInput().accessibilityIdentifier("native-subscription-title")
+                    .rollappFormInput().accessibilityIdentifier("native-subscription-title")
             }
             NativePurchaseField("Ожидаемая сумма") {
                 TextField("0", text: $draft.amount)
-                    .keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+                    .keyboardType(.numbersAndPunctuation).rollappFormInput()
                     .accessibilityLabel("Ожидаемая сумма")
             }
             NativePurchaseField("Валюта") {
                 Picker("Валюта", selection: $draft.currency) {
                     ForEach(currencyChoices, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+                .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
             }
             NativePurchaseDateField(label: "Дата списания", value: $draft.chargeOn)
             optionsField("Период", options: NativePurchaseSubscription.periods, selection: $draft.intervalMonths)
@@ -194,7 +194,7 @@ struct NativePurchaseSubscriptionScreen: View {
             NativePurchaseField("Ссылка на управление") {
                 TextField("Необязательно", text: $draft.url)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .rollappPurchaseInput().accessibilityLabel("Ссылка на управление")
+                    .rollappFormInput().accessibilityLabel("Ссылка на управление")
             }
             if let amount = NativePurchaseMoney.minor(draft.amount), !draft.chargeOn.isEmpty {
                 NativePurchaseLimitPreview(accountID: accountID, dueOn: draft.chargeOn, currency: draft.currency,
@@ -215,7 +215,7 @@ struct NativePurchaseSubscriptionScreen: View {
             Picker(label, selection: selection) {
                 ForEach(options.keys.sorted(), id: \.self) { Text(options[$0] ?? "").tag($0) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading).rollappPurchaseInput()
+            .frame(maxWidth: .infinity, alignment: .leading).rollappFormInput()
         }
     }
 
@@ -223,7 +223,7 @@ struct NativePurchaseSubscriptionScreen: View {
         Group {
             NativePurchaseField("Списали, \(subscription.currency)") {
                 TextField("0", text: $paidAmount)
-                    .keyboardType(.numbersAndPunctuation).rollappPurchaseInput()
+                    .keyboardType(.numbersAndPunctuation).rollappFormInput()
                     .accessibilityLabel("Фактическая сумма списания")
             }
             NativePurchaseDateField(label: "Фактическая дата списания", value: $paidOn)
