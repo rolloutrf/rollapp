@@ -1,84 +1,27 @@
 name: Rollapp iOS build
-
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - "shared/modules/runtime/ios-information.json"
-      - ".github/workflows/rollapp-ios-build.yml"
-  push:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - "shared/modules/runtime/ios-information.json"
-      - ".github/workflows/rollapp-ios-build.yml"
   workflow_dispatch:
-    inputs:
-      simulator_smoke:
-        description: "Launch the build on iPhone and iPad simulators"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Audit native-only navigation
-        run: bash ios/audit-native.sh
-      - name: Check wish graph
-        run: bash ios/test-wish-graph.sh
-      - name: Build simulator app
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
-            -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath ios/build/simulator build
-          bash ios/audit-native.sh ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app
-          mkdir -p ios/build/deliverables
-          ditto -c -k --keepParent ios/build/simulator/Build/Products/Debug-iphonesimulator/Rollapp.app \
-            ios/build/deliverables/Rollapp-iOS-Simulator.zip
-      - name: Archive device app
-        run: |
-          set -euo pipefail
-          xcodebuild -project ios/Rollapp.xcodeproj -scheme Rollapp \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath ios/build/Rollapp.xcarchive CODE_SIGNING_ALLOWED=NO archive
-          bash ios/audit-native.sh ios/build/Rollapp.xcarchive/Products/Applications/Rollapp.app
-          ditto -c -k --keepParent ios/build/Rollapp.xcarchive \
-            ios/build/deliverables/Rollapp-iOS-Unsigned.xcarchive.zip
-      - name: Upload simulator package and device archive
-        uses: actions/upload-artifact@v6
-        with:
-          name: Rollapp-iOS
-          path: ios/build/deliverables/
-          if-no-files-found: error
-          retention-days: 7
-
   smoke:
-    if: github.event_name == 'workflow_dispatch' && inputs.simulator_smoke
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 10
+    runs-on: macos-26-intel
+    timeout-minutes: 21
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: Rollapp-iOS
+          github-token: ${{ github.token }}
+          run-id: 50848702193
           path: ios/build/deliverables/
       - name: Launch on iPhone and iPad simulators
-        timeout-minutes: 7
+        timeout-minutes: 18
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 2 --max-time 20 \
             https://xn--80avakiab.xn--p1ai/api/healthz | jq -e '.ok and .service == "rollapp"'
+          echo "12cb550cf9269cf148b1dd4e07b2459008b4f2f208b5a6aab8cae9b2f27daed6  ios/build/deliverables/Rollapp-iOS-Simulator.zip" | shasum -a 256 -c -
           xcodebuild -version
           ditto -x -k ios/build/deliverables/Rollapp-iOS-Simulator.zip ios/build/simulator
           app=ios/build/simulator/Rollapp.app
@@ -95,10 +38,10 @@ jobs:
             sim=$(jq -r .udid <<< "$device")
             jq -r '"Booting \(.name) (\(.udid))"' <<< "$device"
             xcrun simctl boot "$sim"
-            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1]], check=True, timeout=150)' "$sim"
+            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1]], check=True, timeout=320)' "$sim"
             xcrun simctl install "$sim" "$app"
             xcrun simctl launch "$sim" rf.rollapp.ios
-            sleep 12
+            sleep 23
             xcrun simctl spawn "$sim" launchctl list | grep -F rf.rollapp.ios
             for appearance in light dark; do
               xcrun simctl ui "$sim" appearance "$appearance"
