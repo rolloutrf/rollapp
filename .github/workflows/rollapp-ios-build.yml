@@ -25,14 +25,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 20
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Audit native-only navigation
         run: bash ios/audit-native.sh
+      - name: Check localized email links
+        run: bash ios/test-email-links.sh
       - name: Check wish graph
         run: bash ios/test-wish-graph.sh
       - name: Build simulator app
@@ -66,15 +68,15 @@ jobs:
   smoke:
     if: github.event_name == 'workflow_dispatch' && inputs.simulator_smoke
     needs: build
-    runs-on: macos-26
-    timeout-minutes: 10
+    runs-on: macos-26-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: Rollapp-iOS
           path: ios/build/deliverables/
       - name: Launch on iPhone and iPad simulators
-        timeout-minutes: 7
+        timeout-minutes: 27
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 2 --max-time 20 \
@@ -95,7 +97,7 @@ jobs:
             sim=$(jq -r .udid <<< "$device")
             jq -r '"Booting \(.name) (\(.udid))"' <<< "$device"
             xcrun simctl boot "$sim"
-            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1]], check=True, timeout=150)' "$sim"
+            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1]], check=True, timeout=660)' "$sim"
             xcrun simctl install "$sim" "$app"
             xcrun simctl launch "$sim" rf.rollapp.ios
             sleep 12

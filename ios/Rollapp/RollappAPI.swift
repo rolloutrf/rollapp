@@ -186,6 +186,51 @@ final class RollappAPI {
             let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
             throw RollappAPIError.response(response.statusCode, error?.error)
         }
+        return try sessionCookie(response)
+    }
+
+    private func emailRequest(_ path: String, _ fields: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: RollappURL.page("api/auth/" + path))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONEncoder().encode(fields)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RollappURL.origin.absoluteString, forHTTPHeaderField: "Origin")
+        let (data, response) = try await direct(request)
+        guard (200...202).contains(response.statusCode) else {
+            let error = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+            throw RollappAPIError.response(response.statusCode, error?.error)
+        }
+        return (data, response)
+    }
+
+    func invitedAddress(_ token: String) async throws -> String {
+        struct Invitation: Decodable { let valid: Bool; let emailRegistration: Bool; let email: String }
+        let (data, _) = try await emailRequest("invite/validate", ["invite": token])
+        guard let invitation = try? JSONDecoder().decode(Invitation.self, from: data),
+              invitation.valid, invitation.emailRegistration, !invitation.email.isEmpty else {
+            throw RollappAPIError.invalidResponse
+        }
+        return invitation.email
+    }
+
+    func emailSignIn(email: String, password: String, registration: [String: String]?) async throws -> HTTPCookie {
+        var body = registration ?? [:]
+        body["email"] = email
+        body["password"] = password
+        let (_, response) = try await emailRequest(registration == nil ? "login" : "register", body)
+        return try sessionCookie(response)
+    }
+
+    func requestPasswordReset(email: String) async throws {
+        _ = try await emailRequest("password-reset/request", ["email": email])
+    }
+
+    func confirmPasswordReset(token: String, password: String) async throws {
+        _ = try await emailRequest("password-reset/confirm", ["token": token, "password": password])
+    }
+
+    private func sessionCookie(_ response: HTTPURLResponse) throws -> HTTPCookie {
         guard let header = response.value(forHTTPHeaderField: "Set-Cookie"),
               let pair = header.split(separator: ";", maxSplits: 1).first,
               let separator = pair.firstIndex(of: "="),

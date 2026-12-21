@@ -28,6 +28,23 @@ enum RollappURL {
             ["http", "https"].contains(url.scheme?.lowercased() ?? "")
     }
 
+    enum EmailLink {
+        case invitation, recovery
+
+        func token(in value: String) -> String? {
+            let paths = self == .invitation ? ["/регистрация", "/register"] : ["/новый-пароль", "/reset-password"]
+            let keys = self == .invitation ? ["приглашение", "invite"] : ["ключ", "token"]
+            guard let url = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  RollappURL.isFirstParty(url), paths.contains(url.path),
+                  let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment,
+                  let key = keys.first(where: { fragment.hasPrefix($0 + "=") }) else { return nil }
+            let token = String(fragment.dropFirst(key.count + 1))
+            guard token.utf8.count == 43,
+                  token.range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else { return nil }
+            return token
+        }
+    }
+
     static func isFirstParty(_ url: URL) -> Bool {
         isStandardHTTPS(url) && url.host?.lowercased() == host
     }

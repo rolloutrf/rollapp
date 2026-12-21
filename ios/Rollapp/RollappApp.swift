@@ -38,6 +38,7 @@ private struct RollappScreen: View {
     @StateObject private var friendLocation = NativeFriendLocation()
     @State private var onlineAccount: String?
     @State private var showingSignIn = false
+    @State private var emailEntry: EmailEntry?
     @State private var information: NativeAppInformation.Page?
     @State private var enteringLink = false
     @State private var linkAddress = ""
@@ -135,6 +136,9 @@ private struct RollappScreen: View {
         .sheet(isPresented: $showingSignIn, onDismiss: finishSignIn) {
             RollappSignInScreen()
         }
+        .sheet(item: $emailEntry, onDismiss: finishSignIn) { entry in
+            EmailAccessScreen(start: entry)
+        }
         .sheet(item: $information) { page in
             GeometryReader { geometry in
                 NativeAppInformation(page: page)
@@ -159,7 +163,8 @@ private struct RollappScreen: View {
             if case .account = previous { signedInLink = nil }
             switch next {
             case .account:
-                if showingSignIn { showingSignIn = false }
+                if emailEntry != nil { emailEntry = nil }
+                else if showingSignIn { showingSignIn = false }
                 else { resumeLink() }
             case .guest:
                 if pendingLink != nil { showingSignIn = true }
@@ -186,18 +191,19 @@ private struct RollappScreen: View {
                             .font(RollappStyle.font(width <= 560 ? 34 : 42, weight: 570))
                             .tracking(width <= 560 ? -1.53 : -1.89)
                             .accessibilityAddTraits(.isHeader)
-                        Text("Подключите \(RollappDevice.name) к своему аккаунту Rollapp по одноразовому коду.")
+                        Text("Продолжите собирать и исполнять желания.")
                             .font(RollappStyle.font(18)).lineSpacing(6)
                             .foregroundStyle(RollappStyle.muted)
                     }
-                    Button { showingSignIn = true } label: {
-                        Text("Подключить \(RollappDevice.name)")
-                            .font(RollappStyle.font(16, weight: 650))
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .foregroundStyle(.black)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                    VStack(spacing: 8) {
+                        Button("Войти по почте") { emailEntry = .login }
+                            .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                        Button("Подключить по коду") { showingSignIn = true }
+                            .buttonStyle(RollappPageActionStyle(stretches: true))
+                        Button("Регистрация по приглашению") { emailEntry = .invitation }
+                            .font(RollappStyle.font(13, weight: 600))
+                            .frame(minHeight: RollappStyle.control)
                     }
-                    .buttonStyle(.plain)
                     VStack(spacing: 0) {
                         ForEach(NativeAppInformation.Page.allCases) { page in
                             Button { information = page } label: {
@@ -390,5 +396,212 @@ struct RollappSignInScreen: View {
         } catch {
             verificationError = error.localizedDescription
         }
+    }
+}
+
+private enum EmailEntry: String, Identifiable {
+    case login = "Войти по почте"
+    case invitation = "Открыть приглашение"
+    case registration = "Создать аккаунт"
+    case recovery = "Получить ссылку"
+    case reset = "Сохранить пароль"
+    var id: String { rawValue }
+}
+
+private struct EmailAccessScreen: View {
+    @EnvironmentObject private var store: RollappStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var step: EmailEntry
+    @State private var email = ""
+    @State private var password = ""
+    @State private var confirmation = ""
+    @State private var link = ""
+    @State private var invitation = ""
+    @State private var name = ""
+    @State private var business = false
+    @State private var category = ""
+    @State private var space: WishSpace?
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var notice: String?
+    private let api = RollappAPI()
+
+    init(start: EmailEntry) { _step = State(initialValue: start) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(step.rawValue).font(RollappStyle.font(30, weight: 600))
+                        .accessibilityAddTraits(.isHeader)
+                    if let notice { Text(notice).foregroundStyle(RollappStyle.muted) }
+                    fields
+                    if let problem { Text(problem).foregroundStyle(RollappStyle.destructive) }
+                    Button(busy ? "Подождите…" : step.rawValue) {
+                        busy = true
+                        Task { await submit() }
+                    }
+                    .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                    .disabled(!ready)
+                    if step == .login {
+                        Button("Забыли пароль?") { move(.recovery) }
+                            .buttonStyle(RollappPageActionStyle(stretches: true))
+                    } else {
+                        Button("Вернуться ко входу") { move(.login) }
+                            .buttonStyle(RollappPageActionStyle(stretches: true))
+                    }
+                }
+                .disabled(busy)
+                .font(RollappStyle.font(18))
+                .frame(maxWidth: 448, alignment: .leading)
+                .padding(16)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(RollappStyle.background)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }.disabled(busy)
+                }
+            }
+        }
+        .interactiveDismissDisabled(busy)
+        .foregroundStyle(RollappStyle.foreground)
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private var fields: some View {
+        if step == .invitation || step == .reset {
+            field(step == .invitation ? "Ссылка на приглашение из письма" : "Ссылка для сброса пароля из письма") {
+                TextField("Вставьте ссылку", text: $link)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+        }
+        if step == .registration {
+            field("Имя") { TextField("Ваше имя", text: $name).textContentType(.name) }
+        }
+        if step == .login || step == .recovery || step == .registration {
+            field("Почта") {
+                TextField("you@example.com", text: $email).textContentType(.username)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .keyboardType(.emailAddress).disabled(step == .registration)
+            }
+        }
+        if step == .login || step == .registration || step == .reset {
+            field(step == .reset ? "Новый пароль" : "Пароль") {
+                SecureField("Минимум 8 символов", text: $password)
+                    .textContentType(step == .login ? .password : .newPassword)
+            }
+        }
+        if step == .reset {
+            field("Повторите пароль") { SecureField("Пароль", text: $confirmation).textContentType(.newPassword) }
+        }
+        if step == .registration { accountFields }
+    }
+
+    private var accountFields: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field("Тип аккаунта") {
+                Picker("Тип аккаунта", selection: $business) {
+                    Text("Личный").tag(false)
+                    Text("Бизнес").tag(true)
+                }
+            }
+            if business {
+                field("Категория бизнеса") {
+                    Picker("Категория бизнеса", selection: $category) {
+                        Text("Выберите категорию").tag("")
+                        Text("Психолог / Коуч").tag("psychologist-coach")
+                        Text("Доктор").tag("doctor")
+                        Text("Продавец").tag("seller")
+                        Text("Преподаватель").tag("teacher")
+                        Text("Карьерный консультант").tag("career-consultant")
+                    }
+                }
+                if category == "seller" {
+                    field("Раздел Вишлиста") {
+                        Picker("Раздел Вишлиста", selection: $space) {
+                            Text("Выберите раздел").tag(nil as WishSpace?)
+                            ForEach(WishSpace.allCases) { item in Text(item.title).tag(Optional(item)) }
+                        }
+                    }
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(RollappStyle.foreground)
+    }
+
+    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(RollappStyle.font(16, weight: 600))
+            content().accessibilityLabel(label)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: RollappStyle.control, alignment: .leading)
+                .background(RollappStyle.card, in: .rect(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RollappStyle.border))
+        }
+    }
+
+    private var ready: Bool {
+        let validPassword = (8...128).contains(password.utf16.count)
+        switch step {
+        case .invitation: return !link.trimmed.isEmpty
+        case .recovery: return !email.trimmed.isEmpty
+        case .reset: return validPassword && !confirmation.isEmpty && !link.trimmed.isEmpty
+        case .login: return !email.trimmed.isEmpty && validPassword
+        case .registration:
+            return validPassword && (2...80).contains(name.trimmed.utf16.count) &&
+                (!business || (!category.isEmpty && (category != "seller" || space != nil)))
+        }
+    }
+
+    private func move(_ next: EmailEntry, message: String? = nil) {
+        step = next
+        problem = nil
+        notice = message
+        password = ""
+        confirmation = ""
+        link = ""
+        if next != .registration { invitation = "" }
+    }
+
+    @MainActor private func submit() async {
+        defer { busy = false }
+        problem = nil
+        do {
+            switch step {
+            case .invitation:
+                guard let token = RollappURL.EmailLink.invitation.token(in: link) else {
+                    problem = "Вставьте исходную ссылку из письма с приглашением Rollapp."
+                    return
+                }
+                email = try await api.invitedAddress(token)
+                invitation = token
+                move(.registration)
+            case .recovery:
+                try await api.requestPasswordReset(email: email.trimmed)
+                move(.reset, message: "Если у аккаунта есть пароль, на почту придёт ссылка. Вставьте её ниже.")
+            case .reset:
+                guard let token = RollappURL.EmailLink.recovery.token(in: link) else {
+                    problem = "Проверьте ссылку для восстановления пароля."
+                    return
+                }
+                guard password == confirmation else { problem = "Пароли не совпадают."; return }
+                try await api.confirmPasswordReset(token: token, password: password)
+                move(.login, message: "Пароль изменён. Войдите с новым паролем.")
+            case .registration, .login:
+                var details = ["invite": invitation, "name": name.trimmed, "accountType": business ? "business" : "personal"]
+                if business {
+                    details["businessCategory"] = category
+                    if category == "seller" { details["sellerSpace"] = space?.rawValue }
+                }
+                let cookie = try await api.emailSignIn(email: email.trimmed, password: password,
+                                                       registration: step == .registration ? details : nil)
+                move(.login)
+                try await store.completeNativeSignIn(with: cookie, keeping: nil)
+                dismiss()
+            }
+        } catch { problem = error.localizedDescription }
     }
 }
