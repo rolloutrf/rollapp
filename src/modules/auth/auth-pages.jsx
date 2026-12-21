@@ -411,12 +411,12 @@ export function RegisterPage() {
     if (!invite) return;
     let active = true;
     api.post("/auth/invite/validate", { invite })
-      .then((details) => { if (active) setCheck({ invite, attempt, valid: true, email: details.email }); })
+      .then((details) => { if (active) setCheck({ invite, attempt, valid: true, email: details.email, emailRegistration: details.emailRegistration }); })
       .catch((error) => { if (active) setCheck({ invite, attempt, error }); });
     return () => { active = false; };
   }, [invite, attempt]);
 
-  if (result?.valid) return <RegistrationForm key={invite} invite={invite} email={result.email} />;
+  if (result?.valid) return <RegistrationForm key={invite} invite={invite} email={result.email} emailRegistration={result.emailRegistration} />;
   const invalid = result?.error?.code === "INVITE_INVALID";
   const checking = Boolean(invite && !result);
   return (
@@ -440,8 +440,10 @@ export function RegisterPage() {
   );
 }
 
-export function RegistrationForm({ invite, email }) {
-  const { user } = useSession();
+export function RegistrationForm({ invite, email, emailRegistration = false }) {
+  const { user, refresh } = useSession();
+  const navigate = useNavigate();
+  const [byEmail, setByEmail] = useState(false);
   const { search } = useLocation();
   const id = useId();
   const [account, setAccount] = useState({ accountType: "personal", businessCategory: null, sellerSpace: null });
@@ -459,6 +461,15 @@ export function RegistrationForm({ invite, email }) {
     setLoading(true);
     setError("");
     try {
+      if (byEmail) {
+        const fields = new FormData(event.currentTarget);
+        await api.post("/auth/register", {
+          invite, email, name: fields.get("name"), password: fields.get("password"), ...account,
+        });
+        await refresh();
+        navigate(nextPath, { replace: true });
+        return;
+      }
       const { authorizationUrl } = await api.post("/auth/yandex/start", { invite, next: nextPath, ...account });
       window.location.assign(authorizationUrl);
     } catch (cause) {
@@ -475,20 +486,42 @@ export function RegistrationForm({ invite, email }) {
           <div>
             <span className="eyebrow">Новый аккаунт</span>
             <h1>Создать свой Rollapp</h1>
-            <p>Приглашение отправлено на <strong className="wrap-anywhere">{email}</strong>. Выберите Яндекс ID, с которым будете входить в Rollapp.</p>
+            {!byEmail && <p>Приглашение отправлено на <strong className="wrap-anywhere">{email}</strong>. {!emailRegistration && "Для регистрации по почте откройте ссылку из письма."}</p>}
           </div>
           <FieldGroup className="gap-4">
+            {byEmail && <>
+              <Field>
+                <FieldLabel htmlFor={`${id}-name`}>Имя</FieldLabel>
+                <Input id={`${id}-name`} name="name" autoComplete="name" autoFocus required minLength={2} maxLength={80} disabled={loading} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${id}-email`}>Почта</FieldLabel>
+                <Input id={`${id}-email`} type="email" autoComplete="username" value={email} readOnly />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${id}-password`}>Пароль</FieldLabel>
+                <Input id={`${id}-password`} name="password" type="password" autoComplete="new-password" placeholder="Минимум 8 символов" required minLength={8} maxLength={128} disabled={loading} />
+              </Field>
+            </>}
             <RegistrationAccountFields id={id} value={account} onChange={setAccount} disabled={loading} />
           </FieldGroup>
           {error ? (
             <Alert variant="destructive" role="alert" className="auth-provider-alert"><AlertDescription>{error}</AlertDescription></Alert>
-          ) : yandexError && (
+          ) : !byEmail && yandexError && (
             <Alert variant={yandexError.variant} className="auth-provider-alert">
               <AlertTitle>{yandexError.title}</AlertTitle>
               <AlertDescription>{authErrorCode === "YANDEX_CANCELLED" ? "Попробуйте зарегистрироваться ещё раз." : yandexError.description}</AlertDescription>
             </Alert>
           )}
-          <YandexIdButton disabled={loading} label="Создать с Яндекс ID" />
+          {byEmail
+            ? <ShadcnButton type="submit" className="auth-submit" disabled={loading}>Создать аккаунт</ShadcnButton>
+            : <YandexIdButton disabled={loading} label="Создать с Яндекс ID" />}
+          {emailRegistration && (
+            <ShadcnButton type="button" variant="outline" disabled={loading} onClick={() => {
+              setError("");
+              setByEmail(!byEmail);
+            }}>{byEmail ? "Вернуться к Яндекс ID" : "Регистрация по почте"}</ShadcnButton>
+          )}
           <p className="auth-switch">Уже есть аккаунт Rollapp? <Link to={`/login?next=${encodeURIComponent(nextPath)}`}>Войти</Link></p>
         </form>
       </div>
@@ -497,7 +530,6 @@ export function RegistrationForm({ invite, email }) {
 }
 
 export function AuthPage({ recovery }) {
-  const location = useLocation();
   const [config, setConfig] = useState(null);
   useEffect(() => {
     let active = true;
@@ -508,11 +540,7 @@ export function AuthPage({ recovery }) {
   }, []);
 
   if (!config) return <LoadingScreen />;
-  if (recovery) {
-    if (config.legacySignInEnabled === true) return recovery === "reset" ? <ResetPasswordPage /> : <ForgotPasswordPage />;
-    const nextPath = safeNextPath(new URLSearchParams(location.search).get("next"));
-    return <Navigate to={`/login?next=${encodeURIComponent(nextPath)}`} replace />;
-  }
+  if (recovery) return recovery === "reset" ? <ResetPasswordPage /> : <ForgotPasswordPage />;
   return <SignInPage yandexEnabled={config.enabled === true} legacySignInEnabled={config.legacySignInEnabled === true} />;
 }
 
@@ -524,7 +552,7 @@ function SignInPage({ yandexEnabled, legacySignInEnabled }) {
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
   const [phoneEnabled, setPhoneEnabled] = useState(false);
-  const [phoneConfigLoaded, setPhoneConfigLoaded] = useState(false);
+  const [phoneConfigLoaded, setPhoneConfigLoaded] = useState(!legacySignInEnabled);
   const [authMethod, setAuthMethod] = useState("email");
   const authQuery = new URLSearchParams(location.search);
   const addingAccount = authQuery.get("add_account") === "1";
@@ -657,32 +685,6 @@ function SignInPage({ yandexEnabled, legacySignInEnabled }) {
     );
   }
 
-  if (!legacySignInEnabled) {
-    const alert = yandexError || (!yandexEnabled && yandexAuthErrorDetails("YANDEX_AUTH_UNAVAILABLE"));
-    return (
-      <div className="auth-page rollapp-body">
-        <div className="auth-panel">
-          <div className="auth-form">
-            <div>
-              <span className="eyebrow">{addingAccount ? "Профиль" : "С возвращением"}</span>
-              <h1>{addingAccount ? "Добавить аккаунт" : "Войти в Rollapp"}</h1>
-              <p>{addingAccount ? "Войдите в другой аккаунт. Текущий останется в списке для быстрого переключения." : "Войдите с Яндекс ID, подключённым к вашему аккаунту Rollapp."}</p>
-            </div>
-            {alert && (
-              <Alert variant={alert.variant} className="auth-provider-alert">
-                <AlertTitle>{alert.title}</AlertTitle>
-                <AlertDescription>{alert.description}</AlertDescription>
-              </Alert>
-            )}
-            {authErrorCode === "INVITE_REQUIRED" && <PageActionButton to={`/register?next=${encodeURIComponent(nextPath)}`}>Открыть приглашение</PageActionButton>}
-            {yandexEnabled && <YandexIdButton href={yandexStartHref} />}
-            <p className="auth-switch">{addingAccount ? <Link to={nextPath} replace>Отмена</Link> : "Регистрация по приглашению."}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const submitCredentials = async (event) => {
     event.preventDefault(); setLoading(true);
     try {
@@ -791,7 +793,7 @@ function SignInPage({ yandexEnabled, legacySignInEnabled }) {
           )}
           {!connectingCurrentUser && <p className="auth-switch">{addingAccount
             ? <Link to={nextPath} replace aria-disabled={loading || phoneFlow.loading || undefined} onClick={(event) => { if (loading || phoneFlow.loading) event.preventDefault(); }}>Отмена</Link>
-            : "Регистрация по приглашению."}</p>}
+            : <Link to={`/register?next=${encodeURIComponent(nextPath)}`}>{authErrorCode === "INVITE_REQUIRED" ? "Открыть приглашение" : "Регистрация по приглашению"}</Link>}</p>}
             </>}
         </form>
       </div>

@@ -60,13 +60,13 @@ const yandexAuthErrors = {
   },
   YANDEX_LINK_REQUIRED: {
     title: "Такой аккаунт Rollapp уже существует",
-    description: "Откройте настройки профиля в браузере, где вы уже вошли в этот аккаунт Rollapp, и подключите Яндекс ID.",
+    description: "Войдите по почте и паролю или откройте настройки профиля в активной сессии, чтобы подключить Яндекс ID.",
     variant: "default",
     linkRequired: true,
   },
   YANDEX_INVITE_REQUIRED: {
     title: "Для нового аккаунта нужно приглашение",
-    description: "Откройте ссылку из письма и выберите Яндекс ID для входа в Rollapp.",
+    description: "Откройте ссылку из письма и выберите способ регистрации.",
     variant: "default",
   },
   YANDEX_LIMIT_REACHED: {
@@ -96,7 +96,7 @@ const yandexAuthErrors = {
   },
   YANDEX_ADD_USE_CREDENTIALS: {
     title: "Этот Яндекс ID ещё не подключён",
-    description: "Выберите Яндекс ID, уже подключённый к нужному аккаунту Rollapp.",
+    description: "Войдите в нужный аккаунт по почте и паролю или выберите подключённый Яндекс ID.",
     variant: "default",
   },
   YANDEX_EMAIL_REQUIRED: {

@@ -92,7 +92,7 @@ import { getEmailConfig, sendPasswordResetEmail } from "./modules/auth/email.js"
 import { sendAccountInviteEmail } from "./modules/auth/email.js";
 import {
   accountInviteShareToken, canRegisterInvitedAccount, confirmAccountInviteDelivery, drawAvailableNumber, findActiveAccountInvite, formatMemberNumber,
-  INVITE_DELIVERY_WINDOW_MS, isAccountInviteToken, lockMembership, prepareAccountInvite, readRegistrationInvite, requireMemberNumberAccount,
+  INVITE_DELIVERY_WINDOW_MS, inviteTokenHash, isEmailInviteToken, isAccountInviteToken, lockMembership, prepareAccountInvite, readRegistrationInvite, requireMemberNumberAccount,
 } from "./modules/auth/invites.js";
 
 import { externalCatalogItemFromRow } from "./modules/catalog-marketplace/external-catalog.js";
@@ -904,7 +904,7 @@ async function createPasswordResetRequest(email) {
   const token = createSessionToken();
 
   return transaction(async (client) => {
-    const found = await client.query("SELECT id,email FROM users WHERE email=$1 FOR UPDATE", [email]);
+    const found = await client.query("SELECT id,email FROM users WHERE email=$1 AND password_hash LIKE 'scrypt:%' FOR UPDATE", [email]);
     const user = found.rows[0];
     if (!user) return null;
 
@@ -1151,8 +1151,8 @@ async function lockYandexMutation(client, yandexUser, attempt) {
   }
 }
 
-async function insertYandexUser(client, yandexUser, userId, unusablePasswordHash, account) {
-  const base = slugify(yandexUser.name || yandexUser.login);
+async function insertInvitedUser(client, profile, userId, passwordHash, account) {
+  const base = slugify(profile.name || profile.login);
   const candidates = [
     ...profileUsernameCandidates(base),
     ...Array.from({ length: 5 }, () => `${base.slice(0, 25)}-${randomBytes(3).toString("hex")}`),
@@ -1164,17 +1164,29 @@ async function insertYandexUser(client, yandexUser, userId, unusablePasswordHash
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,ARRAY[]::TEXT[])
        ON CONFLICT DO NOTHING
        RETURNING *`,
-      [userId, yandexUser.email, username, yandexUser.name, unusablePasswordHash, yandexUser.avatarUrl,
+      [userId, profile.email, username, profile.name, passwordHash, profile.avatarUrl,
         account.accountType, account.businessCategory ?? null, account.sellerSpace ?? null],
     );
     if (created.rowCount) {
       await saveProfileAddress(client, created.rows[0]);
       return { kind: "success", user: created.rows[0] };
     }
-    const existingEmail = await client.query("SELECT id FROM users WHERE email=$1", [yandexUser.email]);
+    const existingEmail = await client.query("SELECT id FROM users WHERE email=$1", [profile.email]);
     if (existingEmail.rowCount) return { kind: "link-required" };
   }
   throw new YandexAuthError("Не удалось создать профиль Rollapp", "YANDEX_ACCOUNT_CONFLICT", 409);
+}
+
+async function initializeInvitedAccount(client, userId, invite) {
+  await client.query("UPDATE account_invites SET consumed_by=$1,consumed_at=clock_timestamp() WHERE id=$2", [userId, invite.id]);
+  await client.query(
+    `INSERT INTO wishlists (id,user_id,title,description,privacy,color,share_token)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [randomUUID(), userId, "Мои желания", "Всё, чему я буду рад", "public", "coral", randomBytes(10).toString("base64url")],
+  );
+  await addDefaultFriend(client, userId);
+  await ensureRollWallet(client, userId);
+  await enrollWishRewards(client, userId);
 }
 
 async function resolveYandexLogin(yandexUser, attempt, currentUser, account) {
@@ -1225,17 +1237,9 @@ async function resolveYandexLogin(yandexUser, attempt, currentUser, account) {
     await lockProfileUsernames(client, isMemoryDatabase);
     const userId = randomUUID();
     const unusablePasswordHash = `oauth-only:${randomBytes(32).toString("base64url")}`;
-    const created = await insertYandexUser(client, yandexUser, userId, unusablePasswordHash, account);
+    const created = await insertInvitedUser(client, yandexUser, userId, unusablePasswordHash, account);
     if (created.kind === "link-required") return created;
-    await client.query("UPDATE account_invites SET consumed_by=$1,consumed_at=clock_timestamp() WHERE id=$2", [userId, invite.id]);
-    await client.query(
-      `INSERT INTO wishlists (id,user_id,title,description,privacy,color,share_token)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [randomUUID(), userId, "Мои желания", "Всё, чему я буду рад", "public", "coral", randomBytes(10).toString("base64url")],
-    );
-    await addDefaultFriend(client, userId);
-    await ensureRollWallet(client, userId);
-    await enrollWishRewards(client, userId);
+    await initializeInvitedAccount(client, userId, invite);
     await saveYandexIdentity(client, yandexUser, userId);
     const session = await createSessionRecord(client, userId);
     return { kind: "success", user: created.user, session, created: true };
@@ -1497,7 +1501,7 @@ function requireLegacySignIn(_req, res, next) {
   if (legacySignInEnabled) return next();
   res.set("Cache-Control", "no-store");
   return res.status(403).json({
-    error: "Вход в Rollapp доступен только через Яндекс ID",
+    error: "Этот способ входа отключён. Используйте Яндекс ID или почту и пароль.",
     code: "YANDEX_SIGN_IN_REQUIRED",
   });
 }
@@ -1840,7 +1844,7 @@ app.delete("/api/uploads/images/:id", requireAuth, asyncRoute(async (req, res) =
   res.json({ ok: true });
 }));
 
-app.post("/api/auth/password-reset/request", requireLegacySignIn, passwordResetRequestRateLimit, asyncRoute(async (req, res) => {
+app.post("/api/auth/password-reset/request", passwordResetRequestRateLimit, asyncRoute(async (req, res) => {
   const emailConfig = getEmailConfig();
   const origin = getPasswordResetOrigin();
   if (!emailConfig.enabled || !origin) {
@@ -1857,7 +1861,7 @@ app.post("/api/auth/password-reset/request", requireLegacySignIn, passwordResetR
   trackBackgroundTask(processPasswordResetRequest(parsed.data.email, origin));
 }));
 
-app.post("/api/auth/password-reset/confirm", requireLegacySignIn, authRateLimit, asyncRoute(async (req, res) => {
+app.post("/api/auth/password-reset/confirm", authRateLimit, asyncRoute(async (req, res) => {
   const parsed = passwordResetConfirmSchema.safeParse(req.body);
   if (!parsed.success) {
     const invalidPassword = parsed.error.issues.some((issue) => issue.path[0] === "password");
@@ -1911,12 +1915,42 @@ app.post("/api/auth/invite/validate", inviteValidationRateLimit, asyncRoute(asyn
   res.set("Cache-Control", "no-store");
   const invite = await findActiveAccountInvite(query, req.body?.invite);
   if (!invite) return res.status(403).json(invalidInvite);
-  return res.json({ valid: true, email: invite.recipient_email, expiresAt: invite.expires_at });
+  return res.json({ valid: true, emailRegistration: isEmailInviteToken(req.body.invite), email: invite.recipient_email, expiresAt: invite.expires_at });
 }));
 
-app.post("/api/auth/register", authRateLimit, (_req, res) => {
-  res.status(403).json({ error: "Регистрация доступна только через Яндекс ID по приглашению", code: "YANDEX_REGISTRATION_REQUIRED" });
-});
+const emailRegistrationSchema = credentialsSchema.extend({
+  name: z.string().trim().min(2).max(80),
+}).and(registrationAccountSchema);
+
+app.post("/api/auth/register", authRateLimit, asyncRoute(async (req, res) => {
+  // A share link is also available to the sender and cannot prove mailbox access.
+  const token = req.body?.invite;
+  if (!isEmailInviteToken(token)) return res.status(403).json(inviteRequired);
+  const parsed = emailRegistrationSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Проверьте имя, email, пароль и тип аккаунта" });
+  const { name, email, password, ...account } = parsed.data;
+  const invitation = await findActiveAccountInvite(query, token);
+  if (invitation?.recipient_email !== email) return res.status(403).json(invalidInvite);
+  const passwordHash = await hashPassword(password);
+  const result = await withMutationLock(`password-auth:${email}`, () => transaction(async (client) => {
+    await lockMembership(client, isMemoryDatabase);
+    const invite = await readRegistrationInvite(client, inviteTokenHash(token), email);
+    if (invite.kind !== "success") return invite;
+    if (!await canRegisterInvitedAccount(client, account.accountType)) return { kind: "limit-reached" };
+    await lockProfileUsernames(client, isMemoryDatabase);
+    const userId = randomUUID();
+    const created = await insertInvitedUser(client, { name, email, avatarUrl: "" }, userId, passwordHash, account);
+    if (created.kind !== "success") return created;
+    await initializeInvitedAccount(client, userId, invite);
+    return { ...created, session: await createSessionRecord(client, userId) };
+  }));
+  if (result.kind === "invite-invalid") return res.status(403).json(invalidInvite);
+  if (result.kind === "limit-reached") return res.status(409).json({ error: "Свободных мест для личных аккаунтов пока нет" });
+  if (result.kind === "link-required") return res.status(409).json({ error: "Аккаунт с этой почтой уже есть. Войдите в него." });
+  invalidateProfileDirectory(query);
+  await setAuthenticatedSession(req, res, result.session, result.user.id);
+  res.status(201).json({ user: await cleanAuthenticatedUser(result.user) });
+}));
 
 function buildAccountInviteUrl(origin, token) {
   return new URL(localizedPageUrl(`/register#${new URLSearchParams({ invite: token })}`), origin).href;
@@ -2011,7 +2045,7 @@ app.get("/api/me/member-number", requireAuth, requireMemberNumberAccount, asyncR
   } : { number: null });
 }));
 
-app.post("/api/auth/login", requireLegacySignIn, authRateLimit, requireAddAccountSession, asyncRoute(async (req, res) => {
+app.post("/api/auth/login", authRateLimit, requireAddAccountSession, asyncRoute(async (req, res) => {
   const parsed = credentialsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Введите корректные email и пароль" });
   const authenticated = await withMutationLock(`password-auth:${parsed.data.email}`, () => transaction(async (client) => {
