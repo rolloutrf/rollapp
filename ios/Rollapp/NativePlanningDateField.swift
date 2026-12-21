@@ -96,7 +96,7 @@ struct NativePlanningDateField: View {
         calendarScroll(compact: true)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 HStack {
-                    Button(action: cancel) { RollappControl(symbol: "arrow.left", glass: true) }
+                    Button(action: cancel) { RollappControl(symbol: "arrow.left") }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Назад")
                         .accessibilityIdentifier("planning-date-back")
@@ -107,7 +107,6 @@ struct NativePlanningDateField: View {
             }
             .background(RollappStyle.background.ignoresSafeArea())
             .foregroundStyle(RollappStyle.foreground)
-            .preferredColorScheme(.dark)
             .accessibilityAction(.escape) { cancel() }
     }
 
@@ -256,7 +255,6 @@ struct NativePlanningTimeField: View {
         }
         .rollappTransparentScrollEdge(.vertical)
         .accessibilityIdentifier("planning-time-picker")
-        .preferredColorScheme(.dark)
         .accessibilityAction(.escape) { cancel() }
     }
 

@@ -165,14 +165,14 @@ struct NativePlanningNotesScreen: View {
     }
 
     private var backButton: some View {
-        Button(action: back) { RollappControl(symbol: "chevron.left", glass: true) }
+        Button(action: back) { RollappControl(symbol: "chevron.left") }
             .accessibilityLabel("Назад")
             .keyboardShortcut(.cancelAction)
     }
 
     private var addButton: some View {
         Button { Task { await createNote() } } label: {
-            RollappControl(symbol: "plus", prominent: !blocked, glass: true)
+            RollappControl(symbol: "plus", prominent: !blocked)
         }
         .disabled(blocked || drag.target != nil)
         .accessibilityLabel("Создать заметку")

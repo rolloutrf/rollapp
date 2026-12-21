@@ -243,7 +243,6 @@ private struct NativeCatCheckoutScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .task { await loadCities() }
         .rollappError($error)
     }
@@ -526,7 +525,6 @@ struct NativeOrdersScreen: View {
                     .buttonStyle(.plain).accessibilityLabel("Назад")
             } }
         }
-        .preferredColorScheme(.dark)
         .task(id: accountID) {
             orders = []
             pending = [:]
@@ -951,7 +949,6 @@ private struct NativeOrderActionScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled(busy)
         .task {
             pending = NativeOrderActionIntent.restore(account: accountID, order: order.id)

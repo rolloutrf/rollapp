@@ -100,7 +100,6 @@ private struct RollappScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RollappStyle.background.ignoresSafeArea())
         .foregroundStyle(RollappStyle.foreground)
-        .preferredColorScheme(.dark)
         .task { await store.refresh() }
         .task(id: foregroundAccountID) {
             guard let id = foregroundAccountID else { return }
@@ -170,8 +169,8 @@ private struct RollappScreen: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             ScrollView {
-                VStack(alignment: .leading, spacing: 17) {
-                    Image("RollappMark").resizable().scaledToFit()
+                VStack(alignment: .leading, spacing: 24) {
+                    Image("RollappMark").renderingMode(.template).resizable().scaledToFit().foregroundStyle(RollappStyle.foreground)
                         .frame(width: 34, height: 34)
                         .accessibilityHidden(true)
 
@@ -187,11 +186,7 @@ private struct RollappScreen: View {
                             .font(RollappStyle.font(18)).lineSpacing(6)
                             .foregroundStyle(RollappStyle.muted)
                     }
-                    if #available(iOS 26.0, *) {
-                        signInButton.buttonStyle(.glassProminent)
-                    } else {
-                        signInButton.buttonStyle(RollappPageActionStyle(filled: true))
-                    }
+                    signInButton.buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
                     Button("Открыть ссылку Rollapp", action: enterLink)
                         .buttonStyle(RollappPageActionStyle(stretches: true))
                     VStack(spacing: 0) {
@@ -208,7 +203,7 @@ private struct RollappScreen: View {
                         }
                     }
                 }
-                .frame(maxWidth: 430, alignment: .leading)
+                .frame(maxWidth: 448, alignment: .leading)
                 .padding(.horizontal, RollappStyle.inset(width))
                 .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
@@ -220,9 +215,6 @@ private struct RollappScreen: View {
     private var signInButton: some View {
         Button { showingSignIn = true } label: {
             Text("Подключить \(RollappDevice.name)")
-                .font(RollappStyle.font(18))
-                .foregroundStyle(RollappStyle.card)
-                .frame(maxWidth: .infinity, minHeight: RollappStyle.control)
         }
     }
 

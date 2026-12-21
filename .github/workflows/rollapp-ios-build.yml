@@ -98,7 +98,12 @@ jobs:
             xcrun simctl launch "$sim" rf.rollapp.ios
             sleep 12
             xcrun simctl spawn "$sim" launchctl list | grep -F rf.rollapp.ios
-            xcrun simctl io "$sim" screenshot "ios/build/smoke/Rollapp-${family}.png"
+            for appearance in light dark; do
+              xcrun simctl ui "$sim" appearance "$appearance"
+              sleep 2
+              xcrun simctl spawn "$sim" launchctl list | grep -F rf.rollapp.ios
+              xcrun simctl io "$sim" screenshot "ios/build/smoke/Rollapp-${family}-${appearance}.png"
+            done
             xcrun simctl shutdown "$sim"
           done
       - name: Upload simulator screenshots

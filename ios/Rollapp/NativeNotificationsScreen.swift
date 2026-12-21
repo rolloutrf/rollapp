@@ -26,6 +26,7 @@ private struct NativeNotice: Decodable, Identifiable {
     let localTime: String
     let preview: String?
     let nearbyFriend: Bool?
+    let reminderId: String?
     let bookingId: UUID?
     let bookingStatus: String?
     let actionPath: String?
@@ -89,9 +90,8 @@ struct NativeNotificationsScreen: View {
     @State private var operationError: String?
     @State private var revision = 0
 
-    private enum SectionID: String, CaseIterable {
-        case inbox = "Входящие"
-        case preferences = "Настройки"
+    private enum SectionID {
+        case inbox, preferences
     }
 
     private struct ReminderRoute: Identifiable {
@@ -121,12 +121,6 @@ struct NativeNotificationsScreen: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Разделы оповещений", selection: $section) {
-                    ForEach(SectionID.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: RollappStyle.control)
-                .padding(.horizontal, 16)
                 if let model {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
@@ -141,6 +135,8 @@ struct NativeNotificationsScreen: View {
                         .padding(16)
                         .frame(maxWidth: .infinity)
                     }
+                    .id(section)
+                    .rollappTransparentScrollEdge(.vertical)
                     .refreshable { await load() }
                 } else if let loadError {
                     ContentUnavailableView {
@@ -165,9 +161,8 @@ struct NativeNotificationsScreen: View {
                     Button("Закрыть", systemImage: "xmark") { dismiss() }
                 }
             }
-            .safeAreaInset(edge: .bottom) { footer }
+            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         }
-        .preferredColorScheme(.dark)
         .task(id: "\(scenePhase)-\(revision)") {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
@@ -222,26 +217,27 @@ struct NativeNotificationsScreen: View {
 
     @ViewBuilder private var footer: some View {
         if let model {
-            if section == .inbox && model.hasUnread {
-                footerButton("Прочитать всё", prominent: false) { Task { await markRead() } }
-            } else if section == .preferences {
-                footerButton("Добавить напоминание", prominent: true) { edit(nil, model: model) }
+            RollappSheetFooter(maximumWidth: 720) {
+                if section == .preferences {
+                    Button { section = .inbox } label: { RollappControl(symbol: "arrow.left") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Назад к оповещениям")
+                    Button("Добавить напоминание") { edit(nil, model: model) }
+                        .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                        .disabled(store.isSaving || store.isRefreshing)
+                } else if model.hasUnread {
+                    Button("Прочитать всё") { Task { await markRead() } }
+                        .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
+                        .disabled(store.isSaving || store.isRefreshing)
+                    Button { section = .preferences } label: { RollappControl(symbol: "gearshape") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Настройки")
+                } else {
+                    Button("Настройки") { section = .preferences }
+                        .buttonStyle(RollappPageActionStyle(stretches: true))
+                }
             }
         }
-    }
-
-    private func footerButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(RollappStyle.font(18, weight: 500))
-                .frame(maxWidth: 520, minHeight: RollappStyle.control)
-                .foregroundStyle(prominent ? RollappStyle.card : RollappStyle.foreground)
-                .background(prominent ? RollappStyle.primary : RollappStyle.secondary, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(store.isSaving || store.isRefreshing)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
     }
 
     @ViewBuilder private func inbox(_ model: NativeNotificationInbox) -> some View {
@@ -251,7 +247,7 @@ struct NativeNotificationsScreen: View {
         }
         ForEach(model.notifications) { notice in
             VStack(alignment: .leading, spacing: 10) {
-                noticeHeader(notice)
+                noticeHeader(notice, model: model)
                 if notice.kind == "booking_request" {
                     if notice.bookingStatus == "pending", let bookingID = notice.bookingId {
                         Button("Открыть запрос") {
@@ -271,7 +267,7 @@ struct NativeNotificationsScreen: View {
         }
     }
 
-    @ViewBuilder private func noticeHeader(_ notice: NativeNotice) -> some View {
+    @ViewBuilder private func noticeHeader(_ notice: NativeNotice, model: NativeNotificationInbox) -> some View {
         switch notice.kind {
         case _ where notice.nearbyFriend == true:
             Button { showingFriendMap = true } label: { noticeContent(notice) }.buttonStyle(.plain)
@@ -282,6 +278,12 @@ struct NativeNotificationsScreen: View {
         case "custom":
             if let day = notice.subscriptionDay {
                 Button { destination = .subscriptionDay(day) } label: { noticeContent(notice) }.buttonStyle(.plain)
+            } else if let id = notice.reminderId.flatMap({ UUID(uuidString: $0) }),
+                      let reminder = model.reminders.first(where: { $0.id == id }) {
+                Button { edit(reminder, model: model) } label: { noticeContent(notice) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Редактировать напоминание")
+                    .disabled(store.isSaving || store.isRefreshing)
             } else {
                 noticeContent(notice)
             }
@@ -358,7 +360,7 @@ struct NativeNotificationsScreen: View {
     private func preferences(_ model: NativeNotificationInbox) -> some View {
         let settings = model.preferences ?? .init()
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Автоматические напоминания").font(RollappStyle.font(22, weight: 650))
+            Text("Автоматические напоминания").font(RollappStyle.font(18, weight: 600))
             if canAccessHealth {
                 preferenceToggle("Приём препаратов", detail: "По расписанию активных препаратов в «Здоровье».",
                                  key: \.medicationReminders, settings: settings)
@@ -366,7 +368,7 @@ struct NativeNotificationsScreen: View {
             preferenceToggle("Утренний обзор", detail: "Задачи и встречи на текущий день в 08:00.",
                              key: \.dailyOverview, settings: settings)
             Divider()
-            Text("Записи на услуги").font(RollappStyle.font(22, weight: 650))
+            Text("Записи на услуги").font(RollappStyle.font(18, weight: 600))
             preferenceToggle("Email", detail: "Письма о новых запросах и изменениях записи.",
                              key: \.bookingEmail, settings: settings, available: model.delivery.emailEnabled)
             Text("Часовой пояс · \(settings.timeZone)")

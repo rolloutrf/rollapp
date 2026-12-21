@@ -88,7 +88,7 @@ struct NativeMarketplaceSearchAction {
 
     func button(disabled: Bool = false, onStart: @escaping () -> Void = {}) -> some View {
         Button(label) { start(); onStart() }
-            .buttonStyle(RollappPageActionStyle(stretches: true, secondary: true))
+            .buttonStyle(RollappPageActionStyle(filled: true, stretches: true))
             .accessibilityLabel(accessibleLabel)
             .accessibilityIdentifier("native-marketplace-search")
             .disabled(disabled || self.disabled)
@@ -249,7 +249,7 @@ struct NativePurchaseMarketplace<Layout: View>: View {
     }
 
     private var searchAction: NativeMarketplaceSearchAction {
-        let hasResults = loaded?.offers.contains { $0.source != true } == true
+        let hasResults = visibleOffers.contains { $0.source != true }
         let action = configured == false ? (hasResults ? "Обновить из магазинов" : "Найти в магазинах") : hasResults ? "Обновить" : "Найти лучшие"
         let accessible = finding ? "Ищем…" : retrySeconds > 0 ? "Через \(retrySeconds) сек" : action
         let label = compactAction && !finding && retrySeconds == 0 ? (hasResults ? "Обновить" : "Найти лучшие") : accessible

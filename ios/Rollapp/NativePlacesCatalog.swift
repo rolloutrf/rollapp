@@ -379,7 +379,7 @@ private struct NativePlaceDetails<Wait: View>: View {
                 }
             }
             Spacer(minLength: 0)
-            Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
+            Button { dismiss() } label: { RollappControl(symbol: "xmark") }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Закрыть место")
@@ -433,7 +433,7 @@ private struct NativePlaceDetails<Wait: View>: View {
                     }
                     Group {
                         if let symbol = link.symbol {
-                            Button(action: activate) { RollappControl(symbol: symbol, glass: true) }
+                            Button(action: activate) { RollappControl(symbol: symbol) }
                                 .buttonStyle(.plain)
                         } else {
                             Button(link.label, action: activate).buttonStyle(RollappPageActionStyle())
@@ -509,7 +509,7 @@ private struct NativePlaceGallery: View {
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) { selected = next }
         } label: {
-            RollappControl(symbol: symbol, glass: true)
+            RollappControl(symbol: symbol)
                 .background(RollappStyle.background.opacity(0.9), in: Circle())
         }
         .buttonStyle(.plain)
@@ -532,7 +532,7 @@ private struct NativePlacePhotoViewer: View {
                 Text("\(selected + 1) из \(urls.count)").font(RollappStyle.font(13))
                     .accessibilityIdentifier("native-place-viewer-position")
                 Spacer()
-                Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
+                Button { dismiss() } label: { RollappControl(symbol: "xmark") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Закрыть галерею")
                     .accessibilityIdentifier("native-place-viewer-close")
@@ -572,7 +572,7 @@ private struct NativePlaceMapScreen: View {
         let pin = NativeMapPin(id: place.id, title: place.name, coordinate: place.coordinate, color: .blue, symbol: "mappin")
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button { dismiss() } label: { RollappControl(symbol: "arrow.left", glass: true) }
+                Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад к месту")
                     .accessibilityIdentifier("native-place-map-back")
@@ -583,7 +583,7 @@ private struct NativePlaceMapScreen: View {
                     UIPasteboard.general.url = place.source
                     copied = true
                 } label: {
-                    RollappControl(symbol: copied ? "checkmark" : "link", glass: true)
+                    RollappControl(symbol: copied ? "checkmark" : "link")
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(copied ? "Ссылка скопирована" : "Скопировать ссылку на Яндекс Карты")

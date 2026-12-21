@@ -455,7 +455,7 @@ struct NativeRecordCollectionScreen: View {
             Button(section.addTitle, action: addRecord)
             Button(section.newContainerTitle) { listRoute = .init() }
         } label: {
-            RollappControl(symbol: "plus", prominent: true, glass: true)
+            RollappControl(symbol: "plus", prominent: true)
         }
         .disabled(busy)
         .accessibilityLabel("Добавить")
@@ -845,7 +845,7 @@ struct NativeRecordCollectionScreen: View {
                 dissolveGroup = group
             }
         } label: {
-            RollappControl(symbol: "ellipsis", glass: true)
+            RollappControl(symbol: "ellipsis")
         }
         .disabled(busy)
         .accessibilityLabel("Действия с группой «\(group.title)»")
@@ -899,7 +899,6 @@ struct NativeRecordCollectionScreen: View {
         }
         .background(RollappStyle.background.ignoresSafeArea())
         .foregroundStyle(RollappStyle.foreground)
-        .preferredColorScheme(.dark)
     }
 
     private func groupHeader(_ group: NativeEducationGroup, count: Int, lists: [NativeCollectionContainer]) -> some View {
@@ -915,7 +914,7 @@ struct NativeRecordCollectionScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !readOnly && renameGroupID != group.id { groupMenu(group, lists: lists) }
-            Button { groupRoute = nil } label: { RollappControl(symbol: "xmark", glass: true) }
+            Button { groupRoute = nil } label: { RollappControl(symbol: "xmark") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Закрыть группу")
                 .accessibilityIdentifier("education-group-close")

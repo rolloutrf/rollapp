@@ -10,7 +10,7 @@ struct NativeMessengerButton: View {
             Button {
                 beforeOpening()
                 showing = true
-            } label: { RollappControl(symbol: "bubble.left", glass: true) }
+            } label: { RollappControl(symbol: "bubble.left") }
             .buttonStyle(.plain)
             .accessibilityLabel("Сообщения")
             .fullScreenCover(isPresented: $showing) {

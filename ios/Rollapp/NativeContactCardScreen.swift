@@ -155,7 +155,7 @@ struct NativeContactCardScreen: View {
                 Menu {
                     Button("Сохранить контакт") { export(.vCard) }
                 } label: {
-                    RollappControl(symbol: "ellipsis", glass: true)
+                    RollappControl(symbol: "ellipsis")
                 }
                 .accessibilityLabel("Ещё действия с визиткой")
             }

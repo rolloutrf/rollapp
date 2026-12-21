@@ -90,7 +90,7 @@ struct RollappHomeButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image("RollappMark").resizable().scaledToFit()
+            Image("RollappMark").renderingMode(.template).resizable().scaledToFit().foregroundStyle(RollappStyle.foreground)
                 .frame(width: 34, height: 34)
                 .frame(width: RollappStyle.control, height: RollappStyle.control)
                 .contentShape(Rectangle())
@@ -314,7 +314,7 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
                 notifications.presenting.wrappedValue = true
                 showingNotifications = true
             } label: {
-                RollappControl(symbol: "bell", glass: true)
+                RollappControl(symbol: "bell")
                     .overlay(alignment: .topTrailing) {
                         if notifications.unread.wrappedValue {
                             Circle().fill(RollappStyle.primary).frame(width: 8, height: 8).padding(5)
@@ -346,7 +346,7 @@ struct RollappActionDock<Navigation: View, Add: View>: View {
                     .accessibilityAddTraits(section == planner?.section ? .isSelected : [])
                 }
             } label: {
-                RollappControl(symbol: "rectangle.split.3x1", glass: true)
+                RollappControl(symbol: "rectangle.split.3x1")
             }
             .menuOrder(.fixed)
             .accessibilityLabel("Открыть планирование")

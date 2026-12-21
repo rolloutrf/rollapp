@@ -634,7 +634,7 @@ struct NativeDocumentImageViewer: View {
 
     private func control(_ label: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            RollappControl(symbol: symbol, glass: true)
+            RollappControl(symbol: symbol)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

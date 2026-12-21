@@ -123,7 +123,7 @@ private struct NativeCanvasWorkspace: View {
     }
 
     private func observe(_ content: some View) -> some View {
-        content.preferredColorScheme(.dark)
+        content
         .task { await sync.start(store: store) }
         .onDisappear {
             board.finishEdit()
@@ -241,7 +241,7 @@ private struct NativeCanvasWorkspace: View {
                 Button("Очистить холст", systemImage: "trash", role: .destructive) { clear = true }
                     .disabled(board.document.nodes.isEmpty)
             } label: {
-                RollappControl(symbol: "ellipsis", glass: true)
+                RollappControl(symbol: "ellipsis")
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Другие действия")
@@ -438,7 +438,7 @@ private struct NativeCanvasWorkspace: View {
     private func control(_ symbol: String, _ name: String, selected: Bool = false, disabled: Bool = false,
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            RollappControl(symbol: symbol, prominent: selected, glass: !disabled)
+            RollappControl(symbol: symbol, prominent: selected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)

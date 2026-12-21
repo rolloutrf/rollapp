@@ -109,7 +109,6 @@ struct NativePurchaseCareScreen: View {
                     .background(RollappStyle.background.ignoresSafeArea())
             }
         }
-        .preferredColorScheme(.dark)
         .foregroundStyle(RollappStyle.foreground)
         .task { await load() }
         .confirmationDialog("Удалить чек?", isPresented: $deleting, titleVisibility: .visible) {
@@ -129,7 +128,7 @@ struct NativePurchaseCareScreen: View {
         return VStack(spacing: 0) {
             HStack(spacing: RollappStyle.gap) {
                 Button { if changed { discarding = true } else { dismiss() } } label: {
-                    RollappControl(symbol: "chevron.left", glass: true)
+                    RollappControl(symbol: "chevron.left")
                 }
                 .buttonStyle(.plain).accessibilityLabel("Назад").keyboardShortcut(.cancelAction)
                 .disabled(busy)

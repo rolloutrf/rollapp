@@ -25,7 +25,6 @@ struct NativeRollReceiptScreen: View {
                     .background(RollappStyle.background.ignoresSafeArea())
             }
         }
-        .preferredColorScheme(.dark)
         .foregroundStyle(RollappStyle.foreground)
         .task(id: revision) { await load() }
         .fileExporter(isPresented: $exporting, document: receipt.map { ReceiptText(text: $0.exportText) },
@@ -92,7 +91,7 @@ struct NativeRollReceiptScreen: View {
     }
 
     private var back: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: true) }
+        Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
             .buttonStyle(.plain)
             .accessibilityLabel("Назад")
             .keyboardShortcut(.cancelAction)

@@ -57,7 +57,6 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
         }
         .presentationBackground(.clear)
         .interactiveDismissDisabled(busy)
-        .preferredColorScheme(.dark)
         .foregroundStyle(RollappStyle.foreground)
         .font(RollappStyle.font(18))
     }
@@ -102,7 +101,7 @@ struct NativeCollectionFormSurface<Fields: View, Actions: View>: View {
 
     private func closeButton(wide: Bool) -> some View {
         Button(action: backStep ?? close) {
-            RollappControl(symbol: wide && backStep == nil ? "xmark" : "arrow.left", glass: true)
+            RollappControl(symbol: wide && backStep == nil ? "xmark" : "arrow.left")
         }
         .buttonStyle(.plain)
         .accessibilityLabel(wide && backStep == nil ? closeLabel : "Назад")

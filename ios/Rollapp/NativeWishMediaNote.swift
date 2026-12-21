@@ -236,7 +236,7 @@ private struct NativeMediaNoteSurface<Content: View>: View {
     }
 
     private var back: some View {
-        Button(action: close) { RollappControl(symbol: "arrow.left", glass: true) }
+        Button(action: close) { RollappControl(symbol: "arrow.left") }
             .buttonStyle(.plain)
             .accessibilityLabel("Назад")
             .accessibilityIdentifier("native-media-note-back")

@@ -128,7 +128,7 @@ struct NativeSharedWishlistScreen: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
+                    Button { dismiss() } label: { RollappControl(symbol: "xmark") }
                         .buttonStyle(.plain).accessibilityLabel("Закрыть общий список")
                 }
                 if case let .success(data) = current, data.list.privacy != "private",
@@ -137,7 +137,7 @@ struct NativeSharedWishlistScreen: View {
                         Button {
                             UIPasteboard.general.url = address
                             linkCopied = true
-                        } label: { RollappControl(symbol: linkCopied ? "checkmark" : "square.and.arrow.up", glass: true) }
+                        } label: { RollappControl(symbol: linkCopied ? "checkmark" : "square.and.arrow.up") }
                         .buttonStyle(.plain).accessibilityLabel(linkCopied ? "Ссылка скопирована" : "Поделиться списком")
                     }
                 }

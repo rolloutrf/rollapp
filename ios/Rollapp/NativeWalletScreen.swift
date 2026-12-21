@@ -169,7 +169,6 @@ struct NativeWalletScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .sheet(isPresented: $transferOpen) {
             if let accountID {
                 NativeRollTransferScreen(accountID: accountID) {
@@ -228,7 +227,7 @@ struct NativeWalletScreen: View {
                     .multilineTextAlignment(.center)
                     .accessibilityLabel(wallet.balance.text)
                 Button { transferOpen = true } label: {
-                    RollappControl(symbol: "arrow.up.right", prominent: true, glass: true)
+                    RollappControl(symbol: "arrow.up.right", prominent: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Отправить роллы")
@@ -442,7 +441,6 @@ private struct NativeRollTransferScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .task { restore() }
         .task(id: query) { await search() }
         .rollappError($error)

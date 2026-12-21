@@ -3,16 +3,31 @@ import SwiftUI
 import UIKit
 
 enum RollappStyle {
-    static let background = Color(white: 10.0 / 255)
-    static let foreground = Color(white: 250.0 / 255)
-    static let card = Color(white: 23.0 / 255)
-    static let secondary = Color(white: 38.0 / 255)
-    static let muted = Color(white: 163.0 / 255)
-    static let primary = Color(white: 229.0 / 255)
-    static let destructive = Color(red: 1, green: 100.0 / 255, blue: 103.0 / 255)
-    static let destructiveSurface = Color(red: 54.0 / 255, green: 35.0 / 255, blue: 34.0 / 255)
-    static let disabledDestructiveSurface = Color(red: 54.0 / 255, green: 44.0 / 255, blue: 43.0 / 255)
-    static let border = Color.white.opacity(0.15)
+    // Neutral sRGB equivalents of the CSS light and dark tokens in src/index.css.
+    private static func adaptive(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    private static func neutral(_ light: CGFloat, _ dark: CGFloat) -> Color {
+        adaptive(UIColor(white: light / 255, alpha: 1), UIColor(white: dark / 255, alpha: 1))
+    }
+
+    static let background = neutral(255, 10)
+    static let foreground = neutral(10, 250)
+    static let card = neutral(255, 23)
+    static let secondary = neutral(245, 38)
+    static let muted = neutral(99, 163)
+    static let primary = neutral(23, 229)
+    static let destructive = adaptive(
+        UIColor(red: 231.0 / 255, green: 0, blue: 11.0 / 255, alpha: 1),
+        UIColor(red: 1, green: 100.0 / 255, blue: 103.0 / 255, alpha: 1))
+    static let destructiveSurface = adaptive(
+        UIColor(red: 1, green: 235.0 / 255, blue: 236.0 / 255, alpha: 1),
+        UIColor(red: 54.0 / 255, green: 35.0 / 255, blue: 34.0 / 255, alpha: 1))
+    static let disabledDestructiveSurface = adaptive(
+        UIColor(red: 1, green: 243.0 / 255, blue: 243.0 / 255, alpha: 1),
+        UIColor(red: 54.0 / 255, green: 44.0 / 255, blue: 43.0 / 255, alpha: 1))
+    static let border = adaptive(UIColor(white: 229.0 / 255, alpha: 1), UIColor.white.withAlphaComponent(0.15))
     static let control: CGFloat = 48
     static let gap: CGFloat = 8
     static let formWidth: CGFloat = 576
@@ -79,7 +94,6 @@ struct RollappControl: View {
     @Environment(\.isEnabled) private var isEnabled
     let symbol: String
     var prominent = false
-    var glass = false
     var destructive = false
 
     var body: some View {
@@ -92,9 +106,6 @@ struct RollappControl: View {
                 icon.foregroundStyle(isEnabled ? RollappStyle.destructive : RollappStyle.destructive.opacity(0.65))
                     .background(isEnabled ? RollappStyle.destructiveSurface : RollappStyle.disabledDestructiveSurface, in: Circle())
                     .overlay(Circle().strokeBorder(RollappStyle.destructive.opacity(0.24)))
-            } else if #available(iOS 26.0, *), glass, isEnabled {
-                icon.foregroundStyle(prominent ? RollappStyle.card : RollappStyle.foreground)
-                    .glassEffect(prominent ? .regular.tint(RollappStyle.primary).interactive() : .regular.interactive(), in: Circle())
             } else {
                 icon.foregroundStyle(isEnabled
                     ? (prominent ? RollappStyle.card : RollappStyle.foreground)
@@ -382,7 +393,6 @@ struct WishlistScreen: View {
             presentedLink = route
             incomingLink = nil
         }
-        .preferredColorScheme(.dark)
         .environment(\.nativeAssistantHost, noteAssistant)
         .environment(\.rollappShellNavigation, routeFromPresentation)
         .environment(\.rollappNotificationBadge, .init(unread: $hasUnreadNotifications, presenting: $showingNotifications))
@@ -615,7 +625,7 @@ struct WishlistScreen: View {
         RollappAppHeader(width: width) {
             if let returnToSource {
                 Button { navigateFromSphere(returnToSource) } label: {
-                    RollappControl(symbol: "arrow.left", glass: true)
+                    RollappControl(symbol: "arrow.left")
                 }
                 .accessibilityLabel(returnLabel)
             } else {
@@ -963,7 +973,7 @@ struct WishlistScreen: View {
         } add: {
             if showsBusinessAdd {
                 Button { menu = nil; creatingBusinessOfferItem = true } label: {
-                    RollappControl(symbol: "plus", prominent: canCreateBusinessOfferItem, glass: true)
+                    RollappControl(symbol: "plus", prominent: canCreateBusinessOfferItem)
                 }
                 .disabled(!canCreateBusinessOfferItem || store.isSaving || store.isRefreshing)
                 .accessibilityLabel("Добавить товар")
@@ -973,19 +983,19 @@ struct WishlistScreen: View {
                     else if acceptsAboutAdd { "Добавить блок" }
                     else { "Добавить анализ" }
                 Button { menu = nil; collectionAddAction = .record } label: {
-                    RollappControl(symbol: "plus", prominent: canAddCollectionRecord, glass: true)
+                    RollappControl(symbol: "plus", prominent: canAddCollectionRecord)
                 }
                 .disabled(!canAddCollectionRecord)
                 .accessibilityLabel(title)
             } else if collectionAddSection != nil {
                 Button { toggle(.add) } label: {
-                    RollappControl(symbol: "plus", prominent: canAddCollectionRecord, glass: true)
+                    RollappControl(symbol: "plus", prominent: canAddCollectionRecord)
                 }
                 .disabled(!canAddCollectionRecord)
                 .accessibilityLabel("Добавить")
             } else if acceptsCVAdd {
                 Button { toggle(.add) } label: {
-                    RollappControl(symbol: "plus", prominent: true, glass: true)
+                    RollappControl(symbol: "plus", prominent: true)
                 }
                 .accessibilityLabel("Добавить")
                 .accessibilityIdentifier("native-cv-dock-add")
@@ -996,7 +1006,7 @@ struct WishlistScreen: View {
                     case .sales: menu = nil; editor = .sale(.init(space: space))
                     default: toggle(.add)
                     }
-                } label: { RollappControl(symbol: "plus", prominent: true, glass: true) }
+                } label: { RollappControl(symbol: "plus", prominent: true) }
                     .accessibilityLabel("Добавить")
             }
         }

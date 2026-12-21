@@ -140,7 +140,7 @@ struct NativeProseImageForm: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 8) {
                 Button { close(true) } label: {
-                    RollappControl(symbol: "chevron.left", glass: true)
+                    RollappControl(symbol: "chevron.left")
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Отмена")

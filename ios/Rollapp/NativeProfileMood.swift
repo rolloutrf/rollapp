@@ -222,7 +222,7 @@ struct NativeProfileMoodScreen: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: operation != .save) }
+            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Назад")
                 .disabled(operation == .save)

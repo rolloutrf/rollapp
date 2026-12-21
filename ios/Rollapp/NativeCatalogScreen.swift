@@ -188,7 +188,7 @@ struct NativeCatalogScreen: View {
                     .toolbarBackground(.hidden, for: .navigationBar)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button { dismiss() } label: { RollappControl(symbol: "arrow.left", glass: true) }
+                            Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                                 .buttonStyle(.plain).accessibilityLabel("Назад из каталога")
                         }
                     }

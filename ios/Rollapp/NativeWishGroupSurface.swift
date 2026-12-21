@@ -95,7 +95,7 @@ struct NativeWishGroupSurface<Content: View>: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     if hasFundraiser {
-                        Button(action: openFundraiser) { RollappControl(symbol: "circle.circle", glass: true) }
+                        Button(action: openFundraiser) { RollappControl(symbol: "circle.circle") }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Открыть сбор группы «\(name)»")
                             .accessibilityIdentifier("native-wish-group-fundraiser")
@@ -123,7 +123,7 @@ struct NativeWishGroupSurface<Content: View>: View {
                         NativeWishGroupMenu(group: group, management: management) { renaming = true }
                             .accessibilityFocused($menuFocused)
                     }
-                    Button { dismiss() } label: { RollappControl(symbol: "xmark", glass: true) }
+                    Button { dismiss() } label: { RollappControl(symbol: "xmark") }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Закрыть группу")
                         .accessibilityIdentifier("native-wish-group-back")
@@ -301,7 +301,7 @@ private struct NativeWishFundraiserPanel: View {
                 Text(name).font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) { RollappControl(symbol: "xmark", glass: true) }
+            Button(action: close) { RollappControl(symbol: "xmark") }
                 .buttonStyle(.plain).disabled(fundraiser.busy)
                 .accessibilityLabel("Закрыть сбор")
                 .accessibilityIdentifier("native-fundraiser-close")

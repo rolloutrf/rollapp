@@ -237,7 +237,7 @@ struct NativeCareerCVScreen: View {
                     Menu {
                         ForEach(addOptions) { kind in Button(kind.addTitle) { open(kind) } }
                     } label: {
-                        RollappControl(symbol: "plus", prominent: true, glass: true)
+                        RollappControl(symbol: "plus", prominent: true)
                     }
                     .accessibilityLabel("Добавить")
                 }

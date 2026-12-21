@@ -230,7 +230,7 @@ struct NativeStorefrontPanel<Content: View, Actions: View>: View {
 
     private func back(wide: Bool) -> some View {
         Button(action: close) {
-            RollappControl(symbol: wide ? "xmark" : "arrow.left", glass: true)
+            RollappControl(symbol: wide ? "xmark" : "arrow.left")
         }
         .buttonStyle(.plain)
         .keyboardShortcut(.cancelAction)

@@ -25,7 +25,6 @@ struct NativePDFViewer: View {
                     }
                 }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -432,6 +431,5 @@ private struct NativeIdentityTestEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 }

@@ -93,13 +93,13 @@ struct NativePlanningCanvasLibrary: View {
             }
             .overlay(alignment: .bottom) {
                 RollappActionDock(account: account, width: width, planner: planner, hasAdd: true) {
-                    Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: true) }
+                    Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                         .accessibilityLabel("Назад")
                     if width < 768 { scope }
                     else { Spacer(minLength: 0) }
                 } add: {
                     Button { Task { await create() } } label: {
-                        RollappControl(symbol: "plus", prominent: !blocked, glass: true)
+                        RollappControl(symbol: "plus", prominent: !blocked)
                     }
                     .accessibilityLabel("Создать холст")
                     .disabled(blocked)

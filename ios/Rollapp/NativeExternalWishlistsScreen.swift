@@ -206,7 +206,7 @@ struct NativeExternalWishlistsScreen: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button { dismiss() } label: {
-                RollappControl(symbol: "chevron.left", glass: true)
+                RollappControl(symbol: "chevron.left")
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Назад")
@@ -218,7 +218,7 @@ struct NativeExternalWishlistsScreen: View {
                 let selected = savedProviders
                 start { await importLinks(selected) }
             } label: {
-                RollappControl(symbol: "arrow.counterclockwise", glass: true)
+                RollappControl(symbol: "arrow.counterclockwise")
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Обновить все сохранённые вишлисты")

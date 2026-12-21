@@ -140,7 +140,7 @@ struct NativeBusinessGrantScreen: View {
                     sharedContent
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button { dismiss() } label: { RollappControl(symbol: "arrow.left", glass: true) }
+                                Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Назад к документу")
                             }

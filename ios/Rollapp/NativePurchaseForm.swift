@@ -44,7 +44,6 @@ struct NativePurchaseForm<Content: View, Footer: View>: View {
                     .background(RollappStyle.background.ignoresSafeArea())
             }
         }
-        .preferredColorScheme(.dark)
         .foregroundStyle(RollappStyle.foreground)
         .interactiveDismissDisabled(busy)
     }
@@ -52,7 +51,7 @@ struct NativePurchaseForm<Content: View, Footer: View>: View {
     private func form(inset: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: RollappStyle.gap) {
-                Button(action: back) { RollappControl(symbol: "chevron.left", glass: true) }
+                Button(action: back) { RollappControl(symbol: "chevron.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад")
                     .keyboardShortcut(.cancelAction)

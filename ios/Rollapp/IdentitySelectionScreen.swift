@@ -305,6 +305,5 @@ private struct NativeIdentityCustomForm: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 }

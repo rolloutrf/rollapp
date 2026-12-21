@@ -63,7 +63,7 @@ struct NativeWishDetailsSurface<Content: View, Actions: View>: View {
     }
 
     private var backButton: some View {
-        Button(action: close) { RollappControl(symbol: wide ? "xmark" : "arrow.left", glass: true) }
+        Button(action: close) { RollappControl(symbol: wide ? "xmark" : "arrow.left") }
             .buttonStyle(.plain)
             .accessibilityIdentifier(backID)
             .accessibilityLabel(wide ? closeLabel : "Назад")
@@ -338,8 +338,7 @@ struct NativeOwnWishDetails: View {
                             .accessibilityIdentifier("native-own-wish-fulfill")
                             .disabled(busy || wish.isSold)
                     }
-                    if wide { deleteButton }
-                    options(wide: wide)
+                    options
                 } else if accountIsCurrent && wish.sharedBy != nil {
                     Button("Убрать с доски", role: .destructive) {
                         run {
@@ -360,15 +359,7 @@ struct NativeOwnWishDetails: View {
         wish.isSold ? "Продано" : wish.isFulfilled ? "Вернуть в активные" : "Отметить исполненным"
     }
 
-    private var deleteButton: some View {
-        Button { deleting = true } label: {
-            RollappControl(symbol: "trash", destructive: true)
-        }
-        .accessibilityLabel("Удалить желание")
-        .disabled(busy)
-    }
-
-    private func options(wide: Bool) -> some View {
+    private var options: some View {
         Menu {
             if wish.isFulfilled {
                 if WishlistSection.visible(for: route.account, in: scope).contains(.sales) {
@@ -402,7 +393,7 @@ struct NativeOwnWishDetails: View {
                     Button("Поделиться", systemImage: "square.and.arrow.up") { copy(address) }
                 }
             }
-            if !wide { Button("Удалить", systemImage: "trash", role: .destructive) { deleting = true } }
+            Button("Удалить", systemImage: "trash", role: .destructive) { deleting = true }
         } label: { RollappControl(symbol: "ellipsis") }
         .accessibilityLabel("Опции желания «\(wish.title)»")
         .accessibilityIdentifier("native-own-wish-options")

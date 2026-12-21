@@ -67,7 +67,6 @@ struct FriendsScreen: View {
             }
         }
         .environment(\.rollappShellNavigation, onShellAction)
-        .preferredColorScheme(.dark)
         .task(id: query) { [query] in
             if let query { await load(query, debounce: !query.search.isEmpty) }
         }
@@ -133,7 +132,7 @@ struct FriendsScreen: View {
             RollappAppHeader(width: width) {
                 RollappHomeButton { onShellAction(.home) }
                 if wide { sphereSwitcher(account) }
-                Button(action: back) { RollappControl(symbol: "chevron.left", glass: true) }
+                Button(action: back) { RollappControl(symbol: "chevron.left") }
                     .accessibilityLabel(lastSections.isEmpty ? "Закрыть" : "Назад")
                     .keyboardShortcut(.cancelAction)
             } scope: {
@@ -647,7 +646,7 @@ struct PublicWishlistScreen: View {
                 if let close { close() }
                 else { dismiss() }
             } label: {
-                RollappControl(symbol: "arrow.left", glass: true)
+                RollappControl(symbol: "arrow.left")
             }
             .accessibilityLabel(returnLabel)
             .accessibilityIdentifier("native-public-profile-back")
@@ -666,7 +665,7 @@ struct PublicWishlistScreen: View {
             if grant == nil, grantedSpace == nil, missingTarget == nil,
                case let .success(data) = visibleProfile {
                 Button { share(data) } label: {
-                    RollappControl(symbol: copiedLink ? "checkmark" : "square.and.arrow.up", glass: true)
+                    RollappControl(symbol: copiedLink ? "checkmark" : "square.and.arrow.up")
                 }
                 .accessibilityLabel("Поделиться профилем")
                 .accessibilityValue(copiedLink ? "Ссылка скопирована" : "")
@@ -701,7 +700,7 @@ struct PublicWishlistScreen: View {
     @ViewBuilder private var profileAdd: some View {
         if let scope = currentStorefront, storefrontReady == scope {
             Button { storefrontAdd = UUID() } label: {
-                RollappControl(symbol: "plus", prominent: true, glass: true)
+                RollappControl(symbol: "plus", prominent: true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(scope.addTitle)
@@ -719,7 +718,7 @@ struct PublicWishlistScreen: View {
             }
             Button("Новый список") { listEditor = .init(list: nil, space: space) }
         } label: {
-            RollappControl(symbol: "plus", prominent: true, glass: true)
+            RollappControl(symbol: "plus", prominent: true)
         }
         .buttonStyle(.plain)
         .disabled(store.isSaving || store.isRefreshing)
@@ -922,13 +921,13 @@ struct PublicWishlistScreen: View {
                 .buttonStyle(RollappPageActionStyle(filled: !data.isFollowing))
                 .disabled(store.isSaving || store.isRefreshing)
             }
-            Button { contactCard = data.profile } label: { RollappControl(symbol: "qrcode", glass: true) }
+            Button { contactCard = data.profile } label: { RollappControl(symbol: "qrcode") }
                 .buttonStyle(.plain).accessibilityLabel("Визитка")
             if grant == nil && data.profile.accountType == "business" {
                 Button {
                     if viewerID == nil { showingProfileSignIn = true }
                     else { giftCardRoute = .storefront(data.profile.giftIssuer) }
-                } label: { RollappControl(symbol: "gift", glass: true) }
+                } label: { RollappControl(symbol: "gift") }
                     .buttonStyle(.plain).accessibilityLabel("Выпустить подарочную карту \(data.profile.name)")
                     .accessibilityIdentifier("native-gift-profile-open")
             }

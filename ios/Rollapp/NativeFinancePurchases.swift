@@ -594,7 +594,6 @@ private struct NativePurchaseLimitEditor: View {
                 if !saveInForm { saveButton.padding(16) }
             }
         }
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled(saving)
         .onChange(of: currency) { _, next in
             amount = budget.limits.first(where: { $0.currency == next }).map { NativePurchaseMoney.input($0.minor) } ?? ""

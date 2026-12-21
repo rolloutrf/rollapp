@@ -200,7 +200,6 @@ private struct NativeWishEditor: View {
                 .disabled(saving || deleting)
             }
         }
-        .preferredColorScheme(.dark)
         .accessibilityAction(.escape, requestClose)
         .fullScreenCover(isPresented: $creatingList, onDismiss: { newListFocused = true }) {
             WishListForm(list: nil, space: space, expectedAccountID: accountID) { saved in
@@ -241,7 +240,7 @@ private struct NativeWishEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if wide {
-                Button(action: requestClose) { RollappControl(symbol: "xmark", glass: true) }
+                Button(action: requestClose) { RollappControl(symbol: "xmark") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Закрыть форму желания")
                     .accessibilityIdentifier("native-wish-form-close")
@@ -442,7 +441,7 @@ private struct NativeWishEditor: View {
     private func footer(wide: Bool) -> some View {
         RollappSheetFooter {
             if !wide {
-                Button(action: requestClose) { RollappControl(symbol: "arrow.left", glass: true) }
+                Button(action: requestClose) { RollappControl(symbol: "arrow.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад").accessibilityIdentifier("native-wish-back")
                     .keyboardShortcut(.cancelAction)

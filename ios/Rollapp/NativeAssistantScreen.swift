@@ -32,7 +32,7 @@ struct NativeAssistantButton: View {
             beforeOpening()
             workspace.opened()
             showing = true
-        } label: { RollappControl(symbol: "bot", glass: true) }
+        } label: { RollappControl(symbol: "bot") }
         .buttonStyle(.plain)
         .accessibilityLabel("Ассистент Rollapp")
         .onChange(of: reopen) { _, reopen in

@@ -594,7 +594,6 @@ struct NativeRecordForm: View {
             else if let tracker { trackerForm(tracker) }
             else { standardForm }
         }
-        .preferredColorScheme(.dark)
         .alert("Удалить запись?", isPresented: $confirmDelete) {
             Button("Отмена", role: .cancel) {}
             Button("Удалить", role: .destructive) { Task { await remove() } }
@@ -1398,7 +1397,7 @@ struct NativeProfileSettingsPresentation: View {
     }
 
     private var closeProfile: some View {
-        Button(action: requestClose) { RollappControl(symbol: "xmark", glass: true) }
+        Button(action: requestClose) { RollappControl(symbol: "xmark") }
             .buttonStyle(.plain)
             .disabled(busy)
             .keyboardShortcut(.cancelAction)
@@ -1777,7 +1776,7 @@ struct NativeProfileSettingsScreen: View {
     }
 
     private var backButton: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "arrow.left", glass: true) }
+        Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
             .buttonStyle(.plain)
             .disabled(busy)
             .accessibilityLabel("Назад")

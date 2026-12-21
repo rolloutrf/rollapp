@@ -208,7 +208,7 @@ struct PlanningTasksScreen: View {
                 .overlay(alignment: .bottom) {
                     if let planner, case let .signedIn(account) = store.session {
                         RollappActionDock(account: account, width: geometry.size.width, planner: planner, hasAdd: true) {
-                            Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: true) }
+                            Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
                                 .accessibilityLabel("Назад в приложение")
                                 .keyboardShortcut(.cancelAction)
                             if !desktop {
@@ -223,7 +223,6 @@ struct PlanningTasksScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .task(id: mode) { await loadSpaces(mode) }
         .task(id: scope) { await load() }
         .task(id: scheduleUndo?.id) {
@@ -481,7 +480,7 @@ struct PlanningTasksScreen: View {
                 Button(PlanningSpaceEditor.title(for: mode), systemImage: "plus.rectangle") { creatingSpace = true }
             }
         } label: {
-            RollappControl(symbol: "plus", prominent: true, glass: true)
+            RollappControl(symbol: "plus", prominent: true)
         }
         .buttonStyle(.plain)
         .disabled(store.isSaving || store.isRefreshing || (loadedScope != scope && spaces[mode] == nil))
@@ -726,7 +725,7 @@ struct PlanningTasksScreen: View {
                     .frame(maxWidth: .infinity)
             }
             HStack(spacing: RollappStyle.gap) {
-                Button { choosingDay = false } label: { RollappControl(symbol: "chevron.left", glass: true) }
+                Button { choosingDay = false } label: { RollappControl(symbol: "chevron.left") }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Назад")
                     .keyboardShortcut(.cancelAction)
@@ -740,7 +739,6 @@ struct PlanningTasksScreen: View {
         .padding(16)
         .background(RollappStyle.background.ignoresSafeArea())
         .foregroundStyle(RollappStyle.foreground)
-        .preferredColorScheme(.dark)
     }
 
     private func taskCard(_ task: PlanningTask, completed: Bool, occurrence: String? = nil, time: String? = nil) -> some View {
@@ -1166,7 +1164,6 @@ private struct PlanningTaskEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled(store.isSaving)
         .fullScreenCover(isPresented: $choosingRelated) {
             NativePlanningRelatedPicker(accountID: accountID, selected: related) { related = $0 }

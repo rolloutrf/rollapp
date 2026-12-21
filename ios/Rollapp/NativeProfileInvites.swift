@@ -527,7 +527,7 @@ struct NativeProfileSectionSurface<Content: View, Footer: View>: View {
     }
 
     private var back: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "arrow.left", glass: true) }
+        Button { dismiss() } label: { RollappControl(symbol: "arrow.left") }
             .buttonStyle(.plain)
             .disabled(busy)
             .keyboardShortcut(.cancelAction)

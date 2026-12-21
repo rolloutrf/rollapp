@@ -170,7 +170,6 @@ struct NativePlanningRelatedPicker: View {
             }
         }
         .foregroundStyle(RollappStyle.foreground)
-        .preferredColorScheme(.dark)
         .task(id: revision) { await load() }
         .task(id: contactQuery) { await searchContacts(contactQuery) }
     }
@@ -256,7 +255,7 @@ struct NativePlanningRelatedPicker: View {
     }
 
     private var back: some View {
-        Button { dismiss() } label: { RollappControl(symbol: "chevron.left", glass: true) }
+        Button { dismiss() } label: { RollappControl(symbol: "chevron.left") }
             .buttonStyle(.plain).accessibilityLabel("Назад к задаче").keyboardShortcut(.cancelAction)
     }
 
