@@ -52,7 +52,8 @@ try {
   await page.getByRole("button", { name: "Открыть форму", exact: true }).click();
   await page.getByRole("button", { name: "Убрать фото", exact: true }).click();
   assert.equal(await page.getByRole("img", { name: /Фото препарата/ }).count(), 0);
-  await page.getByRole("button", { name: /^(Отмена|Назад)$/ }).click();
+  assert.equal(await page.getByRole("button", { name: "Отмена", exact: true }).count(), 0);
+  await page.getByRole("button", { name: /^(Закрыть форму препарата|Назад)$/ }).click();
   await page.waitForFunction(() => !document.querySelector('[data-slot="drawer-popup"]'));
   assert((await cardImage.getAttribute("src")).endsWith("?changed"), "cancel preserves authored photo");
   await page.getByRole("button", { name: "Открыть форму", exact: true }).click();
@@ -80,7 +81,7 @@ try {
   await page.waitForFunction(() => { const el = document.querySelector('[data-slot="drawer-popup"]'); if (!el) return true; const r = el.getBoundingClientRect(); return r.x >= -1 && r.right <= innerWidth + 1; });
   await page.screenshot({ path: `${out}/${width}x${height}.png`, fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-  await page.getByRole("button", { name: /^(Отмена|Назад)$/ }).click();
+  await page.getByRole("button", { name: /^(Закрыть форму препарата|Назад)$/ }).click();
   await page.waitForFunction(() => !document.querySelector('[data-slot="drawer-popup"]'));
   assert.equal(await page.evaluate(() => window.medicationPhotoCalls.filter(call => call.method === "delete").length), 0, "previously saved photo is not a pending asset");
   await page.getByRole("button", { name: "Открыть форму", exact: true }).click();

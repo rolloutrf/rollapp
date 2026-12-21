@@ -8,6 +8,7 @@ export const APP_CLASSIFIEDS_PATH = "/app/classifieds";
 export const APP_ORDERS_PATH = "/app/orders";
 export const APP_BUSINESS_ACCESS_PATH = "/app/business/access";
 export const APP_ASSISTANT_PATH = "/app/assistant";
+export const APP_REALITY_PATH = "/app/reality";
 export const APP_SHELL_ROUTE_PATH = "/app/*";
 export const PUBLIC_WISH_ROUTE_PATH = "/:username/wishes/:wishId";
 

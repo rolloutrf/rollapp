@@ -177,20 +177,26 @@ try {
     await geometry();
     if ([320, 820, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraising-empty-footer-${width}.png` });
     assert(await publish.isDisabled());
-    const [mainAction, cancelAction] = await Promise.all([measureAction(publish), measureAction(cancel)]);
-    for (const action of [mainAction, cancelAction]) {
-      assert.equal(action.height, 48, `${width}: drawer action height`);
-      assert.equal(action.radius, "24px");
-      assert.deepEqual(action.padding, ["16px", "16px"]);
-      assert.equal(action.opacity, "1");
-      assert.equal(action.clipped, false);
-    }
-    assert.equal(mainAction.y, cancelAction.y);
-    assert(Math.abs(cancelAction.x - mainAction.x - mainAction.width - 8) < 1);
-    const footerWidth = await footer.evaluate(node => node.clientWidth);
-    assert(Math.abs(mainAction.width + cancelAction.width + 8 + 32 - footerWidth) < 1,
-      `${width}: the primary action must fill the remaining footer width`);
-    await cancel.click();
+    const labelGap = await drawer.evaluate(node => {
+      const header = node.querySelector('[data-slot="drawer-header"]');
+      const label = node.querySelector('.wish-group-fundraiser form label');
+      return label.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+    });
+    assert(labelGap >= 15.5, `${width}: target label gap ${labelGap}px`);
+    assert.equal(await cancel.count(), 0);
+    const action = await measureAction(publish);
+    assert.equal(action.height, 48, `${width}: drawer action height`);
+    assert.equal(action.radius, "24px");
+    assert.deepEqual(action.padding, ["16px", "16px"]);
+    assert.equal(action.opacity, "1");
+    assert.equal(action.clipped, false);
+    assert(await publish.evaluate(button => {
+      const parent = button.parentElement;
+      const css = getComputedStyle(parent);
+      return Math.abs(button.getBoundingClientRect().width - parent.clientWidth
+        + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) < 1;
+    }), `${width}: publish fills footer`);
+    await drawer.getByRole("button", { name: "Закрыть сбор", exact: true }).click();
     await drawer.waitFor({ state: "detached" });
     await openDrawer();
     await page.getByLabel("Цель сбора, роллы", { exact: true }).fill("1000");
@@ -258,7 +264,7 @@ try {
     await cards.press("ArrowRight");
     await activeAccount("Второй сбор").waitFor();
     await history.getByText("На счёт сбора «Второй сбор»", { exact: true }).waitFor();
-    await history.getByText("+25 роллов", { exact: true }).waitFor();
+    await history.getByText("+25", { exact: true }).waitFor();
     assert.equal(await page.getByText("Прежняя тестовая карта", { exact: true }).count(), 0);
     assert(await cards.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-fundraiser-finance-${width}.png`, fullPage: true });
@@ -285,6 +291,10 @@ try {
     await geometry();
     await page.getByRole("button", { name: "Изменить цель", exact: true }).click();
     const target = page.getByLabel("Цель сбора, роллы", { exact: true });
+    await target.waitFor();
+    assert.equal(await cancel.count(), 0);
+    const saveAction = await measureAction(footer.getByRole("button", { name: "Сохранить", exact: true }));
+    assert.equal(saveAction.width, await footer.evaluate(node => node.clientWidth - 32));
     await target.fill("200");
     assert(await page.getByRole("button", { name: "Сохранить", exact: true }).isDisabled());
     await target.fill("1500");

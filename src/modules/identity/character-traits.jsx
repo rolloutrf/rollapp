@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { AddFab } from "@/components/add-fab";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -50,6 +51,7 @@ function normalizeCharacterTraits(content) {
 }
 
 function CharacterTraitDetails({ trait, readOnly, onClose, onSave }) {
+  const mobile = useIsMobile();
   const fieldId = useId();
   const [label, setLabel] = useState(trait.label);
   const [description, setDescription] = useState(trait.description);
@@ -80,10 +82,9 @@ function CharacterTraitDetails({ trait, readOnly, onClose, onSave }) {
           <Field><FieldLabel htmlFor={`${fieldId}-label`}>Черта</FieldLabel><Input id={`${fieldId}-label`} maxLength={120} value={label} onChange={(event) => setLabel(event.target.value)} readOnly={readOnly} disabled={busy} required /></Field>
           <Field><FieldLabel htmlFor={`${fieldId}-description`}>Как эта черта проявляется у вас</FieldLabel><Textarea id={`${fieldId}-description`} rows={6} maxLength={20_000} value={description} onChange={(event) => setDescription(event.target.value)} readOnly={readOnly} disabled={busy} /></Field>
         </div>
-        <DrawerFooter>
+        {(mobile || !readOnly) && <DrawerFooter>
           {!readOnly && <Button type="submit" disabled={busy || !label.trim()} aria-busy={Boolean(busy) || undefined}>{busy ? "Сохраняем" : "Сохранить"}</Button>}
-          <DrawerClose render={<Button variant="outline" type="button" disabled={busy} />}>{readOnly ? "Закрыть" : "Отмена"}</DrawerClose>
-        </DrawerFooter>
+        </DrawerFooter>}
       </form>
     </DrawerContent>
   </Drawer>;

@@ -136,10 +136,9 @@ export function CatCheckout({ purchase, storageKey, onClose, onSuccess, commerce
 
       <DrawerFooter>
         {success && commerce?.returnUrl ? <Button type="button" onClick={() => window.location.replace(commerce.returnUrl)}>Вернуться в Алису</Button>
-          : success ? <DrawerClose render={<Button type="button" />}>Готово</DrawerClose> : step === "pickup" ? <>
-          <DrawerClose render={<Button type="button" variant="outline" />}>Отмена</DrawerClose>
-          <Button type="button" disabled={!point} onClick={() => setStep("review")}>Продолжить</Button>
-        </> : <>
+          : success ? <DrawerClose render={<Button type="button" />}>Готово</DrawerClose> : step === "pickup" ? (
+            <Button type="button" disabled={!point} onClick={() => setStep("review")}>Продолжить</Button>
+          ) : <>
           {pending
             ? <DrawerClose render={<Button type="button" variant="outline" disabled={busy} />}>Позже</DrawerClose>
             : mobile && changePoint}

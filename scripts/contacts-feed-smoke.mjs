@@ -1074,7 +1074,7 @@ try {
       assert.equal(await originalCard.locator('[data-contact-marking]').innerText(), 'Золотой');
       assert.equal(await otherCard.locator('[data-contact-marking]').count(), 0);
       const drawer = page.locator('.contact-detail-drawer:visible');
-      const select = drawer.getByRole('combobox', { name: 'Маркировка', exact: true });
+      const select = drawer.locator('.contact-detail__identity').getByRole('combobox', { name: 'Маркировка', exact: true });
       const close = () => page.getByRole('button', { name: width < 768 ? 'Назад' : 'Закрыть карточку контакта', exact: true }).click();
       const mark = async (label) => {
         await select.click();

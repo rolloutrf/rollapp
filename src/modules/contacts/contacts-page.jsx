@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { CanvasLauncher, ContactCanvas } from "./contact-canvas.jsx";
 import { Avatar, AvatarButton, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
 import { profileCardAccent } from "@/modules/profile/profile-card-accent.js";
@@ -149,15 +150,24 @@ function ContactNotes({ notes }) {
   });
 }
 
-function ContactIdentity({ avatar, name, company, fromOriginalContacts, marking }) {
+function ContactIdentity({ avatar, name, company, fromOriginalContacts, marking, onMarkingChange, busy }) {
   return (
     <header className="contact-detail__identity">
       {avatar}
       <div className="grid min-w-0 w-full gap-1">
-        <DrawerTitle as="h2" className="text-center text-balance">{name}</DrawerTitle>
-        {(fromOriginalContacts || marking) && <div className="flex flex-wrap justify-center gap-2">
+        <h2 className="font-heading text-2xl font-semibold text-balance wrap-anywhere">{name}</h2>
+        {(fromOriginalContacts || marking || onMarkingChange) && <div className="flex flex-wrap items-center justify-center gap-2">
           {fromOriginalContacts && <Badge variant="secondary">Из контактов</Badge>}
-          <ContactMarkingBadge marking={marking} />
+          {onMarkingChange ? (
+            <Select items={CONTACT_MARKING_ITEMS} value={marking} onValueChange={value => onMarkingChange(value ?? "")} disabled={busy}>
+              <SelectTrigger aria-label="Маркировка" className={cn("rounded-full", marking && "contact-marking")} data-contact-marking={marking || undefined}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {CONTACT_MARKING_ITEMS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : <ContactMarkingBadge marking={marking} />}
         </div>}
         {company && <p className="text-muted-foreground text-pretty wrap-anywhere">{company}</p>}
       </div>
@@ -347,6 +357,8 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
               name={creating ? (form.name.trim() || "Новый контакт") : contact.name}
               fromOriginalContacts={contact?.fromOriginalContacts}
               marking={marking}
+              onMarkingChange={canEditMarking ? setMarking : undefined}
+              busy={busy}
               avatar={(
                 <AvatarButton
                   className="contact-detail__avatar-picker size-(--contact-detail-avatar-size) border-0 p-0 active:translate-y-0"
@@ -390,19 +402,6 @@ export function ContactEditForm({ contact = null, companies = [], favoriteSaving
                 </SelectContent>
               </Select>
             </Field>
-            {canEditMarking && (
-              <Field className="contact-detail__edit-field--wide">
-                <FieldLabel htmlFor={`${contactFieldId}-marking`}>Маркировка</FieldLabel>
-                <Select items={CONTACT_MARKING_ITEMS} value={marking} onValueChange={value => setMarking(value ?? "")} disabled={busy}>
-                  <SelectTrigger id={`${contactFieldId}-marking`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    {CONTACT_MARKING_ITEMS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
             <Field className="contact-detail__edit-field--wide">
               <FieldLabel htmlFor={`${contactFieldId}-role`}>Должность или роль</FieldLabel>
               <Input id={`${contactFieldId}-role`} value={form.role} maxLength={240} placeholder="Не указана" onChange={(event) => setField("role", event.target.value)} />

@@ -130,8 +130,7 @@ function ThesisEditor({ initialValue = "", mode, onDelete, onOpenChange, onSave,
             <Button className="min-h-12 min-w-0 flex-1 text-base" type="submit" aria-label={editing ? "Сохранить изменения" : `Добавить ${labels.item}`} disabled={busy} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : editing ? (isMobile ? "Сохранить" : "Сохранить изменения") : `Добавить ${labels.item}`}
             </Button>
-            {editing && onDelete
-              ? <EditorDeleteAction
+            {editing && onDelete && <EditorDeleteAction
                   label={`Удалить ${labels.item}`}
                   title={`Удалить этот ${labels.item}?`}
                   description={labels.deletedDescription}
@@ -139,8 +138,7 @@ function ThesisEditor({ initialValue = "", mode, onDelete, onOpenChange, onSave,
                   onBusyChange={setDeleting}
                   onDelete={onDelete}
                   onDeleted={() => onOpenChange(false)}
-                />
-              : <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={busy} />}>Отмена</DrawerClose>}
+                />}
           </DrawerFooter>
         </form>
       </DrawerContent>

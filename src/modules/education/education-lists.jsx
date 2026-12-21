@@ -317,9 +317,7 @@ export function EducationListDrawer({
               <Button className="min-h-12 px-4 text-base" type="submit" aria-label={editing ? (isMobile ? "Сохранить" : "Сохранить изменения") : undefined} disabled={saving || deleting} aria-busy={Boolean(saving) || undefined}>
                 {saving ? "Сохраняем" : editing ? "Сохранить изменения" : "Создать список"}
               </Button>
-              {editing
-                ? <Button data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить список" title="Удалить список" disabled={saving || deleting} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>
-                : <DrawerClose render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={saving || deleting} />}>Отмена</DrawerClose>}
+              {editing && <Button data-control-icon type="button" variant="destructive" size="icon" aria-label="Удалить список" title="Удалить список" disabled={saving || deleting} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>}
             </DrawerFooter>
           </form>
         </DrawerContent>

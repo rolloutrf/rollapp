@@ -835,11 +835,11 @@ async function checkProfileSettings() {
     const fundedAccount = fundraiserCards.getByRole("group", { name: "Карта сбора" });
     await fundedAccount.getByText(/150 роллов на счёте из 150 роллов/).waitFor();
     const fundraiserHistory = page.getByRole("region", { name: "История операций" });
-    await fundraiserHistory.getByText("+100 роллов", { exact: true }).waitFor();
+    await fundraiserHistory.getByText("+100", { exact: true }).waitFor();
     assert.equal(await fundraiserHistory.getByText("Начисление роллов", { exact: true }).count(), 0);
     await fundraiserHistory.getByRole("button", { name: "Показать ещё" }).click();
-    await fundraiserHistory.getByText("+50 роллов", { exact: true }).waitFor();
-    assert.equal(await fundraiserHistory.getByText("+100 роллов", { exact: true }).count(), 1);
+    await fundraiserHistory.getByText("+50", { exact: true }).waitFor();
+    assert.equal(await fundraiserHistory.getByText("+100", { exact: true }).count(), 1);
     await fundraiserCards.getByRole("button", { name: "Предыдущий счёт" }).click();
     await balance.getByText(/23\s999\s870/).waitFor();
     assert.equal(await page.getByRole("region", { name: "Персональные офферы" }).count(), 0);
@@ -875,7 +875,7 @@ async function checkProfileSettings() {
     await page.screenshot({ path: `/tmp/rollapp-profile-finances-${width}x${height}.png` });
     const lastTransaction = page.locator("[data-rolls-transaction]").last();
     const transactionTitle = await lastTransaction.getByText("Начисление роллов", { exact: true }).boundingBox();
-    const transactionAmount = await lastTransaction.getByText("+1 000 000 000 роллов", { exact: true }).boundingBox();
+    const transactionAmount = await lastTransaction.getByText("+1 000 000 000", { exact: true }).boundingBox();
     assert(transactionTitle.height <= 56, "A wide amount must leave room for a readable operation title");
     if (width <= 390) assert(transactionAmount.y >= transactionTitle.y + transactionTitle.height, "Amount follows the title in the narrow journal");
     const scrolled = await wallet.evaluate((element, mobile) => {

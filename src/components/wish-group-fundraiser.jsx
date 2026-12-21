@@ -225,17 +225,13 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
   const renderDrawer = (cardBody, cardActions) => {
     let actions;
     if (data && showTargetForm) {
-      actions = <>
-        <Button type="submit" form={targetForm} disabled={busy || !validTarget} aria-busy={Boolean(busy) || undefined}>{fund ? "Сохранить" : "Открыть сбор"}</Button>
-        {creating ? <DrawerClose render={<Button type="button" variant="outline" disabled={busy} />}>Отмена</DrawerClose>
-          : <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(false)}>Отмена</Button>}
-      </>;
+      actions = <Button key="target-submit" type="submit" form={targetForm} disabled={busy || !validTarget} aria-busy={Boolean(busy) || undefined}>{fund ? "Сохранить" : "Открыть сбор"}</Button>;
     } else if (account?.card) {
       actions = cardActions;
     } else if (ownerActions) {
       actions = <>
         {account?.legacyAmount > 0 && <Button type="button" disabled={busy} onClick={() => setConfirmingReserve(true)}>Зачислить прежние взносы</Button>}
-        <Button type="button" variant={account?.legacyAmount > 0 ? "outline" : "default"} disabled={busy} aria-label="Изменить цель" onClick={() => { setTarget(String(fund.target)); setEditing(true); }}>
+        <Button type="button" variant={account?.legacyAmount > 0 ? "outline" : "default"} disabled={busy} aria-label="Изменить цель" onClick={event => { event.preventDefault(); setTarget(String(fund.target)); setEditing(true); }}>
           <span className="[[data-overlay-compact]_&]:hidden">Изменить цель</span>
           <span className="hidden [[data-overlay-compact]_&]:inline">Цель</span>
         </Button>
@@ -252,7 +248,7 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
     }
 
     return <>
-      <div className="app-drawer-body wish-group-fundraiser flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[max(var(--layout-item-gap),env(safe-area-inset-bottom))]">
+      <div className="app-drawer-body wish-group-fundraiser flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-[var(--layout-item-gap)] pb-[max(var(--layout-item-gap),env(safe-area-inset-bottom))]">
         {!data && !loadError && <p role="status">Загрузка сбора…</p>}
         {unavailable && <p role="status" className="text-muted-foreground">Счета сборов временно недоступны.</p>}
         {data && !fund && !data.isOwner && <p>Для этой группы пока нет сбора.</p>}

@@ -630,6 +630,11 @@ async function checkNotifications(page, width, height) {
     scheduledAt: '2026-11-19T06:00:00Z', localDay: '2026-11-19', localTime: '09:00', read: true,
   };
   notices.push(subscriptionNotice);
+  for (const [id, title] of [['6', 'Полить сад'], ['7', 'Указать сон'], ['8', 'Указать настроение']]) {
+    notices.push({ id, title, kind: 'custom', scheduledAt: '2026-11-19T06:00:00Z',
+      localDay: '2026-11-19', localTime: '09:00', read: id !== '6' });
+  }
+  await page.route('**/api/me/mood', route => route.fulfill({ json: { entries: [] } }));
   notices.push(...Array.from({ length: 10 }, (_, index) => ({
     id: `read-${index}`, kind: 'daily_overview', scheduledAt: '2026-11-18T05:00:00Z',
     localDay: '2026-11-18', localTime: '08:00', preview: 'Подъём · Прогулка · Добавки до завтрака', read: true,
@@ -658,6 +663,11 @@ async function checkNotifications(page, width, height) {
       return route.fulfill({ json: { subscribed: deviceSubscribed } });
     }
     if (pathname.endsWith('/read')) {
+      if (request.postDataJSON().ids[0] === '6') {
+        assert.deepEqual(request.postDataJSON(), { ids: ['6'] });
+        notices.find(item => item.id === '6').read = true;
+        return route.fulfill({ status: 204 });
+      }
       assert.deepEqual(route.request().postDataJSON(), { ids: ['1'] });
       notices[0].read = true;
       return route.fulfill({ status: 204 });
@@ -674,7 +684,7 @@ async function checkNotifications(page, width, height) {
       if (request.method() === 'POST') {
         reminders.push(draft);
         notices.push({
-          id: `notice-${draft.id}`, kind: 'custom', title: draft.title, scheduledAt: `${draft.startOn}T15:30:00Z`,
+          id: `notice-${draft.id}`, reminderId: draft.id, kind: 'custom', title: draft.title, scheduledAt: `${draft.startOn}T15:30:00Z`,
           localDay: draft.startOn, localTime: draft.remindAt, read: true,
         });
         return route.fulfill({ status: 201, json: { reminder: draft } });
@@ -685,12 +695,57 @@ async function checkNotifications(page, width, height) {
     }
     return route.fulfill({ json: { notifications: notices, preferences, reminders, delivery } });
   });
-  await page.goto(`${smokeOrigin(server)}/app/wishes?notificationFixture=1`, { waitUntil: 'networkidle', timeout: 120_000 });
+  const notificationPage = `${smokeOrigin(server)}/app/wishes?notificationFixture=1`;
+  await page.goto(`${notificationPage}&withPlanning`, { waitUntil: 'networkidle', timeout: 120_000 });
+  const reality = page.getByRole('link', { name: 'Природа реальности', exact: true });
+  await reality.waitFor();
+  const stack = await page.evaluate(() => {
+    const selectors = ['.reality-fab', '.wish-graph-fab', '.notification-fab', '.assistant-fab', '.messenger-fab', '.planning-fab--launcher', '[data-add-fab] button'];
+    const controls = selectors.map(selector => {
+      const control = document.querySelector(selector);
+      const { x, y, width, height } = control.getBoundingClientRect();
+      return { x, y, width, height, reachable: control.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+    });
+    return {
+      controls,
+      header: document.querySelector('.global-app-chrome').getBoundingClientRect().bottom,
+      tail: parseFloat(getComputedStyle(document.querySelector('.app-page')).paddingBottom),
+    };
+  });
+  const [top, graph, next] = stack.controls;
+  assert(stack.controls.every(item => item.width === 48 && item.height === 48 && item.reachable), JSON.stringify(stack));
+  assert(top.y >= stack.header + 8, 'The reality shortcut must clear the header');
+  assert.equal(stack.tail, height - top.y + 16, 'Scroll clearance must match the actual stack');
+  if (height === 400) {
+    assert.equal(top.y, next.y);
+    assert.equal(graph.x, top.x);
+    assert.equal(graph.y - top.y - top.height, 8);
+    assert.equal(next.x - top.x - top.width, 8, 'The top shortcut must wrap to the left on short viewports');
+  }
+  for (let i = height === 400 ? 3 : 1; i < stack.controls.length; i++) {
+    const current = stack.controls[i], previous = stack.controls[i - 1];
+    assert.equal(current.x, previous.x);
+    assert.equal(current.y - previous.y - previous.height, 8);
+  }
+  if (height === 400) await page.screenshot({ path: `/tmp/rollapp-notifications-short-${width}.png` });
+  await page.goto(notificationPage, { waitUntil: 'networkidle', timeout: 120_000 });
   const unreadBell = page.getByRole('button', { name: 'Оповещения, есть непрочитанные', exact: true });
   const bell = await unreadBell.boundingBox();
   const assistant = await page.getByRole('button', { name: 'Ассистент Rollapp', exact: true }).boundingBox();
   const messages = await page.getByRole('button', { name: 'Открыть сообщения', exact: true }).boundingBox();
   const add = await page.getByRole('button', { name: 'Добавить запись', exact: true }).boundingBox();
+  const orbit = await reality.boundingBox();
+  const wishes = await page.locator('.wish-graph-fab').boundingBox();
+  assert.equal(wishes.x, bell.x);
+  assert.equal(bell.y - wishes.y - wishes.height, 8);
+  if (height === 400) {
+    assert.equal(wishes.x - orbit.x - orbit.width, 8);
+    assert.equal(orbit.y, wishes.y);
+  } else {
+    assert.equal(orbit.x, wishes.x);
+    assert.equal(wishes.y - orbit.y - orbit.height, 8);
+  }
+  assert.equal(await reality.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
   assert.equal(bell.x, assistant.x);
   assert.equal(bell.width, 48);
   assert.equal(bell.height, 48);
@@ -703,7 +758,7 @@ async function checkNotifications(page, width, height) {
   assert.equal(await unreadBell.locator('svg').evaluate(node => node.getBoundingClientRect().width), 20);
   if (width === 390 && height === 844) {
     await page.screenshot({ path: '/tmp/rollapp-notifications-rail.png', clip: {
-      x: bell.x - 8, y: bell.y - 8, width: 64, height: 232,
+      x: orbit.x - 8, y: orbit.y - 8, width: 64, height: 288,
     } });
   }
   await unreadBell.click();
@@ -858,6 +913,16 @@ async function checkNotifications(page, width, height) {
   assert.equal(await edited.isVisible(), true);
   await page.screenshot({ path: `/tmp/rollapp-notifications-custom-light-${width}-${height}.png` });
   await page.evaluate(() => document.documentElement.classList.replace('light', 'dark'));
+  await backButton.click();
+  await dialog.getByRole('button', { name: /Полить цветы/ }).click();
+  await dialog.getByRole('button', { name: 'Изменить напоминание', exact: true }).click();
+  await subject.waitFor();
+  assert.equal(await subject.inputValue(), 'Полить растения');
+  if (width < 768) await page.goBack();
+  else await page.keyboard.press('Escape');
+  await settingsButton.click();
+  await edited.waitFor();
+  await settlePopup(dialog);
   const rowDelete = dialog.getByRole('button', { name: 'Удалить напоминание «Полить растения»', exact: true });
   const [editBox, deleteBox] = await Promise.all([edited.boundingBox(), rowDelete.boundingBox()]);
   assert.equal(deleteBox.width, 48);
@@ -924,6 +989,24 @@ async function checkNotifications(page, width, height) {
   await checkReminders(1, 2);
   assert.equal(preferences.dailyOverview, false);
   assert.equal(preferences.medicationReminders, true);
+  for (const [index, title] of ['Приём препаратов', 'Утренний обзор'].entries()) {
+    const remove = reminderList.getByRole('button', { name: `Удалить напоминание «${title}»` });
+    await remove.click();
+    await deletion.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await deletion.waitFor({ state: 'hidden' });
+    await remove.click();
+    await confirmDelete.click();
+    await deletion.waitFor({ state: 'hidden' });
+    await checkReminders(0, 1 - index);
+    assert.equal(preferences.medicationReminders, false);
+    assert.equal(preferences.dailyOverview, false);
+  }
+  await backButton.click();
+  await settingsButton.click();
+  await checkReminders(0, 0);
+  await dialog.getByText('Вернуть напоминания (2)').click();
+  await dialog.getByRole('button', { name: 'Вернуть «Приём препаратов»' }).click();
+  await checkReminders(0, 1);
   if (checkPush) {
     const push = dialog.getByRole('switch', { name: /^Push/ });
     await push.click();
@@ -938,6 +1021,21 @@ async function checkNotifications(page, width, height) {
     assert.deepEqual(pushCalls, [['POST', { endpoint, keys }], ['DELETE', { endpoint }]]);
   }
   await backButton.click();
+  const sleep = dialog.getByRole('link', { name: /Указать сон/ });
+  assert.equal(await sleep.getAttribute('href'), '/app/spheres/health?tab=sleep&date=2026-11-19');
+  const personal = dialog.getByRole('button', { name: /Полить сад/ });
+  await personal.click();
+  await dialog.getByRole('button', { name: 'Прочитано', exact: true }).click();
+  await personal.getByText('Непрочитанное').waitFor({ state: 'detached' });
+  await dialog.getByRole('button', { name: 'Напомнить ещё раз' }).click();
+  await subject.waitFor();
+  assert.equal(await subject.inputValue(), 'Полить сад');
+  if (width < 768) await page.goBack();
+  else await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: /Указать настроение/ }).click();
+  await page.getByRole('radiogroup', { name: 'Как вы сейчас?' }).waitFor();
+  if (width < 768) await page.goBack();
+  else await page.keyboard.press('Escape');
   const notice = dialog.getByRole('link', { name: /Напоминание о приёме препаратов/ });
   await notice.waitFor();
   if ((width === 390 || width === 1440) && height === 844) {
@@ -954,7 +1052,7 @@ async function checkNotifications(page, width, height) {
   else await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   const readBell = page.getByRole('button', { name: 'Оповещения', exact: true });
-  assert(await readBell.evaluate(node => document.activeElement === node));
+  await readBell.and(page.locator(':focus')).waitFor({ timeout: 3000 });
   await readBell.click();
   await notice.click();
   await page.waitForURL(url => url.pathname === '/app/spheres/health' && url.searchParams.get('tab') === 'medications');

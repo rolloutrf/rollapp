@@ -200,8 +200,7 @@ export function MarkdownEditorDrawer({
             <Button className="min-h-12 text-base" type="submit" aria-label="Сохранить изменения" disabled={busy} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : isMobile ? "Сохранить" : "Сохранить изменения"}
             </Button>
-            {onDelete
-              ? <EditorDeleteAction
+            {onDelete && <EditorDeleteAction
                   label={deleteLabel}
                   title={deleteTitle}
                   description={deleteDescription}
@@ -209,8 +208,7 @@ export function MarkdownEditorDrawer({
                   onBusyChange={setDeleting}
                   onDelete={onDelete}
                   onDeleted={() => onOpenChange(false)}
-                />
-              : <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={busy} />}>Отмена</DrawerClose>}
+                />}
           </DrawerFooter>
         </form>
       </DrawerContent>
@@ -308,9 +306,6 @@ function LifeStrategyPeriodCreator({ onOpenChange, onSave, open }) {
             <Button className="min-h-12 text-base" type="submit" disabled={saving} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Создаём" : "Создать период"}
             </Button>
-            <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={saving} />}>
-              Отмена
-            </DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>

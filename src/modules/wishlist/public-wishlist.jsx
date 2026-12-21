@@ -257,6 +257,7 @@ export function PublicProfile({ shared = false }) {
     const wishId = selectedWishId;
     const opener = lastWishOpenerRef.current;
     setSelectedWishId(null);
+    if (wishlistBoardReturnPath && location.state?.wishGraph) return navigate(-1);
     const destination = wishlistBoardReturnPath || currentCollectionPath;
     navigate(destination, { replace: true, state: wishlistBoardReturnState || { groupId: location.state?.groupId } });
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -306,6 +307,7 @@ export function PublicProfile({ shared = false }) {
   const closeWishEditor = async ({ refresh = false } = {}) => {
     setEditingWishId(null);
     if (wishlistBoardReturnPath) {
+      if (location.state?.wishGraph) return navigate(-1);
       navigate(wishlistBoardReturnPath, { replace: true, state: wishlistBoardReturnState });
       return;
     }

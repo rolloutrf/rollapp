@@ -35,6 +35,7 @@ const sphereRoutes = {
 
 const platformRoutes = [
   ["/app/assistant", "/помощник"],
+  ["/app/reality", "/реальность"],
   ["/app/messenger", "/сообщения"],
   ["/app/messenger/:id", "/сообщения/:id"],
   ["/app/planning", "/дела", { tab: "todo" }],

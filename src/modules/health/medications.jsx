@@ -623,7 +623,6 @@ function MedicationDrawer({ open, medication, groups, initialGroupId, onOpenChan
             <Button className="min-h-12 px-4 text-base" type="submit" disabled={saving || uploading || invalidDates || !form.name.trim()} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : medication ? "Сохранить изменения" : "Добавить препарат"}
             </Button>
-            <DrawerClose render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={saving || uploading} />}>Отмена</DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>
@@ -733,7 +732,6 @@ function MedicationGroupDrawer({ open, group, opener, onOpenChange, onSaved, onD
               <Button className="min-h-12 px-4 text-base" type="submit" disabled={busy || !title.trim()} aria-busy={Boolean(saving) || undefined}>
                 {saving ? "Сохраняем" : group ? "Сохранить" : "Создать группу"}
               </Button>
-              {!group && <DrawerClose render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={busy} />}>Отмена</DrawerClose>}
               {group && <Button data-control-icon variant="destructive" size="icon" type="button" aria-label="Удалить группу" title="Удалить группу" disabled={busy} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>}
             </DrawerFooter>
           </form>

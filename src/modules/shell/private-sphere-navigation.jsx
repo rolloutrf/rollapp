@@ -1,6 +1,7 @@
-import { useLocation } from "react-router-dom";
-import { Network, Send, ShoppingBag, Store } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Link, useLocation } from "react-router-dom";
+import { Box, Network, Send, ShoppingBag, Store } from "lucide-react";
+import { platformLink } from "@/applications/location.js";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { sphereSectionPath } from "../../../shared/modules/access/sphere-sharing.js";
 import { sphereBusinessCatalogPath } from "../../../shared/modules/catalog-marketplace/business-accounts.js";
 import { businessMarketplacePath } from "../../../shared/modules/catalog-marketplace/business-marketplace.js";
@@ -8,6 +9,7 @@ import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profil
 import { ContactExportButton } from "../contacts/contact-export-button.jsx";
 import { useContactGraphNavigation } from "../contacts/contact-graph-navigation.jsx";
 import { useSphereSharing } from "../access/sphere-sharing.jsx";
+import { APP_REALITY_PATH } from "./app-routing.js";
 import { canAccessSphere } from "./service-navigation.js";
 import { SPHERE_SERVICES } from "./service-menu.jsx";
 import { ProfileSectionNavigation } from "./profile-section-navigation.jsx";
@@ -46,14 +48,21 @@ export function PrivateSphereNavigation({ user }) {
   return (
     <ProfileSectionNavigation label={`Разделы сферы «${label}»`} links={links}>
       {graph?.canOpen && (
-        <Button ref={graph.trigger} type="button" size="icon" variant="outline" data-control-icon=""
-          aria-label="Открыть граф контактов" title="Граф контактов"
-          aria-haspopup={graph.graph === "network" ? "dialog" : undefined}
-          onClick={graph.open}>
-          <Network aria-hidden="true" />
-        </Button>
+        <>
+          <Button ref={graph.trigger} type="button" size="icon" variant="outline" data-control-icon=""
+            aria-label="Открыть граф контактов" title="Граф контактов"
+            aria-haspopup={graph.graph === "network" ? "dialog" : undefined}
+            onClick={graph.open}>
+            <Network aria-hidden="true" />
+          </Button>
+          <Link data-control-icon="" to={platformLink(APP_REALITY_PATH, window.location)}
+            state={{ realityFromApp: true }} aria-label="Открыть 3D-режим" title="3D-режим"
+            className={buttonVariants({ variant: "outline", size: "icon" })}>
+            <Box aria-hidden="true" />
+          </Link>
+          <ContactExportButton key={user.id} />
+        </>
       )}
-      {graph?.canOpen && <ContactExportButton key={user.id} />}
     </ProfileSectionNavigation>
   );
 }

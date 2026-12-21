@@ -125,7 +125,7 @@ async function checkRolloutStore(width, height, centeringOnly = false) {
     const buy = page.getByRole("button", { name: /Купить «Красный кот»/ });
     await buy.click();
     const checkout = page.getByRole("dialog");
-    await checkout.getByRole("button", { name: "Отмена", exact: true }).click();
+    await checkout.getByRole("button", { name: "Закрыть оформление покупки", exact: true }).click();
     await checkout.waitFor({ state: "hidden" });
     const storeUrl = page.url();
     const ordersDrawer = page.getByRole("dialog", { name: "Заказы", exact: true });

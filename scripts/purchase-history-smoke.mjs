@@ -73,6 +73,21 @@ async function checkJournal(page, viewport, surface) {
   const sourceUrl = page.url();
   const walletReceipt = journal.getByRole("button", { name: "Квитанция · От Мария", exact: false });
   await walletReceipt.scrollIntoViewIfNeeded();
+  await walletReceipt.getByText("+28", { exact: true }).waitFor();
+  assert.equal(await journal.locator("[data-rolls-transaction] .lucide-chevron-right").count(), 0);
+  if (viewport.width >= 768) {
+    const appearance = () => walletReceipt.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.color, style.boxShadow];
+    });
+    const before = await appearance();
+    await walletReceipt.hover();
+    await walletReceipt.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+    assert.deepEqual(await appearance(), before);
+  }
+  if (journalScreenshots && [390, 1440].includes(viewport.width) && viewport.height >= 800) {
+    await page.screenshot({ path: join(journalScreenshots, `journal-${surface}-${viewport.width}.png`) });
+  }
   const journalScroll = () => walletReceipt.evaluate(node => node.closest('[data-slot="scroll-area-viewport"]')?.scrollTop);
   const originalScroll = await journalScroll();
   await walletReceipt.press("Enter");
@@ -119,6 +134,7 @@ async function checkJournal(page, viewport, surface) {
   assert.equal(page.url(), sourceUrl);
   await journal.getByRole("button", { name: "Показать ещё", exact: true }).click();
   await journal.getByText("Покупка · Книги для проекта", { exact: true }).waitFor();
+  await journal.getByText("−80", { exact: true }).waitFor();
   await journal.getByRole("button", { name: "Показать ещё", exact: true }).waitFor({ state: "hidden" });
   const refundReceipt = journal.getByRole("button", { name: "Квитанция · Возврат · Заказ A", exact: false });
   await refundReceipt.click();

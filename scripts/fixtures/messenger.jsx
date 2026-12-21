@@ -177,7 +177,7 @@ api.delete = async (path, body, options) => {
   if (window.failChatDelete) throw Error('Ошибка удаления чата');
   sessionStorage.setItem('deletedChat', saved.summary.id);
 };
-api.get = (path, options) => path.startsWith('/notifications') ? originalGet(path, options) : transport.get(path, options);
+api.get = (path, options) => (path.startsWith('/notifications') || path === '/me/mood') ? originalGet(path, options) : transport.get(path, options);
 api.post = (path, body, options) => path.startsWith('/notifications') ? originalPost(path, body, options) : transport.post(path, body, options);
 // Simulate the browser speech service while using native UI input and keyboard events.
 window.SpeechRecognition = class {
@@ -188,6 +188,8 @@ window.SpeechRecognition = class {
   stop() { this.stopRequested = true; }
   abort() { this.aborted = true; }
 };
-const notificationFixture = new URLSearchParams(window.location.search).has('notificationFixture');
-function Fixture(){useVisualViewport();const [id,setId]=React.useState('alice');window.messengerTest.switchAccount=setId;return <SessionContext.Provider value={{user:{id,name:'Алиса',username:id,accountType:'personal',canDiscoverSpheres:id==='alice',notificationsEnabled:notificationFixture,enabledPlanningSections:notificationFixture?[]:PROFILE_PLANNING_SECTION_IDS}}}><ToastContext.Provider value={()=>{}}><CollectionNavigationContext.Provider value={{collection:null}}><MobileFormPages><GlobalAppChrome/><PlanningFab/><Routes><Route path="/app/assistant" element={<AssistantRoute/>}/><Route path="/app/messenger/:conversationId?" element={<AppShell><MessengerRoute user={{id:'alice'}}/></AppShell>}/><Route path="/app/planning" element={<AppShell><PlanningSpace/></AppShell>}/><Route path="/:username/wishes/:wishId" element={<div>Сохранённое желание</div>}/><Route path="/app/spheres/:sphereId" element={<div>Открытая сфера</div>}/><Route path="/app/wishes" element={<div className="app-layout app-layout--dark"><p>Исходная страница</p>{notificationFixture && <AddFab actions={[{label:'Добавить запись',onSelect:()=>{}}]} />}</div>}/></Routes></MobileFormPages></CollectionNavigationContext.Provider></ToastContext.Provider></SessionContext.Provider>;}
+const params = new URLSearchParams(window.location.search);
+const notificationFixture = params.has('notificationFixture');
+const planningDisabled = notificationFixture && !params.has('withPlanning');
+function Fixture(){useVisualViewport();const [id,setId]=React.useState('alice');window.messengerTest.switchAccount=setId;return <SessionContext.Provider value={{user:{id,name:'Алиса',username:id,accountType:'personal',canDiscoverSpheres:id==='alice',notificationsEnabled:notificationFixture,enabledPlanningSections:planningDisabled?[]:PROFILE_PLANNING_SECTION_IDS}}}><ToastContext.Provider value={()=>{}}><CollectionNavigationContext.Provider value={{collection:null}}><MobileFormPages><GlobalAppChrome/><PlanningFab/><Routes><Route path="/app/assistant" element={<AssistantRoute/>}/><Route path="/app/messenger/:conversationId?" element={<AppShell><MessengerRoute user={{id:'alice'}}/></AppShell>}/><Route path="/app/planning" element={<AppShell><PlanningSpace/></AppShell>}/><Route path="/:username/wishes/:wishId" element={<div>Сохранённое желание</div>}/><Route path="/app/spheres/:sphereId" element={<div>Открытая сфера</div>}/><Route path="/app/wishes" element={<div className="app-layout app-layout--dark"><section className="app-page"><p>Исходная страница</p>{notificationFixture && <AddFab actions={[{label:'Добавить запись',onSelect:()=>{}}]} />}</section></div>}/></Routes></MobileFormPages></CollectionNavigationContext.Provider></ToastContext.Provider></SessionContext.Provider>;}
 createRoot(document.getElementById('root')).render(<BrowserRouter><Fixture/></BrowserRouter>);

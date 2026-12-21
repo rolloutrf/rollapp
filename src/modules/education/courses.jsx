@@ -719,11 +719,6 @@ function CourseDrawer({ course, initialListId = "", lists = [], open, onOpenChan
             <Button className="min-h-12 px-4 text-base" type="submit" disabled={saving || logoUploading || datesInvalid} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : editing ? "Сохранить изменения" : "Добавить курс"}
             </Button>
-            <DrawerClose
-              render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={saving || logoUploading} />}
-            >
-              Отмена
-            </DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>

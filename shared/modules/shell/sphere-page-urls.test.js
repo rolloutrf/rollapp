@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { internalSpherePageUrl, spherePageUrl } from "./sphere-page-urls.js";
+import { internalSpherePageUrl, isSpherePageName, spherePageUrl } from "./sphere-page-urls.js";
 import { localizedPageUrl } from "./page-urls.js";
 import { SPHERE_APPLICATIONS } from "./applications.js";
 import { SPHERE_TABS } from "./sphere-tabs.js";
@@ -59,4 +59,16 @@ test("the platform and Telegram use short paths without confusing public profile
   assert.equal(decodeURI(spherePageUrl("/app/spheres/health?tab=sleep")), "/здоровье/сон");
   assert.equal(internalSpherePageUrl("/вишлист/каталог-брендов"), "/app/wishes/catalog?source=brands");
   assert.equal(internalSpherePageUrl("/колосков-михаил"), "/колосков-михаил");
+});
+
+test("the reality scene has a reserved platform address without matching other profiles", () => {
+  const canonical = encodeURI("/реальность");
+  for (const path of ["/app/reality", "/приложение/реальность", "/реальность", canonical]) {
+    assert.equal(spherePageUrl(path), canonical);
+    assert.equal(internalSpherePageUrl(path), "/app/reality");
+  }
+  assert.equal(isSpherePageName("реальность"), true);
+  assert.equal(internalSpherePageUrl("/реальность-2"), "/реальность-2");
+  assert.equal(internalSpherePageUrl("/reality"), "/reality");
+  assert.equal(internalSpherePageUrl("/реальность/товары"), "/реальность/products");
 });

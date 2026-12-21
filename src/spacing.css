@@ -22,7 +22,10 @@
     --layout-floating-add-offset: 0px;
     --layout-floating-planning-offset: 0px;
     --layout-floating-extras-count: 0;
-    --layout-add-fab-tail: calc(var(--layout-planning-navigation-bottom) - var(--app-visual-bottom, 0px) + var(--layout-item-gap) - var(--layout-inline-gap) + var(--layout-floating-add-offset) + var(--layout-floating-planning-offset) + var(--layout-floating-extras-count) * var(--layout-floating-control-step));
+    --layout-floating-extras-offset: calc(var(--layout-floating-add-offset) + var(--layout-floating-planning-offset));
+    --layout-floating-base: calc(var(--layout-planning-navigation-bottom) - var(--app-visual-bottom, 0px) + var(--layout-floating-extras-offset));
+    --layout-floating-extras-height: calc(var(--layout-floating-extras-count) * var(--layout-floating-control-step));
+    --layout-add-fab-tail: calc(var(--layout-floating-base) + var(--layout-floating-extras-height) + var(--layout-item-gap) - var(--layout-inline-gap));
     --layout-chrome-top: 1.5rem;
     --layout-chrome-tail: 1.5rem;
     --app-chrome-overlay-height: calc(var(--layout-chrome-top) + 3rem + var(--layout-chrome-tail) + var(--layout-safe-top));
@@ -37,6 +40,20 @@
   :root:has(.planning-fab-extras > [data-control-icon]) { --layout-floating-extras-count: 1; }
   :root:has(.planning-fab-extras > :nth-child(2 of [data-control-icon])) { --layout-floating-extras-count: 2; }
   :root:has(.planning-fab-extras > :nth-child(3 of [data-control-icon])) { --layout-floating-extras-count: 3; }
+  :root:has(.planning-fab-extras > :nth-child(4 of [data-control-icon])) { --layout-floating-extras-count: 4; }
+  :root:has(.planning-fab-extras > :nth-child(5 of [data-control-icon])) { --layout-floating-extras-count: 5; }
+
+  /* Only count complete rows between the header and the lower actions. Each
+     row includes its leading gap, also when the keyboard shrinks the viewport. */
+  @supports (height: round(down, 1rem, 1px)) {
+    :root {
+      --layout-floating-room: calc(var(--app-visual-height, 100dvh) - var(--layout-safe-top) - var(--layout-chrome-top) - var(--layout-control-size) - var(--layout-floating-base));
+      --layout-floating-extras-height: min(
+        var(--layout-floating-extras-count) * var(--layout-floating-control-step),
+        max(var(--layout-floating-control-step), round(down, var(--layout-floating-room), var(--layout-floating-control-step)))
+      );
+    }
+  }
 
   @media (max-width: 1180px) {
     :root { --layout-page-inset: 1.5rem; }
@@ -740,11 +757,20 @@ html:has(.global-app-chrome):has(:is(.inline-editor__content[contenteditable="tr
   }
   .planning-fab-extras {
     display: flex;
-    flex-direction: column;
+    flex-flow: column-reverse wrap-reverse;
+    justify-content: flex-end;
+    inline-size: max-content;
+    block-size: calc(var(--layout-floating-extras-height) - var(--layout-inline-gap));
     gap: var(--layout-inline-gap);
     position: absolute;
     inset-inline-end: 0;
-    inset-block-end: calc(var(--layout-floating-add-offset) + var(--layout-floating-planning-offset));
+    inset-block-end: var(--layout-floating-extras-offset);
   }
+  /* Fill from Messages upwards, wrapping the top shortcuts to the left.
+     DOM and keyboard order still start at the top of the visible shortcuts. */
+  .planning-fab-extras > .assistant-fab { order: 1; }
+  .planning-fab-extras > .notification-fab { order: 2; }
+  .planning-fab-extras > .wish-graph-fab { order: 3; }
+  .planning-fab-extras > .reality-fab { order: 4; }
   .planning-fab-extras > [data-control-icon] { pointer-events: auto; }
 }

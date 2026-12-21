@@ -1,7 +1,8 @@
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, Coins, Gift, ShoppingBag, Sparkles } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, ShoppingBag, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatRolls } from "../../../shared/modules/payments/rolls.js";
+
+const amountFormat = new Intl.NumberFormat("ru-RU");
 
 const orderLabels = {
   purchase: "Покупка", refund: "Возврат", market_reserve: "Резерв покупки",
@@ -30,7 +31,7 @@ export function RollsHistory({ transactions, hasMore, loading, loadingMore, busy
           : reward ? `За желание «${item.wishTitle}»` : grant ? "Начисление роллов" : topup ? (item.kind === "legacy_topup" ? "Архивное пополнение" : "Пополнение через Telegram Stars") : `${incoming ? "От " : ""}${item.person?.name || "Участник"}`;
         const entryKey = `${item.kind}:${item.id}:${item.direction}`;
         return <li key={entryKey} className="grid min-w-0 gap-2 py-2" data-rolls-transaction={item.kind}>
-          <Button data-content-control="" variant="ghost" className="h-auto w-full items-start justify-start gap-3 rounded-xl px-0 py-2 text-start font-normal whitespace-normal"
+          <Button data-content-control="" variant="ghost" className="h-auto w-full items-start justify-start gap-3 rounded-xl px-0 py-2 text-start font-normal whitespace-normal hover:bg-transparent dark:hover:bg-transparent"
             type="button" aria-description="Открыть квитанцию"
             onClick={(event) => onOpenReceipt(event, item.kind, item.id)}>
             <span className="sr-only">Квитанция · </span>
@@ -41,9 +42,8 @@ export function RollsHistory({ transactions, hasMore, loading, loadingMore, busy
                 {item.note || item.kind === "welcome" ? <span className="wrap-anywhere whitespace-pre-wrap text-xs text-muted-foreground">{item.kind === "welcome" ? "Начисление" : item.note === "Начисление по запросу пользователя" ? "Начисление по запросу" : item.note}</span> : item.person?.username ? <span className="wrap-anywhere text-xs text-muted-foreground">@{item.person.username}</span> : null}
               </span>
               <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 @sm/history:flex-col @sm/history:items-end @sm/history:text-right">
-                <span className={`flex min-w-0 items-start gap-1 tabular-nums ${incoming ? "text-amber-800 dark:text-amber-300" : "text-foreground"}`}>
-                  <span className="min-w-0 wrap-anywhere">{incoming ? "+" : "−"}{formatRolls(item.amount)}</span>
-                  <ChevronRight className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className={`min-w-0 wrap-anywhere tabular-nums ${incoming ? "text-amber-800 dark:text-amber-300" : "text-foreground"}`}>
+                  {incoming ? "+" : "−"}{amountFormat.format(item.amount)}
                 </span>
                 <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>{dateTime.format(new Date(item.createdAt))}</time>
               </span>

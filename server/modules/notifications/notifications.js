@@ -32,6 +32,7 @@ const pushSubscriptionInput = z.object({
 const pushDeviceInput = z.object({ endpoint: pushEndpointInput }).strict();
 const inboxQuery = `SELECT n.id::text,n.kind,n.source_id LIKE 'friend-map:%' AS "nearbyFriend",
     n.kind='custom' AND n.source_id LIKE '${subscriptionReminderSourcePrefix}%' AS "subscriptionCharge",n.title,
+    CASE WHEN n.kind='custom' AND n.source_id ~ '^[0-9a-f-]{36}$' THEN n.source_id END AS "reminderId",
     n.action_path AS "actionPath",n.scheduled_at AS "scheduledAt",b.status AS "bookingStatus",s.price_rub AS "bookingPriceRub",
     CASE WHEN n.kind='booking_request' THEN n.source_id END AS "bookingId",
     to_char(n.local_day, 'YYYY-MM-DD') AS "localDay",to_char(n.local_time, 'HH24:MI') AS "localTime",n.read_at IS NOT NULL AS read

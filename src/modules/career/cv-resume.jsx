@@ -257,8 +257,7 @@ function CvEditor({ cv, editor, onDelete, onOpenChange, onSave }) {
             <Button className="min-h-12 text-base" type="submit" disabled={busy} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : "Сохранить"}
             </Button>
-            {editingEntry && onDelete
-              ? <EditorDeleteAction
+            {editingEntry && onDelete && <EditorDeleteAction
                   label="Удалить запись"
                   title="Удалить запись из CV?"
                   description="Запись будет удалена без возможности восстановления."
@@ -266,8 +265,7 @@ function CvEditor({ cv, editor, onDelete, onOpenChange, onSave }) {
                   onBusyChange={setDeleting}
                   onDelete={onDelete}
                   onDeleted={() => onOpenChange(false)}
-                />
-              : <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={busy} />}>Отмена</DrawerClose>}
+                />}
           </DrawerFooter>
         </form>
       </DrawerContent>

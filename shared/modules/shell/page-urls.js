@@ -23,6 +23,7 @@ const pageWords = {
   business: "бизнес",
   access: "доступ",
   assistant: "помощник",
+  reality: "реальность",
   messenger: "сообщения",
   planning: "планирование",
   "private-notes": "личные-заметки",
@@ -56,7 +57,7 @@ const spherePages = ["identity", "health", "career", "education", "contacts"];
 const patterns = [
   ...["login", "register", "forgot-password", "reset-password", "ideas", "app"].map(word => `/${word}`),
   ...[
-    "assistant", "messenger", "messenger/:id", "planning", "private-notes", "rolls", "member-number",
+    "assistant", "reality", "messenger", "messenger/:id", "planning", "private-notes", "rolls", "member-number",
     "business/access", "friends", "friends/subscriptions", "friends/followers", "friends/search", "settings",
     "wishes", "wishes/catalog", "wishes/catalog/item/:id", "wishes/offers", "wishes/sales",
     "wishes/listings", "wishes/business", "classifieds", "store", "orders",

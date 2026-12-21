@@ -48,7 +48,7 @@ import {
 import { requestPreviewBackfill } from "./wish-preview.jsx";
 import { scheduleDocumentScrollUnlock } from "../shell/document-scroll.jsx";
 import { attachWishesToDashboardList } from "./wish-form-data.jsx";
-import { SPACE_IDS, listSpace, wishBelongsToSpace } from "../categories/wish-spaces.jsx";
+import { SPACE_IDS, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { useAsync } from "../shell/use-async.jsx";
 import { useSession } from "../auth/session.jsx";
 import { useToast } from "../shell/toast.jsx";
@@ -64,6 +64,7 @@ import { WishDetailsModal } from "../card/wish-details.jsx";
 import { ListModal, WishModal } from "./wish-editor.jsx";
 import { ProfilePublicationsPage } from "../profile/public-pages.jsx";
 
+import { WishGraph } from "./wish-graph.jsx";
 import { WishPurchasePlan } from "./wish-purchase-plan.jsx";
 import { WishSubscription } from "./wish-subscription.jsx";
 import { WishPurchaseNeed } from "./wish-purchase-need.jsx";
@@ -244,6 +245,9 @@ export function WishesPage({ onAdd, version }) {
   const spaceSharedWishes = sharedWishes.filter((wish) => wish.space === selectedSpace);
   const selectedWish = selectedWishId ? [...dashboardWishes, ...sharedWishes].find((wish) => wish.id === selectedWishId) : null;
   const editingWish = editingWishId ? dashboardWishes.find((wish) => wish.id === editingWishId) : null;
+  const graphOpen = isOwner && location.state?.wishGraph?.space === selectedSpace;
+  const actionSpace = graphOpen && (selectedWish || editingWish)
+    ? wishSpaceId(selectedWish || editingWish, dashboardLists) : selectedSpace;
   const giftSuggestions = (giftSuggestionData?.items || []).filter((item) => item.space === selectedSpace);
   const selectedWishSuggestion = selectedWishId
     ? (giftSuggestionData?.items || []).find((item) => item.wishId === selectedWishId)
@@ -293,7 +297,7 @@ export function WishesPage({ onAdd, version }) {
     return <div className="app-page app-page--collection wishes-page">{profileControls}{publicationContent || (loading ? <LoadingScreen compact /> : loadError)}</div>;
   }
   const editWish = (id) => { setSelectedWishId(null); setEditingWishId(id); };
-  const openWish = (wish) => {
+  const openWish = (wish, graphView) => {
     if (!isMobile) {
       setSelectedWishId(wish.id);
       return;
@@ -304,7 +308,8 @@ export function WishesPage({ onAdd, version }) {
     const query = returnSearch.toString();
     const returnPath = `${location.pathname}${query ? `?${query}` : ""}`;
     const boardState = { ...location.state, wishlistListId: selectedValue };
-    navigate(returnPath, { replace: true, state: boardState });
+    const returnState = graphView ? { ...boardState, wishGraph: { space: selectedSpace, ...graphView } } : boardState;
+    navigate(returnPath, { replace: true, state: returnState });
     navigate(publicWishPath(user, wish.id), { state: { ...boardState, fromWishlistBoard: returnPath } });
   };
   const refreshWishes = () => Promise.all([
@@ -327,7 +332,7 @@ export function WishesPage({ onAdd, version }) {
       }
     }
     await reload({ background: editingList });
-    if (!editingList && saved?.id && attached) setSelected(saved.id);
+    if (!editingList && saved?.id && attached && !graphOpen) setSelected(saved.id);
   };
   const openListSettings = (id, trigger) => {
     const list = categoryLists.find((entry) => entry.id === id);
@@ -1239,7 +1244,11 @@ export function WishesPage({ onAdd, version }) {
   const wish = sharedWishes.find((item) => item.id === id);
   if (wish) openWish(wish);
 }} onChanged={refreshWishes} />
-{selectedWish && <WishDetailsModal wish={selectedWish} owner={!selectedWish.sharedBy} profile={user} lists={data.lists} giftSuggestion={selectedWishSuggestion} onChanged={refreshWishes} onEdit={() => editWish(selectedWish.id)} onCreateList={() => { setSelectedWishId(null); setListModal({ attachWishId: selectedWish.id }); }} onClose={() => setSelectedWishId(null)} />}
-{editingWish && <WishModal wish={editingWish} space={selectedSpace} onClose={() => setEditingWishId(null)} onSaved={async () => { setEditingWishId(null); await reload(); }} onDeleted={async () => { setEditingWishId(null); await reload(); }} />}</>}
-{listModal && <ListModal list={listModal.id ? listModal : null} listsCount={data.lists.length} space={selectedSpace} onClose={() => setListModal(null)} onSaved={saveList} onDeleted={deleteList} returnFocusRef={listModal.id ? listSettingsTriggerRef : undefined} />}</div>;
+{graphOpen && <WishGraph view={location.state.wishGraph}
+  owner={user} lists={dashboardLists} wishes={dashboardWishes} groups={data.groups}
+  generalList={generalList} shared={sharedWishes} onOpen={openWish}
+  suspended={Boolean(selectedWish || editingWish || listModal)} onClose={() => navigate(-1)} />}
+{selectedWish && <WishDetailsModal wish={selectedWish} owner={!selectedWish.sharedBy} profile={user} lists={data.lists} giftSuggestion={selectedWishSuggestion} onChanged={refreshWishes} onEdit={() => editWish(selectedWish.id)} onCreateList={() => { setSelectedWishId(null); setListModal({ attachWishId: selectedWish.id, space: actionSpace }); }} onClose={() => setSelectedWishId(null)} />}
+{editingWish && <WishModal wish={editingWish} space={actionSpace} onClose={() => setEditingWishId(null)} onSaved={async () => { setEditingWishId(null); await reload(); }} onDeleted={async () => { setEditingWishId(null); await reload(); }} />}</>}
+{listModal && <ListModal list={listModal.id ? listModal : null} listsCount={data.lists.length} space={listModal.space || selectedSpace} onClose={() => setListModal(null)} onSaved={saveList} onDeleted={deleteList} returnFocusRef={listModal.id ? listSettingsTriggerRef : undefined} />}</div>;
 }

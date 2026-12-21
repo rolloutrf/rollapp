@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { CakeSlice, CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network } from "lucide-react";
+import { CakeSlice, CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network, X } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { usePlanningSpaces } from "@/modules/planning/use-planning-spaces.js";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Drawer, DrawerContent, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
+import { Drawer, DrawerContent, DrawerClose, DrawerFooter, DrawerSectionHeader } from "@/components/form-surface";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/modules/auth/session.jsx";
@@ -107,7 +107,6 @@ export function PlanningSpaceMenu({ kind, selected, onSelect, spaces, loading, e
 }
 
 export function PlanningSpaceCreator({ kind, onClose, onCreate }) {
-  const mobile = useIsMobile();
   const { create: createLabel, title: heading, description, example } = SPACE_COPY[kind];
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,12 +122,16 @@ export function PlanningSpaceCreator({ kind, onClose, onCreate }) {
           catch (cause) { setSaveError(cause.message); }
           finally { setBusy(false); }
         }}>
-          <DrawerSectionHeader title={heading} description={description} />
+          <DrawerSectionHeader title={heading} description={description} endAction={
+            <DrawerClose render={<Button type="button" variant="outline" size="icon" disabled={busy} />} aria-label="Закрыть форму">
+              <X aria-hidden="true" />
+            </DrawerClose>
+          } />
           <div className="app-drawer-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             <Field><FieldLabel htmlFor={inputId}>Название</FieldLabel><Input id={inputId} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`Например, ${example}`} required maxLength={100} disabled={busy} /></Field>
             {saveError && <p role="alert" className="text-destructive">{saveError}</p>}
           </div>
-          <DrawerFooter><Button type="submit" disabled={busy || !title.trim()}>{busy ? "Создаём…" : createLabel}</Button>{!mobile && <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Отмена</Button>}</DrawerFooter>
+          <DrawerFooter><Button type="submit" disabled={busy || !title.trim()}>{busy ? "Создаём…" : createLabel}</Button></DrawerFooter>
         </form>
       </DrawerContent>
     </Drawer>;

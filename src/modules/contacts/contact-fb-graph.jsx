@@ -1,3 +1,4 @@
+import { filteredPhoto, graphPhotoLoader } from "./fb-graph-photos.js";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Focus, Maximize, Minus, Plus, Search, Trash2, X } from "lucide-react";
 import { useProfileTileMood } from "@/modules/profile/profile-tile-mood.js";
@@ -105,10 +106,11 @@ function focusAvatarPath(node) {
 }
 
 function nodeRadius(node, focused = false) {
+  if (node.photoRadius) return node.photoRadius;
   return node.photoUrl || (focused && focusAvatarPath(node)) ? avatarRadius : node.r;
 }
 
-function graphBounds(nodes) {
+function graphBounds(nodes, centerId) {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -120,6 +122,12 @@ function graphBounds(nodes) {
     maxX = Math.max(maxX, x + radius);
     minY = Math.min(minY, y - radius);
     maxY = Math.max(maxY, y + radius);
+  }
+  const center = centerId && nodes.find(node => node.id === centerId);
+  if (center) {
+    const dx = Math.max(center.x - minX, maxX - center.x);
+    const dy = Math.max(center.y - minY, maxY - center.y);
+    return { minX: center.x - dx, maxX: center.x + dx, minY: center.y - dy, maxY: center.y + dy };
   }
   return { minX, maxX, minY, maxY };
 }
@@ -204,7 +212,7 @@ function GraphReturnAction({ onExit, href, className }) {
   );
 }
 
-function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, onFocus, onSelect, returnAction, moodLevel }) {
+export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, onFocus, onSelect, returnAction, moodLevel, label = "Интерактивный граф контактов", renderFocus, paintLabels }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const actionsRef = useRef(null);
@@ -263,7 +271,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
     let focusPulse = null;
     let paintedFocus = { source: null, background: 1, light: 0 };
     let neighborhood = null;
-    stateRef.current.bounds = graphBounds(graph.nodes);
+    stateRef.current.bounds = graphBounds(graph.nodes, graph.centerId);
 
     const resize = () => {
       const { clientWidth: width, clientHeight: height } = wrap;
@@ -285,6 +293,8 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
     const cssVar = (name) => getComputedStyle(wrap).getPropertyValue(name).trim();
     let palette;
     const readPalette = () => ({
+      background: cssVar("--background"),
+      caption: `${cssVar("--text-caption")} ${getComputedStyle(canvas).fontFamily}`,
       edge: cssVar("--fb-graph-edge-color"),
       node: cssVar("--foreground"),
       focus: cssVar("--fb-graph-focus-color"),
@@ -305,23 +315,11 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
     let paintedHighlight;
 
     // Photos can arrive after the first paint, without changing node positions.
-    const photoImages = new Map();
-    const photoImageFor = (url) => {
-      let image = photoImages.get(url);
-      if (!image) {
-        image = new Image();
-        image.referrerPolicy = "no-referrer";
-        image.crossOrigin = "anonymous";
-        image.onload = () => {
-          layerStale = true;
-          scheduleDraw();
-        };
-        image.onerror = scheduleDraw;
-        image.src = url;
-        photoImages.set(url, image);
-      }
-      return image;
-    };
+    const thumbnails = graph.loadThumbnails ? new Map() : null;
+    const photos = graphPhotoLoader(() => {
+      layerStale = true;
+      scheduleDraw();
+    });
 
     const paintGraph = (ctx, { nodes, links }, pixel, grabbed, currentHighlight = highlightRef.current, focusedPhoto) => {
       for (const link of links) {
@@ -344,22 +342,25 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         const dimmed = currentHighlight && !currentHighlight.nodes.has(node.id);
         const showFocusedPhoto = node === focusedPhoto;
         const radius = nodeRadius(node, showFocusedPhoto);
-        const saved = node.photoUrl ? photoImageFor(node.photoUrl) : null;
+        const saved = node.photoUrl && !thumbnails ? photos.get(node.photoUrl) : null;
         const fallback = showFocusedPhoto && (!saved || (saved.complete && !saved.naturalWidth))
           ? focusAvatarPath(node)
           : null;
-        const image = fallback ? photoImageFor(fallback) : saved;
-        if (image?.complete && image.naturalWidth > 0) {
+        const candidate = fallback ? photos.get(fallback) : saved;
+        const image = thumbnails ? thumbnails.get(node.id) : candidate?.complete && candidate.naturalWidth > 0 && candidate;
+        if (image) {
           ctx.save();
           ctx.globalAlpha = dimmed ? 0.3 : 1;
           ctx.beginPath();
           ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
           ctx.clip();
-          const side = Math.min(image.naturalWidth, image.naturalHeight);
+          const width = image.naturalWidth || image.width;
+          const height = image.naturalHeight || image.height;
+          const side = Math.min(width, height);
           ctx.drawImage(
             image,
-            (image.naturalWidth - side) / 2,
-            (image.naturalHeight - side) / 2,
+            (width - side) / 2,
+            (height - side) / 2,
             side,
             side,
             node.x - radius,
@@ -497,7 +498,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
       stationaryGraph = graph;
       movingGraph = null;
       lastFrame = 0;
-      stateRef.current.bounds = graphBounds(graph.nodes);
+      stateRef.current.bounds = graphBounds(graph.nodes, graph.centerId);
       layerStale = true;
     };
 
@@ -645,6 +646,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         context.stroke();
       }
       context.restore();
+      paintLabels?.(context, graph, state, palette, focusSource);
     };
     const scheduleDraw = () => {
       if (!disposed && !frame) frame = requestAnimationFrame(draw);
@@ -661,6 +663,11 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
     refreshPaletteRef.current = refreshPalette;
     const themeObserver = new MutationObserver(refreshPalette);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    const stopThumbnails = graph.loadThumbnails?.(graph.nodes, (id, tile) => {
+      thumbnails.set(id, tile);
+      layerStale = true;
+      scheduleDraw();
+    });
     resize();
 
     const toGraph = (event) => {
@@ -753,7 +760,8 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         }
       }
       if (!event.isPrimary || event.button !== 0 || state.pressed) return;
-      const node = event.shiftKey ? null : nodeAt(event);
+      const hit = event.shiftKey ? null : nodeAt(event);
+      const node = hit && hit.id !== graph.centerId ? hit : null;
       if (flight || focusPulse) {
         stopFocusMotion();
         scheduleDraw();
@@ -902,6 +910,8 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
 
     return () => {
       disposed = true;
+      photos.dispose();
+      stopThumbnails?.();
       cancelAnimationFrame(frame);
       paintRef.current = null;
       refreshPaletteRef.current = null;
@@ -925,7 +935,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
       if (gesture?.released) endMotion();
       stateRef.current.hover = null;
     };
-  }, [graph, headerRef, stateRef]);
+  }, [graph, headerRef, stateRef, paintLabels]);
 
   useEffect(() => {
     refreshPaletteRef.current?.();
@@ -947,7 +957,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
         ref={canvasRef}
         className="fb-graph__canvas"
         tabIndex={0}
-        aria-label="Интерактивный граф контактов"
+        aria-label={label}
         aria-description="Перемещайте граф перетаскиванием, прокруткой или стрелками. Щипок и Ctrl с прокруткой меняют масштаб. Нажатие на узел приближает его, повторное открывает карточку."
       />
       {hover && hover !== focusedNode && highlight?.source == null && (
@@ -963,7 +973,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
             data-fb-focus-card=""
             hidden={highlight?.source != null}
           >
-            <Button
+            {renderFocus ? renderFocus(focusedNode) : <Button
               type="button"
               variant="outline"
               className="h-auto w-full justify-start gap-3 rounded-xl bg-card px-3 py-2 text-left dark:bg-card"
@@ -982,7 +992,7 @@ function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, on
                   <ContactMarkingBadge marking={focusedNode.marking} />
                 </span>
               </span>
-            </Button>
+            </Button>}
           </div>
         )}
         {returnAction}
@@ -1439,7 +1449,7 @@ export function ContactFbGraph({ launcher, active = true, onExit, contactsHref, 
       && (!company || contactFilters.company?.trim() === company)
       && (!category || contactFilters.category?.trim() === category)
       && (!favoriteOnly || contactFilters.favorite));
-    return buildVisibleGraph(nodes, data.links, data.ownerId);
+    return buildVisibleGraph(nodes.map(filteredPhoto), data.links, data.ownerId);
   }, [data, participants, activeFilterCount, company, category, favoriteOnly]);
   const query = search.trim().toLocaleLowerCase("ru");
   const isolatedCount = graph?.isolated.length ?? 0;

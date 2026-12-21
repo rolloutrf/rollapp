@@ -116,8 +116,7 @@ function AboutMeQuestionEditor({ entry, mode, onDelete, onOpenChange, onSave, op
             <Button className="min-h-12 text-base" type="submit" aria-label={editing ? "Сохранить изменения" : undefined} disabled={busy} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : editing ? (isMobile ? "Сохранить" : "Сохранить изменения") : "Добавить вопрос"}
             </Button>
-            {editing && onDelete
-              ? <EditorDeleteAction
+            {editing && onDelete && <EditorDeleteAction
                   label="Удалить вопрос"
                   title="Удалить этот вопрос?"
                   description="Вопрос и ответ будут удалены без возможности восстановления."
@@ -125,8 +124,7 @@ function AboutMeQuestionEditor({ entry, mode, onDelete, onOpenChange, onSave, op
                   onBusyChange={setDeleting}
                   onDelete={onDelete}
                   onDeleted={() => onOpenChange(false)}
-                />
-              : <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={busy} />}>Отмена</DrawerClose>}
+                />}
           </DrawerFooter>
         </form>
       </DrawerContent>

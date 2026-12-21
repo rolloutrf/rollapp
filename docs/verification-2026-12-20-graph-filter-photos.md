@@ -1,0 +1,1 @@
+20.12.2026. 7b7b5790, рабочее дерево с предыдущими изменениями. esbuild contact-fb-graph.jsx, git diff --check для JSX, node --test src/modules/contacts/fb-graph-photos.test.js. filter-check.mjs, чтение рабочей базы. Источники фотографий у избранных 12/14, МТС 18/22, Design 430/464. Vite отдаёт обновлённый компонент. Визуальная проверка и полная матрица не выполнялись.

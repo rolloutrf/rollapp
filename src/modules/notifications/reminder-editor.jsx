@@ -36,7 +36,7 @@ function scheduleSummary(draft) {
   return draft.repeatsDaily ? `Каждый день с ${day} в ${draft.remindAt}` : `${day} в ${draft.remindAt}`;
 }
 
-export function ReminderEditor({ reminder, timeZone, onAfterClose }) {
+export function ReminderEditor({ reminder, initialTitle = '', timeZone, onAfterClose }) {
   const id = useId();
   const [requestId] = useState(() => reminder?.id ?? crypto.randomUUID());
   const heading = useRef(null);
@@ -45,7 +45,7 @@ export function ReminderEditor({ reminder, timeZone, onAfterClose }) {
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState(() => reminder ? {
     title: reminder.title, startOn: reminder.startOn, remindAt: reminder.remindAt, repeatsDaily: reminder.repeatsDaily,
-  } : { title: '', ...defaultSchedule(timeZone), repeatsDaily: false });
+  } : { title: initialTitle, ...defaultSchedule(timeZone), repeatsDaily: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const path = reminder ? `/notifications/reminders/${reminder.id}` : '/notifications/reminders';

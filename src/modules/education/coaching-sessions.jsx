@@ -403,9 +403,6 @@ function CoachingSessionDrawer({ initialListId = "", lists = [], open, session, 
             <Button className="min-h-12 px-4 text-base" type="submit" disabled={saving} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : editing ? "Сохранить изменения" : "Добавить сессию"}
             </Button>
-            <DrawerClose render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={saving} />}>
-              Отмена
-            </DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>

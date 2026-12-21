@@ -98,9 +98,6 @@ function FourQuestionEditor({ onOpenChange, onSave, open, question, questionInde
             <Button className="min-h-12 text-base" type="submit" disabled={saving} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : "Сохранить изменения"}
             </Button>
-            <DrawerClose render={<Button className="min-h-12 text-base" variant="outline" type="button" disabled={saving} />}>
-              Отмена
-            </DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>

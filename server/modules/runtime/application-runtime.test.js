@@ -21,6 +21,7 @@ test("every sphere runs the existing schema verifier and owns exactly its API na
     };
     assert.equal(status("/api/healthz"), 200);
     assert.equal(status("/api/me"), 404);
+    assert.equal(status("/api/reality"), 404);
     for (const [otherId, { api }] of Object.entries(SPHERE_APPLICATIONS)) {
       for (const prefix of api) {
         assert.equal(sphereApiOwner(prefix), otherId);

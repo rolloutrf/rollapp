@@ -66,9 +66,9 @@ export function MessageDrawerTitle(props) {
   return mobile ? null : <DrawerTitle {...props} />;
 }
 
-export function MessageDrawer({ open, onOpenChange, triggerClassName, title, triggerLabel = title, icon: Icon, hasUnread, initialFocus, onAfterClose, children }) {
+export function MessageDrawer({ open, onOpenChange, triggerRef, triggerClassName, title, triggerLabel = title, icon: Icon, hasUnread, initialFocus, onAfterClose, children }) {
   const isMobile = useIsMobile();
-  const trigger = <Button data-control-icon variant="outline" size="icon" className={triggerClassName}
+  const trigger = <Button ref={triggerRef} data-control-icon variant="outline" size="icon" className={triggerClassName}
     aria-label={triggerLabel} title={title} onClick={isMobile ? () => onOpenChange(true) : undefined}>
     <Icon aria-hidden="true" />
     {hasUnread && <span aria-hidden="true" className="absolute end-2 top-2 size-2 rounded-full bg-primary" />}

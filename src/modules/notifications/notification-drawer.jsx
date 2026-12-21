@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlarmClock, ArrowLeft, Bell, Settings, CalendarCheck, CalendarDays, CreditCard, MapPin, Pill } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Bell, Settings, CalendarCheck, CalendarDays, CreditCard, MapPin, Pill, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MessageDrawer, MessageDrawerHeading } from '@/components/messenger';
 import { ControlBar } from '@/components/control-bar';
 import { EditorDeleteAction } from '@/components/editor-delete-action';
-import { DrawerBody, DrawerFooter } from '@/components/form-surface';
+import { useNativeFormPageActive } from '@/components/mobile-form-pages';
+import { Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerFooter, DrawerSectionHeader } from '@/components/form-surface';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +14,8 @@ import { Item, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, I
 import { Switch } from '@/components/ui/switch';
 import { EmptyState } from '@/modules/shell/page-feedback.jsx';
 import { api } from '@/modules/runtime/api.js';
+import { useSession } from '@/modules/auth/session.jsx';
+import { ProfileMoodSettings } from '@/modules/profile/profile-mood-settings.jsx';
 import { ReminderEditor } from './reminder-editor.jsx';
 
 const path = '/notifications';
@@ -27,7 +30,11 @@ function applicationServerKey(value) {
 
 export const PREVIEW_NOTIFICATION_EVENT = 'rollapp:preview-subscription-notification';
 
-export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previewSubscriptions = false }) {
+export function NotificationDrawer({ userId, open, onOpenChange, canAccessHealth, previewSubscriptions = false }) {
+  const { user } = useSession();
+  const bell = useRef(null);
+  const nativePageActive = useNativeFormPageActive();
+  const restoreBell = useRef(false);
   const heading = useRef(null);
   const nextEditor = useRef(null);
   const [section, setSection] = useState('inbox');
@@ -45,22 +52,38 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     bookingEmail: true, bookingPush: false,
   };
   const reminders = inbox?.reminders ?? [];
-  const automaticReminders = [
+  const [showRemoved, setShowRemoved] = useState(false);
+  const storageKey = `rollapp:removed-reminders:${userId}`;
+  const [removed, setRemoved] = useState(() => {
+    try {
+      const keys = userId && JSON.parse(localStorage.getItem(storageKey));
+      return Array.isArray(keys) ? keys : [];
+    } catch { return []; }
+  });
+  function setRemovedKeys(keys) {
+    if (!keys.length) setShowRemoved(false);
+    setRemoved(keys);
+    try {
+      if (userId) localStorage.setItem(storageKey, JSON.stringify(keys));
+    } catch { /* Server preference remains disabled when storage is unavailable. */ }
+  }
+  const schedules = [
     ...(canAccessHealth ? [{
       key: 'medicationReminders', icon: Pill, title: 'Приём препаратов',
       schedule: 'По расписанию активных препаратов в «Здоровье»',
     }] : []),
     { key: 'dailyOverview', icon: CalendarDays, title: 'Утренний обзор', schedule: 'Задачи и встречи каждый день в 08:00' },
   ];
+  const automaticReminders = schedules.filter(({ key }) => preferences[key] || !removed.includes(key));
+  const deletedSchedules = schedules.filter(({ key }) => !preferences[key] && removed.includes(key));
   const enabledCount = reminders.length + automaticReminders.filter(({ key }) => preferences[key]).length;
   const subscriptionBackground = inbox?.previewSubscriptionBackground;
   const delivery = inbox?.delivery ?? {};
   const pushAvailable = Boolean(delivery.pushEnabled && delivery.pushPublicKey && 'serviceWorker' in navigator
     && 'PushManager' in window && 'Notification' in window);
 
-  function editReminder(reminder) {
-    setSection('settings');
-    nextEditor.current = { reminder, timeZone: preferences.timeZone };
+  function editReminder(reminder, initialTitle) {
+    nextEditor.current = { reminder, initialTitle, timeZone: preferences.timeZone };
     onOpenChange(false);
   }
 
@@ -120,14 +143,18 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     return () => { current = false; };
   }, [open, section, pushAvailable]);
 
+  async function updatePreference(key, value) {
+    const data = await api.patch(`${path}/preferences`, {
+      ...preferences, medicationReminders: canAccessHealth && preferences.medicationReminders, [key]: value,
+    });
+    setInbox(current => ({ ...current, preferences: data.preferences }));
+  }
+
   async function savePreference(key, value) {
     setBusy(true);
     setError('');
     try {
-      const data = await api.patch(`${path}/preferences`, {
-        ...preferences, medicationReminders: canAccessHealth && preferences.medicationReminders, [key]: value,
-      });
-      setInbox(current => ({ ...current, preferences: data.preferences }));
+      await updatePreference(key, value);
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -188,11 +215,10 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     finally { setBusy(false); }
   }
 
-  async function markRead() {
+  async function markRead(ids = unread.map(notice => notice.id)) {
     setBusy(true);
     setError('');
     try {
-      const ids = unread.map(notice => notice.id);
       await api.post(`${path}/read`, { ids });
       setInbox(current => ({ ...current, notifications: current.notifications.map(notice =>
         ids.includes(notice.id) ? { ...notice, read: true } : notice) }));
@@ -200,7 +226,23 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
     finally { setBusy(false); }
   }
 
-  return <><MessageDrawer open={open} onOpenChange={onOpenChange} icon={Bell} title="Оповещения"
+  // Wait until the native page host removes inert from the underlying app.
+  useEffect(() => {
+    if (open && nativePageActive) restoreBell.current = true;
+    if (open || nativePageActive || !restoreBell.current) return;
+    restoreBell.current = false;
+    if (!editor && !nextEditor.current && document.activeElement === document.body) {
+      bell.current?.focus({ preventScroll: true });
+    }
+  }, [open, nativePageActive, editor]);
+
+  function returnToInbox() {
+    setEditor(null);
+    if (!editor?.mood) setReload(value => value + 1);
+    onOpenChange(true);
+  }
+
+  return <><MessageDrawer triggerRef={bell} open={open} onOpenChange={onOpenChange} icon={Bell} title="Оповещения"
     triggerLabel={unread.length ? 'Оповещения, есть непрочитанные' : 'Оповещения'}
     hasUnread={Boolean(unread.length)} triggerClassName="notification-fab" initialFocus={heading} onAfterClose={() => {
       if (!nextEditor.current) return;
@@ -218,6 +260,10 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
               text="Новые события появятся здесь, а непрочитанные будут отмечены на колокольчике." /> :
               <ItemGroup>
                 {notifications.map(notice => <NotificationRow key={notice.id} notice={notice} busy={busy}
+                    canAccessHealth={canAccessHealth} canRecordMood={user.accountType !== 'business'}
+                    onMood={() => { nextEditor.current = { mood: true }; onOpenChange(false); }}
+                    onRead={() => markRead([notice.id])}
+                    reminder={reminders.find(item => item.id === notice.reminderId)} onReminder={editReminder}
                   onBookingResponse={respondToBooking} onSelect={() => onOpenChange(false)} />)}
               </ItemGroup>}
           </div> : <div className="grid min-w-0 flex-none gap-6">
@@ -246,10 +292,33 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
                       }))} />
                   </ControlBar>
                 </div>)}
-                {automaticReminders.map(({ key, ...content }) => <AutomaticReminder key={key} {...content}
-                  checked={preferences[key]} disabled={busy} onCheckedChange={value => void savePreference(key, value)} />)}
+                {automaticReminders.map(({ key, ...content }) => <div key={key} role="listitem" className="flex min-w-0 items-center gap-2">
+                  <AutomaticReminder {...content} checked={preferences[key]} disabled={busy}
+                    onCheckedChange={value => void savePreference(key, value)} />
+                  <ControlBar className="shrink-0">
+                    <EditorDeleteAction label="Удалить напоминание" title="Удалить напоминание?"
+                      triggerLabel={`Удалить напоминание «${content.title}»`}
+                      description={`«${content.title}» больше не будет срабатывать. Напоминание можно вернуть в настройках.`}
+                      disabled={busy} onBusyChange={setBusy}
+                      onDelete={() => updatePreference(key, false)}
+                      onDeleted={() => setRemovedKeys([...new Set([...removed, key])])} />
+                  </ControlBar>
+                </div>)}
               </ItemGroup>
-              <p className="text-caption text-muted-foreground">Каждый повтор сохраняется во «Входящих» отдельно.</p>
+              {reminders.length + automaticReminders.length > 0
+                ? <p className="text-caption text-muted-foreground">Каждый повтор сохраняется во «Входящих» отдельно.</p>
+                : <p className="text-caption text-muted-foreground">Нет напоминаний</p>}
+              {deletedSchedules.length > 0 && <div className="grid gap-2">
+                <Button type="button" variant="ghost" aria-expanded={showRemoved} onClick={() => setShowRemoved(value => !value)}>
+                  Вернуть напоминания ({deletedSchedules.length})
+                </Button>
+                <div className="grid gap-2">
+                  {showRemoved && deletedSchedules.map(({ key, title }) => <Button key={key} type="button" variant="outline" disabled={busy}
+                    className="h-auto whitespace-normal" onClick={() => setRemovedKeys(removed.filter(item => item !== key))}>
+                    Вернуть «{title}»
+                  </Button>)}
+                </div>
+              </div>}
               {previewSubscriptions && typeof subscriptionBackground === 'boolean' && <NotificationSwitch label="Подписки при закрытой вкладке"
                 description="Напоминания приходят во «Входящие», пока работает локальный предпросмотр."
                 checked={subscriptionBackground} disabled={busy} onCheckedChange={value => void saveSubscriptionBackground(value)} />}
@@ -276,21 +345,35 @@ export function NotificationDrawer({ open, onOpenChange, canAccessHealth, previe
           onClick={() => { setSection('inbox'); heading.current?.focus(); }}><ArrowLeft aria-hidden="true" /></Button>
         <Button type="button" disabled={busy} onClick={() => editReminder(null)}>Добавить напоминание</Button>
       </DrawerFooter> : inbox ? <DrawerFooter>
+        {Boolean(unread.length) && <Button type="button" className="flex-1" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>}
         <Button type="button" variant="outline" size={unread.length ? 'icon' : 'default'}
           data-control-icon={unread.length ? '' : undefined} aria-label="Настройки" title="Настройки"
           onClick={() => { setSection('settings'); heading.current?.focus(); }}>
           {unread.length ? <Settings aria-hidden="true" /> : 'Настройки'}
         </Button>
-        {Boolean(unread.length) && <Button type="button" variant="outline" disabled={busy} onClick={() => void markRead()}>Прочитать всё</Button>}
       </DrawerFooter> : null}
     </section>
   </MessageDrawer>
-  {editor && <ReminderEditor {...editor} onAfterClose={() => {
-    setEditor(null);
-    setReload(value => value + 1);
-    onOpenChange(true);
-  }} />}
+  {editor?.mood ? <MoodReminder onAfterClose={returnToInbox} />
+    : editor && <ReminderEditor {...editor} onAfterClose={returnToInbox} />}
   </>;
+}
+
+function MoodReminder({ onAfterClose }) {
+  const { user, setSession } = useSession();
+  const [open, setOpen] = useState(true);
+  const [busy, setBusy] = useState(false);
+  return <Drawer open={open} onOpenChange={value => { if (!busy) setOpen(value); }} onAfterClose={onAfterClose}>
+    <DrawerContent className="app-drawer--form rollapp-body">
+      <DrawerSectionHeader title="Настроение" endAction={
+        <DrawerClose render={<Button type="button" size="icon" variant="outline" data-control-icon disabled={busy} />} aria-label="Закрыть настроение"><X /></DrawerClose>
+      } />
+      <ProfileMoodSettings onBusyChange={setBusy} onSaved={({ level, publicMood }) => {
+        setSession(current => current.user?.id === user.id
+          ? { ...current, user: { ...current.user, moodLevel: level, publicMood } } : current);
+      }} />
+    </DrawerContent>
+  </Drawer>;
 }
 
 function formatReminderSchedule(reminder) {
@@ -311,7 +394,7 @@ function ReminderContent({ icon: Icon, title, schedule, controlId }) {
 
 function AutomaticReminder({ icon, title, schedule, ...props }) {
   const id = useId();
-  return <Field orientation="horizontal" role="listitem" className="min-w-0">
+  return <Field orientation="horizontal" className="min-w-0 flex-1 gap-2">
     <Item size="sm" variant="outline" render={<FieldLabel htmlFor={id} />}
       className="min-w-0 flex-1 cursor-pointer flex-nowrap hover:bg-muted">
       <ReminderContent icon={icon} title={title} schedule={schedule} controlId={id} />
@@ -334,7 +417,8 @@ function NotificationSwitch({ label, description, disabled, ...props }) {
   </Field>;
 }
 
-function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
+function NotificationRow({ notice, busy, onBookingResponse, onSelect, canAccessHealth, canRecordMood, onMood, onRead, reminder, onReminder }) {
+  const [expanded, setExpanded] = useState(false);
   const medication = notice.kind === 'medication';
   const custom = notice.kind === 'custom';
   const booking = notice.kind.startsWith('booking_');
@@ -348,11 +432,20 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
   const responseLabel = bookingRequest && notice.bookingStatus !== 'pending'
     ? notice.bookingStatus === 'confirmed' ? 'Запрос подтверждён' : notice.bookingStatus === 'declined' ? 'Запрос отклонён' : 'Запрос закрыт'
     : '';
-  const actionDestination = (booking || subscriptionCharge) && notice.actionPath ? notice.actionPath : destination;
-  const linked = !bookingRequest && (!custom || nearbyFriend || (subscriptionCharge && notice.actionPath));
+  const personal = custom && !nearbyFriend && !subscriptionCharge;
+  const subject = personal ? notice.title?.trim().toLowerCase() : '';
+  const mood = canRecordMood && /^(указать|отметить|записать) настроение[.!]?$/.test(subject);
+  const sleep = canAccessHealth && /^(указать|отметить|записать) сон[.!]?$/.test(subject);
+  const actionDestination = sleep ? `/app/spheres/health?tab=sleep&date=${notice.localDay}`
+    : notice.actionPath || destination;
+  const linked = sleep || (!personal && (!bookingRequest || (responseLabel && notice.actionPath)));
+  const trigger = linked ? <Link to={actionDestination} onClick={onSelect} />
+    : mood ? <Button type="button" data-content-control="" variant="ghost" onClick={onMood} />
+    : personal ? <Button type="button" data-content-control="" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} />
+    : undefined;
   return <div role="listitem" className="min-w-0">
-    <Item size="sm" variant={notice.read ? 'default' : 'muted'} className="min-h-12 items-start"
-      render={linked ? <Link to={actionDestination} onClick={onSelect} /> : undefined}>
+    <Item size="sm" variant={notice.read ? 'default' : 'muted'} className="h-auto min-h-12 w-full items-start text-start whitespace-normal"
+      render={trigger}>
       <ItemMedia variant="icon" className="pt-1 text-muted-foreground"><Icon aria-hidden="true" /></ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="block line-clamp-none wrap-anywhere text-rollapp-body! leading-7!">{title}</ItemTitle>
@@ -375,5 +468,11 @@ function NotificationRow({ notice, busy, onBookingResponse, onSelect }) {
           </>}
       </ControlBar>}
     </Item>
+    {expanded && personal && <div className="flex flex-wrap gap-2 px-2 pb-2">
+      {!notice.read && <Button type="button" disabled={busy} onClick={onRead}>Прочитано</Button>}
+      <Button type="button" variant="outline" disabled={busy} onClick={() => onReminder(reminder, notice.title)}>
+        {reminder ? 'Изменить напоминание' : 'Напомнить ещё раз'}
+      </Button>
+    </div>}
   </div>;
 }

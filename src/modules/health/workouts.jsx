@@ -388,9 +388,6 @@ function WorkoutDrawer({ day, open, workout, onOpenChange, onSaved }) {
             <Button className="min-h-12 px-4 text-base" type="submit" disabled={saving || !form.workoutOn} aria-busy={Boolean(saving) || undefined}>
               {saving ? "Сохраняем" : day ? "Сохранить" : workout ? "Сохранить изменения" : "Добавить тренировку"}
             </Button>
-            <DrawerClose render={<Button className="min-h-12 px-4 text-base" variant="outline" type="button" disabled={saving} />}>
-              Отмена
-            </DrawerClose>
           </DrawerFooter>
         </form>
       </DrawerContent>
