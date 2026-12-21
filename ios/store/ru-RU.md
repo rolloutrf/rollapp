@@ -27,7 +27,7 @@
 
 Запишите дела на день, назначьте время встречи в календаре или распределите задачи по колонкам на доске. Храните заметки рядом с планами. При желании подключите выбранные календари устройства.
 
-Для работы со своими данными потребуется существующий аккаунт Rollapp. При первом входе подтвердите код в открытом профиле Rollapp на другом устройстве. Публичный список можно открыть по ссылке без входа.
+Войдите по почте и паролю или подтвердите подключение кодом на другом устройстве. Для создания аккаунта нужна ссылка из письма с приглашением. Публичный список можно открыть без входа.
 
 ## Кадры для съёмки
 
@@ -43,10 +43,10 @@
 
 ## Текст для App Review
 
-Рабочий вариант для текущего входа по коду. Использовать после независимой проверки полного входа. Если способ входа изменится, переписать инструкции. Контактное лицо, телефон, данные входа и закрытые ссылки передавать только через предназначенные для этого поля App Store Connect.
+Перед отправкой проверьте вход по почте из чистой установки. Контактное лицо, телефон и данные входа передавайте только через предназначенные для этого поля App Store Connect.
 
-> Rollapp uses an existing account. On a second device, sign in to Rollapp with the dedicated review account provided in App Store Connect. Open the profile by selecting the avatar, then choose “Приложение iPhone”. On the device under review, tap “Подключить iPhone” or “Подключить iPad”. Enter the displayed code in the profile on the second device. The code expires after ten minutes and can be used once.
+> Tap “Войти по почте” and enter the dedicated review email and password provided in App Store Connect. Tap “Войти по почте” in the form. The invitation and device pairing options are separate and are not needed for this review account.
 >
 > Start with the wish list. Open a wish to view its details, then use the section selector to explore tasks and the calendar. The privacy policy and support information are available from the initial screen and profile settings.
 
-Дополнить проверенными шагами входа на втором устройстве, доступа к функциям для бизнеса, проверки прав и тестирования расчётов без реальных платежей. Если для входа нужен владелец, личный Яндекс ID или недоступный ревьюеру одноразовый код, отправку отложить.
+Проверьте доступ к функциям для бизнеса, запросы разрешений и расчёты без реальных платежей. Если для входа нужен владелец, личный Яндекс ID или недоступный ревьюеру одноразовый код, отправку отложите.
