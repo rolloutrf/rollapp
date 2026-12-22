@@ -2,7 +2,7 @@
   "email": "rolloutrf@yandex.ru",
   "publisher": "Mikhail Koloskov",
   "updated": "21 декабря 2026 года",
-  "privacyApproved": false,
+  "privacyApproved": true,
   "privacy": {
     "title": "Политика конфиденциальности",
     "intro": "Здесь описано, как Rollapp для iPhone и iPad использует ваши данные. Состав данных зависит от того, какие разделы и подключения вы используете.",
