@@ -1,3 +1,4 @@
+import { createRolloutSuggestions } from "./rollout-suggestions.js";
 import { createRateLimit } from "./modules/runtime/rate-limit.js";
 
 const API_URL = "https://www.wikidata.org/w/api.php";
@@ -118,7 +119,7 @@ export function createProductSuggestions({ fetchImpl = fetch, now = Date.now } =
   return { search };
 }
 
-export function registerProductSuggestionRoutes(app, { requireAuth, service = createProductSuggestions() }) {
+export function registerProductSuggestionRoutes(app, { requireAuth, service = createProductSuggestions(), rollout = createRolloutSuggestions() }) {
   const rateLimit = createRateLimit({ windowMs: 60_000, max: 30, key: (req) => req.user?.id,
     message: "Подсказки заняты. Можно продолжить ввод вручную.", code: "PRODUCT_SUGGESTIONS_LIMIT" });
   // POST keeps drafts out of URL/access logs. This handler never writes to the database.
@@ -126,6 +127,13 @@ export function registerProductSuggestionRoutes(app, { requireAuth, service = cr
     res.set("Cache-Control", "no-store");
     const query = normalizeProductQuery(req.body?.query);
     if (!query) return res.status(400).json({ error: "Введите от 3 до 160 символов." });
+    if (req.body.source === "rollout") {
+      try {
+        return res.json({ items: await rollout(query), source: "Rollout" });
+      } catch {
+        return res.status(503).json({ error: "Каталог Роллаута временно недоступен. Введите название вручную." });
+      }
+    }
     try { return res.json({ items: await service.search(query), source: "Wikidata" }); }
     catch (error) {
       const failure = error instanceof ProductSuggestionsError ? error : new ProductSuggestionsError();

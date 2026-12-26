@@ -84,15 +84,49 @@ test("endpoint requires authentication and valid query; read-only result has no-
   let calls = 0;
   registerProductSuggestionRoutes(app, {
     requireAuth: (req, res, next) => req.get("authorization") === "test" ? (req.user = { id: "test-user" }, next()) : res.sendStatus(401),
+    rollout: async query => [{id:"test",title:query,source:"Rollout"}],
     service: { search: async () => { calls += 1; return []; } },
   });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}/api/catalog/product-suggestions`;
-  const send = (query, authorization = "test") => fetch(url, { method: "POST", headers: { "Content-Type": "application/json", authorization }, body: JSON.stringify({ query }) });
+  const send = (query, authorization = "test", source) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json", authorization }, body: JSON.stringify({ query, source }) });
   assert.equal((await send("phone", "")).status, 401);
   assert.equal((await send("ab")).status, 400); assert.equal(calls, 0);
   const ok = await send("phone"); assert.equal(ok.status, 200); assert.equal(ok.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await ok.json(), { items: [], source: "Wikidata" }); assert.equal(calls, 1);
+  assert.deepEqual(await ok.json(), { items: [], source: "Wikidata" });
+  const catalog = await send("  Apple   iPhone ", "test", "rollout");
+  assert.deepEqual(await catalog.json(), {items:[{id:"test",title:"Apple iPhone",source:"Rollout"}],source:"Rollout"});
+  assert.equal(calls, 1);
+});
+
+test("Rollout title search uses the master, deduplicates names and coalesces requests", async () => {
+  const {createRolloutSuggestions} = await import("./rollout-suggestions.js");
+  let calls = 0;
+  const search = createRolloutSuggestions(async (url, options) => {
+    calls++;
+    assert.equal(new URL(url).pathname, "/api/master");
+    assert.deepEqual(JSON.parse(options.body), {q:"iPhone",filters:{},limit:48});
+    assert.equal(options.headers.Cookie, undefined);
+    return response({rows:["Чехол для iPhone","Apple iPhone","APPLE IPHONE","iPhone","", "x".repeat(161)]
+      .map((title,i) => ({id:String(i),values:{title,price:500}}))});
+  });
+  const [items, concurrent] = await Promise.all([search("iPhone"),search("iphone")]);
+  assert.deepEqual(items.map(x=>x.title), ["iPhone","Apple iPhone","Чехол для iPhone"]);
+  assert.deepEqual(items, concurrent);
+  assert.deepEqual(items, await search("IPHONE"));
+  assert.equal(calls,1);
+});
+
+test("Rollout errors are retriable and never fall back to another service", async () => {
+  const {createRolloutSuggestions} = await import("./rollout-suggestions.js");
+  let failed = false;
+  const search = createRolloutSuggestions(async () => {
+    if (failed) return response({rows:[]});
+    failed = true;
+    return response({},503);
+  });
+  await assert.rejects(search("apple"));
+  assert.deepEqual(await search("apple"),[]);
 });

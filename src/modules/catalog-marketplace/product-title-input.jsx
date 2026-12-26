@@ -3,10 +3,11 @@ import { api } from "@/modules/runtime/api.js";
 import { Input } from "@/components/ui/input";
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 
+const searchRollout = (query, signal) => api.post("/catalog/product-suggestions", { query, source: "rollout" }, { signal });
 const searchProducts = (query, signal) => api.post("/catalog/product-suggestions", { query }, { signal });
 
 // Shared by wish creation and sale listings. Suggestions never author other fields.
-export function ProductTitleInput({ value, onValueChange, enabled = true, disabled = false, search = searchProducts, ref, ...props }) {
+export function ProductTitleInput({ value, onValueChange, enabled = true, disabled = false, rollout = false, search = rollout ? searchRollout : searchProducts, ref, ...props }) {
   const anchor = useRef(null);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(null);
@@ -37,9 +38,9 @@ export function ProductTitleInput({ value, onValueChange, enabled = true, disabl
         if (error.retryAfterSeconds) cooldown.current = Date.now() + error.retryAfterSeconds * 1000;
         setResult({ query, items: [], status: "error", message: error.message });
       }
-    }, 600);
+    }, rollout ? 350 : 600);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [query, searching, search]);
+  }, [query, searching, search, rollout]);
 
   if (!enabled) return <Input {...props} ref={ref} value={value} disabled={disabled} onChange={(event) => onValueChange(event.target.value)} />;
   return <div className="grid min-w-0 gap-2" data-product-title-input>
@@ -71,9 +72,9 @@ export function ProductTitleInput({ value, onValueChange, enabled = true, disabl
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
       </div>
       <ComboboxContent anchor={anchor} className="not-typeset rollapp-body min-w-0 w-(--anchor-width)">
-        {current.status === "loading" && <p role="status" className="p-3 text-xs text-muted-foreground">Ищем модели…</p>}
+        {current.status === "loading" && <p role="status" className="p-3 text-xs text-muted-foreground">{rollout ? "Ищем в Роллауте…" : "Ищем модели…"}</p>}
         {current.status === "error" && <p role="status" className="p-3 text-xs text-muted-foreground">{current.message}</p>}
-        {current.status === "ready" && items.length === 0 && <p role="status" className="p-3 text-xs text-muted-foreground">Модель не найдена. Оставьте своё название.</p>}
+        {current.status === "ready" && items.length === 0 && <p role="status" className="p-3 text-xs text-muted-foreground">{rollout ? "Совпадений нет. Можно оставить своё название." : "Модель не найдена. Оставьте своё название."}</p>}
         <ComboboxList>{(item) => <ComboboxItem key={item.id} value={item} className="min-h-12 px-3 py-2 pr-8 text-lg">
           <span className="grid min-w-0 gap-1">
             <span className="break-words">{item.title}</span>
@@ -82,6 +83,6 @@ export function ProductTitleInput({ value, onValueChange, enabled = true, disabl
         </ComboboxItem>}</ComboboxList>
       </ComboboxContent>
     </Combobox>
-    <p id={hintId} className="text-xs text-muted-foreground">Название ищется в Wikidata. Есть не все модели; можно ввести своё название.</p>
+    <p id={hintId} className="text-xs text-muted-foreground">{rollout ? "Подсказки из Роллаута от трёх символов. Можно ввести своё название." : "Название ищется в Wikidata. Есть не все модели; можно ввести своё название."}</p>
   </div>;
 }
