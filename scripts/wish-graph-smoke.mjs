@@ -106,6 +106,19 @@ try {
     await frame();
     return canvas.evaluate(el => Math.hypot(el.visiblePhotos[1].x - el.visiblePhotos[0].x, el.visiblePhotos[1].y - el.visiblePhotos[0].y));
   };
+  const filter = page.getByRole("group", { name: "Статус желания" });
+  for (const [name, count] of [["Хочу", 8], ["Есть", 2], ["Продаю", 2], ["Все", 10]]) {
+    const picker = filter.getByRole("combobox");
+    await picker.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    assert.equal(await picker.innerText(), name);
+    await page.waitForFunction(n => document.querySelector("canvas").visiblePhotos?.length === n, count);
+    if (name === "Есть") {
+      await page.getByRole("searchbox").fill("лампа");
+      await page.getByText("Ничего не найдено").waitFor();
+      await page.getByRole("searchbox").fill("");
+    }
+  }
   const fitted = await separation();
   const cdp = await page.context().newCDPSession(page);
   const pinch = (type, distance) => cdp.send("Input.dispatchTouchEvent", {
@@ -121,6 +134,7 @@ try {
   const search = page.getByRole("searchbox");
   await frame();
   await canvas.evaluate(el => { el.labels = {}; });
+  await filter.getByRole("button", { name: "Есть", exact: true }).click();
   await search.fill("кофе");
   await page.waitForFunction(() => document.querySelector("canvas").labels["Кофемолка"]);
   await page.screenshot({ path: "/tmp/wg-search.png" });
@@ -138,6 +152,7 @@ try {
   assert.equal(await page.title(), "1");
   await page.goBack();
   await search.waitFor();
+  assert.equal(await filter.getByRole("button", { name: "Есть", exact: true }).getAttribute("aria-pressed"), "true");
   assert.equal(await search.inputValue(), "кофе");
   await open.waitFor();
   await frame();

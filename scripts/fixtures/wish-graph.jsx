@@ -17,14 +17,14 @@ function Fixture() {
     ? Array.from({ length: 100 }, (_, index) => "Желание " + index)
     : ["Чайник", "Кофемолка", "Настольная лампа"];
   const extra = location.search.includes("dense") ? [] : ["places", "events", "media", "food", "transport", "property"].map((space, i) => ({
-    id: space, space, title: ["Музей", "Концерт", "Книга", "Суши", "Самокат", "Квартира"][i], listIds: [], imageUrl: "/art/gift.svg",
+    id: space, space, status: "active", title: ["Музей", "Концерт", "Книга", "Суши", "Самокат", "Квартира"][i], listIds: [], imageUrl: "/art/gift.svg",
   }));
   const photos = ["/art/camera.svg", "/art/coffee.svg", "/art/plant.svg"];
   return <>
     <PlanningFab />
     {graph && <WishGraph owner={user} view={graph}
       lists={[{ id: "a", title: "Дом" }, { id: "b", title: "Спорт" }]}
-      wishes={[...extra, ...titles.map((title, index) => ({ id: String(index), title, imageUrl: photos[index % photos.length], listIds: ["a"] }))]}
+      wishes={[...extra, ...titles.map((title, index) => ({ id: String(index), title, status: index ? "fulfilled" : "active", sale: { active: index === 2 }, imageUrl: photos[index % photos.length], listIds: ["a"] }))]}
       groups={[{ id: "g", title: "Кухня", listId: "a", wishIds: ["0", "1"] }]}
       onOpen={(wish, view) => {
         document.title = wish.id;

@@ -17,7 +17,7 @@ window.submitted = 0;
 async function search(query, signal) {
   window.suggestionCalls.push({ query, signal });
   await new Promise((resolve) => setTimeout(resolve, query === "slow" ? 1500 : 80));
-  if (query === "error") throw new Error("Wikidata временно недоступна. Можно ввести название вручную.");
+  if (query === "error") throw new Error("Каталог временно недоступен. Можно ввести название вручную.");
   if (query === "limit") throw Object.assign(new Error("Подсказки заняты. Можно продолжить ввод вручную."), { retryAfterSeconds: 2 });
   return { items: query === "empty" ? [] : [
     { id: "Q123", title: `${query} Model`, description: "Описание модели техники из справочника" },

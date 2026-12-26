@@ -47,10 +47,10 @@ try {
     await page.getByLabel("Описание", { exact: true }).click();
     assert.equal(await input.inputValue(), "iphone Model", "blur must preserve selection");
 
-    await input.fill("empty"); await page.getByText("Модель не найдена. Оставьте своё название.").waitFor();
+    await input.fill("empty"); await page.getByText("Совпадений нет. Можно оставить своё название.").waitFor();
     await input.press("Escape"); await page.getByLabel("Описание", { exact: true }).click();
     assert.equal(await input.inputValue(), "empty", "arbitrary names survive Escape and blur");
-    await input.fill("error"); await page.getByText(/Wikidata временно недоступна/).waitFor();
+    await input.fill("error"); await page.getByText(/Каталог временно недоступен/).waitFor();
     assert.equal(await input.inputValue(), "error");
 
     await input.fill("slow"); await page.waitForTimeout(700); await input.fill("new");

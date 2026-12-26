@@ -2,6 +2,11 @@ import { buildGraph, calculateGraphPositions } from "../contacts/fb-graph-engine
 import { listDisplayTitle, UNSORTED_LIST_TITLE } from "../categories/list-navigation.js";
 import { buildWishGroupGridItems, filterWishGroups } from "./wish-groups.js";
 
+export function wishGraphStatus(wish) {
+  if (wish.status === "fulfilled") return wish.sale?.active ? "selling" : "owned";
+  return wish.status === "active" ? "wanted" : null;
+}
+
 const leaf = wish => ({ id: "wish:" + wish.id, title: wish.title, wish });
 
 export function wishBranches({ lists, wishes, groups, generalList, space, shared = [] }) {

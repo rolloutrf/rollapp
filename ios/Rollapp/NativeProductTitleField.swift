@@ -45,7 +45,7 @@ struct NativeProductTitleField: View {
                     if resultRequest == request, let result {
                         switch result {
                         case let .success(items):
-                            if items.isEmpty { status("Модель не найдена. Оставьте своё название.") }
+                            if items.isEmpty { status("Совпадений нет. Можно оставить своё название.") }
                             ForEach(items) { item in
                                 Button { choose(item) } label: {
                                     VStack(alignment: .leading, spacing: 4) {
@@ -65,13 +65,13 @@ struct NativeProductTitleField: View {
                         case let .failure(error): status(error.localizedDescription)
                         }
                     } else {
-                        status("Ищем модели…")
+                        status("Ищем в каталоге…")
                     }
                 }
                 .background(RollappStyle.card, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RollappStyle.border).allowsHitTesting(false))
             }
-            Text("Название ищется в Wikidata. Есть не все модели; можно ввести своё название.")
+            Text("Выберите название из каталога или введите своё.")
                 .font(RollappStyle.font(13)).foregroundStyle(RollappStyle.muted)
         }
         .task(id: request) { [request] in await search(request) }
@@ -94,7 +94,7 @@ struct NativeProductTitleField: View {
         highlightedID = nil
         guard let query else { return }
         do {
-            try await Task.sleep(for: .milliseconds(600))
+            try await Task.sleep(for: .milliseconds(300))
             if let retryAfter, ContinuousClock.now < retryAfter {
                 throw RollappAPIError.response(429, "Подсказки заняты. Можно продолжить ввод вручную.")
             }

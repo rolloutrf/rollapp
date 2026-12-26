@@ -172,7 +172,7 @@ api.patch = async (path, payload) => {
 };
 api.post = async (path, payload) => {
   // Read-only suggestions do not belong to the authored mutation history.
-  if (path === "/catalog/product-suggestions") return { items: [], source: "Wikidata" };
+  if (path === "/catalog/product-suggestions") return { items: [], source: "rollout_catalog" };
   if (path === "/wishes/backfill-previews" && (params.has("sales") || params.has("classifieds"))) return { updated: 0 };
   state.calls.push({ path, payload: clone(payload) });
   if (path === "/messenger/conversations" && params.has("sale-buyer")) return { conversation: { id: "sale-chat", peer: friend } };

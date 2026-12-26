@@ -3,12 +3,16 @@ import { ArrowLeft } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { isGeneralList } from "../categories/list-navigation.js";
 import { SPACES, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { ContactFbGraphCanvas } from "../contacts/contact-fb-graph.jsx";
-import { layoutWishGraph, searchBranches, wishBranches } from "./wish-graph.js";
+import { layoutWishGraph, searchBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
 import { wishCardImageSources } from "./wish-preview.jsx";
+
+const statuses = { all: "Все", wanted: "Хочу", owned: "Есть", selling: "Продаю" };
 
 // Limit simultaneous downloads and retain only small square crops. Like
 // wish cards, these photos can come from shops without CORS support.
@@ -122,8 +126,19 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const camera = useRef({ offset: { x: 0, y: 0 }, scale: 1, autoFit: true, focusRequest: view.focus, ...view.camera });
   const [focus, setFocus] = useState(view.focus || null);
   const [search, setSearch] = useState(view.search || "");
+  const [status, setStatus] = useState(view.status || "all");
+  const mobile = useIsMobile();
+  const changeStatus = value => {
+    if (!value || value === status) return;
+    camera.current.autoFit = true;
+    setFocus(null);
+    setStatus(value);
+  };
   const query = search.trim().toLocaleLowerCase("ru");
   const branches = useMemo(() => {
+    const matchesStatus = wish => wishGraphStatus(wish) === status;
+    const visible = status === "all" ? wishes : wishes.filter(matchesStatus);
+    const visibleShared = status === "all" ? shared : shared?.filter(matchesStatus);
     const listsById = new Map(lists.map(list => [list.id, list]));
     const categories = lists.filter(list => !isGeneralList(list));
     return SPACES.map(({ id, label }) => ({
@@ -132,11 +147,13 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
       children: wishBranches({
         space: id, generalList, groups,
         lists: categories.filter(list => listSpace(list) === id),
-        wishes: wishes.filter(wish => wishBelongsToSpace(wish, listsById, id)),
-        shared: shared?.filter(wish => wishSpaceId(wish) === id),
+        wishes: visible.filter(wish => wishBelongsToSpace(wish, listsById, id)),
+        shared: visibleShared?.filter(wish => wishSpaceId(wish) === id),
       }),
-    }));
-  }, [lists, wishes, groups, generalList, shared]);
+    })).map(space => status === "all" ? space : {
+      ...space, children: space.children.filter(list => list.children.length),
+    }).filter(space => status === "all" || space.children.length);
+  }, [lists, wishes, groups, generalList, shared, status]);
   const graph = useMemo(() => {
     const result = layoutWishGraph(owner.name, searchBranches(branches, query));
     result.loadThumbnails = loadWishThumbnails;
@@ -156,7 +173,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const select = node => {
     if (!node.wish) return;
     const { offset, scale, autoFit } = camera.current;
-    onOpen(node.wish, { search, focus, camera: { offset: { ...offset }, scale, autoFit } });
+    onOpen(node.wish, { search, status, focus, camera: { offset: { ...offset }, scale, autoFit } });
   };
   const selectFocus = node => setFocus(node ? { id: node.id } : null);
   const matches = query ? graph.nodes.filter(node => node.name.toLocaleLowerCase("ru").includes(query)) : [];
@@ -168,25 +185,45 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   return <FullscreenDialog forceDark={false} suspended={suspended} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
       <div ref={header} className="fb-graph__header">
-        <ControlBar className="pointer-events-auto flex w-full max-w-xl items-center gap-2">
-          <Button type="button" size="icon" data-control-icon="" variant="outline" aria-label="Вернуться к вишлисту" onClick={onClose}>
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-          <Input type="search" className="min-h-12 min-w-0 rounded-full bg-background dark:bg-background"
-            aria-label="Поиск по графу" placeholder="Все пространства" value={search}
-            onKeyDown={event => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing || !matches.length) return;
-              if (matches[0].wish && focus?.id === matches[0].id) select(matches[0]);
-              else selectFocus(matches[0]);
-            }}
-            onChange={event => {
-              camera.current.autoFit = true;
-              setFocus(null);
-              setSearch(event.target.value);
-            }} />
-        </ControlBar>
-        {(query ? graph.nodes.length === 1 : !wishes.length && !shared?.length) && <p role="status" className="rounded-xl bg-background p-2">
-          {query ? "Ничего не найдено" : "В вишлисте пока нет желаний"}
+        <div className="pointer-events-auto flex min-w-0 flex-1 gap-2">
+          <ControlBar className="flex min-w-0 max-w-xl flex-1 items-center gap-2">
+            <Button type="button" size="icon" data-control-icon="" variant="outline" aria-label="Вернуться к вишлисту" onClick={onClose}>
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+            <Input type="search" className="min-h-12 min-w-0 rounded-full bg-background dark:bg-background"
+              aria-label="Поиск по графу" placeholder={mobile ? "Поиск" : "Все пространства"} value={search}
+              onKeyDown={event => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || !matches.length) return;
+                if (matches[0].wish && focus?.id === matches[0].id) select(matches[0]);
+                else selectFocus(matches[0]);
+              }}
+              onChange={event => {
+                camera.current.autoFit = true;
+                setFocus(null);
+                setSearch(event.target.value);
+              }} />
+          </ControlBar>
+          <ControlBar aria-label="Статус желания" className="flex shrink-0 gap-1">
+            {mobile ? (
+              <Select items={statuses} value={status} onValueChange={changeStatus}>
+                <SelectTrigger aria-label="Статус желания" className="rounded-full bg-background dark:bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end" alignItemWithTrigger={false}>
+                  {Object.entries(statuses).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : Object.entries(statuses).map(([value, label]) => (
+              <Button key={value} type="button" variant={status === value ? "default" : "outline"}
+                className="rounded-full px-4" aria-pressed={status === value}
+                onClick={() => changeStatus(value)}>{label}</Button>
+            ))}
+          </ControlBar>
+        </div>
+        {(query || status !== "all" ? graph.nodes.length === 1 : !wishes.length && !shared?.length) && <p role="status" className="rounded-xl bg-background p-2">
+          {query || status !== "all" ? "Ничего не найдено" : "В вишлисте пока нет желаний"}
         </p>}
       </div>
       <ContactFbGraphCanvas graph={graph} stateRef={camera} headerRef={header} focus={focus}

@@ -579,7 +579,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
             <div className="wish-editor__scroll flex h-auto w-full flex-col gap-4 overflow-visible p-0 [scrollbar-gutter:auto]">
               <Field className="wish-editor__field">
                 <FieldLabel htmlFor={fieldId("title")}>Название</FieldLabel>
-                <ProductTitleInput id={fieldId("title")} rollout disabled={loading || deleting} autoFocus={editing && canAutofocusForm()} required value={form.title} placeholder="Название желания" onValueChange={(value) => updateMetadataField("title", value)} />
+                <ProductTitleInput id={fieldId("title")} disabled={loading || deleting} autoFocus={editing && canAutofocusForm()} required value={form.title} placeholder="Название желания" onValueChange={(value) => updateMetadataField("title", value)} />
               </Field>
 
               <WishParticipantField participants={participants} onChange={setParticipants} spaceLabel={SPACES.find(({ id }) => id === effectiveSpace)?.label} disabled={loading || deleting} />

@@ -135,3 +135,7 @@ production самостоятельно.
 [Каталог желаний](../../server/modules/catalog-marketplace/wish-catalog.js) · [Источники каталога](../../server/modules/catalog-marketplace/external-catalog.js) · [Транспорт](../../server/modules/catalog-marketplace/vehicle-catalog.js) · [Бизнес-витрины](../../server/modules/catalog-marketplace/business-marketplace.js) · [Импорт брендов](../../README.md#ohmywishes-brand-import) · [Каталог заведений](../../server/modules/catalog-marketplace/place-listings.js) — «Жду на Роллапп»: каталог заведений в пространстве вишлиста со счётчиком ожидания, маршруты `/api/wishlist-business/:space/places*`. Карточка места сохраняет каталог под собой и открывается через `ContentPage` на телефоне и в правой панели от 768 px; параметр `place` остаётся адресуемым, а закрытие возвращает фокус открывшей карточке. Этот сценарий проверяет `scripts/business-catalog-smoke.mjs`.
 
 [Каталог Алисы](../mcp-commerce.md) использует общий ассортимент `shared/modules/catalog-marketplace/store-cats.js` и цену магазина. Поиск, варианты и пересчёт полного состава корзины принадлежат `commerce-catalog.js`. Продолжение покупки принадлежит [чекауту](09-checkout.md).
+
+[Подсказки названий](../product-suggestions.md) для желаний и продаж получает
+[поиск по мастер-каталогу](../../server/modules/catalog-marketplace/master-suggestions.js).
+Авторизацию и ограничение частоты применяет существующий маршрут вишлиста.
