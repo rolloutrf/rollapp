@@ -76,6 +76,7 @@ import { wishSaleIdForWish, wishSaleStateByWishId } from "./modules/wishlist/wis
 import { activeWishlistListing } from "./modules/wishlist/listing-publication.js";
 import { isWishSaleSpace } from "../shared/modules/wishlist/wishlist-business.js";
 import { startPurchasePriceChecks } from "./modules/wishlist/purchase-price-watch.js";
+import { registerEntityLinks } from "./modules/planning/entity-links.js";
 import { registerPlanningRoutes } from "./modules/planning/planning.js";
 import { planningCanvasError, planningCanvasPath, registerPlanningCanvasRoutes, verifyPlanningCanvasSchema } from "./modules/planning/planning-canvas.js";
 import { registerCommerceMcp } from "./modules/runtime/commerce-mcp.js";
@@ -733,6 +734,7 @@ registerPlaceListingRoutes(app, { requireAuth, query, transaction });
 registerPersonalOfferRoutes(app, { requireAuth, query, transaction });
 registerBrandOfferConsentRoutes(app, { requireAuth, asyncRoute, query, transaction });
 registerNeedRewardsRoutes(app, { requireAuth, transaction });
+registerEntityLinks(app, {requireAuth, asyncRoute, transaction, labResultsPayload});
 registerPlanningRoutes(app, { requireAuth, query, transaction, asyncRoute });
 registerPlanningCanvasRoutes(app, { requireAuth, query, asyncRoute, available: () => planningCanvasAvailable });
 registerProfileMoodRoutes(app, { requireAuth, transaction, asyncRoute, available: () => profileMoodAvailable });

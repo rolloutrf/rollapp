@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { CakeSlice, CalendarDays, Check, ChevronDown, Columns3, CreditCard, FileText, ListTodo, Network, X } from "lucide-react";
@@ -98,6 +99,8 @@ export function PlanningSpaceMenu({ kind, selected, onSelect, spaces, loading, e
             <SpaceIcon aria-hidden="true" /><span className="flex-1">{space.title}</span>{selected === space.id && <Check aria-hidden="true" />}
           </DropdownMenuItem>;
         })}
+        {selectedSpace &&
+          <LinkItem entity={(kind === "kanban" ? "board" : kind) + ":" + selectedSpace.id} />}
         {loading && <DropdownMenuItem disabled>Загрузка…</DropdownMenuItem>}
         {kind === "kanban" && !loading && !error && !spaces.length && <DropdownMenuItem disabled>Нет досок</DropdownMenuItem>}
         {error && <><p className="px-3 py-2 text-destructive" role="alert">{error}</p><DropdownMenuItem onClick={reload}>Повторить загрузку</DropdownMenuItem></>}

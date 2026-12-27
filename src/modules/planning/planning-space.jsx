@@ -1,6 +1,8 @@
+import { LinkMenu } from "@/modules/planning/entity-links.jsx";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { useEffect, useId, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { DropdownMenuItem } from "../card/wish-action-menu.jsx";
 import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Network, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { TaskContactPicker } from "@/modules/planning/task-contact-picker.jsx";
@@ -286,7 +288,9 @@ function TaskEditor({ task, columns, onClose, onSave, onDelete, searchContacts, 
           </div>
           <DrawerFooter className="planning-task-editor__actions gap-2" data-task-editing={task.id ? true : undefined}>
             <Button type="submit" disabled={busy || !form.title.trim()} aria-busy={Boolean(busy) || undefined}>Сохранить</Button>
-            {task.id && <Button type="button" variant="destructive" size="icon" data-control-icon aria-label={deleteLabel} title={deleteLabel} disabled={busy} onClick={() => setConfirmDelete(true)}><Trash2 aria-hidden="true" /></Button>}
+            {task.id && <LinkMenu entity={"task:" + task.id} label="Действия с задачей" disabled={busy}>
+              <DropdownMenuItem variant="destructive" aria-haspopup="dialog" onClick={() => setConfirmDelete(true)}><Trash2 />{deleteLabel}</DropdownMenuItem>
+            </LinkMenu>}
           </DrawerFooter>
         </form>
         </>}
@@ -394,7 +398,7 @@ function PlanningSpaceContent({ spaceId, activeTab }) {
     <h1 className="sr-only">{subscriptions ? "Календарь подписок" : birthdays ? "Календарь дней рождения" : activeTab === "calendar" ? "Календарь планирования" : activeTab === "todo" ? "To Do на каждый день" : "Kanban-доска"}</h1>
     <div className="not-typeset planning-tools rollapp-body">
       {loading ? <div className="planning-space__status" role="status"><Spinner />Загружаем задачи…</div> : error ? <Alert variant="destructive"><AlertDescription>{error}<Button variant="outline" onClick={() => setRetry((value) => value + 1)}>Повторить</Button></AlertDescription></Alert> : activeTab === "kanban" ? (
-        <PlanningKanban createSpace={createSpace} onCreate={(column) => setEditor({ ...EMPTY_TASK, unscheduled: true, columnId: column?.id, completed: column?.complete || false })} api={api} tasks={tasks} columns={columns} onTasksChange={setTasks} onColumnsChange={setColumns} onSave={save} onEdit={edit} />
+        <PlanningKanban spaceId={spaceId} createSpace={createSpace} onCreate={(column) => setEditor({ ...EMPTY_TASK, unscheduled: true, columnId: column?.id, completed: column?.complete || false })} api={api} tasks={tasks} columns={columns} onTasksChange={setTasks} onColumnsChange={setColumns} onSave={save} onEdit={edit} />
       ) : activeTab === "calendar" ? (
         <PlanningCalendar subscriptions={subscriptions} birthdays={birthdays} createSpace={createSpace} deviceSync={!subscriptions && !birthdays} spaceId={spaceId} onSave={save} tasks={tasks} columns={columns} onEdit={edit} onCreate={(schedule) => setEditor({ ...EMPTY_TASK, ...(subscriptions ? { recurrence: { frequency: "monthly", until: "" }, unscheduled: true, durationMinutes: 30 } : birthdays ? { recurrence: BIRTHDAY_RECURRENCE, unscheduled: true, durationMinutes: 30 } : {}), columnId: columns[0]?.id, completed: columns[0]?.complete || false, ...schedule, ...(subscriptions || birthdays ? { startTime: "", durationMinutes: 30 } : {}) })} />
       ) : (

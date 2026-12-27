@@ -391,6 +391,7 @@ export function PublicProfile({ shared = false }) {
       onSelect={(id) => {
         if (id) selectCollection(id);
       }}
+      linkKind="list"
       onSettings={ownerCollection ? openListSettings : undefined}
       onOrderError={() => toast("Не удалось сохранить порядок списков", "error")}
     />}

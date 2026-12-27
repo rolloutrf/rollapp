@@ -1,3 +1,4 @@
+import { LinkedTileMenu, useEntityLinks } from "@/modules/planning/entity-links.jsx";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
@@ -31,7 +32,7 @@ function readOrder(key) {
   }
 }
 
-function ListTile({ id, title, displayTitle = title, count, detail, detailLines, privateList, sortable, onSettings, settingsLabel, renderSettings, accessibleName, settingsDisabled }) {
+function ListTile({ linkKind, id, title, displayTitle = title, count, detail, detailLines, privateList, sortable, onSettings, settingsLabel, renderSettings, accessibleName, settingsDisabled }) {
   const descriptionId = useId();
   const detailId = detail && detailLines === 2 ? descriptionId : undefined;
   const label = accessibleName ?? (detail == null ? `${title}, ${count} ${wishCountNoun(count)}${privateList ? ", приватный список" : ""}` : title);
@@ -48,6 +49,7 @@ function ListTile({ id, title, displayTitle = title, count, detail, detailLines,
       <ListTileContent title={displayTitle} count={count} detail={detail} detailLines={detailLines} detailId={detailId} privateList={privateList} />
     </ToggleGroupItem>
   );
+  const linked = useEntityLinks() && linkKind && onSettings && !renderSettings;
   if (!onSettings && !renderSettings) return tile;
   const trigger = (
     <Button
@@ -56,9 +58,9 @@ function ListTile({ id, title, displayTitle = title, count, detail, detailLines,
       size="icon"
       className="list-tabs__settings"
       aria-label={settingsLabel(title)}
-      aria-haspopup={renderSettings ? "menu" : "dialog"}
+      aria-haspopup={linked || renderSettings ? "menu" : "dialog"}
       disabled={settingsDisabled}
-      onClick={onSettings ? event => onSettings(id, event.currentTarget) : undefined}
+      onClick={!linked && onSettings ? event => onSettings(id, event.currentTarget) : undefined}
     >
       <MoreHorizontal aria-hidden="true" />
     </Button>
@@ -67,13 +69,14 @@ function ListTile({ id, title, displayTitle = title, count, detail, detailLines,
     <div className="list-tabs__editable-tile">
       {tile}
       <ControlBar className="contents">
-        {renderSettings ? renderSettings(id, trigger) : trigger}
+        {linked ? <LinkedTileMenu trigger={trigger} entity={linkKind + ":" + id} onSettings={opener => onSettings(id, opener)} />
+          : renderSettings ? renderSettings(id, trigger) : trigger}
       </ControlBar>
     </div>
   );
 }
 
-export function WishListNavigation({ value, className, moodLevel, items, leadingItem, orderScope, onSelect, onSettings, onOrderError, label = "Списки желаний", settingsLabel = title => `Настройки списка «${title}»`, settingsDisabled, renderSettings }) {
+export function WishListNavigation({ linkKind, value, className, moodLevel, items, leadingItem, orderScope, onSelect, onSettings, onOrderError, label = "Списки желаний", settingsLabel = title => `Настройки списка «${title}»`, settingsDisabled, renderSettings }) {
   const moodStyle = useProfileTileMood(moodLevel);
   const viewportRef = useRef(null);
   const storageKey = orderScope ? `rollapp:wishlist-list-order:${orderScope}` : null;
@@ -153,7 +156,7 @@ export function WishListNavigation({ value, className, moodLevel, items, leading
       <div className="list-tabs__track">
         <ToggleGroup className="contents" value={[value]} onValueChange={(values) => { onSelect?.(values[0]); }} aria-label={label}>
           {leadingItem && <ListTile {...leadingItem} id={leadingItem.id ?? "all"} />}
-          {ordered.map(({ id, ...item }) => <ListTile key={id} id={id} {...item} sortable={sortable} onSettings={onSettings} settingsLabel={settingsLabel} settingsDisabled={settingsDisabled} renderSettings={renderSettings} />)}
+          {ordered.map(({ id, ...item }) => <ListTile linkKind={linkKind} key={id} id={id} {...item} sortable={sortable} onSettings={onSettings} settingsLabel={settingsLabel} settingsDisabled={settingsDisabled} renderSettings={renderSettings} />)}
         </ToggleGroup>
       </div>
       {sortable && <span className="visually-hidden" role="status">{announcement}</span>}

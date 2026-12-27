@@ -160,7 +160,7 @@ function ConferenceCard({
         },
       }}
       menu={
-        <EducationItemListMenu
+        <EducationItemListMenu entity={"conference:" + conference.id}
           currentListId={conference.listId}
           grouping={grouping}
           disabled={moveDisabled}

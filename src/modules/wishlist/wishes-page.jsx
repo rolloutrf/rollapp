@@ -1214,6 +1214,7 @@ export function WishesPage({ onAdd, version }) {
           navigate(`${location.pathname}${location.search}`, { replace: true, state: { ...location.state, wishlistListId: id } });
         }
       }}
+      linkKind="list"
       onSettings={openListSettings}
       onOrderError={() => toast("Не удалось сохранить порядок списков", "error")}
     />}

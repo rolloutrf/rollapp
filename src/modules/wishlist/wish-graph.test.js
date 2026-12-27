@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { friendBranches, layoutWishGraph, searchBranches, wishBranches } from "./wish-graph.js";
+import { friendBranches, layoutWishGraph, linkedBranches, searchBranches, wishBranches } from "./wish-graph.js";
 
 test("граф сохраняет принадлежность нескольким спискам и ограничивает группы текущим пространством", () => {
   const wish = { id: "a", title: "Кофе", listIds: ["1", "2"] };
@@ -86,4 +86,25 @@ test("ветки друзей учитывают статус, простран�
     id: "space:" + space, title: space, children: branches(space, "all"),
   })));
   assert.deepEqual(graph.adjacency.get("wish:a"), ["friend:products:f", "friend:transport:f"]);
+});
+
+test("Личные связи соединяют ветки и не возвращают скрытые желания", () => {
+  const entities = [
+    {key:"wishlist:a", kind:"wishlist", title:"Квартира"},
+    {key:"task:t", kind:"task", title:"Осмотр"},
+    {key:"goal:Переезд", kind:"goal", title:"Переезд"},
+    {key:"wishlist:b", kind:"wishlist", title:"Скрыто"},
+  ];
+  const edges = [0,2,3].map(i => ({source:entities[i].key,target:"task:t"}));
+  const roots = [{id:"space", title:"Дом", children:[{id:"wish:a", entity:"wishlist:a", title:"Квартира"}]}];
+  const render = (branches, query, filtered) => layoutWishGraph("Я", ...linkedBranches(branches,{entities,edges},query,filtered));
+  const graph = render(roots,"",true);
+  assert.equal(graph.links.filter(link => link.kind === "manual").length,2);
+  assert.equal(graph.nodes.filter(n => n.entity === "task:t").length,1);
+  assert(!graph.nodes.some(n => n.entity === "wishlist:b"));
+  assert.equal(render(roots,"скрыто",true).nodes.length,1);
+  assert(render(roots,"осмотр",true).byId.has("wish:a"));
+  assert.equal(render([],"",true).nodes.length,1);
+  assert.equal(render([],"",false).links.filter(link => link.kind === "manual").length,1);
+  assert.deepEqual(linkedBranches(roots,{entities,edges:[]},"",false),[roots,[]]);
 });

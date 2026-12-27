@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
@@ -140,7 +141,7 @@ function scheduleLabel(medication) {
   return times.length ? `${frequency} · ${times.join(", ")}` : frequency;
 }
 
-function MedicationGroupMenu({ currentGroupId, disabled, groups, medicationName, moving, onCreateGroup, onMove }) {
+function MedicationGroupMenu({ medicationId, currentGroupId, disabled, groups, medicationName, moving, onCreateGroup, onMove }) {
   const { readOnly } = useSphereSharing();
   if (readOnly) return null;
   const selectedGroupId = currentGroupId || UNGROUPED_ID;
@@ -165,6 +166,7 @@ function MedicationGroupMenu({ currentGroupId, disabled, groups, medicationName,
         align="end"
         sideOffset={8}
       >
+        <LinkItem entity={"medication:" + medicationId} disabled={moving} />
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2 py-2 text-base">Группы</DropdownMenuLabel>
           {onCreateGroup && (
@@ -231,7 +233,7 @@ function MedicationCard({ groups, medication, moveDisabled, moving, onCreateGrou
         onClick: () => onEdit(medication),
       }}
       menu={
-        <MedicationGroupMenu
+        <MedicationGroupMenu medicationId={medication.id}
           currentGroupId={medication.groupId}
           disabled={moveDisabled}
           groups={groups}
@@ -784,6 +786,7 @@ function MedicationGroupTabs({ groups, medications, ungroupedCount, value, onVal
         return { id, title, count, accessibleName: `${title}, ${count} ${medicationCountLabel(count)}` };
       })}
       onSelect={id => { if (id) onValueChange(id); }}
+      linkKind="medication-group"
       onSettings={onEdit ? (id, opener) => {
         const group = groups.find(item => item.id === id);
         if (!group) return;

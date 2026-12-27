@@ -1,3 +1,4 @@
+import { LinkMenu } from "@/modules/planning/entity-links.jsx";
 import { cn } from "@/lib/utils";
 import { CanvasLauncher, ContactCanvas } from "./contact-canvas.jsx";
 import { Avatar, AvatarButton, avatarInitials } from "@/modules/profile/profile-avatar.jsx";
@@ -559,7 +560,8 @@ export function ContactDetailDrawer({ contactId, companies, onClose, onUpdated, 
     <Drawer open showSwipeHandle={isMobile} swipeDirection={isMobile ? "down" : "right"} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DrawerContent className="contact-detail-drawer rollapp-body app-drawer--form" style={{ "--contact-accent": profileCardAccent(contact?.company) }}>
         <DrawerTitle className="sr-only">{contact?.name || "Карточка контакта"}</DrawerTitle>
-        <div className="contact-detail__toolbar flex shrink-0 justify-end px-4 pt-4 pb-2">
+        <div className="contact-detail__toolbar flex shrink-0 justify-end gap-2 px-4 pt-4 pb-2">
+          {!readOnly && contact && <LinkMenu entity={"contact:" + contactId} label="Действия с контактом" />}
           <DrawerClose
             render={<ShadcnButton type="button" variant="ghost" size="icon" className="contact-detail__close size-12 rounded-full" />}
             aria-label="Закрыть карточку контакта"

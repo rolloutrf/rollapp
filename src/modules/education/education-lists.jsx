@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { AddFab } from "@/components/add-fab";
 import { WishListNavigation } from "@/modules/categories/wish-list-navigation.jsx";
 import { useEffect, useId, useState } from "react";
@@ -29,6 +30,7 @@ import {
 } from "@/modules/education/education-lists.js";
 
 export function EducationItemListMenu({
+  entity,
   currentListId,
   disabled = false,
   grouping,
@@ -66,6 +68,7 @@ export function EducationItemListMenu({
         align="end"
         sideOffset={8}
       >
+        <LinkItem entity={entity} disabled={moving} />
         {grouping && <>
           <EducationItemGroupingMenu {...grouping} busy={disabled || moving || grouping.busy} />
           <DropdownMenuSeparator className="my-2" />
@@ -185,6 +188,7 @@ export function EducationListNavigation({
         return { id, title, count, accessibleName: `${title}, ${count}` };
       })}
       onSelect={id => { if (id) onSelectList(id); }}
+      linkKind="education-list"
       onSettings={!readOnly && !loading && onEditList ? (id, opener) => {
         const list = lists.find(item => item.id === id);
         if (!list) return;

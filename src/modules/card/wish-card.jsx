@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { PurchasePlanMenuItem } from "../wishlist/wish-purchase-plan.jsx";
 import {
   LayoutGrid,
@@ -258,6 +259,7 @@ export function WishCard({ wish, owner = false, onChanged, onOpen, onEdit, onPla
               aria-label={`Действия с желанием «${wish.title}»`}
             >
               {!owner && !wish.sharedBy && wish.status === "active" && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={save}><Archive /> Сохранить к себе</DropdownMenuItem>}
+              {owner && <LinkItem entity={"wishlist:" + wish.id} disabled={busy} />}
               {owner && sold ? <>
                 <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={repeat}><Plus /> Загадать ещё раз</DropdownMenuItem>
                 {onEdit && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} aria-haspopup="dialog" onClick={onEdit}><Pencil /> Редактировать</DropdownMenuItem>}

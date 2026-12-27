@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { PurchasePlanMenuItem, WishPurchasePlan } from "../wishlist/wish-purchase-plan.jsx";
 import { merchantProductUrl } from "../../../shared/modules/catalog-marketplace/product-links.js";
 import { isTelegramChannelUrl, telegramChannelUrl } from "../../../shared/modules/media-import/telegram-channel.js";
@@ -273,6 +274,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
                   </>}
+                  {owner && <LinkItem entity={"wishlist:" + wish.id} disabled={busy} />}
                   {(!owner || !completed) && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" disabled={busy} onClick={share}><Share2 /> Поделиться</DropdownMenuItem>}
                   {!owner && externalWishUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={externalWishUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> {telegramChannel ? "Перейти в канал" : isYandexMapsUrl(wish.url) ? "Открыть в Яндекс Картах" : "Открыть магазин"}</DropdownMenuItem>}
                   {!owner && fundraisingUrl && <DropdownMenuItem className="min-h-12 gap-2 px-3 py-2 text-base" render={<a href={fundraisingUrl} target="_blank" rel="noopener noreferrer" />}><ExternalLink /> Перейти к сбору</DropdownMenuItem>}

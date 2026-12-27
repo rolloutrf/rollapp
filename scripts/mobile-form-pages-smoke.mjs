@@ -92,12 +92,12 @@ try{
       assert(box.x+box.width<=width,`${name}: footer action outside screen`);
     }
     if(name==='planning-event-edit'){
-      const save=screen.getByRole('button',{name:'Сохранить',exact:true}),remove=screen.getByRole('button',{name:'Удалить всю серию',exact:true});
+      const save=screen.getByRole('button',{name:'Сохранить',exact:true}),remove=screen.getByRole('button',{name:'Действия с задачей',exact:true});
       const saveBox=await save.boundingBox(),removeBox=await remove.boundingBox();
       assert(Math.abs(saveBox.y-backBox.y)<1&&Math.abs(removeBox.y-backBox.y)<1,`${name}: actions are not alongside Back`);
       assert(saveBox.x+saveBox.width+7<=removeBox.x,`${name}: Save overlaps Delete`);
       assert(await footer.evaluate(e=>[...e.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1)),`${name}: action label is clipped`);
-      await remove.click();await page.getByRole('alertdialog').waitFor();
+      await remove.click();await page.getByText("Удалить всю серию",{exact:true}).click();await page.getByRole('alertdialog').waitFor();
       await page.getByRole('button',{name:'Отмена',exact:true}).click();
     }
     await page.setViewportSize({width,height:844});await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));

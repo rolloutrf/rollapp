@@ -381,6 +381,7 @@ export function PerformanceReview() {
             accessibleName: `${cycle.season} ${cycle.year}, результатов: ${cycle.projects.length}`,
           }))}
           onSelect={id => { if (id) setActiveCycleId(id); }}
+          linkKind="review"
           onSettings={!readOnly && !sharingLoading ? (id, opener) => {
             if (mutationBusy) return;
             opener.focus({ preventScroll: true });

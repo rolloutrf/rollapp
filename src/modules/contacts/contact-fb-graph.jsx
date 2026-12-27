@@ -329,9 +329,10 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
         const dimmed = currentHighlight && (currentHighlight.source != null
           ? a.id !== currentHighlight.source && b.id !== currentHighlight.source
           : !currentHighlight.nodes.has(a.id) && !currentHighlight.nodes.has(b.id));
-        ctx.strokeStyle = active ? palette.focus : palette.edge;
-        ctx.lineWidth = (active ? 1.5 : 1) * pixel;
-        ctx.globalAlpha = active ? 0.68 : dimmed ? 0.035 : edgeOpacity;
+        const personal = graph.personalLinks && link.kind === "manual";
+        ctx.strokeStyle = active || personal ? palette.focus : palette.edge;
+        ctx.lineWidth = (personal ? 2 : active ? 1.5 : 1) * pixel;
+        ctx.globalAlpha = active ? 0.68 : dimmed ? 0.035 : personal ? 0.85 : edgeOpacity;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);

@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useEffect, useRef, useState } from "react";
@@ -124,7 +125,7 @@ export function LabReportPanel({ report }) {
   );
 }
 
-function LabReportMenu({ trigger, disabled, onDelete }) {
+function LabReportMenu({ reportId, trigger, disabled, onDelete }) {
   const triggerRef = useRef(null);
   const pendingDelete = useRef(false);
   return (
@@ -135,6 +136,7 @@ function LabReportMenu({ trigger, disabled, onDelete }) {
     }}>
       <DropdownMenuTrigger ref={triggerRef} render={trigger} disabled={disabled} />
       <DropdownMenuContent align="end" sideOffset={8} className="w-max min-w-48">
+        <LinkItem entity={"lab-result:" + reportId} disabled={disabled} />
         <DropdownMenuItem
           variant="destructive"
           className="app-destructive-menu-item px-3"
@@ -314,7 +316,7 @@ export function LabResults() {
             }))}
             onSelect={id => { if (id) setSelectedReportId(id); }}
             renderSettings={canManage ? (id, trigger) => (
-              <LabReportMenu trigger={trigger} disabled={deleteState.busy || uploadState.loading}
+              <LabReportMenu reportId={id} trigger={trigger} disabled={deleteState.busy || uploadState.loading}
                 onDelete={opener => requestDeleteReport(reports.find(report => report.id === id), opener)} />
             ) : undefined}
           />

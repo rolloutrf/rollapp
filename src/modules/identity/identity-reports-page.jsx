@@ -105,6 +105,7 @@ export function IdentityReportNavigation({ tests, selected, onSelect, onSettings
     value={selected}
     items={[...BUILTIN_TESTS, ...tests.map(test => ({ ...test, detail: "Личностный тест" }))]}
     onSelect={onSelect}
+    linkKind="test"
     onSettings={onSettings}
   />;
 }

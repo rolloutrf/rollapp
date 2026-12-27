@@ -53,6 +53,16 @@ try {
     };
   });
   await page.route("**/api/**", route => route.abort());
+  let edges = [];
+  const entities = [{key:"list:b",kind:"list",title:"Спорт"},{key:"wishlist:0", kind:"wishlist", title:"Чайник"}, {key:"task:t", kind:"task", title:"Зайти в магазин"}];
+  await page.route("**/api/planning/entity-links**", route => {
+    if (route.request().method() === "PATCH") {
+      const {source,target,linked} = route.request().postDataJSON();
+      if (target.startsWith("goal:") && linked) entities.push({key:target,kind:"goal",title:target.slice(5)});
+      edges = linked ? [{source,target}] : [];
+    }
+    return route.fulfill({json:{entities,edges}});
+  });
   let friendReads = 0;
   let friendMode = "ready";
   await page.route("**/api/wish-graph/friends", route => {
@@ -249,6 +259,51 @@ try {
   await trigger.click();
   await page.waitForFunction(() => document.querySelector(".fb-graph__canvas")?.visiblePhotos?.length === 101);
   await page.screenshot({ path: "/tmp/wg-dense.png" });
+  for (const [width,height] of [[390,844],[1280,810],[320,460],[844,390]]) {
+    await page.setViewportSize({width,height});
+    for (const dark of [true,false]) {
+      await page.goto(smokeOrigin(server)+"/app/wishes?tab=products&size="+width+"&dark="+dark);
+      await page.evaluate(value => document.documentElement.classList.toggle("dark",value),dark);
+      const tile = page.getByRole("button",{name:"Настройки списка «Спорт»"});
+      await tile.press("Enter");
+      await page.getByText("Настройки",{exact:true}).click();
+      await page.waitForFunction(() => document.title === "b:Настройки списка «Спорт»");
+      await tile.click();
+      await page.getByText("Связать с…",{exact:true}).click();
+      await page.getByLabel("Поиск объектов").waitFor();
+      await page.getByRole("button",{name:"Закрыть связи"}).click();
+      assert.match(await page.locator('[data-list-tile][aria-pressed=true]').innerText(),/Дом/);
+      await trigger.click();
+      const search = page.getByRole("searchbox", {name:"Поиск по графу"});
+      await search.fill("Чайник");
+      await search.press("Enter");
+      await page.getByRole("button",{name:"Действия · Чайник"}).press("Enter");
+      await page.getByText("Связать с…",{exact:true}).click();
+      const input = page.getByLabel("Поиск объектов");
+      await input.fill("магазин");
+      await page.getByRole("button",{name:"Связать с «Зайти в магазин»"}).click();
+      await page.getByText("Связано · 1").waitFor();
+      await page.screenshot({path:`/tmp/links-${width}-${dark}.png`});
+      assert(await input.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+      await page.getByRole("button",{name:"Закрыть связи"}).click();
+      await search.fill("Зайти в магазин");
+      await search.press("Enter");
+      await page.getByRole("button",{name:"Действия · Зайти в магазин"}).click();
+      await page.getByText("Связать с…",{exact:true}).click();
+      await page.getByRole("button",{name:"Убрать связь с «Чайник»"}).click();
+      await page.getByText("Связано · 0").waitFor();
+      await page.getByLabel("Тип объекта").click();
+      await page.getByRole("option",{name:"Цель",exact:true}).click();
+      const goal = "Цель " + width + " " + dark;
+      await input.fill(goal);
+      await page.getByRole("button",{name:"Создать и связать"}).click();
+      await page.getByRole("button",{name:"Открыть связи «" + goal + "»"}).click();
+      await page.getByRole("button",{name:"Убрать связь с «Зайти в магазин»"}).click();
+      await page.getByText("Связано · 0").waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByText("Ничего не найдено").waitFor();
+    }
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

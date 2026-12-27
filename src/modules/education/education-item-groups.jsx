@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { useEffect, useState } from "react";
 import { FolderInput, Layers3, MoreHorizontal, Pencil, Ungroup } from "lucide-react";
 import {
@@ -119,6 +120,7 @@ function EducationGroupActions({ group, lists, busy, onBeginRename, onDisband, o
         {busy ? <Spinner aria-hidden="true" /> : <MoreHorizontal aria-hidden="true" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent className="rollapp-body w-(--layout-menu-width) max-w-(--available-width) rounded-2xl p-2" align="end" sideOffset={8}>
+        <LinkItem entity={"education-group:" + group.id} disabled={busy} />
         <DropdownMenuItem className="min-h-12 gap-3 rounded-xl px-3 text-base" disabled={busy} onClick={onBeginRename}>
           <Pencil aria-hidden="true" />
           Переименовать

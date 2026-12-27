@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { mapPointUrl } from "../../../shared/modules/wishlist/map-point.js";
 import { PhotoImage } from "@/components/photo-image";
 import { useId, useState, useEffect, useLayoutEffect, useRef } from "react";
@@ -789,6 +790,7 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
                   onClick={() => { pendingAction.current = "participant"; }}>Добавить участника</DropdownMenuItem>
                 {isProperty && <DropdownMenuItem onClick={() => { pendingAction.current = "point"; }}>Точка на карте</DropdownMenuItem>}
                 {canAddFund && <DropdownMenuItem onClick={() => { pendingAction.current = "fund"; }}>Ссылка на сбор</DropdownMenuItem>}
+                {editing && <LinkItem entity={"wishlist:" + wish.id} />}
                 {editing && <DropdownMenuItem variant="destructive" onClick={() => { pendingAction.current = "delete"; }}>Удалить желание</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>

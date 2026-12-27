@@ -1,3 +1,4 @@
+import { EntityLinksProvider } from "@/modules/planning/entity-links.jsx";
 import { CAREER_TABS, IDENTITY_TABS, EDUCATION_TABS, HEALTH_TABS } from "../shared/modules/shell/sphere-tabs.js";
 import { matchPath, useLocation, Navigate, Outlet, useParams, Route, Routes } from "react-router-dom";
 import { TabbedSpherePage } from "./modules/shell/sphere-page.jsx";
@@ -269,6 +270,7 @@ export default function App({ application = null }) {
     <ToastProvider>
       <SessionProvider>
         <MobileFormPages>
+        <EntityLinksProvider>
         <ProfileEditorProvider>
           <CollectionNavigationProvider>
           <CatalogBusinessDirectoryScope>
@@ -320,6 +322,7 @@ export default function App({ application = null }) {
           </CatalogBusinessDirectoryScope>
           </CollectionNavigationProvider>
         </ProfileEditorProvider>
+        </EntityLinksProvider>
         </MobileFormPages>
       </SessionProvider>
     </ToastProvider>

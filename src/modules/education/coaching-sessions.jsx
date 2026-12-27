@@ -158,7 +158,7 @@ function CoachingSessionCard({
         },
       }}
       menu={
-        <EducationItemListMenu
+        <EducationItemListMenu entity={"coaching:" + session.id}
           currentListId={session.listId}
           grouping={grouping}
           disabled={moveDisabled}

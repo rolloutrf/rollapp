@@ -1,5 +1,6 @@
+import { useEntityLinks } from "@/modules/planning/entity-links.jsx";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Pencil, ListPlus, Trash2, X } from "lucide-react";
+import { Link2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Pencil, ListPlus, Trash2, X } from "lucide-react";
 import { AddFab } from "@/components/add-fab";
 import { PlanningSpaceCreator } from "@/modules/planning/planning-space-switcher.jsx";
 import { toast } from "sonner";
@@ -125,7 +126,8 @@ function ColumnComposer({ initial = "", onSave, onCancel, busy }) {
   </form>;
 }
 
-export function PlanningKanban({ api, tasks, columns, onTasksChange, onColumnsChange, onSave, onEdit, onCreate, createSpace }) {
+export function PlanningKanban({ spaceId, api, tasks, columns, onTasksChange, onColumnsChange, onSave, onEdit, onCreate, createSpace }) {
+  const links = useEntityLinks();
   const mobile = useIsMobile();
   const [addingColumn, setAddingColumn] = useState(false);
   const [editingCard, setEditingCard] = useState(null);
@@ -306,6 +308,7 @@ export function PlanningKanban({ api, tasks, columns, onTasksChange, onColumnsCh
         <Button variant="ghost" className="kanban-card__title" onClick={() => { if (!suppressClick.current) setEditingCard(task.id); }} disabled={busy}><CardTitle text={task.title} /></Button>
         <KanbanActions mobile={mobile} busy={busy} className="kanban-card__menu" label={`Меню карточки ${task.title}`} actions={[
           { title: "Изменить текст", icon: Pencil, onClick: () => setEditingCard(task.id) },
+          ...(links ? [{ title: "Связать с…", icon: Link2, onClick: () => links.open("task:" + task.id) }] : []),
           { title: "Дата и подробности", icon: CalendarDays, onClick: () => onEdit(task) },
           { title: "Переместить в список", icon: ArrowRight, choices: columns.map(column => ({
             id: column.id, title: column.title, disabled: column.id === task.columnId, onClick: () => act(() => moveTask(task.id, column.id)),
@@ -359,6 +362,7 @@ export function PlanningKanban({ api, tasks, columns, onTasksChange, onColumnsCh
             <Button variant="ghost" size="icon" className="kanban-drag-handle" aria-label={`Перетащить список ${column.title}`} disabled={busy} draggable={false} onPointerDown={(event) => pointerDrag(event, "column", column.id)}><GripVertical /></Button>
             <Button data-content-control="" variant="ghost" className="planning-column__title" onClick={() => act(() => patchColumn(column.id, { collapsed: !column.collapsed }))} disabled={busy} aria-expanded={!column.collapsed}>{column.collapsed ? <ChevronRight /> : <ChevronDown />}<span>{column.title}</span>{column.complete && <Check className="size-4" />}</Button><Badge variant="secondary">{total}</Badge>
             <KanbanActions mobile={mobile} busy={busy} label={`Меню списка ${column.title}`} actions={[
+              ...(links && spaceId ? [{ title: "Связать с…", icon: Link2, onClick: () => links.open("column:" + spaceId + ":" + column.id) }] : []),
               { title: "Переименовать", icon: Pencil, onClick: () => setRenaming(column.id) },
               { title: column.complete ? "Не завершать новые карточки" : "Завершать новые карточки", icon: Check, onClick: () => act(() => patchColumn(column.id, { complete: !column.complete })) },
               { title: mobile ? "Сдвинуть выше" : "Сдвинуть влево", icon: mobile ? ArrowUp : ArrowLeft, disabled: columnIndex === 0, onClick: () => act(() => moveColumn(column.id, columns[columnIndex - 1].id)) },

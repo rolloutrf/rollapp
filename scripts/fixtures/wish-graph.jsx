@@ -1,3 +1,5 @@
+import { WishListNavigation } from "@/modules/categories/wish-list-navigation.jsx";
+import { EntityLinksProvider } from "@/modules/planning/entity-links.jsx";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { createRoot } from "react-dom/client";
 import { MobileFormPages } from "@/components/mobile-form-pages";
@@ -7,7 +9,7 @@ import { WishGraph } from "@/modules/wishlist/wish-graph.jsx";
 import "../../src/styles.css";
 import "../../src/index.css";
 
-const user = { name: "Михаил Колосков", avatarUrl: "/store/cats/black-cool.webp", accountType: "personal", enabledPlanningSections: [] };
+const user = { id: "viewer", name: "Михаил Колосков", avatarUrl: "/store/cats/black-cool.webp", accountType: "personal", enabledPlanningSections: [] };
 
 function Fixture() {
   const location = useLocation();
@@ -22,6 +24,10 @@ function Fixture() {
   const photos = ["/art/camera.svg", "/art/coffee.svg", "/art/plant.svg"];
   return <>
     <PlanningFab />
+    {location.search.includes("size=") && !graph && <WishListNavigation linkKind="list" value="a"
+      items={[{id:"a",title:"Дом",count:3},{id:"b",title:"Спорт",count:0}]}
+      onSelect={() => { throw Error("Unexpected tile selection"); }}
+      onSettings={(id, opener) => { document.title = id + ":" + opener.getAttribute("aria-label"); }} />}
     {graph && <WishGraph owner={user} view={graph}
       lists={[{ id: "a", title: "Дом" }, { id: "b", title: "Спорт" }]}
       wishes={[...extra, ...titles.map((title, index) => ({ id: String(index), title, status: index ? "fulfilled" : "active", sale: { active: index === 2 }, imageUrl: photos[index % photos.length], listIds: ["a"] }))]}
@@ -35,5 +41,5 @@ function Fixture() {
 }
 
 createRoot(document.getElementById("root")).render(<BrowserRouter>
-  <SessionContext.Provider value={{ user }}><MobileFormPages><Fixture /></MobileFormPages></SessionContext.Provider>
+  <SessionContext.Provider value={{ user }}><MobileFormPages><EntityLinksProvider><Fixture /></EntityLinksProvider></MobileFormPages></SessionContext.Provider>
 </BrowserRouter>);

@@ -1,3 +1,5 @@
+import { LinkMenu, useEntityLinks, useGraphLinks } from "../planning/entity-links.jsx";
+import { linkLabels } from "../../../shared/modules/planning/entity-links.js";
 import { api } from "../runtime/api.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -10,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { isGeneralList } from "../categories/list-navigation.js";
 import { SPACES, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { ContactFbGraphCanvas } from "../contacts/contact-fb-graph.jsx";
-import { friendBranches, layoutWishGraph, searchBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
+import { friendBranches, layoutWishGraph, linkedBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
 import { wishCardImageSources } from "./wish-preview.jsx";
 
 const spaceLabels = { all: "Все пространства", ...Object.fromEntries(SPACES.map(({ id, label }) => [id, label])) };
@@ -76,7 +78,7 @@ function paintLabels(ctx, graph, camera, palette, focus) {
     y: height / 2 + offset.y + node.y * scale,
     radius: node.r * scale,
   });
-  const nodes = focus ? [focus, ...graph.adjacency.get(focus.id).map(id => graph.byId.get(id))] : graph.nodes;
+  const nodes = focus && graph.byId.has(focus.id) ? [graph.byId.get(focus.id), ...graph.adjacency.get(focus.id).map(id => graph.byId.get(id))] : graph.nodes;
   ctx.save();
   ctx.font = palette.caption;
   ctx.fillStyle = palette.node;
@@ -126,6 +128,8 @@ function paintLabels(ctx, graph, camera, palette, focus) {
 }
 
 export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists, wishes, groups, generalList, shared }) {
+  const links = useEntityLinks();
+  const connections = useGraphLinks(owner.id);
   const header = useRef(null);
   const camera = useRef({ offset: { x: 0, y: 0 }, scale: 1, autoFit: true, focusRequest: view.focus, ...view.camera });
   const [focus, setFocus] = useState(view.focus || null);
@@ -178,7 +182,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     }).filter(space => status === "all" || space.children.length);
   }, [lists, wishes, groups, generalList, shared, status, spaceFilter, friends]);
   const graph = useMemo(() => {
-    const result = layoutWishGraph(owner.name, searchBranches(branches, query));
+    const result = layoutWishGraph(owner.name, ...linkedBranches(branches, connections, query, status !== "all" || spaceFilter !== "all"));
     result.loadThumbnails = loadWishThumbnails;
     const profile = result.byId.get(result.centerId);
     profile.photoRadius = profile.r;
@@ -196,26 +200,31 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
       else node.r = 5;
     }
     return result;
-  }, [branches, query, owner.name, owner.avatarUrl, owner.avatar_url]);
+  }, [branches, connections, status, spaceFilter, query, owner.name, owner.avatarUrl, owner.avatar_url]);
   const select = node => {
-    if (!node.wish) return;
+    if (!node.wish) return node.entity && links?.open(node.entity);
     const { offset, scale, autoFit } = camera.current;
     onOpen(node.wish, { search, status, spaceFilter, audience, focus, camera: { offset: { ...offset }, scale, autoFit } });
   };
   const selectFocus = node => setFocus(node ? { id: node.id } : null);
   const matches = query ? graph.nodes.filter(node => node.name.toLocaleLowerCase("ru").includes(query)) : [];
   const filtered = Boolean(query) || status !== "all" || spaceFilter !== "all";
-  const empty = !graph.nodes.some(node => node.wish);
-  const notice = withFriends && !response ? "Загружаем желания друзей…"
+  const empty = !graph.nodes.some(node => node.wish || node.kind) && !graph.links.some(link => link.kind === "manual");
+  const notice = connections?.error ? "Не удалось загрузить связи"
+    : withFriends && !response ? "Загружаем желания друзей…"
     : response?.error ? "Не удалось загрузить желания друзей"
     : empty ? (filtered ? "Ничего не найдено" : "Пока нет желаний")
     : withFriends && !friends.length ? "У друзей пока нет доступных желаний" : null;
-  const renderFocus = node => node.wish
+  const focusLabel = node => node.wish
     ? <Button type="button" variant="outline" className="min-h-12 max-w-full rounded-full bg-card dark:bg-card"
         onClick={() => select(node)} title={node.name}><span className="truncate">Открыть «{node.name}»{node.wish.graphOwner && ` · ${node.wish.graphOwner.name}`}</span></Button>
-    : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.name}</span>;
+    : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.kind && linkLabels[node.kind] + " · "}{node.name}</span>;
+  const renderFocus = node => node.entity && links ? <ControlBar className="flex min-w-0 max-w-full items-center gap-2">
+    <div className="min-w-0">{focusLabel(node)}</div>
+    <LinkMenu entity={node.entity} label={"Действия · " + node.name} />
+  </ControlBar> : focusLabel(node);
 
-  return <FullscreenDialog forceDark={false} suspended={suspended} onClose={onClose} aria-label="Граф желаний">
+  return <FullscreenDialog forceDark={false} suspended={suspended || links?.visible} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
       <div ref={header} className="fb-graph__header flex-wrap">
         <div className="pointer-events-auto flex min-w-0 basis-full flex-wrap gap-2 lg:flex-nowrap">

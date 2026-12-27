@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { AddFab } from "@/components/add-fab";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -170,6 +171,7 @@ export function NotesLibrary({ library, group, loading, error, creating, onCreat
         <p className="text-xs text-muted-foreground">{groupLabel(group)}</p>
       </div>
       <NoteActions item={group} disabled={actionsDisabled}>
+        <LinkItem entity={"note-group:" + group.id} />
         <DropdownMenuItem className={menuItemClass} onClick={() => show({ type: "rename", id: group.id, title: group.title })}><Pencil />Переименовать</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" className={menuItemClass} onClick={() => show({ type: "disband", id: group.id, title: group.title })}><Ungroup />Расформировать</DropdownMenuItem>
       </NoteActions>
@@ -193,6 +195,7 @@ export function NotesLibrary({ library, group, loading, error, creating, onCreat
           </Link>
           <CardDragHandle title={item.title} disabled={disabled} />
           <NoteActions item={item} disabled={actionsDisabled}>
+            <LinkItem entity={(isGroup ? "note-group:" : "note:") + item.id} disabled={actionsDisabled} />
             {isGroup && <>
               <DropdownMenuItem className={menuItemClass} onClick={() => show({ type: "rename", id: item.id, title: item.title })}><Pencil />Переименовать</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" className={menuItemClass} onClick={() => show({ type: "disband", id: item.id, title: item.title })}><Ungroup />Расформировать</DropdownMenuItem>

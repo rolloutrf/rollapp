@@ -262,7 +262,8 @@ try {
         }
         if (name === "task" && [390, 1440].includes(width)) await page.screenshot({ path: `/tmp/rollapp-delete-color-${width}.png` });
         if (name === "task") {
-          await page.getByRole("button", { name: "Удалить всю серию", exact: true }).click();
+          await page.getByRole("button", {name:"Действия с задачей"}).click();
+          await page.getByText("Удалить всю серию", {exact:true}).click();
           const confirm = page.getByRole("alertdialog").getByRole("button", { name: "Удалить", exact: true });
           await confirm.waitFor();
           assert(await confirm.evaluate(el => el.classList.contains("text-destructive")), "Task confirmation must use the warning variant");

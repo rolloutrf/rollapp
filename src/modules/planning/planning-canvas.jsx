@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -240,6 +241,7 @@ function CanvasLibrary({ accountId, canvases, loading, creating, error, client, 
                 <DropdownMenuTrigger render={<Button data-control-icon type="button" variant="outline" size="icon" disabled={actionsDisabled} />}
                   aria-label={`Действия: ${canvas.title}`}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={8} className={menuClass}>
+                  <LinkItem entity={"canvas:" + canvas.id} />
                   <DropdownMenuItem className={menuItemClass} onClick={() => setAction({ type: "rename", canvas })}><Pencil aria-hidden="true" />Переименовать</DropdownMenuItem>
                   <DropdownMenuItem variant="destructive" className={menuItemClass} onClick={() => setAction({ type: "delete", canvas })}><Trash2 aria-hidden="true" />Удалить</DropdownMenuItem>
                 </DropdownMenuContent>

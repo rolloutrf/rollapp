@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/modules/card/wish-action-menu";
 import { WISHLIST_SPACE_IDS } from "../../shared/modules/wishlist/wishlist-business.js";
@@ -109,11 +110,11 @@ function WishGroupFundraisingHeader({ group, viewerId, shareToken, request, fina
   return <GroupDialogHeader title={group.title} {...props} description={<span role="status">{summary}</span>} icon={fundraiser} />;
 }
 
-function FundraiserActions({ financeUser, onShare, busy }) {
+function FundraiserActions({ fundId, financeUser, onShare, busy }) {
   const [open, setOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const trigger = useRef(null);
-  if (!financeUser && !onShare) return null;
+  if (!financeUser && !onShare && !fundId) return null;
   return <>
     <DropdownMenu mobileSheet open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger ref={trigger} aria-label="Действия со сбором"
@@ -121,6 +122,7 @@ function FundraiserActions({ financeUser, onShare, busy }) {
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} aria-label="Действия со сбором" className="w-64 rounded-2xl p-2">
+        {fundId && <LinkItem entity={"fundraiser:" + fundId} disabled={busy} />}
         {financeUser && <DropdownMenuItem aria-haspopup="dialog" onClick={() => setWalletOpen(true)}>
           <Wallet /> Открыть «Финансы»
         </DropdownMenuItem>}
@@ -236,7 +238,7 @@ function WishGroupFundraiser({ group, viewerId, shareToken, request, endpoint, d
           <span className="[[data-overlay-compact]_&]:hidden">Изменить цель</span>
           <span className="hidden [[data-overlay-compact]_&]:inline">Цель</span>
         </Button>
-        <FundraiserActions financeUser={account && financeUser} onShare={canShare ? share : null} busy={busy} />
+        <FundraiserActions fundId={fund.id} financeUser={account && financeUser} onShare={canShare ? share : null} busy={busy} />
         {fund.status === "closed" && <Button type="button" variant="outline" disabled={busy} onClick={() => mutate(async () => {
           const result = await request.patch(endpoint, { target: fund.target, accepting: true });
           if (alive.current) setData(current => ({ ...current, ...result }));

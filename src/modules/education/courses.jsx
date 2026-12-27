@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { PhotoImage } from "@/components/photo-image";
 import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
@@ -160,7 +161,7 @@ function CourseCard({
         },
       }}
       menu={
-        <EducationItemListMenu
+        <EducationItemListMenu entity={"course:" + course.id}
           currentListId={course.listId}
           grouping={grouping}
           disabled={moveDisabled}
@@ -236,6 +237,7 @@ function CourseGroupActions({ group, lists, busy, onBeginRename, onDisband, onMo
         {busy ? <Spinner aria-hidden="true" /> : <MoreHorizontal aria-hidden="true" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent className="rollapp-body w-(--layout-menu-width) max-w-(--available-width) rounded-2xl p-2" align="end" sideOffset={8}>
+        <LinkItem entity={"course-group:" + group.id} disabled={busy} />
         <DropdownMenuItem className="min-h-12 gap-3 rounded-xl px-3 text-base" disabled={busy} onClick={onBeginRename}>
           <Pencil aria-hidden="true" />
           Переименовать

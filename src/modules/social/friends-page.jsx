@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { CircleUserRound, UserPlus, Users, LoaderCircle, MapPinned, MoreHorizontal, Search, Star, X } from "lucide-react";
 import { Avatar } from "@/modules/profile/profile-avatar.jsx";
 import { useEffect, useState } from "react";
@@ -136,6 +137,7 @@ export function FriendsPage({ accountId }) {
                         aria-label={`Действия для ${person.name}`}
                       ><MoreHorizontal /></DropdownMenuTrigger>
                       <DropdownMenuContent className="friend-row__menu static w-[210px]" align="end" sideOffset={8}>
+                        {person.isFollowing && person.isFollower && <LinkItem entity={"friend:" + person.id} disabled={busyPersonId === person.id} />}
                         <DropdownMenuItem className="min-h-12 gap-2 px-3" render={<Link to={publicProfilePath(person)} />}><CircleUserRound />Открыть профиль</DropdownMenuItem>
                         <DropdownMenuItem className="min-h-12 gap-2 px-3" disabled={busyPersonId === person.id} onClick={() => toggleFollow(person)}>
                           {busyPersonId === person.id ? <LoaderCircle className="spin" /> : person.isFollowing ? <X /> : <UserPlus />}

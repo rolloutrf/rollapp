@@ -28,6 +28,8 @@ import { wishGroupFundraisingSchema } from "./wish-group-fundraising-schema.js";
 import { inviteSchema } from "./modules/auth/invites.js";
 import { friendMapSchema } from "./modules/map/friend-map-schema.js";
 
+import { entityLinksSchema } from "./modules/planning/entity-links-schema.js";
+
 const schema = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
@@ -222,6 +224,7 @@ const schema = `
 
   ALTER TABLE wishlists ADD COLUMN IF NOT EXISTS space TEXT NOT NULL DEFAULT 'products';
 
+  ${entityLinksSchema};
   CREATE TABLE IF NOT EXISTS wishes (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

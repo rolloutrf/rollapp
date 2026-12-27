@@ -1,3 +1,4 @@
+import { LinkItem } from "@/modules/planning/entity-links.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -139,6 +140,7 @@ function WorkoutCard({ workout, deleteBusy, onDelete, onEdit }) {
           <MoreHorizontal className="size-5" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={8}>
+          <LinkItem entity={"workout:" + workout.id} />
           <DropdownMenuItem variant="destructive" className="app-destructive-menu-item" aria-haspopup="dialog" onClick={() => onDelete(workout)}>
             <Trash2 aria-hidden="true" />Удалить
           </DropdownMenuItem>
