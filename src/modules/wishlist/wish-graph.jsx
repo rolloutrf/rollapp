@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { api } from "../runtime/api.js";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
@@ -9,9 +10,12 @@ import { Input } from "@/components/ui/input";
 import { isGeneralList } from "../categories/list-navigation.js";
 import { SPACES, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { ContactFbGraphCanvas } from "../contacts/contact-fb-graph.jsx";
-import { layoutWishGraph, searchBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
+import { friendBranches, layoutWishGraph, searchBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
 import { wishCardImageSources } from "./wish-preview.jsx";
 
+const spaceLabels = { all: "Все пространства", ...Object.fromEntries(SPACES.map(({ id, label }) => [id, label])) };
+const audiences = { mine: "Только мои", friends: "Мои и друзей" };
+const noFriends = [];
 const statuses = { all: "Все", wanted: "Хочу", owned: "Есть", selling: "Продаю" };
 
 // Limit simultaneous downloads and retain only small square crops. Like
@@ -126,34 +130,53 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const camera = useRef({ offset: { x: 0, y: 0 }, scale: 1, autoFit: true, focusRequest: view.focus, ...view.camera });
   const [focus, setFocus] = useState(view.focus || null);
   const [search, setSearch] = useState(view.search || "");
+  const [spaceFilter, setSpaceFilter] = useState(view.spaceFilter || "all");
   const [status, setStatus] = useState(view.status || "all");
+  const [audience, setAudience] = useState(view.audience === "friends" ? "friends" : "mine");
+  const [friendResult, setFriendResult] = useState(null);
+  const withFriends = audience === "friends";
+  useEffect(() => {
+    if (!withFriends) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get("/wish-graph/friends", { signal, accountId: owner.id }).then(({ friends }) => {
+      if (!signal.aborted) setFriendResult({ account: owner.id, friends });
+    }).catch(() => {
+      if (!signal.aborted) setFriendResult({ account: owner.id, error: true });
+    });
+    return () => controller.abort();
+  }, [withFriends, owner.id]);
+  const response = withFriends && friendResult?.account === owner.id ? friendResult : null;
+  const friends = response?.friends || noFriends;
   const mobile = useIsMobile();
-  const changeStatus = value => {
-    if (!value || value === status) return;
+  const changeFilter = (current, setValue) => value => {
+    if (!value || value === current) return;
     camera.current.autoFit = true;
     setFocus(null);
-    setStatus(value);
+    setValue(value);
   };
+  const changeStatus = changeFilter(status, setStatus);
   const query = search.trim().toLocaleLowerCase("ru");
   const branches = useMemo(() => {
+    const sharedIds = new Set(shared?.map(wish => wish.id));
     const matchesStatus = wish => wishGraphStatus(wish) === status;
     const visible = status === "all" ? wishes : wishes.filter(matchesStatus);
     const visibleShared = status === "all" ? shared : shared?.filter(matchesStatus);
     const listsById = new Map(lists.map(list => [list.id, list]));
     const categories = lists.filter(list => !isGeneralList(list));
-    return SPACES.map(({ id, label }) => ({
+    return SPACES.filter(({ id }) => spaceFilter === "all" || id === spaceFilter).map(({ id, label }) => ({
       id: "space:" + id,
       title: label,
-      children: wishBranches({
+      children: [...wishBranches({
         space: id, generalList, groups,
         lists: categories.filter(list => listSpace(list) === id),
         wishes: visible.filter(wish => wishBelongsToSpace(wish, listsById, id)),
         shared: visibleShared?.filter(wish => wishSpaceId(wish) === id),
-      }),
+      }), ...friendBranches(friends, id, status, sharedIds)],
     })).map(space => status === "all" ? space : {
       ...space, children: space.children.filter(list => list.children.length),
     }).filter(space => status === "all" || space.children.length);
-  }, [lists, wishes, groups, generalList, shared, status]);
+  }, [lists, wishes, groups, generalList, shared, status, spaceFilter, friends]);
   const graph = useMemo(() => {
     const result = layoutWishGraph(owner.name, searchBranches(branches, query));
     result.loadThumbnails = loadWishThumbnails;
@@ -161,6 +184,10 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     profile.photoRadius = profile.r;
     profile.photoUrl = owner.avatarUrl || owner.avatar_url;
     for (const node of result.nodes) {
+      if (node.friend) {
+        node.photoUrl = node.friend.avatarUrl;
+        node.photoRadius = node.r;
+      }
       if (!node.wish) continue;
       const { src, fallbackSrc } = wishCardImageSources(node.wish);
       node.photoUrl = src || fallbackSrc;
@@ -173,25 +200,31 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const select = node => {
     if (!node.wish) return;
     const { offset, scale, autoFit } = camera.current;
-    onOpen(node.wish, { search, status, focus, camera: { offset: { ...offset }, scale, autoFit } });
+    onOpen(node.wish, { search, status, spaceFilter, audience, focus, camera: { offset: { ...offset }, scale, autoFit } });
   };
   const selectFocus = node => setFocus(node ? { id: node.id } : null);
   const matches = query ? graph.nodes.filter(node => node.name.toLocaleLowerCase("ru").includes(query)) : [];
+  const filtered = Boolean(query) || status !== "all" || spaceFilter !== "all";
+  const empty = !graph.nodes.some(node => node.wish);
+  const notice = withFriends && !response ? "Загружаем желания друзей…"
+    : response?.error ? "Не удалось загрузить желания друзей"
+    : empty ? (filtered ? "Ничего не найдено" : "Пока нет желаний")
+    : withFriends && !friends.length ? "У друзей пока нет доступных желаний" : null;
   const renderFocus = node => node.wish
     ? <Button type="button" variant="outline" className="min-h-12 max-w-full rounded-full bg-card dark:bg-card"
-        onClick={() => select(node)} title={node.name}><span className="truncate">Открыть «{node.name}»</span></Button>
+        onClick={() => select(node)} title={node.name}><span className="truncate">Открыть «{node.name}»{node.wish.graphOwner && ` · ${node.wish.graphOwner.name}`}</span></Button>
     : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.name}</span>;
 
   return <FullscreenDialog forceDark={false} suspended={suspended} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
-      <div ref={header} className="fb-graph__header">
-        <div className="pointer-events-auto flex min-w-0 flex-1 gap-2">
+      <div ref={header} className="fb-graph__header flex-wrap">
+        <div className="pointer-events-auto flex min-w-0 basis-full flex-wrap gap-2 lg:flex-nowrap">
           <ControlBar className="flex min-w-0 max-w-xl flex-1 items-center gap-2">
             <Button type="button" size="icon" data-control-icon="" variant="outline" aria-label="Вернуться к вишлисту" onClick={onClose}>
               <ArrowLeft aria-hidden="true" />
             </Button>
             <Input type="search" className="min-h-12 min-w-0 rounded-full bg-background dark:bg-background"
-              aria-label="Поиск по графу" placeholder={mobile ? "Поиск" : "Все пространства"} value={search}
+              aria-label="Поиск по графу" placeholder="Поиск" value={search}
               onKeyDown={event => {
                 if (event.key !== "Enter" || event.nativeEvent.isComposing || !matches.length) return;
                 if (matches[0].wish && focus?.id === matches[0].id) select(matches[0]);
@@ -221,13 +254,41 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
                 onClick={() => changeStatus(value)}>{label}</Button>
             ))}
           </ControlBar>
+          <ControlBar className="flex min-w-0 basis-full items-center gap-2 lg:basis-auto">
+            <Select items={spaceLabels} value={spaceFilter} onValueChange={changeFilter(spaceFilter, setSpaceFilter)}>
+              <SelectTrigger aria-label="Пространство графа" className="space-select flex-1 bg-background lg:flex-none dark:bg-background">
+                <SelectValue>
+                  <span className="space-select__label" title={spaceLabels[spaceFilter]}>
+                    {spaceFilter === "all" ? <>Все<span className="max-[420px]:hidden"> пространства</span></> : spaceLabels[spaceFilter]}
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false}>
+                {Object.entries(spaceLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select items={audiences} value={audience} onValueChange={value => {
+              if (!value || value === audience) return;
+              setFriendResult(null);
+              changeFilter(audience, setAudience)(value);
+            }}>
+              <SelectTrigger aria-label="Чьи желания" className="space-select shrink-0 bg-background dark:bg-background">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" alignItemWithTrigger={false}>
+                {Object.entries(audiences).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </ControlBar>
         </div>
-        {(query || status !== "all" ? graph.nodes.length === 1 : !wishes.length && !shared?.length) && <p role="status" className="rounded-xl bg-background p-2">
-          {query || status !== "all" ? "Ничего не найдено" : "В вишлисте пока нет желаний"}
-        </p>}
+        {notice && <p role="status" className="rounded-xl bg-background p-2">{notice}</p>}
       </div>
       <ContactFbGraphCanvas graph={graph} stateRef={camera} headerRef={header} focus={focus}
-        label="Интерактивный граф желаний · Все пространства" onFocus={selectFocus} onSelect={select}
+        label={`Интерактивный граф желаний · ${spaceLabels[spaceFilter]}`} onFocus={selectFocus} onSelect={select}
         renderFocus={renderFocus} paintLabels={paintLabels} />
     </div>
   </FullscreenDialog>;

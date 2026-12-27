@@ -20,6 +20,7 @@ const sources = [
   ["users", "t.id=$1", pick("id", "email", "username", "name", "account_type", "business_category", "seller_space",
     "bio", "birthday", "avatar_url", "wishlist_links", "enabled_spheres", "enabled_planning_sections", "member_number", "created_at")],
   ...[
+    // Full owner rows include wishes.map_point. Participants export only the relationship below.
     "profile_username_aliases", "wishes", "wish_book_notes", "catalog_item_likes",
     "education_lists", "education_courses", "education_course_groups", "education_item_groups",
     "education_conferences", "education_coaching_sessions", "health_workouts",

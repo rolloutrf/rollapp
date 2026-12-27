@@ -298,7 +298,7 @@ export function WishesPage({ onAdd, version }) {
   }
   const editWish = (id) => { setSelectedWishId(null); setEditingWishId(id); };
   const openWish = (wish, graphView) => {
-    if (!isMobile) {
+    if (!isMobile && !wish.graphOwner) {
       setSelectedWishId(wish.id);
       return;
     }
@@ -310,7 +310,7 @@ export function WishesPage({ onAdd, version }) {
     const boardState = { ...location.state, wishlistListId: selectedValue };
     const returnState = graphView ? { ...boardState, wishGraph: { space: selectedSpace, ...graphView } } : boardState;
     navigate(returnPath, { replace: true, state: returnState });
-    navigate(publicWishPath(user, wish.id), { state: { ...boardState, fromWishlistBoard: returnPath } });
+    navigate(publicWishPath(wish.graphOwner || user, wish.id), { state: { ...boardState, fromWishlistBoard: returnPath } });
   };
   const refreshWishes = () => Promise.all([
     reload({ background: true }),

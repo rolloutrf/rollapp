@@ -74,7 +74,7 @@ struct NativeWishGroupSurface<Content: View>: View {
 
     private var name: String { group.name }
     private var hasFundraiser: Bool {
-        group.space == WishSpace.products.rawValue || group.space == WishSpace.transport.rawValue
+        WishSpace.allCases.contains { $0.rawValue == group.space }
     }
     private var context: NativeWishFundraiserContext {
         let accountID: String?

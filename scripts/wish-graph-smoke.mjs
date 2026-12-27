@@ -53,7 +53,24 @@ try {
     };
   });
   await page.route("**/api/**", route => route.abort());
+  let friendReads = 0;
+  let friendMode = "ready";
+  await page.route("**/api/wish-graph/friends", route => {
+    friendReads++;
+    if (friendMode === "error") return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { friends: friendMode === "empty" ? [] : [{
+      id: "friend", name: "Ирина", username: "irina", avatarUrl: "/art/camera.svg",
+      wishes: [{ id: "bike", title: "Велосипед", spaces: ["transport"], status: "active", imageUrl: "/art/plant.svg" }],
+    }] } });
+  });
   const trigger = page.getByRole("button", { name: "Открыть граф желаний" });
+  const spaces = page.getByRole("combobox", { name: "Пространство графа" });
+  const chooseSpace = async label => {
+    await spaces.press("Enter");
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await page.getByLabel("Интерактивный граф желаний · " + label).waitFor();
+    assert.equal(await spaces.innerText(), label === "Все пространства" && page.viewportSize().width < 420 ? "Все" : label);
+  };
   for (const [space, label] of [["places", "Места"], ["events", "События"], ["media", "Медиа"], ["food", "Еда"], ["transport", "Транспорт"], ["property", "Пространство"], ["products", "Товары"]]) {
     await page.goto(smokeOrigin(server) + "/app/wishes?tab=" + space);
     await trigger.waitFor();
@@ -67,6 +84,12 @@ try {
     await page.getByLabel("Интерактивный граф желаний · Все пространства").waitFor();
     await page.waitForFunction(() => document.querySelector(".fb-graph__canvas")?.visiblePhotos?.length === 10);
     const field = page.getByRole("searchbox");
+    await chooseSpace(label);
+    await page.waitForFunction(count => document.querySelector(".fb-graph__canvas").visiblePhotos?.length === count, space === "products" ? 4 : 2);
+    await field.fill(space === "products" ? "Музей" : "Чайник");
+    await page.getByText("Ничего не найдено").waitFor();
+    await field.fill("");
+    await chooseSpace("Все пространства");
     await field.fill(label);
     await page.waitForFunction(count => document.querySelector(".fb-graph__canvas").visiblePhotos?.length === count, space === "products" ? 4 : 2);
     await field.fill("");
@@ -87,8 +110,21 @@ try {
       await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
       await frame();
       assert.equal((await canvas.boundingBox()).width, width);
+      assert(await page.locator(".fb-graph__header").evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert.equal((await spaces.boundingBox()).height, 48);
+      const scope = page.getByRole("combobox", { name: "Чьи желания" });
+      assert.equal((await scope.boundingBox()).height, 48);
+      await scope.press("Enter");
+      await page.getByRole("option", { name: "Мои и друзей" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Чьи желания");
+      await frame();
       const avatar = await canvas.evaluate(el => el.visiblePhotos.find(photo => photo.url.endsWith("black-cool.webp")));
-      assert(Math.abs(avatar.x - width / 2) < 1 && Math.abs(avatar.y - page.viewportSize().height / 2) < 1);
+      const header = await page.locator(".fb-graph__header").boundingBox();
+      const actions = await page.locator(".fb-graph__actions").boundingBox();
+      const centerY = (header.y + header.height + actions.y) / 2;
+      assert.equal(header.height, width < 1024 ? 120 : 64);
+      assert(Math.abs(avatar.x - width / 2) < 1 && Math.abs(avatar.y - centerY) < 1);
       await page.screenshot({ path: `/tmp/wg-round-${width}-${dark}.png` });
       const initial = await picture();
       await page.getByLabel("Увеличить масштаб").click();
@@ -100,8 +136,51 @@ try {
       assert(initial === await picture());
     }
   }
+  await page.setViewportSize({ width: 390, height: 400 });
+  await frame();
+  await chooseSpace("Пространство");
+  await spaces.press("Enter");
+  await page.getByRole("option", { name: "Все пространства" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Пространство графа");
+  assert.equal(await spaces.innerText(), "Пространство");
+  await chooseSpace("Все пространства");
   await page.setViewportSize({ width: 390, height: 844 });
   await frame();
+  const audience = page.getByRole("combobox", { name: "Чьи желания" });
+  const toggle = async label => {
+    await audience.press("Enter");
+    await page.getByRole("option", { name: label, exact: true }).click();
+    assert.equal(await audience.innerText(), label);
+  };
+  assert.equal(friendReads, 0);
+  assert.equal(await audience.innerText(), "Только мои");
+  await toggle("Мои и друзей");
+  await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos?.length === 12);
+  await chooseSpace("Транспорт");
+  const lookup = page.getByRole("searchbox");
+  await lookup.fill("Ирина");
+  await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos?.length === 3);
+  await lookup.fill("Велосипед");
+  await lookup.press("Enter");
+  await page.getByRole("button", { name: "Открыть «Велосипед» · Ирина" }).click();
+  await page.waitForURL("**/detail");
+  assert.equal(await page.title(), "bike");
+  await page.goBack();
+  await page.getByRole("button", { name: "Открыть «Велосипед» · Ирина" }).waitFor();
+  assert.equal(await audience.innerText(), "Мои и друзей");
+  await toggle("Только мои");
+  await page.getByText("Ничего не найдено").waitFor();
+  await lookup.fill("");
+  await chooseSpace("Все пространства");
+  for (const [mode, message] of [["empty", "У друзей пока нет доступных желаний"], ["error", "Не удалось загрузить желания друзей"]]) {
+    friendMode = mode;
+    await toggle("Мои и друзей");
+    await page.getByText(message).waitFor();
+    await toggle("Только мои");
+    await page.getByText(message).waitFor({ state: "hidden" });
+  }
+  await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos?.length === 10);
   const separation = async () => {
     await frame();
     return canvas.evaluate(el => Math.hypot(el.visiblePhotos[1].x - el.visiblePhotos[0].x, el.visiblePhotos[1].y - el.visiblePhotos[0].y));
@@ -135,6 +214,9 @@ try {
   await frame();
   await canvas.evaluate(el => { el.labels = {}; });
   await filter.getByRole("button", { name: "Есть", exact: true }).click();
+  await chooseSpace("Пространство");
+  await page.getByText("Ничего не найдено").waitFor();
+  await chooseSpace("Товары");
   await search.fill("кофе");
   await page.waitForFunction(() => document.querySelector("canvas").labels["Кофемолка"]);
   await page.screenshot({ path: "/tmp/wg-search.png" });
@@ -153,6 +235,7 @@ try {
   await page.goBack();
   await search.waitFor();
   assert.equal(await filter.getByRole("button", { name: "Есть", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await spaces.innerText(), "Товары");
   assert.equal(await search.inputValue(), "кофе");
   await open.waitFor();
   await frame();

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/modules/runtime/api.js";
 import { ControlBar } from "@/components/control-bar";
@@ -8,12 +8,10 @@ import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/co
 import { Input } from "@/components/ui/input";
 import { maxWishParticipants } from "../../../shared/modules/wishlist/wish-participants.js";
 
-export function WishParticipantField({ participants, onChange, spaceLabel, disabled }) {
+export function WishParticipantField({ participants, onChange, spaceLabel, disabled, open, onClose, searchRef, triggerRef }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [result, setResult] = useState(null);
-  const addButtonRef = useRef(null);
   const term = search.trim().replace(/^@/, "").toLowerCase();
 
   useEffect(() => {
@@ -37,6 +35,13 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
   const atLimit = participants.length >= maxWishParticipants;
   const searchOpen = open && !atLimit;
 
+  function close() {
+    onClose();
+    setSearch("");
+    setResult(null);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+  if (!searchOpen && !participants.length) return null;
   return <FieldSet className="min-w-0 gap-3" disabled={disabled} aria-describedby={`${id}-description`}>
     <FieldLegend variant="label" className="mb-2">Совместное желание</FieldLegend>
     <FieldDescription id={`${id}-description`} className="nth-last-2:mt-0">
@@ -51,19 +56,16 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
         <ControlBar>
           <Button data-control-icon type="button" variant="destructive" size="icon" aria-label={`Убрать участника ${person.name}`} onClick={() => {
             onChange(participants.filter((item) => item.id !== person.id));
-            addButtonRef.current?.focus();
+            (searchRef.current || triggerRef.current)?.focus({ preventScroll: true });
           }}>
             <X aria-hidden="true" />
           </Button>
         </ControlBar>
       </li>)}
     </ul>}
-    <PageActionButton ref={addButtonRef} type="button" variant="outline" className="max-w-full self-start" aria-expanded={searchOpen} aria-controls={searchOpen ? id : undefined} disabled={atLimit || disabled} onClick={() => setOpen(!open)}>
-      {searchOpen ? "Закрыть поиск" : "Добавить участника"}
-    </PageActionButton>
     {searchOpen && <Field id={id}>
       <FieldLabel htmlFor={`${id}-search`}>Имя или @username</FieldLabel>
-      <Input id={`${id}-search`} value={search} autoComplete="off" autoFocus maxLength={80}
+      <Input ref={searchRef} id={`${id}-search`} value={search} autoComplete="off" maxLength={80}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }}
         onChange={(event) => setSearch(event.target.value)} />
       {term.length >= 2 && <FieldDescription role="status">
@@ -73,15 +75,13 @@ export function WishParticipantField({ participants, onChange, spaceLabel, disab
         {matches.slice(0, 8).map((person) => <li key={person.id} className="min-w-0">
           <Button type="button" variant="outline" className="h-auto min-h-12 w-full min-w-0 justify-start whitespace-normal px-3 py-2 text-left" onClick={() => {
             onChange([...participants, person]);
-            setOpen(false);
-            setSearch("");
-            setResult(null);
-            addButtonRef.current?.focus();
+            close();
           }}>
             <span className="min-w-0 break-words">{person.name} <span className="text-xs text-muted-foreground">@{person.username}</span></span>
           </Button>
         </li>)}
       </ul>}
+      <PageActionButton type="button" variant="outline" className="self-start" onClick={close}>Закрыть поиск</PageActionButton>
     </Field>}
   </FieldSet>;
 }

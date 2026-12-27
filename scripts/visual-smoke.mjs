@@ -6388,7 +6388,8 @@ try {
     await deleteEditorDialog.waitFor({ state: "visible" });
     assert(await deleteEditorDialog.getByRole("switch", { name: "Секретное желание", exact: true }).isChecked(), "Saved privacy switch did not survive reopening");
     assert(await deleteEditorDialog.getByRole("switch", { name: "Многократное бронирование", exact: true }).isChecked(), "Saved multiple-reservation switch did not survive reopening");
-    await deleteEditorDialog.getByRole("button", { name: "Удалить желание", exact: true }).click();
+    await deleteEditorDialog.getByRole("button", { name: "Другие действия с желанием", exact: true }).click();
+    await ownerWidePage.getByRole("menuitem", { name: "Удалить желание", exact: true }).click();
 
     const editorDeleteDialog = ownerWidePage.getByRole("alertdialog", { name: `Удалить «${editedTitle}»?`, exact: true });
     await editorDeleteDialog.waitFor({ state: "visible" });

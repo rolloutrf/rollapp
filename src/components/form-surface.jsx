@@ -14,7 +14,7 @@ export function Drawer({ children, mobileDrawer = false, onAfterClose, onOpenCha
   const mobile = useIsMobile();
   return mobile && !mobileDrawer
     ? <MobileFormScreen open={props.open} onOpenChange={props.onOpenChange} onAfterClose={onAfterClose}><FormMode.Provider value>{children}</FormMode.Provider></MobileFormScreen>
-    : <Sheet.Drawer {...props} swipeDirection={mobile ? "down" : "right"} showSwipeHandle={mobile} onOpenChangeComplete={(open) => { onOpenChangeComplete?.(open); if (!open) onAfterClose?.(); }}>{children}</Sheet.Drawer>;
+    : <Sheet.Drawer {...props} swipeDirection={mobile ? "down" : "right"} showSwipeHandle={mobile} onOpenChangeComplete={(open) => { onOpenChangeComplete?.(open); if (!open) onAfterClose?.(); }}><FormMode.Provider value={false}>{children}</FormMode.Provider></Sheet.Drawer>;
 }
 export const DrawerTrigger = Sheet.DrawerTrigger;
 

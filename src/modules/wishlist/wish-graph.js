@@ -34,6 +34,21 @@ export function wishBranches({ lists, wishes, groups, generalList, space, shared
   return branches;
 }
 
+export function friendBranches(friends, space, status, sharedIds) {
+  const branches = [];
+  for (const { wishes, ...friend } of friends) {
+    const children = wishes.filter(wish =>
+      !sharedIds.has(wish.id) &&
+      (wish.spaces.length ? wish.spaces.includes(space) : space === "products") &&
+      (status === "all" || wishGraphStatus(wish) === status)
+    ).map(wish => leaf({ ...wish, graphOwner: friend }));
+    if (children.length) branches.push({
+      id: `friend:${space}:${friend.id}`, title: friend.name || friend.username, friend, children,
+    });
+  }
+  return branches;
+}
+
 export function searchBranches(nodes, query) {
   if (!query) return nodes;
   return nodes.flatMap(node => {
@@ -47,8 +62,8 @@ export function searchBranches(nodes, query) {
 export function layoutWishGraph(owner, branches) {
   const nodes = new Map();
   const links = [];
-  function visit({ id, title, wish, children, unsorted }, parent, spaceIndex) {
-    if (!nodes.has(id)) nodes.set(id, { id, name: title, degree: 0, wish, spaceIndex, unsorted, isSpace: parent === "owner" });
+  function visit({ id, title, wish, friend, children, unsorted }, parent, spaceIndex) {
+    if (!nodes.has(id)) nodes.set(id, { id, name: title, degree: 0, wish, friend, spaceIndex, unsorted, isSpace: parent === "owner" });
     if (parent) {
       links.push({ source: parent, target: id });
       nodes.get(parent).degree++;
@@ -92,7 +107,7 @@ export function layoutWishGraph(owner, branches) {
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (const node of graph.nodes) {
     if (node === profile || node.isSpace) continue;
-    node.r = node.wish ? 12 : 7;
+    node.r = node.friend ? 17 : node.wish ? 12 : 7;
     const distance = Math.hypot(node.x, node.y);
     const radius = Math.hypot(54, distance * spread);
     const angle = Math.atan2(node.y, node.x);

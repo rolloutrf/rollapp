@@ -1,3 +1,4 @@
+import { WISHLIST_SPACE_IDS } from "../shared/modules/wishlist/wishlist-business.js";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -417,26 +418,31 @@ try {
     await drawer.waitFor({ state: "detached" });
     await group.getByRole("button", { name: "Закрыть группу", exact: true }).click();
     await group.waitFor({ state: "detached" });
-    await page.goto(`${smokeOrigin(server)}/__fundraising?space=places`);
+    await page.goto(`${smokeOrigin(server)}/__fundraising?mode=disabled&space=property`);
     await page.evaluate(() => document.fonts.ready);
     await group.waitFor();
-    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), [], "A place group must not request fundraiser data");
-    assert.equal(await trigger.count(), 0, "A place group must not expose fundraiser actions");
-    assert.equal(await summary.count(), 0, "A place group must retain its ordinary count");
+    assert.deepEqual(await page.evaluate(() => window.fundraisingReads), [], "A group with fundraising disabled must not request fundraiser data");
+    assert.equal(await trigger.count(), 0, "A group with fundraising disabled must not expose fundraiser actions");
+    assert.equal(await summary.count(), 0, "A group with fundraising disabled must retain its ordinary count");
     await group.getByText("6 желаний", { exact: true }).waitFor();
-    await open("empty", "transport");
-    await summary.filter({ hasText: /^Собрано 0 роллов$/ }).waitFor();
-    await drawer.getByLabel("Цель сбора, роллы", { exact: true }).fill("2500");
-    await publish.click();
-    await drawer.getByRole("progressbar").waitFor();
-    assert.deepEqual(await page.evaluate(() => window.fundraisingCalls), [
-      { path: "/wish-groups/fundraising-empty/fundraiser", input: { target: 2500 } },
-    ]);
-    await open("guest", "transport");
-    await summary.filter({ hasText: /^Собрано 250 роллов$/ }).waitFor();
-    await footer.getByRole("link", { name: "Войти", exact: true }).waitFor();
+    for (const space of WISHLIST_SPACE_IDS) {
+      await open("empty", space);
+      if (width === 390 || width === 1440 || width === 820) {
+        await page.evaluate(() => document.documentElement.classList.replace("dark", "light"));
+      }
+      await summary.filter({ hasText: /^Собрано 0 роллов$/ }).waitFor();
+      await drawer.getByLabel("Цель сбора, роллы", { exact: true }).fill("2500");
+      await publish.click();
+      await drawer.getByRole("progressbar").waitFor();
+      assert.deepEqual(await page.evaluate(() => window.fundraisingCalls), [
+        { path: "/wish-groups/fundraising-empty/fundraiser", input: { target: 2500 } },
+      ]);
+      await open("guest", space);
+      await summary.filter({ hasText: /^Собрано 250 роллов$/ }).waitFor();
+      await footer.getByRole("link", { name: "Войти", exact: true }).waitFor();
+    }
     assert.deepEqual(errors, []);
-    console.log(`PASS fundraising ${width}: focus, scroll, settings, Finance accounts, funded card, purchases, contributions, access and Transport`);
+    console.log(`PASS fundraising ${width}: focus, scroll, settings, Finance accounts, funded card, purchases, contributions, access and all Wishlist spaces`);
     await page.close();
   }
 } finally { await browser.close(); await server.close(); }

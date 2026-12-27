@@ -1,6 +1,8 @@
+import { mapPointUrl } from "../../../shared/modules/wishlist/map-point.js";
 import { PhotoImage } from "@/components/photo-image";
-import { useId, useState, useEffect, useRef } from "react";
+import { useId, useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
+  MoreHorizontal,
   Trash2,
   X,
   CheckCircle2,
@@ -37,6 +39,8 @@ import { SPACE_IDS, SPACES, listSpace } from "../categories/wish-spaces.jsx";
 import { useToast } from "../shell/toast.jsx";
 import { ProductTitleInput } from "@/modules/catalog-marketplace/product-title-input.jsx";
 import { PlanningDatePicker } from "@/modules/planning/planning-date-picker.jsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/modules/card/wish-action-menu";
+import { maxWishParticipants } from "../../../shared/modules/wishlist/wish-participants.js";
 import { WishParticipantField } from "@/modules/wishlist/wish-participant-field.jsx";
 import { wishParticipantChanges } from "../../../shared/modules/wishlist/wish-participants.js";
 import { MobileFormFooter } from "@/components/mobile-form-pages";
@@ -201,7 +205,33 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
   const imageFileRef = useRef(null);
   const uploadedImageIdsRef = useRef(new Set());
   const mutationRef = useRef(null);
-  const deleteTriggerRef = useRef(null);
+  const actionsRef = useRef(null);
+  const searchRef = useRef(null);
+  const pointRef = useRef(null);
+  const [mapPoint, setMapPoint] = useState(() => (wish || initialDraft)?.mapPoint || null);
+  const [pointError, setPointError] = useState(false);
+  const pointUrl = mapPointUrl(mapPoint);
+  const fundRef = useRef(null);
+  const pendingAction = useRef(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [optionalField, setOptionalField] = useState(null);
+  const busy = loading || deleting || imageUploading;
+
+  useLayoutEffect(() => {
+    if (!optionalField) return;
+    const field = { participant: searchRef, fund: fundRef, point: pointRef }[optionalField.action]?.current;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [optionalField]);
+
+  function finishAction(open) {
+    if (open || !pendingAction.current) return;
+    const action = pendingAction.current;
+    pendingAction.current = null;
+    if (busy || mutationRef.current) return;
+    if (action === "delete") setDeleteConfirm(true);
+    else requestAnimationFrame(() => setOptionalField({ action }));
+  }
   const listCreatorTriggerRef = useRef(null);
   const selectableLists = data?.lists?.filter((list) => !isGeneralList(list)) || [];
   const requestedListName = initialDraft?.listName;
@@ -231,6 +261,8 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
     return SPACE_IDS.includes(space) ? space : "products";
   })();
   const visibleLists = selectableLists.filter((list) => listSpace(list) === effectiveSpace);
+  const isProperty = effectiveSpace === "property";
+  const canAddFund = effectiveSpace === "products" && fundraisersEnabled;
   const isPlaces = effectiveSpace === "places";
   const isMedia = effectiveSpace === "media";
   const isFood = effectiveSpace === "food";
@@ -451,10 +483,16 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
   const submit = async (event) => {
     event.preventDefault();
     if (mutationRef.current || deleting || imageUploading || assistantListPending) return;
+    if (isProperty && mapPoint?.trim() && !pointUrl) {
+      setPointError(true);
+      pointRef.current?.focus();
+      return;
+    }
     mutationRef.current = "save";
     setLoading(true);
     try {
       const payload = { ...form, price: form.price === "" ? null : Number(form.price), eventDate: form.eventDate || null };
+      if (isProperty && mapPoint !== null && mapPoint.trim() !== (wish?.mapPoint || "")) payload.mapPoint = mapPoint.trim();
       if (!fundraisersEnabled) delete payload.fundraisingUrl;
       if (editing) {
         const { add, remove } = wishParticipantChanges(initialParticipants, participants);
@@ -582,7 +620,8 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
                 <ProductTitleInput id={fieldId("title")} disabled={loading || deleting} autoFocus={editing && canAutofocusForm()} required value={form.title} placeholder="Название желания" onValueChange={(value) => updateMetadataField("title", value)} />
               </Field>
 
-              <WishParticipantField participants={participants} onChange={setParticipants} spaceLabel={SPACES.find(({ id }) => id === effectiveSpace)?.label} disabled={loading || deleting} />
+              <WishParticipantField open={optionalField?.action === "participant"} onClose={() => setOptionalField(null)}
+                searchRef={searchRef} triggerRef={actionsRef} participants={participants} onChange={setParticipants} spaceLabel={SPACES.find(({ id }) => id === effectiveSpace)?.label} disabled={loading || deleting} />
 
               {isTransport && <div className="grid gap-4">
                 <Field className="wish-editor__field">
@@ -658,9 +697,19 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
 
               {metadataNotice}
 
-              {effectiveSpace === "products" && fundraisersEnabled && <Field className="wish-editor__field">
+              {isProperty && (optionalField?.action === "point" || mapPoint !== null) && <Field className="wish-editor__field" data-invalid={pointError || undefined}>
+                <FieldLabel htmlFor={fieldId("mapPoint")}>Точка на карте</FieldLabel>
+                <Input ref={pointRef} id={fieldId("mapPoint")} value={mapPoint ?? ""} maxLength={2000}
+                  placeholder="Ссылка на карту или 59.9343, 30.3351" autoComplete="off"
+                  aria-invalid={pointError} aria-describedby={pointError ? fieldId("pointError") : undefined}
+                  onChange={event => { setMapPoint(event.target.value); setPointError(false); }} />
+                {pointError && <FieldError id={fieldId("pointError")}>Вставьте ссылку на Яндекс Карты, Google Карты, 2ГИС или координаты в порядке широта, долгота.</FieldError>}
+                {pointUrl && <a className="underline underline-offset-4" target="_blank" rel="noopener noreferrer" href={pointUrl}>Открыть на карте</a>}
+              </Field>}
+
+              {canAddFund && (optionalField?.action === "fund" || form.fundraisingUrl) && <Field className="wish-editor__field">
                 <FieldLabel htmlFor={fieldId("fundraisingUrl")}>Ссылка на сбор</FieldLabel>
-                <Input id={fieldId("fundraisingUrl")} type="url" inputMode="url" pattern="https?://.*" value={form.fundraisingUrl} placeholder="https://…" onChange={(event) => setForm((current) => ({ ...current, fundraisingUrl: event.target.value }))} />
+                <Input ref={fundRef} id={fieldId("fundraisingUrl")} type="url" inputMode="url" pattern="https?://.*" value={form.fundraisingUrl} placeholder="https://…" onChange={(event) => setForm((current) => ({ ...current, fundraisingUrl: event.target.value }))} />
               </Field>}
 
               <Field className="wish-editor__field wish-editor__field--description">
@@ -730,7 +779,19 @@ export function WishModal({ onClose, onSaved, onDeleted, onAfterClose, wish = nu
             <ShadcnButton type="submit" disabled={loading || deleting || imageUploading || assistantListPending} aria-busy={loading || undefined} aria-label={editing ? "Обновить" : "Загадать желание"}>
               {editing ? "Обновить" : "Загадать желание"}
             </ShadcnButton>
-            {editing && <ShadcnButton ref={deleteTriggerRef} type="button" variant="destructive" size="icon" data-control-icon aria-label="Удалить желание" title="Удалить желание" disabled={loading || deleting || imageUploading} onClick={() => { if (!mutationRef.current && !loading && !deleting) setDeleteConfirm(true); }}><Trash2 aria-hidden="true" /></ShadcnButton>}
+            <DropdownMenu mobileSheet open={actionsOpen} onOpenChange={setActionsOpen} onOpenChangeComplete={finishAction}>
+              <DropdownMenuTrigger data-slot="button" ref={actionsRef} aria-label="Другие действия с желанием"
+                render={<ShadcnButton type="button" variant="outline" size="icon" data-control-icon disabled={busy} />}>
+                <MoreHorizontal aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" sideOffset={8} aria-label="Другие действия с желанием" className="w-64 rounded-2xl p-2">
+                <DropdownMenuItem disabled={participants.length >= maxWishParticipants}
+                  onClick={() => { pendingAction.current = "participant"; }}>Добавить участника</DropdownMenuItem>
+                {isProperty && <DropdownMenuItem onClick={() => { pendingAction.current = "point"; }}>Точка на карте</DropdownMenuItem>}
+                {canAddFund && <DropdownMenuItem onClick={() => { pendingAction.current = "fund"; }}>Ссылка на сбор</DropdownMenuItem>}
+                {editing && <DropdownMenuItem variant="destructive" onClick={() => { pendingAction.current = "delete"; }}>Удалить желание</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </MobileFormFooter>
         </form>
     </>;

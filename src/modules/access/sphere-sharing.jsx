@@ -25,8 +25,10 @@ export function sphereScopeFromLocation(pathname, search, tabsBySphere = {}) {
   const requested = params.get("tab");
   const identityCatalog = /^\/app\/spheres\/identity\/business\/catalog\/?$/.test(pathname);
   // The combined reports tab has no separate sharing scope.
-  const section = identityCatalog && requested === "identity-reports"
-    ? "gallup"
+  const reports = sphere === "identity" && ["identity-reports", "gallup", "hogan"].includes(requested);
+  const report = params.get("report") || requested;
+  const section = reports
+    ? (report === "hogan" ? "hogan" : "gallup")
     : tabs.some((tab) => tab.id === requested) ? requested : tabs[0]?.id;
   if (!section || !isSphereSection(sphere, section)) return null;
   const catalog = identityCatalog && params.get("view") !== "offers" && !params.has("owner");

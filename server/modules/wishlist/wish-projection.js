@@ -21,6 +21,7 @@ export function mapWish(row) {
     description: row.description,
     url: row.url,
     imageUrl: row.image_url,
+    ...(row.map_point ? { mapPoint: row.map_point } : {}),
     fundraisingUrl: row.fundraising_url ?? "",
     vehicleMake: row.vehicle_make ?? "",
     vehicleModel: row.vehicle_model ?? "",

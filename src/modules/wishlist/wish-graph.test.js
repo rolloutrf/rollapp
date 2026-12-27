@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutWishGraph, searchBranches, wishBranches } from "./wish-graph.js";
+import { friendBranches, layoutWishGraph, searchBranches, wishBranches } from "./wish-graph.js";
 
 test("граф сохраняет принадлежность нескольким спискам и ограничивает группы текущим пространством", () => {
   const wish = { id: "a", title: "Кофе", listIds: ["1", "2"] };
@@ -65,4 +65,25 @@ test("в общем графе ветки без списка и совмест�
   assert.deepEqual(graph.adjacency.get("wish:single"), ["list:products:general", "list:places:general"]);
   assert.deepEqual(graph.adjacency.get("shared:places"), ["space:places", "wish:places"]);
   assert.equal(graph.nodes.filter(node => node.id === "wish:single").length, 1);
+});
+
+test("ветки друзей учитывают статус, пространства и исключают совместные дубли", () => {
+  const owner = { id: "f", username: "ira", name: "Ирина" };
+  const friends = [{ ...owner, wishes: [
+    { id: "a", title: "Велосипед", spaces: ["products", "transport"], status: "fulfilled", sale: { active: true } },
+    { id: "b", title: "Книга", spaces: [], status: "fulfilled" },
+    { id: "c", title: "Совместное", spaces: ["products"], status: "active" },
+  ] }];
+  const branches = (space, status) => friendBranches(friends, space, status, new Set(["c"]));
+  const products = branches("products", "all");
+  assert.deepEqual(products[0].children.map(node => node.id), ["wish:a", "wish:b"]);
+  assert.deepEqual(searchBranches(products, "ирин"), products);
+  assert.deepEqual(branches("products", "wanted"), []);
+  assert.deepEqual(branches("transport", "owned"), []);
+  assert.equal(branches("products", "owned")[0].children[0].id, "wish:b");
+  assert.deepEqual(branches("transport", "selling")[0].children[0].wish.graphOwner, owner);
+  const graph = layoutWishGraph("Я", ["products", "transport"].map(space => ({
+    id: "space:" + space, title: space, children: branches(space, "all"),
+  })));
+  assert.deepEqual(graph.adjacency.get("wish:a"), ["friend:products:f", "friend:transport:f"]);
 });

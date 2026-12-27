@@ -62,6 +62,7 @@ import { WishDeleteAlert } from "../wishlist/wish-delete-alert.jsx";
 import { MediaNotesPanel } from "../wishlist/media-notes.jsx";
 import { ScreenNavigation } from "../shell/screen-navigation.jsx";
 import { WishlistOfferComposer } from "../wishlist/wishlist-offer-composer.jsx";
+import { mapPointUrl } from "../../../shared/modules/wishlist/map-point.js";
 import { canManageWishlistSpace } from "../../../shared/modules/wishlist/wishlist-business.js";
 
 const EMPTY_LISTS = Object.freeze([]);
@@ -73,6 +74,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
   const fundraisingUrl = isCommerceFeatureEnabled(user, "fundraisers") ? wish.fundraisingUrl : null;
   const sharedBy = wish.sharedBy;
   const resolvedSpace = wishSpaceId(wish, lists);
+  const pointUrl = resolvedSpace === "property" && mapPointUrl(wish.mapPoint);
   const telegramChannel = resolvedSpace === "media" && isTelegramChannelUrl(wish.url);
   const externalWishUrl = telegramChannel ? telegramChannelUrl(wish.url) : merchantProductUrl(wish.url);
   const offerWish = useMemo(
@@ -297,6 +299,7 @@ export function WishDetailsModal({ wish, screen = false, owner = false, profile,
               {wish.price != null && <strong data-slot="wish-price" className="whitespace-nowrap tabular-nums text-3xl leading-none font-semibold sm:text-4xl">{formatMoney(wish.price, wish.currency)}</strong>}
               {wish.eventDate && <span data-slot="wish-event-date" className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" aria-hidden="true" />{formatEventDate(wish.eventDate)}</span>}
             </div>}
+            {pointUrl && <a href={pointUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Открыть на карте</a>}
             <Description className={screen ? "text-muted-foreground" : undefined}>{wish.description || "Автор пока не добавил описание — иногда желание говорит само за себя."}</Description>
           </DrawerHeader>
 

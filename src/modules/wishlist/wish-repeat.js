@@ -14,6 +14,7 @@ export function buildRepeatWishPayload(wish, resolvedSpace) {
     allowMultiple: wish.allowMultiple,
     eventDate: wish.eventDate || null,
     space: resolvedSpace,
+    ...(resolvedSpace === "property" && wish.mapPoint ? { mapPoint: wish.mapPoint } : {}),
     listIds: [...(wish.listIds || [])],
   };
 }

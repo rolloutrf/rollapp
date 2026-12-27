@@ -83,29 +83,45 @@ try {
         await page.goto(`${origin}/__form-actions?form=${name}`);
         if (name === "wish" || name === "wish-edit") {
           const participants = page.getByRole("group", { name: "Совместное желание", exact: true });
-          const add = participants.getByRole("button", { name: "Добавить участника", exact: true });
+          const more = page.getByRole("button", { name: "Другие действия с желанием", exact: true });
+          const item = label => page.getByRole(width < 768 ? "button" : "menuitem", { name: label, exact: true });
+          const add = item("Добавить участника");
+          const url = page.getByLabel("Ссылка на сбор", { exact: true });
+          await more.waitFor();
+          assert.equal(await url.count(), 0);
+          if (name === "wish") assert.equal(await participants.count(), 0);
           const close = participants.getByRole("button", { name: "Закрыть поиск", exact: true });
           const search = participants.getByRole("textbox", { name: "Имя или @username" });
           if (width === 820) await page.setViewportSize({ width, height: 450 });
           for (const dark of [false, true]) {
             await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark);
-            assert.deepEqual(await add.evaluate(button => {
-              const style = getComputedStyle(button);
-              return [button.getBoundingClientRect().height, style.paddingInlineStart, style.paddingInlineEnd];
-            }), [48, "24px", "24px"]);
+            assert.deepEqual(await more.evaluate(button => {
+              const rect = button.getBoundingClientRect();
+              const primary = button.closest("form").querySelector('button[type="submit"]').getBoundingClientRect();
+              return [rect.width, rect.height, rect.left - primary.right, rect.top - primary.top];
+            }), [48, 48, 8, 0]);
+            await more.press("Enter");
+            await add.click({ trial: true });
+            await add.press("Enter");
+            await search.and(page.locator(":focus")).waitFor();
             assert(await participants.evaluate(block => {
               const legend = block.querySelector("legend").getBoundingClientRect();
               const description = block.querySelector('[data-slot="field-description"]').getBoundingClientRect();
               return description.top - legend.bottom >= 7 && Math.abs(legend.left - description.left) < 1
                 && block.scrollWidth <= block.clientWidth + 1;
             }), "The label and description must be separated and aligned");
-            await add.press("Enter");
-            await search.and(page.locator(":focus")).waitFor();
             await search.press("Enter");
             await close.press("Enter");
             await search.waitFor({ state: "detached" });
           }
+          await more.click();
+          await item("Ссылка на сбор").click();
+          await url.and(page.locator(":focus")).waitFor();
+          await url.fill("https://example.com/fund");
+          await more.click();
           await add.click();
+          await search.and(page.locator(":focus")).waitFor();
+          assert.equal(await url.inputValue(), "https://example.com/fund");
           if (name === "wish-edit") {
             const remove = page.getByRole("button", { name: /^Убрать участника / });
             const box = await remove.boundingBox();
@@ -116,7 +132,50 @@ try {
           await page.screenshot({ path: `/tmp/rollapp-wish-participants-${name}-${width}-${height}.png` });
           await close.click();
           await search.waitFor({ state: "detached" });
+          if (name === "wish-edit") {
+            await more.click();
+            await item("Удалить желание").click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Отмена" }).click();
+            await more.waitFor();
+          }
           if (width === 820) await page.setViewportSize({ width, height });
+          if (name === "wish" && [390, 1440].includes(width)) {
+            const point = page.getByRole("textbox", { name: "Точка на карте" });
+            const mapLink = page.getByRole("link", { name: "Открыть на карте" });
+            for (const dark of [false, true]) {
+              await page.goto(origin + "/__form-actions?form=wish-property");
+              await more.waitFor();
+              await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+              assert.equal(await point.count(), 0);
+              await more.press("Enter");
+              await item("Точка на карте").press("Enter");
+              await point.and(page.locator(":focus")).waitFor();
+              await point.fill("59.9, 30.3");
+              assert.equal(await mapLink.getAttribute("href"), "https://yandex.ru/maps/?pt=30.3,59.9&z=17");
+              await point.fill("91, 180");
+              assert.equal(await mapLink.count(), 0);
+              await point.fill("https://yandex.ru/maps/-/example");
+              await more.click();
+              await add.click();
+              await search.and(page.locator(":focus")).waitFor();
+              assert.equal(await point.inputValue(), "https://yandex.ru/maps/-/example");
+              await page.goto(origin + "/__form-actions?form=wish-property-edit");
+              assert.equal(await point.inputValue(), "59.9, 30.3");
+              await point.fill("");
+              assert.equal(await mapLink.count(), 0);
+              await point.fill("60, 31");
+              assert.equal(await mapLink.getAttribute("href"), "https://yandex.ru/maps/?pt=31,60&z=17");
+            }
+            await page.goto(origin + "/__form-actions?form=wish-no-funds");
+            await more.click();
+            await add.waitFor();
+            assert.equal(await item("Ссылка на сбор").count(), 0);
+            assert.equal(await item("Удалить желание").count(), 0);
+            assert.equal(await item("Точка на карте").count(), 0);
+            await add.click();
+            await search.and(page.locator(":focus")).waitFor();
+            await close.click();
+          }
         }
         if (name === "contact") {
           const heading = page.locator('.contact-detail__identity');

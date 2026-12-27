@@ -14,7 +14,7 @@ export function DropdownMenu({ mobileSheet, ...props }) {
   return mobileSheet && mobile ? <ActionSheet {...props} /> : <Menu.DropdownMenu {...props} />;
 }
 
-function ActionSheet({ open, onOpenChange, children }) {
+function ActionSheet({ open, onOpenChange, onOpenChangeComplete, children }) {
   const [panel, setPanel] = useState(null);
   const pending = useRef(null);
   function select(action) {
@@ -26,6 +26,7 @@ function ActionSheet({ open, onOpenChange, children }) {
     pending.current = null;
     setPanel(null);
     action?.();
+    onOpenChangeComplete?.(false);
   }}>
     <Sheet.Provider value={{ panel, setPanel, select }}>{children}</Sheet.Provider>
   </Drawer>;

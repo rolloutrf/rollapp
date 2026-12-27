@@ -1,3 +1,5 @@
+import { friendGraph } from "./friend-graph.js";
+import { mapPointUrl } from "../../../shared/modules/wishlist/map-point.js";
 import { listOpenPurchasePlans } from "../planning/planning.js";
 import { purchasePriceWatchView } from "./purchase-price-watch.js";
 import { purchaseProductId } from "../../../shared/modules/planning/purchase-plan.js";
@@ -535,6 +537,12 @@ export function registerWishlistRoutes(app, {
     });
   }));
 
+  app.get("/api/wish-graph/friends", requireAuth, asyncRoute(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.vary("Cookie");
+    res.json({ friends: await friendGraph(query, req.user.id) });
+  }));
+
   app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const [lists, wishes, sharedWishes, openPlans, subscriptions, purchaseCollaborations, follows, birthdays, reservations, groupRows] = await Promise.all([
       getLists(req.user.id),
@@ -919,6 +927,7 @@ export function registerWishlistRoutes(app, {
     description: z.string().trim().max(1000).default(""),
     url: z.string().url().max(2000).or(z.literal("")).default(""),
     imageUrl: z.string().url().max(2000).or(localImageUrlSchema).or(z.literal("")).default(""),
+    mapPoint: z.string().trim().max(2000).refine(value => !value || Boolean(mapPointUrl(value))).optional(),
     fundraisingUrl: z.string().url().max(2000).or(z.literal("")).default(""),
     vehicleMake: z.string().trim().max(120).default(""),
     vehicleModel: z.string().trim().max(120).default(""),
@@ -1271,6 +1280,7 @@ export function registerWishlistRoutes(app, {
       return res.status(400).json({ error: "Добавьте название и проверьте данные желания" });
     }
     const data = parsed.data;
+    if (data.mapPoint && data.space !== "property") return res.status(400).json({ error: "Точка доступна только в Пространстве" });
     const ownedLists = await query("SELECT id FROM wishlists WHERE user_id=$1", [req.user.id]);
     const ownedIds = new Set(ownedLists.rows.map((row) => row.id));
     if (data.listIds.some((id) => !ownedIds.has(id))) return res.status(403).json({ error: "Список вам не принадлежит" });
@@ -1284,6 +1294,7 @@ export function registerWishlistRoutes(app, {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [id, req.user.id, data.title, data.description, data.url, data.imageUrl, data.fundraisingUrl, data.vehicleMake, data.vehicleModel, data.price ?? null, data.currency, data.priority, data.privacy, data.allowMultiple, data.eventDate, data.space ?? null],
       );
+      if (data.mapPoint) await client.query("UPDATE wishes SET map_point=$1 WHERE id=$2 AND user_id=$3", [data.mapPoint, id, req.user.id]);
       for (const listId of data.listIds) await client.query("INSERT INTO wishlist_wishes (wishlist_id,wish_id) VALUES ($1,$2)", [listId, id]);
       await applyWishParticipantChanges(client, id, participantChanges);
       return { reward: await grantWishReward(client, req.user.id, { id, title: data.title }) };
@@ -1313,6 +1324,7 @@ export function registerWishlistRoutes(app, {
         description: req.body.description ?? current.description,
         url: req.body.url ?? current.url,
         imageUrl: req.body.imageUrl ?? current.image_url,
+        mapPoint: req.body.mapPoint,
         fundraisingUrl: req.body.fundraisingUrl ?? current.fundraising_url,
         vehicleMake: req.body.vehicleMake ?? current.vehicle_make,
         vehicleModel: req.body.vehicleModel ?? current.vehicle_model,
@@ -1329,11 +1341,13 @@ export function registerWishlistRoutes(app, {
       const parsed = wishPatchSchema.safeParse(merged);
       if (!parsed.success) return { status: 400, error: "Проверьте данные желания" };
       const data = parsed.data;
-      const ownedLists = await client.query("SELECT id FROM wishlists WHERE user_id=$1", [req.user.id]);
+      const ownedLists = await client.query("SELECT id,space FROM wishlists WHERE user_id=$1", [req.user.id]);
       const ownedIds = new Set(ownedLists.rows.map((row) => row.id));
       if (data.listIds.some((id) => !ownedIds.has(id))) {
         return { status: 403, error: "Список вам не принадлежит" };
       }
+      const property = data.space === "property" || (!data.space && ownedLists.rows.some(list => list.space === "property" && data.listIds.includes(list.id)));
+      if (data.mapPoint && !property) return { status: 400, error: "Точка доступна только в Пространстве" };
       if (data.participantChanges) {
         const error = await validateWishParticipantChanges(client, req.user.id, current.id, data.participantChanges);
         if (error) return { status: 400, error };
@@ -1343,6 +1357,9 @@ export function registerWishlistRoutes(app, {
         `UPDATE wishes SET title=$1,description=$2,url=$3,image_url=$4,fundraising_url=$5,vehicle_make=$6,vehicle_model=$7,price=$8,currency=$9,priority=$10,privacy=$11,allow_multiple=$12,event_date=$13,space=$14 WHERE id=$15`,
         [data.title, data.description, data.url, data.imageUrl, data.fundraisingUrl, data.vehicleMake, data.vehicleModel, data.price ?? null, data.currency, data.priority, data.privacy, data.allowMultiple, data.eventDate, data.space ?? null, current.id],
       );
+      if (data.mapPoint !== undefined || (current.map_point && !property && data.space)) {
+        await client.query("UPDATE wishes SET map_point=$1 WHERE id=$2 AND user_id=$3", [data.mapPoint || null, current.id, req.user.id]);
+      }
       const reservations = await client.query(
         "SELECT id FROM reservations WHERE wish_id=$1 ORDER BY created_at,id",
         [current.id],

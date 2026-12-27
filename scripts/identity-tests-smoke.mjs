@@ -19,6 +19,18 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/**', route => { errors.push('Unexpected API request'); return route.abort(); });
     await page.goto(`${smokeOrigin(server)}/__identity-tests`);
+    if (width === 320) {
+      const scopes = await page.evaluate(async () => {
+        const { sphereScopeFromLocation } = await import('/src/modules/access/sphere-sharing.jsx');
+        const { SPHERE_TABS } = await import('/shared/modules/shell/sphere-tabs.js');
+        const { internalSpherePageUrl } = await import('/shared/modules/shell/sphere-page-urls.js');
+        return ['/идентичность/тесты', '/тесты?отчёт=хоган', '/тесты?отчёт=custom-fixture-1', '/app/spheres/identity?tab=hogan'].map(path => {
+          const url = new URL(internalSpherePageUrl(encodeURI(path), path.startsWith('/идентичность') ? 'platform' : 'identity'), location.origin);
+          return sphereScopeFromLocation(url.pathname, url.search, SPHERE_TABS);
+        });
+      });
+      assert.deepEqual(scopes, ['gallup', 'hogan', 'gallup', 'hogan'].map(section => ({ sphere: 'identity', section, catalog: false })));
+    }
     assert.equal(await page.getByRole('button', { name: /^(Настроить список|Загрузить|Удалить все)$/ }).count(), 0, 'Retired page action buttons must stay absent');
     assert.equal(await page.locator('a[href*="/identity/business/"]').count(), 0, 'Identity reports have no marketplace action');
     const settings = title => page.getByRole('button', { name: `Настройки теста «${title}»`, exact: true });

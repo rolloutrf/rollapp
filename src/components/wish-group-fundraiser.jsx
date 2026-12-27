@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/modules/card/wish-action-menu";
+import { WISHLIST_SPACE_IDS } from "../../shared/modules/wishlist/wishlist-business.js";
 import { Coins, MoreHorizontal, Share2, Wallet, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "@/modules/runtime/api.js";
@@ -29,7 +30,7 @@ function restorePending(key) {
 
 export function WishGroupHeader({ group, viewerId = "guest", shareToken = "", shareUrl, openFundraiser = false, request = api, ...props }) {
   const user = useSession()?.user;
-  const supportsFundraising = group.space === "products" || group.space === "transport";
+  const supportsFundraising = WISHLIST_SPACE_IDS.includes(group.space);
   if (!supportsFundraising || !isCommerceFeatureEnabled(user, "fundraisers")) {
     return <GroupDialogHeader title={group.title} {...props} />;
   }

@@ -9,6 +9,7 @@ import { ConferenceDrawer } from "@/modules/education/conferences.jsx?drawer-smo
 import { CoachingSessionDrawer } from "@/modules/education/coaching-sessions.jsx?drawer-smoke-export=CoachingSessionDrawer";
 import { ThesisEditor } from "@/modules/identity/theses.jsx?drawer-smoke-export=ThesisEditor";
 import { IdentityTestForm } from "@/modules/identity/identity-reports-page.jsx";
+import { SessionContext } from "@/modules/auth/session.jsx";
 import { MobileFormPages } from "@/components/mobile-form-pages";
 import { Drawer, DrawerContent, DrawerTitle, DrawerClose } from "@/components/form-surface";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,11 @@ function Fixture() {
   if (name === "conference") return <ConferenceDrawer open onOpenChange={setOpen} />;
   if (name === "wish-list-new") return <ListModal onClose={close} />;
   if (name === "wish-list-edit") return <ListModal list={{ id: "unsaved-list", title: "Несохранённый список" }} listsCount={2} onClose={close} />;
+  if (name === "wish-property") return <WishModal space="property" onClose={close} />;
+  if (name === "wish-property-edit") return <WishModal wish={{ id: "property-test", space: "property", title: "Дом", mapPoint: "59.9, 30.3", listIds: [] }} onClose={close} />;
+  if (name === "wish-no-funds") return <SessionContext.Provider value={{ user: { commercePreferences: { fundraisers: false } } }}>
+    <WishModal onClose={close} />
+  </SessionContext.Provider>;
   if (name === "wish") return <WishModal onClose={close} />;
   if (name === "wish-edit") return <WishModal wish={{ id: "unsaved-wish", title: "Несохранённое желание", url: "https://example.com", listIds: [], participants: [{ id: "participant", name: "Участник совместного желания с длинным именем", username: "participant-with-a-long-username" }] }} onClose={close} />;
   // The real editor owns its ScrollArea and separate footer.
