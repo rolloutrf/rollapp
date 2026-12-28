@@ -5,6 +5,12 @@ import { isSphereEnabled } from "../../../shared/modules/profile/profile-spheres
 import { isPlanningSectionEnabled } from "../../../shared/modules/profile/profile-planning.js";
 import { namedEntity, relationLabels, directedRelation } from "../../../shared/modules/planning/entity-links.js";
 
+import { attachProgress } from "../../../shared/modules/planning/plan-progress.js";
+import { isCommerceFeatureEnabled } from "../../../shared/modules/profile/profile-commerce.js";
+
+import { diagnose } from "./diagnostics.js";
+import { strategicScore } from "../../../shared/modules/planning/strategy.js";
+
 const spheres = {
   course:"education", coaching:"education", conference:"education", "education-list":"education",
   "education-group":"education", "course-group":"education", test:"identity", review:"career",
@@ -43,10 +49,10 @@ const directory = `
  UNION ALL SELECT 'workout',id,title FROM health_workouts WHERE user_id=$1
  UNION ALL SELECT 'medication',id,name FROM health_medications WHERE user_id=$1`;
 
-export async function readLinks(client, account, labResultsPayload, graphOnly = false, endpoints = null) {
+export async function readLinks(client, account, labResultsPayload, graphOnly = false, endpoints = null, diagnostic = false) {
   const userId = account.id;
-  const stored = endpoints ? [] : (await client.query("SELECT source,target,relation,reversed FROM entity_links WHERE user_id=$1", [userId])).rows;
-  const { rows: tasks } = await client.query(`SELECT t.id,t.title,t.start_time,t.space_id,t.related_items,t.contact_ids,s.kind
+  const stored = endpoints ? [] : (await client.query("SELECT source,target,relation,reversed,created_at FROM entity_links WHERE user_id=$1", [userId])).rows;
+  const { rows: tasks } = await client.query(`SELECT t.id,t.title,t.updated_at,COALESCE(t.completed,t.status='done') AS completed,t.start_time,t.space_id,t.related_items,t.contact_ids,s.kind
     FROM planning_tasks t LEFT JOIN planning_spaces s ON s.id=t.space_id AND s.user_id=t.user_id
     WHERE t.user_id=$1 AND NOT t.archived AND (t.space_id IN ('main','birthdays','subscriptions') OR s.id IS NOT NULL)
     ${endpoints ? "AND 'task:' || t.id = ANY($2::text[])" : graphOnly
@@ -63,7 +69,7 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
     for (const id of task.contact_ids || []) refs.push({source,target:"contact:" + id});
   }
   const keys = new Set(endpoints || [...stored, ...refs].flatMap(({source,target}) => [source,target]));
-  if (graphOnly && !keys.size) return { entities: [], edges: [] };
+
   const entities = new Map();
   function add(kind, id, title, key = kind + ":" + id) {
     if (spheres[kind] && !isSphereEnabled(account, spheres[kind])) return;
@@ -81,6 +87,9 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
   add("calendar",BIRTHDAY_CALENDAR_ID,BIRTHDAY_CALENDAR_TITLE);
   add("calendar",BOOKING_CALENDAR_ID,BOOKING_CALENDAR_TITLE);
   add("calendar",SUBSCRIPTION_CALENDAR_ID,SUBSCRIPTION_CALENDAR_TITLE);
+  if (isCommerceFeatureEnabled(account,"finance") && (!scoped || keys.has("wallet:main")) &&
+    (await client.query("SELECT 1 FROM roll_wallets WHERE user_id=$1",[userId])).rowCount)
+    add("wallet","main","Мой кошелёк");
   add("todo","main","Основной список");
   for (const t of enabledTasks) add(t.kind === "calendar" || t.start_time || ["birthdays","subscriptions"].includes(t.space_id) ? "event" : "task", t.id, t.title, "task:" + t.id);
   if (isSphereEnabled(account,"health") && (!scoped || [...keys].some(key => key.startsWith("lab-result:")))) {
@@ -92,13 +101,21 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
     if (entity) entities.set(key, entity);
   }
   // A saved card can keep a legacy name-based key after renaming.
-  const plans = await client.query("SELECT entity_key,kind,title FROM planning_plans WHERE user_id=$1" +
-    (scoped ? " AND entity_key=ANY($2::text[])" : ""), scoped ? [userId,[...keys]] : [userId]);
+  const plans = await client.query("SELECT entity_key,kind,title,archived,updated_at,details - 'cover' AS details FROM planning_plans WHERE user_id=$1" +
+    (endpoints ? " AND entity_key=ANY($2::text[])" : ""), endpoints ? [userId,[...keys]] : [userId]);
   const saved = new Set();
   for (const row of plans.rows) {
     saved.add(row.entity_key);
     entities.delete(row.entity_key);
-    if (isPlanningSectionEnabled(account,row.kind+"s")) add(row.kind,null,row.title,row.entity_key);
+    if (isPlanningSectionEnabled(account,row.kind+"s")) {
+      if (!row.archived) keys.add(row.entity_key);
+      add(row.kind,null,row.title,row.entity_key);
+      const node = entities.get(row.entity_key);
+      if (node && !row.archived) {
+        node.plan = true;
+        if (row.kind==="goal") node.score = strategicScore(row.details);
+      }
+    }
   }
   const unique = new Map();
   function connect({source,target,relation = "related",reversed}, inherited) {
@@ -109,8 +126,10 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
   stored.forEach(edge => connect(edge, false));
   refs.forEach(edge => connect(edge, true));
   const edges = [...unique.values()];
+  attachProgress(entities, edges, enabledTasks, plans.rows);
+  if (diagnostic) return diagnose(entities,edges,plans.rows,enabledTasks,stored);
   const visible = new Set(edges.flatMap(({source,target}) => [source,target]));
-  return { edges, entities: [...entities.values()].filter(item => visible.has(item.key) || (!graphOnly && (!namedEntity(item.key) || saved.has(item.key) || endpoints))) };
+  return { edges, entities: [...entities.values()].filter(item => item.plan || visible.has(item.key) || (!graphOnly && (!namedEntity(item.key) || saved.has(item.key) || endpoints))) };
 }
 
 export async function changeLink(client, account, input, labResultsPayload) {
@@ -140,7 +159,7 @@ export function registerEntityLinks(app, {requireAuth, asyncRoute, transaction, 
   const path = "/api/planning/entity-links";
   app.get(path, requireAuth, asyncRoute(async (req,res) => {
     res.set("Cache-Control","private, no-store");
-    res.json(await transaction(c => readLinks(c, req.user, labResultsPayload, req.query.graph === "1")));
+    res.json(await transaction(c => readLinks(c, req.user, labResultsPayload, req.query.graph === "1" && req.query.diagnostics !== "1", null, req.query.diagnostics === "1")));
   }));
   app.patch(path, requireAuth, asyncRoute(async (req,res) => {
     const status = await transaction(c => changeLink(c, req.user, req.body, labResultsPayload));

@@ -56,6 +56,8 @@ try {
   let edges = [];
   const entities = [{key:"wishlist:1",kind:"wishlist",title:"Кофемолка"},{key:"list:b",kind:"list",title:"Спорт"},{key:"wishlist:0", kind:"wishlist", title:"Чайник"}, {key:"task:t", kind:"task", title:"Зайти в магазин"}];
   await page.route("**/api/planning/entity-links**", route => {
+    if (route.request().url().includes("diagnostics=1")) return route.fulfill({json:{
+      ranked:[{key:"task:t",title:"Проверка",score:75}],issues:{missingProjects:[],missingTasks:[],orphanTasks:[],conflicts:[],stale:[],deficit:[]},unknownBudget:0,unknownActivity:0}});
     if (route.request().method() === "PATCH") {
       const {source,target,linked,relation} = route.request().postDataJSON();
       if (source.startsWith("goal:") && !linked) entities.splice(entities.findIndex(item => item.key === source),1);
@@ -122,6 +124,13 @@ try {
       await frame();
       assert.equal((await canvas.boundingBox()).width, width);
       assert(await page.locator(".fb-graph__header").evaluate(el => el.scrollWidth <= el.clientWidth));
+      if ([320,844,1440].includes(width)) {
+        await page.getByRole("button",{name:"Диагностика графа"}).press("Enter");
+        await page.getByText("75 из 100").waitFor();
+        await page.getByText("Не хватает бюджета · 0").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByText("75 из 100").waitFor({state:"hidden"});
+      }
       assert.equal((await spaces.boundingBox()).height, 48);
       const statusPicker = page.getByRole("combobox", {name:"Статус желания"});
       assert.equal((await statusPicker.boundingBox()).height, 48);

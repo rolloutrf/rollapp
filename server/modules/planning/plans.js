@@ -5,6 +5,7 @@ import { isPlanningSectionEnabled } from "../../../shared/modules/profile/profil
 import { namedEntity } from "../../../shared/modules/planning/entity-links.js";
 import { readLinks } from "./entity-links.js";
 
+const rating = z.enum(["","1","2","3","4","5"]).optional();
 const common = {
   key: z.string().max(210).optional(),
   revision: z.number().int().nonnegative(),
@@ -24,6 +25,8 @@ const plan = z.discriminatedUnion("kind", [
       purpose: z.string().max(3000),
       criterion: z.string().max(3000),
       deadline: z.union([z.literal(""), z.string().refine(isPlanningDate)]),
+      impact:rating, alignment:rating, effort:rating, urgency:rating,
+      allocation:z.number().min(0).max(1e12).nullable().optional(),
       priority: z.enum(["low", "normal", "high"]),
       progress: z.number().int().min(0).max(100),
     })
@@ -106,7 +109,10 @@ export async function listPlans(client, account, kind, labResultsPayload) {
     records.get(source)?.links.push(byKey.get(target));
     records.get(target)?.links.push(byKey.get(source));
   }
-  return [...records.values()];
+  return [...records.values()].map(record=>{
+    const entity = byKey.get(record.key);
+    return {...record,progress:entity?.progress,progressCount:entity?.progressCount};
+  });
 }
 
 export function registerPlans(app, { requireAuth, asyncRoute, transaction, labResultsPayload }) {

@@ -69,6 +69,12 @@ try {
           else await page.keyboard.press("Escape");
           await page.getByRole("grid").waitFor({ state: "hidden" });
           assert.equal(await title.inputValue(), "Новый план");
+          for (const key of ["impact","alignment","effort","urgency"]) {
+            await page.locator("#plan-"+key).click();
+            await page.getByRole("option",{name:key==="effort"?"1 · Минимум":"5 · Максимум"}).click();
+          }
+          await page.getByText("Стратегический приоритет · 100/100").waitFor();
+          await page.locator("#plan-allocation").fill("20000");
           await page.locator("#plan-progress").fill("42");
         } else {
           await page.locator("#plan-budget").fill("15000");
@@ -83,7 +89,7 @@ try {
         await button("Новый план").waitFor();
         assert(
           goal
-            ? response.details.progress === 42
+            ? response.details.progress === 42 && response.details.allocation===20000
             : response.details.stages[0].done && response.details.budget === 15000,
         );
         await button("Действия с «Новый план»").click();

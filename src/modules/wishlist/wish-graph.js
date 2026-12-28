@@ -61,7 +61,7 @@ export function searchBranches(nodes, query, matches) {
 // Resolve links against the filtered tree first. Never reintroduce a hidden
 // wish through a secondary edge. Non-wishlist components have their own root.
 export function linkedBranches(branches, data, query, filtered) {
-  if (!data?.edges?.length) return [searchBranches(branches, query), []];
+  if (!data?.edges?.length && !data?.entities?.some(item=>item.plan)) return [searchBranches(branches, query), []];
   const tree = new Map();
   function index(nodes) {
     for (const node of nodes) {
@@ -87,6 +87,7 @@ export function linkedBranches(branches, data, query, filtered) {
   if (filtered) for (const key of visible) {
     for (const next of adjacent.get(key) || []) visible.add(next);
   }
+  if (!filtered) for (const item of available) if (item.plan) visible.add(item.key);
   const matches = new Set();
   if (query) {
     for (const item of available) {
@@ -96,11 +97,11 @@ export function linkedBranches(branches, data, query, filtered) {
     }
   }
   const extra = [];
-  for (const {key,kind,title} of available) {
-    if (!visible.has(key) || !adjacent.has(key) || tree.has(key) || (query && !matches.has(key))) continue;
+  for (const {key,kind,title,score} of available) {
+    if (!visible.has(key) || tree.has(key) || (query && !matches.has(key))) continue;
     const id = "entity:" + key;
     tree.set(key,id);
-    extra.push({id, title, entity:key, kind});
+    extra.push({id, title, entity:key, kind, score});
   }
   const roots = [...searchBranches(branches, query, matches)];
   if (extra.length) roots.push({id:"connections",title:"Связи",children:extra});
@@ -139,8 +140,8 @@ export function filterGraphTypes(branches, selected) {
 export function layoutWishGraph(owner, branches, connections = []) {
   const nodes = new Map();
   const links = [];
-  function visit({ id, title, wish, friend, entity, kind, children, unsorted }, parent, spaceIndex) {
-    if (!nodes.has(id)) nodes.set(id, { id, name: title, degree: 0, wish, friend, entity, kind, spaceIndex, unsorted, isSpace: parent === "owner" });
+  function visit({ id, title, wish, friend, entity, kind, score, children, unsorted }, parent, spaceIndex) {
+    if (!nodes.has(id)) nodes.set(id, { id, name: title, degree: 0, wish, friend, entity, kind, score, spaceIndex, unsorted, isSpace: parent === "owner" });
     if (parent) {
       links.push({ source: parent, target: id });
       nodes.get(parent).degree++;
@@ -165,7 +166,7 @@ export function layoutWishGraph(owner, branches, connections = []) {
   profile.r = 23;
   // Force positions were computed for small dots. Find nearby free space
   // for each larger photograph, reserving the profile's position first.
-  const cell = 40;
+  const cell = 52;
   const buckets = new Map();
   function place(node, x, y) {
     const col = Math.floor(x / cell);
@@ -191,7 +192,7 @@ export function layoutWishGraph(owner, branches, connections = []) {
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (const node of graph.nodes) {
     if (node === profile || node.isSpace) continue;
-    node.r = node.friend ? 17 : node.wish ? 12 : 7;
+    node.r = node.friend ? 17 : node.wish ? 12 : 7 + (node.score ?? 0) * 0.15;
     const distance = Math.hypot(node.x, node.y);
     const radius = Math.hypot(54, distance * spread);
     const angle = Math.atan2(node.y, node.x);
@@ -226,7 +227,7 @@ export function layoutWishGraph(owner, branches, connections = []) {
 
 // Use the same palette in the canvas and in the type selector.
 const hues = {
-  wishlist: 55, goal: 145, project: 255, friend: 305, contact: 285, task: 90,
+  value: 310, result: 115, wallet: 175, wishlist: 55, goal: 145, project: 255, friend: 305, contact: 285, task: 90,
   event: 350, fundraiser: 165, list: 190, group: 275, note: 205, calendar: 340,
   board: 225, todo: 105, column: 240, canvas: 190, "note-group": 210,
   course: 260, conference: 275, coaching: 295, "education-list": 250,
@@ -295,4 +296,22 @@ export function focusNeighborhood(graph, id, depth) {
     node.r = node.id === id ? 24 : graph.byId.get(node.id).r;
   }
   return {...visible,centerId:id,personalLinks:true};
+}
+
+// Shared resources are leaves. A common wallet must not pull in unrelated goals.
+export function goalFocus(graph, center) {
+  const nodes = new Set([center]);
+  const adjacent = new Map();
+  for (const {source,target,kind} of graph.links) {
+    if (kind !== "manual") continue;
+    for (const [from,to] of [[source,target],[target,source]]) {
+      if (!adjacent.has(from)) adjacent.set(from,[]);
+      adjacent.get(from).push(to);
+    }
+  }
+  for (const id of nodes) {
+    if (id !== center && !["project","task","event"].includes(graph.byId.get(id)?.kind)) continue;
+    for (const next of adjacent.get(id) || []) nodes.add(next);
+  }
+  return {nodes};
 }

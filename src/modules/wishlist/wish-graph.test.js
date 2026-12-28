@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterRelations, focusNeighborhood, filterGraphTypes, friendBranches, layoutWishGraph, linkedBranches, searchBranches, wishBranches } from "./wish-graph.js";
+import { filterRelations, goalFocus, focusNeighborhood, filterGraphTypes, friendBranches, layoutWishGraph, linkedBranches, searchBranches, wishBranches } from "./wish-graph.js";
 
 test("граф сохраняет принадлежность нескольким спискам и ограничивает группы текущим пространством", () => {
   const wish = { id: "a", title: "Кофе", listIds: ["1", "2"] };
@@ -165,4 +165,19 @@ test("Несколько типов связей объединяются, ск�
   assert.deepEqual(edges,links.slice(0,2));
   assert.deepEqual(filterRelations(roots,links,["conflicts"]),[[],[]]);
   assert.deepEqual(filterRelations(roots,links,[]),[roots,links]);
+});
+
+test("goal focus stops at shared resources but includes task results",()=>{
+  const kinds = ["goal","project","task","result","wallet","project"];
+  const byId = new Map(kinds.map((kind,i)=>[i,{kind}]));
+  const links = [[0,1],[1,2],[2,3],[1,4],[4,5]].map(([source,target])=>({source,target,kind:"manual"}));
+  assert.deepEqual(goalFocus({byId,links},0).nodes,new Set([0,1,2,3,4]));
+});
+
+test("unlinked goals remain visible and reserve space according to priority",()=>{
+  const entities = [0,100].map(score=>({key:"plan:"+score,kind:"goal",plan:true,title:String(score),score}));
+  const graph = layoutWishGraph("Я",...linkedBranches([],{entities,edges:[]},"",false));
+  const [a,b] = entities.map(item=>graph.byId.get("entity:"+item.key));
+  assert(b.r>a.r);
+  assert(Math.hypot(a.x-b.x,a.y-b.y)>=a.r+b.r);
 });

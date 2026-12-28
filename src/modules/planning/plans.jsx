@@ -25,10 +25,12 @@ import { PlanningDatePicker } from "./planning-date-picker.jsx";
 import { LinkMenu, useEntityLinks } from "./entity-links.jsx";
 
 const path = "/planning/plans";
+import {factors, strategicScore} from "../../../shared/modules/planning/strategy.js";
+const scale = {"":"Без оценки",1:"1 · Минимум",2:"2",3:"3",4:"4",5:"5 · Максимум"};
 const priority = { high: "Высокий", normal: "Обычный", low: "Низкий" };
 const status = { planned: "В планах", active: "В работе", paused: "На паузе", done: "Завершён" };
 const defaults = {
-  goal: { purpose: "", criterion: "", deadline: "", priority: "normal", progress: 0 },
+  goal: { impact:"",alignment:"",effort:"",urgency:"",allocation:null,purpose: "", criterion: "", deadline: "", priority: "normal", progress: 0 },
   project: { status: "planned", budget: null, stages: [] },
 };
 
@@ -36,17 +38,24 @@ function draft({ kind, key, title = "", revision = 0, archived = false, details 
   return { kind, key, title, revision, archived, ...defaults[kind], ...details };
 }
 
+const groupNames = {
+  value:"Ценности", goal:"Цели", project:"Проекты", task:"Задачи", result:"Результаты",
+  contact:"Участники", friend:"Участники", wallet:"Финансы", fundraiser:"Финансы",
+  event:"Время", calendar:"Время", course:"Знания", conference:"Знания", coaching:"Знания",
+  "education-list":"Знания", "education-group":"Знания", "course-group":"Знания", note:"Знания",
+  wishlist:"Материальные ресурсы", list:"Материальные ресурсы", group:"Материальные ресурсы"
+};
+
 function PlanCard({ item, edit, archive, busy }) {
   const plan = draft(item);
+  const stages = plan.stages || [];
+  const progress = item.progress ?? plan.progress ?? (plan.status === "done" ? 100 :
+    stages.length ? Math.floor(100*stages.filter(s=>s.done).length/stages.length) : 0);
   const groups = new Map();
   for (const link of item.links) {
-    const group = ["friend", "contact"].includes(link.kind)
-      ? "Участники"
-      : ["task", "event"].includes(link.kind)
-        ? "Задачи и события"
-        : "Связи";
+    const group = groupNames[link.kind] || "Связи";
     if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(link.title);
+    groups.get(group).push(link.title + (link.progress == null ? "" : " · "+link.progress+"%"));
   }
   return (
     <Card className="min-w-0 wrap-anywhere">
@@ -65,15 +74,16 @@ function PlanCard({ item, edit, archive, busy }) {
         </LinkMenu>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        <Progress value={progress} aria-label="Прогресс">
+          {progress}%{item.progressCount ? (plan.kind==="goal" ? " · по проектам" : " · по задачам") : ""}
+        </Progress>
         {plan.kind === "goal" ? (
           <>
-            <Progress value={plan.progress} aria-label="Прогресс">
-              {plan.progress}%
-            </Progress>
+            {plan.allocation != null && <p>Выделено · {plan.allocation.toLocaleString("ru-RU")} ₽</p>}
             {plan.purpose && <p>{plan.purpose}</p>}
             {plan.criterion && <p>Критерий успеха — {plan.criterion}</p>}
             <p className="text-muted-foreground">
-              {priority[plan.priority]} приоритет
+              {strategicScore(plan) == null ? priority[plan.priority]+" приоритет" : "Стратегический приоритет · "+strategicScore(plan)+"/100"}
               {plan.deadline && " · до " + plan.deadline.split("-").reverse().join(".")}
             </p>
           </>
@@ -167,8 +177,8 @@ export function Plans({ kind }) {
       ) : (
         <p className="text-muted-foreground">
           {goal
-            ? "Свяжите цель с проектами через «… → Связать с…»."
-            : "Добавьте участников и задачи через «… → Связать с…». Участники не получают доступ к проекту."}
+            ? "Выберите «… → Связать с…», чтобы добавить ценность, проекты и ресурсы. Прогресс цели считается по проектам."
+            : "Добавьте задачи и ресурсы через «… → Связать с…». К задаче можно привязать результат. Участники не получают доступ к проекту."}
         </p>
       )}
       <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -273,7 +283,7 @@ function PlanEditor({ initial, save, close }) {
   const valid =
     data.title.trim() &&
     (goal
-      ? data.progress !== "" && Number.isInteger(+data.progress) && data.progress >= 0 && data.progress <= 100
+      ? data.allocation>=0 && data.allocation<=1e12 && data.progress !== "" && Number.isInteger(+data.progress) && data.progress >= 0 && data.progress <= 100
       : data.stages.every((s) => s.title.trim()) && data.budget >= 0 && data.budget <= 1e12);
   return (
     <Drawer
@@ -309,10 +319,14 @@ function PlanEditor({ initial, save, close }) {
                   className="w-full"
                 />,
               )}
-              {select("priority", "Приоритет", priority)}
+              {select("priority", "Ручной приоритет", priority)}
+              {field("allocation","Выделено на цель, ₽",<Input id="plan-allocation" type="number" min={0} max={1e12} step="0.01" placeholder="Не указано" value={data.allocation??""} onChange={e=>update("allocation",e.target.value)}/>)}
+              <h2 className="font-semibold">Стратегический приоритет · {strategicScore(data) == null ? "Нет оценки" : strategicScore(data)+"/100"}</h2>
+              <p className="text-muted-foreground">Оцените все четыре фактора от 1 до 5. Веса равны. Чем больше требуется ресурсов, тем ниже балл. Пока оценка неполная, действует ручной приоритет.</p>
+              {Object.entries(factors).map(([key,label])=><div key={key}>{select(key,label,scale)}</div>)}
               {field(
                 "progress",
-                "Прогресс, %",
+                "Прогресс без связанных проектов, %",
                 <Input
                   id="plan-progress"
                   type="number"
@@ -413,7 +427,7 @@ function PlanEditor({ initial, save, close }) {
               run(async () => {
                 await save(
                   goal
-                    ? { ...data, progress: +data.progress }
+                    ? { ...data, allocation:data.allocation===""||data.allocation==null?null:+data.allocation, progress: +data.progress }
                     : { ...data, budget: data.budget === "" || data.budget == null ? null : +data.budget },
                 );
                 close();

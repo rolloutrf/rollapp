@@ -15,7 +15,7 @@ try {
     kind: "goal",
     title: randomUUID(),
     priority: "high",
-    progress: 20,
+    progress: 20, allocation: 30, impact:"5", alignment:"5", effort:"1", urgency:"5",
     purpose: "",
     criterion: "",
     deadline: "2027-10-12",
@@ -27,7 +27,7 @@ try {
     title: randomUUID(),
     budget: 100,
     status: "active",
-    stages: [{ title: "Начало", done: true }],
+    stages: [{ title: "Начало", done: false }],
     archived: false,
     revision: 0,
   };
@@ -54,6 +54,11 @@ try {
   const graph = await readLinks(client, owner, null, true);
   assert.equal(graph.entities.find((e) => e.key === target)?.title, edit.title);
   assert(!(await readLinks(client, other)).entities.some((e) => [source, target].includes(e.key)));
+  const check = account=>readLinks(client,account,null,false,null,true);
+  const report = await check(owner);
+  assert.equal(report.ranked.find(n=>n.key===target).score,100);
+  assert.equal(report.issues.deficit.find(n=>n.key===target).gap,70);
+  assert(!(await check(other)).ranked.some(n=>n.key===target));
   await save({ ...edit, archived: true, revision: 2 });
   assert((await listPlans(client, owner, "goal")).find((e) => e.key === target).archived);
   assert(!(await listPlans(client, other, "goal")).some((e) => e.key === target));
@@ -62,6 +67,14 @@ try {
     edit.title,
   );
   await save({ ...edit, revision: 3 });
+  const value = "value:"+randomUUID();
+  assert.equal(await changeLink(client,owner,{source:target,target:value,linked:true}),200);
+  await save({...project,key:source,revision:1,status:"done"});
+  const updated = (await listPlans(client,owner,"goal")).find(e=>e.key===target);
+  assert.equal(updated.progress,100);
+  assert.equal(updated.details.progress,20);
+  assert(updated.links.some(link=>link.key===value));
+  assert.equal((await readLinks(client,owner,null,true)).entities.find(e=>e.key===target).progress,100);
   console.log("Plans, legacy link upgrade, rename, archive, revision and owner isolation OK");
 } finally {
   await client.query("ROLLBACK");

@@ -107,7 +107,7 @@ function Picker({initial, target, accountId, changed, close}) {
   },[accountId,retry]);
   const entities = new Map(data?.entities.map(item => [item.key,item]));
   const current = entities.get(source);
-  const availableKinds = new Set(["all", "goal", "project", ...[...entities.values()].map(item => item.kind)]);
+  const availableKinds = new Set(["all", "goal", "project", "value", "result", ...[...entities.values()].map(item => item.kind)]);
   const related = new Map();
   for (const edge of data?.edges || []) {
     if (edge.source === source) related.set(edge.target, edge);
@@ -213,9 +213,9 @@ function Picker({initial, target, accountId, changed, close}) {
             <SelectContent alignItemWithTrigger={false}>{Object.entries(types).filter(([id]) => availableKinds.has(id)).map(([id,label]) =>
               <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectContent>
           </Select>
-          <Input type="search" aria-label="Поиск объектов" placeholder={["goal","project"].includes(kind) ? "Найти или ввести название" : "Поиск по названию"}
+          <Input type="search" aria-label="Поиск объектов" placeholder={["goal","project","value","result"].includes(kind) ? "Найти или ввести название" : "Поиск по названию"}
             value={query} onChange={e => { setQuery(e.target.value); setLimit(40); }} />
-          {["goal","project"].includes(kind) && query.trim() && !custom && <p role="status">Введите название до 100 символов</p>}
+          {["goal","project","value","result"].includes(kind) && query.trim() && !custom && <p role="status">Введите название до 100 символов</p>}
           {custom && !entities.has(custom.key) && ![...entities.values()].some(item => item.kind === kind && item.title === custom.title) && <Button disabled={busy} onClick={() => toggle(custom,true)}>Создать и связать</Button>}
           <strong role="status">Связано · {related.size}</strong>
           {[...related.keys()].map(key => row(entities.get(key),true))}

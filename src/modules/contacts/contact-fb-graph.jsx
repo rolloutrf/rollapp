@@ -351,6 +351,19 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
           : null;
         const candidate = fallback ? photos.get(fallback) : saved;
         const image = thumbnails ? thumbnails.get(node.id) : candidate?.complete && candidate.naturalWidth > 0 && candidate;
+        if (Number.isFinite(node.progress)) {
+          ctx.save();
+          ctx.lineWidth = 2 * pixel;
+          ctx.strokeStyle = palette.focus;
+          const start = -Math.PI / 2;
+          for (const [fraction,alpha] of [[1,0.2],[node.progress/100,1]]) {
+            ctx.globalAlpha = dimmed ? alpha*0.15 : alpha;
+            ctx.beginPath();
+            ctx.arc(node.x,node.y,radius+5*pixel,start,start+fraction*Math.PI*2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
         if (node.entityColor) {
           ctx.globalAlpha = dimmed ? 0.18 : 1;
           ctx.fillStyle = node.entityColor;

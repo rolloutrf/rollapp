@@ -2,7 +2,8 @@ import { LinkMenu, useEntityLinks, useGraphLinks } from "../planning/entity-link
 import { linkLabels, relationLabels, directedRelation } from "../../../shared/modules/planning/entity-links.js";
 import { api } from "../runtime/api.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ListFilter, Crosshair, Link2 } from "lucide-react";
+import { GraphDiagnostics } from "./graph-diagnostics.jsx";
+import { Activity, ArrowLeft, ListFilter, Crosshair, Link2 } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { isGeneralList } from "../categories/list-navigation.js";
 import { SPACES, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { ContactFbGraphCanvas } from "../contacts/contact-fb-graph.jsx";
-import { entityColor, filterRelations, focusNeighborhood, filterGraphTypes, graphEntityKind, friendBranches, layoutWishGraph, linkedBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
+import { entityColor, filterRelations, goalFocus, focusNeighborhood, filterGraphTypes, graphEntityKind, friendBranches, layoutWishGraph, linkedBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
 import { wishCardImageSources } from "./wish-preview.jsx";
 
 const spaceLabels = { all: "Все пространства", ...Object.fromEntries(SPACES.map(({ id, label }) => [id, label])) };
@@ -89,6 +90,7 @@ function paintLabels(ctx, graph, camera, palette, focus) {
   ctx.lineJoin = "round";
   ctx.textAlign = "center";
   for (const node of nodes) {
+    if (graph.highlight && !graph.highlight.nodes.has(node.id)) continue;
     const { x, y, radius } = screen(node);
     if (x < 0 || x > width || y < insets.top || y > height - insets.bottom) continue;
     occupied.push({ x, y, half: radius + 2, height: radius + 2 });
@@ -128,6 +130,7 @@ function paintLabels(ctx, graph, camera, palette, focus) {
   }
   // Draw in screen coordinates so arrows and text stay legible at any zoom.
   for (const edge of graph.links) {
+    if (graph.highlight && (!graph.highlight.nodes.has(edge.source) || !graph.highlight.nodes.has(edge.target))) continue;
     if (!edge.relation || edge.relation === "related" || !Object.hasOwn(relationLabels,edge.relation)) continue;
     if (focus && edge.source !== focus.id && edge.target !== focus.id) continue;
     const a = screen(graph.byId.get(edge.source));
@@ -215,6 +218,7 @@ function GraphTypeFilter({ options, selected, onChange, relations, onRelations }
 
 export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists, wishes, groups, generalList, shared }) {
   const links = useEntityLinks();
+  const [diagnostics,setDiagnostics] = useState(false);
   const connections = useGraphLinks(owner.id);
   const header = useRef(null);
   const camera = useRef({ offset: { x: 0, y: 0 }, scale: 1, autoFit: true, focusRequest: view.focus, ...view.camera });
@@ -297,7 +301,10 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const graph = useMemo(() => {
     const [roots, edges] = linkedBranches(branches, connections, center ? "" : query, status !== "all" || spaceFilter !== "all");
     const tree = layoutWishGraph(owner.name, ...filterRelations(filterGraphTypes(roots, entityTypes), edges, relations));
-    const result = center ? focusNeighborhood(tree, center, depth === "all" ? Infinity : Number(depth)) : tree;
+    const spotlight = depth === "goal" && tree.byId.get(center)?.kind === "goal";
+    const result = center && !spotlight ? focusNeighborhood(tree, center, depth === "all" ? Infinity : Number(depth)) : tree;
+    if (spotlight) result.highlight = goalFocus(tree,center);
+    const progress = new Map(connections?.entities?.map(item=>[item.key,item]));
     result.loadThumbnails = loadWishThumbnails;
     const profile = result.byId.get("owner");
     if (profile) {
@@ -305,6 +312,8 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
       profile.photoUrl = owner.avatarUrl || owner.avatar_url;
     }
     for (const node of result.nodes) {
+      const info = progress.get(node.entity);
+      node.progress = info?.progress;
       node.entityColor = entityColor(graphEntityKind(node));
       if (node.friend) {
         node.photoUrl = node.friend.avatarUrl;
@@ -338,8 +347,10 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const focusLabel = node => node.wish
     ? <Button type="button" variant="outline" className="min-h-12 max-w-full rounded-full bg-card dark:bg-card"
         onClick={() => select(node)} title={node.name}><span className="truncate">Открыть «{node.name}»{node.wish.graphOwner && ` · ${node.wish.graphOwner.name}`}</span></Button>
-    : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.kind && linkLabels[node.kind] + " · "}{node.name}</span>;
+    : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.kind && linkLabels[node.kind] + " · "}{node.name}{node.progress != null && " · "+node.progress+"%"}{node.score != null && " · "+node.score+"/100"}</span>;
+  const levels = graph.byId.get(center)?.kind === "goal" ? {...depths,goal:"Путь к цели"} : depths;
   function showCenter(id) {
+    if (id) setDepth(graph.byId.get(id)?.kind === "goal" ? "goal" : "1");
     camera.current.autoFit = true;
     camera.current.focusRequest = null;
     setFocus(null);
@@ -353,16 +364,16 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     {node.entity && links && <LinkMenu entity={node.entity} label={"Действия · " + node.name} />}
   </ControlBar> : focusLabel(node);
 
-  return <FullscreenDialog forceDark={false} suspended={suspended || links?.visible} onClose={onClose} aria-label="Граф желаний">
+  return <><FullscreenDialog forceDark={false} suspended={suspended || diagnostics || links?.visible} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
       <div ref={header} className="fb-graph__header flex-wrap">
         {center ? <ControlBar className="pointer-events-auto flex min-w-0 basis-full items-center gap-2">
           <Button type="button" data-control-icon size="icon" variant="outline" aria-label="Выйти из фокуса" onClick={() => showCenter(null)}><ArrowLeft /></Button>
-          <span className="min-w-0 flex-1 truncate">{graph.byId.get(center)?.name || "Фокус"}</span>
-          <Select items={depths} value={depth} onValueChange={changeFilter(depth,setDepth)}>
+          <span className="min-w-0 flex-1 truncate">{graph.byId.get(center)?.name || "Фокус"}{graph.byId.get(center)?.progress != null && " · "+graph.byId.get(center).progress+"%"}</span>
+          <Select items={levels} value={depth} onValueChange={changeFilter(depth,setDepth)}>
             <SelectTrigger aria-label="Глубина связей" className="space-select shrink-0 bg-background dark:bg-background"><SelectValue /></SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
-              {Object.entries(depths).map(([id,label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+              {Object.entries(levels).map(([id,label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
             </SelectContent>
           </Select>
         </ControlBar> : <div className="pointer-events-auto flex min-w-0 basis-full flex-wrap gap-2 lg:flex-nowrap">
@@ -433,9 +444,10 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
         {linkMode && <p role="status" className="text-caption rounded-xl bg-background p-2">Перетащите один объект на другой</p>}
         {notice && <p role="status" className="rounded-xl bg-background p-2">{notice}</p>}
       </div>
-      <ContactFbGraphCanvas graph={graph} stateRef={camera} headerRef={header} focus={focus}
+      <ContactFbGraphCanvas graph={graph} highlight={graph.highlight} stateRef={camera} headerRef={header} focus={focus}
         label={`Интерактивный граф желаний · ${spaceLabels[spaceFilter]}`} onFocus={selectFocus} onSelect={select}
-        linkAction={links && <ControlBar>
+        linkAction={links && <ControlBar className="gap-2">
+          <Button type="button" size="icon" variant="outline" data-control-icon aria-label="Диагностика графа" title="Диагностика графа" onClick={()=>setDiagnostics(true)}><Activity/></Button>
           <Button type="button" size="icon" data-control-icon variant={linkMode ? "default" : "outline"}
             aria-label="Связать перетаскиванием" title="Связать перетаскиванием" aria-pressed={linkMode}
             onClick={() => { setFocus(null); camera.current.autoFit = true; setLinkMode(!linkMode); }}><Link2 /></Button>
@@ -443,5 +455,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
         onLinkDrop={linkMode && linkAvailable ? (source,target) => { setLinkMode(false); links.open(source,target); } : null}
         renderFocus={renderFocus} paintLabels={paintLabels} />
     </div>
-  </FullscreenDialog>;
+  </FullscreenDialog>
+  {diagnostics && <GraphDiagnostics key={owner.id} accountId={owner.id} close={()=>setDiagnostics(false)} openLinks={key=>{setDiagnostics(false);links.open(key);}}/>}
+  </>;
 }
