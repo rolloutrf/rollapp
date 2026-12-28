@@ -444,7 +444,7 @@ async function checkProfileSettings() {
     }
     await healthSphere.click();
     assert(await healthSphere.isChecked());
-    const planningLabels = ["Холст", "Заметки", "Kanban-доска", "Календарь", "To Do на каждый день"];
+    const planningLabels = ["Цели", "Проекты", "Холст", "Заметки", "Kanban-доска", "Календарь", "To Do на каждый день"];
     for (const planningSection of planningLabels) {
       const toggle = sphereForm.getByRole("switch", { name: planningSection, exact: true });
       assert.equal(await toggle.isChecked(), false, `${planningSection} must be opt-in`);
@@ -454,7 +454,7 @@ async function checkProfileSettings() {
     await button("Сохранить").click();
     await page.waitForFunction(() => window.profileSphereSaves?.length === 1 && window.profilePlanningSaves?.length === 1);
     assert.deepEqual(await page.evaluate(() => window.profileSphereSaves[0]), ["health", "wishlist"]);
-    assert.deepEqual(await page.evaluate(() => window.profilePlanningSaves[0]), ["notes", "kanban", "calendar", "todo", "canvas"]);
+    assert.deepEqual(await page.evaluate(() => window.profilePlanningSaves[0]), ["notes", "kanban", "calendar", "todo", "canvas", "goals", "projects"]);
     assert.equal(await button("Сохранить").isDisabled(), true);
     await back.click();
     await menu.waitFor();

@@ -135,6 +135,8 @@
     "test:reward-proofs": "node scripts/reward-proof-codec-check.mjs",
     "test:profile-mood": "node scripts/profile-mood-smoke.mjs",
     "test:profile-mood:production": "ROLLAPP_TEST_MOOD=1 node --test server/profile-mood.integration.test.js",
+    "test:plans": "node scripts/plans-smoke.mjs",
+    "test:plans:production": "node scripts/plans-production.mjs",
     "test:profile": "node scripts/profile-settings-smoke.mjs && node scripts/mcp-oauth-smoke.mjs",
     "test:profile-wishlists": "node scripts/profile-wishlists-smoke.mjs",
     "test:profile-publications": "node scripts/profile-publications-smoke.mjs",

@@ -32,7 +32,7 @@ export function PlanningSpacesProvider({ children, enabled = true }) {
   const requestedTab = params.get("tab");
   const tab = resolvePlanningSectionId(user, requestedTab);
   let kind = null;
-  if (enabled && pathname === "/app/planning" && tab && (!requestedTab || requestedTab === tab) && tab !== "notes" && tab !== "canvas") {
+  if (enabled && pathname === "/app/planning" && ["calendar","todo","kanban"].includes(tab) && (!requestedTab || requestedTab === tab)) {
     if (tab === "calendar") kind = params.get("spaceKind") === "todo" ? "todo" : "calendar";
     else kind = tab === "todo" ? "todo" : "kanban";
   }

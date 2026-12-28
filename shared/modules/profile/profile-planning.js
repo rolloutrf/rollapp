@@ -4,6 +4,8 @@ export const PROFILE_PLANNING_SECTION_IDS = Object.freeze([
   "calendar",
   "todo",
   "canvas",
+  "goals",
+  "projects",
 ]);
 
 // Planning tools are opt-in. Persisted arrays remain authoritative, so changing

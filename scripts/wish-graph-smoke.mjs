@@ -54,12 +54,13 @@ try {
   });
   await page.route("**/api/**", route => route.abort());
   let edges = [];
-  const entities = [{key:"list:b",kind:"list",title:"Спорт"},{key:"wishlist:0", kind:"wishlist", title:"Чайник"}, {key:"task:t", kind:"task", title:"Зайти в магазин"}];
+  const entities = [{key:"wishlist:1",kind:"wishlist",title:"Кофемолка"},{key:"list:b",kind:"list",title:"Спорт"},{key:"wishlist:0", kind:"wishlist", title:"Чайник"}, {key:"task:t", kind:"task", title:"Зайти в магазин"}];
   await page.route("**/api/planning/entity-links**", route => {
     if (route.request().method() === "PATCH") {
-      const {source,target,linked} = route.request().postDataJSON();
+      const {source,target,linked,relation} = route.request().postDataJSON();
+      if (source.startsWith("goal:") && !linked) entities.splice(entities.findIndex(item => item.key === source),1);
       if (target.startsWith("goal:") && linked) entities.push({key:target,kind:"goal",title:target.slice(5)});
-      edges = linked ? [{source,target}] : [];
+      edges = linked ? [{source,target,relation}] : [];
     }
     return route.fulfill({json:{entities,edges}});
   });
@@ -122,6 +123,12 @@ try {
       assert.equal((await canvas.boundingBox()).width, width);
       assert(await page.locator(".fb-graph__header").evaluate(el => el.scrollWidth <= el.clientWidth));
       assert.equal((await spaces.boundingBox()).height, 48);
+      const statusPicker = page.getByRole("combobox", {name:"Статус желания"});
+      assert.equal((await statusPicker.boundingBox()).height, 48);
+      await statusPicker.press("Enter");
+      await page.getByRole("option", {name:"Продаю", exact:true}).waitFor();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Статус желания");
       const scope = page.getByRole("combobox", { name: "Чьи желания" });
       assert.equal((await scope.boundingBox()).height, 48);
       await scope.press("Enter");
@@ -223,7 +230,8 @@ try {
   const search = page.getByRole("searchbox");
   await frame();
   await canvas.evaluate(el => { el.labels = {}; });
-  await filter.getByRole("button", { name: "Есть", exact: true }).click();
+  await filter.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Есть", exact: true }).click();
   await chooseSpace("Пространство");
   await page.getByText("Ничего не найдено").waitFor();
   await chooseSpace("Товары");
@@ -244,7 +252,7 @@ try {
   assert.equal(await page.title(), "1");
   await page.goBack();
   await search.waitFor();
-  assert.equal(await filter.getByRole("button", { name: "Есть", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await filter.getByRole("combobox").innerText(), "Есть");
   assert.equal(await spaces.innerText(), "Товары");
   assert.equal(await search.inputValue(), "кофе");
   await open.waitFor();
@@ -280,16 +288,46 @@ try {
       await page.getByRole("button",{name:"Действия · Чайник"}).press("Enter");
       await page.getByText("Связать с…",{exact:true}).click();
       const input = page.getByLabel("Поиск объектов");
+      await page.getByRole("combobox",{name:"Тип новой связи"}).click();
+      await page.getByRole("option",{name:"Зависит от"}).click();
       await input.fill("магазин");
       await page.getByRole("button",{name:"Связать с «Зайти в магазин»"}).click();
       await page.getByText("Связано · 1").waitFor();
+      await page.getByText("«Чайник» зависит от «Зайти в магазин»").waitFor();
       await page.screenshot({path:`/tmp/links-${width}-${dark}.png`});
       assert(await input.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
       await page.getByRole("button",{name:"Закрыть связи"}).click();
+      await page.waitForFunction(() => document.querySelector("canvas").labels?.["Зависит от"]);
+      await page.screenshot({path:`/tmp/typed-${width}-${dark}.png`});
+      const types = page.getByRole("button",{name:"Типы сущностей и связей"});
+      const type = name => page.getByRole("menuitemcheckbox",{name,exact:true});
+      await types.press("Enter");
+      await type("Задача").click();
+      await page.waitForFunction(() => document.querySelector(".fb-graph__canvas").visiblePhotos.length === 1);
+      await type("Желание").click();
+      assert.equal(await type("Задача").getAttribute("aria-checked"),"true");
+      assert.equal(await type("Желание").getAttribute("aria-checked"),"true");
+      await page.waitForFunction(() => document.querySelector(".fb-graph__canvas").visiblePhotos.length === 2);
+      await page.screenshot({path:`/tmp/graph-types-${width}-${dark}.png`});
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Типы сущностей и связей");
+      assert.equal(await types.getAttribute("aria-description"),"Задача, Желание");
+      await types.click();
+      await type("Все типы").click();
+      assert.equal(await type("Задача").getAttribute("aria-checked"),"false");
+      await page.keyboard.press("Escape");
+      assert.equal(await search.inputValue(),"Чайник");
       await search.fill("Зайти в магазин");
       await search.press("Enter");
       await page.getByRole("button",{name:"Действия · Зайти в магазин"}).click();
       await page.getByText("Связать с…",{exact:true}).click();
+      await page.getByText("«Чайник» зависит от «Зайти в магазин»").waitFor();
+      await page.getByRole("button",{name:"Поменять направление связи"}).click();
+      await page.getByText("«Зайти в магазин» зависит от «Чайник»").waitFor();
+      await page.getByRole("combobox",{name:"Тип связи с «Чайник»"}).click();
+      await page.getByRole("option",{name:"Противоречит"}).click();
+      await page.getByText("«Зайти в магазин» противоречит «Чайник»").waitFor();
+      assert.equal(await page.getByRole("button",{name:"Поменять направление связи"}).count(),0);
       await page.getByRole("button",{name:"Убрать связь с «Чайник»"}).click();
       await page.getByText("Связано · 0").waitFor();
       await page.getByLabel("Тип объекта").click();
@@ -302,6 +340,55 @@ try {
       await page.getByText("Связано · 0").waitFor();
       await page.keyboard.press("Escape");
       await page.getByText("Ничего не найдено").waitFor();
+      await search.fill("Кухня");
+      const drawLink = page.getByRole("button",{name:"Связать перетаскиванием"});
+      await drawLink.click();
+      await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos.length === 3);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const [from,to] = await page.locator("canvas").evaluate(el => ["camera.svg","coffee.svg"].map(file => el.visiblePhotos.find(p => p.url.endsWith(file))));
+      await page.mouse.move(from.x,from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x,to.y,{steps:6});
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      assert.equal(edges.length,0);
+      if (width < 768) {
+        const touch = await page.context().newCDPSession(page);
+        const send = (type,point) => touch.send("Input.dispatchTouchEvent", {
+          type, touchPoints:point ? [{id:1,x:point.x,y:point.y}] : [],
+        });
+        await send("touchStart",from);
+        await send("touchMove",to);
+        await send("touchEnd");
+        await touch.detach();
+      } else {
+        await page.mouse.move(from.x,from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x,to.y,{steps:6});
+        await page.mouse.up();
+      }
+      await page.getByText("Чайник → Кофемолка").waitFor();
+      assert.equal(edges.length,0);
+      await page.getByRole("combobox",{name:"Тип новой связи"}).click();
+      await page.getByRole("option",{name:"Вдохновляет"}).click();
+      await page.getByRole("button",{name:"Связать",exact:true}).click();
+      await search.fill("");
+      await types.click();
+      await type("Вдохновляет").click();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos.length === 3);
+      assert.deepEqual(edges,[{source:"wishlist:0",target:"wishlist:1",relation:"inspires"}]);
+      await search.fill("Чайник");
+      await search.press("Enter");
+      await page.getByRole("button",{name:"В фокус · Чайник"}).click();
+      const depth = page.getByRole("combobox",{name:"Глубина связей"});
+      await depth.click();
+      await page.getByRole("option",{name:"Все уровни"}).click();
+      await page.waitForFunction(() => document.querySelector("canvas").visiblePhotos.length === 2);
+      await page.screenshot({path:`/tmp/rlfocus-${width}-${dark}.png`});
+      await page.getByRole("button",{name:"Выйти из фокуса"}).click();
+      assert.equal(await search.inputValue(),"Чайник");
+      edges = [];
     }
   }
   assert.deepEqual(errors, []);

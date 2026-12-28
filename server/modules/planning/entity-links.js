@@ -3,7 +3,7 @@ import { BOOKING_CALENDAR_ID, BOOKING_CALENDAR_TITLE } from "../../../shared/mod
 import { SUBSCRIPTION_CALENDAR_ID, SUBSCRIPTION_CALENDAR_TITLE } from "../../../shared/modules/calendar/subscription-calendar.js";
 import { isSphereEnabled } from "../../../shared/modules/profile/profile-spheres.js";
 import { isPlanningSectionEnabled } from "../../../shared/modules/profile/profile-planning.js";
-import { namedEntity } from "../../../shared/modules/planning/entity-links.js";
+import { namedEntity, relationLabels, directedRelation } from "../../../shared/modules/planning/entity-links.js";
 
 const spheres = {
   course:"education", coaching:"education", conference:"education", "education-list":"education",
@@ -45,7 +45,7 @@ const directory = `
 
 export async function readLinks(client, account, labResultsPayload, graphOnly = false, endpoints = null) {
   const userId = account.id;
-  const stored = endpoints ? [] : (await client.query("SELECT source,target FROM entity_links WHERE user_id=$1", [userId])).rows;
+  const stored = endpoints ? [] : (await client.query("SELECT source,target,relation,reversed FROM entity_links WHERE user_id=$1", [userId])).rows;
   const { rows: tasks } = await client.query(`SELECT t.id,t.title,t.start_time,t.space_id,t.related_items,t.contact_ids,s.kind
     FROM planning_tasks t LEFT JOIN planning_spaces s ON s.id=t.space_id AND s.user_id=t.user_id
     WHERE t.user_id=$1 AND NOT t.archived AND (t.space_id IN ('main','birthdays','subscriptions') OR s.id IS NOT NULL)
@@ -91,30 +91,48 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
     const entity = namedEntity(key);
     if (entity) entities.set(key, entity);
   }
+  // A saved card can keep a legacy name-based key after renaming.
+  const plans = await client.query("SELECT entity_key,kind,title FROM planning_plans WHERE user_id=$1" +
+    (scoped ? " AND entity_key=ANY($2::text[])" : ""), scoped ? [userId,[...keys]] : [userId]);
+  const saved = new Set();
+  for (const row of plans.rows) {
+    saved.add(row.entity_key);
+    entities.delete(row.entity_key);
+    if (isPlanningSectionEnabled(account,row.kind+"s")) add(row.kind,null,row.title,row.entity_key);
+  }
   const unique = new Map();
-  function connect({source,target}, inherited) {
+  function connect({source,target,relation = "related",reversed}, inherited) {
+    if (reversed && directedRelation(relation)) [source,target] = [target,source];
     if (source === target || !entities.has(source) || !entities.has(target)) return;
-    unique.set(JSON.stringify([source,target].sort()), {source,target,inherited});
+    unique.set(JSON.stringify([source,target].sort()), {source,target,inherited,relation});
   }
   stored.forEach(edge => connect(edge, false));
   refs.forEach(edge => connect(edge, true));
   const edges = [...unique.values()];
   const visible = new Set(edges.flatMap(({source,target}) => [source,target]));
-  return { edges, entities: [...entities.values()].filter(item => visible.has(item.key) || (!graphOnly && !namedEntity(item.key))) };
+  return { edges, entities: [...entities.values()].filter(item => visible.has(item.key) || (!graphOnly && (!namedEntity(item.key) || saved.has(item.key) || endpoints))) };
 }
 
 export async function changeLink(client, account, input, labResultsPayload) {
   const userId = account.id;
-  const {source,target,linked} = input || {};
+  const {source,target,linked,relation = "related"} = input || {};
+  if (typeof relation !== "string" || !Object.hasOwn(relationLabels, relation)) return 400;
   if (typeof linked !== "boolean" || source === target || ![source,target].every(key =>
     typeof key === "string" && !key.includes("\0") && Buffer.byteLength(key) <= 1000)) return 400;
   const {entities,edges} = await readLinks(client, account, labResultsPayload, false, [source,target]);
-  if (![source,target].every(key => namedEntity(key) || entities.some(item => item.key === key))) return 404;
+  if (![source,target].every(key => entities.some(item => item.key === key))) return 404;
   if (edges.some(e => e.inherited && [source,target].includes(e.source) && [source,target].includes(e.target))) return 409;
   const pair = [source,target].sort((a,b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-  await client.query(linked
-    ? "INSERT INTO entity_links(user_id,source,target) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING"
-    : "DELETE FROM entity_links WHERE user_id=$1 AND source=$2 AND target=$3", [userId,...pair]);
+  if (linked) {
+    // Old clients may repeat a link without specifying a type. Keep its meaning.
+    const conflict = input.relation === undefined ? "DO NOTHING" :
+      "DO UPDATE SET relation=EXCLUDED.relation, reversed=EXCLUDED.reversed";
+    await client.query(`INSERT INTO entity_links(user_id,source,target,relation,reversed)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,source,target) ${conflict}`,
+      [userId,...pair,relation,directedRelation(relation) && source !== pair[0]]);
+  } else {
+    await client.query("DELETE FROM entity_links WHERE user_id=$1 AND source=$2 AND target=$3", [userId,...pair]);
+  }
   return 200;
 }
 

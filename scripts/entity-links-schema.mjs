@@ -17,7 +17,7 @@ try {
     await client.query("SET LOCAL lock_timeout='3s'");
     await client.query(entityLinksSchema);
   }
-  await client.query("SELECT user_id, source, target, created_at FROM public.entity_links LIMIT 0");
+  await client.query("SELECT user_id, source, target, relation, reversed, created_at FROM public.entity_links LIMIT 0");
   await verifyAccountBackupSchema(client);
   await client.query(args.length ? "COMMIT" : "ROLLBACK");
   console.log("Entity links and backup schema OK");

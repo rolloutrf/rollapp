@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { friendBranches, layoutWishGraph, linkedBranches, searchBranches, wishBranches } from "./wish-graph.js";
+import { filterRelations, focusNeighborhood, filterGraphTypes, friendBranches, layoutWishGraph, linkedBranches, searchBranches, wishBranches } from "./wish-graph.js";
 
 test("граф сохраняет принадлежность нескольким спискам и ограничивает группы текущим пространством", () => {
   const wish = { id: "a", title: "Кофе", listIds: ["1", "2"] };
@@ -107,4 +107,62 @@ test("Личные связи соединяют ветки и не возвра
   assert.equal(render([],"",true).nodes.length,1);
   assert.equal(render([],"",false).links.filter(link => link.kind === "manual").length,1);
   assert.deepEqual(linkedBranches(roots,{entities,edges:[]},"",false),[roots,[]]);
+});
+
+test("Фильтр объединяет типы, сохраняет выбранные дочерние узлы и связи только между видимыми объектами", () => {
+  const wish = {id:"wish:a", wish:{id:"a"}, title:"Дом"};
+  const task = {id:"task:a", kind:"task", title:"Осмотр"};
+  const goal = {id:"goal:a", kind:"goal", title:"Переезд"};
+  const roots = [
+    {id:"space", title:"Товары", children:["a","b"].map(id => ({id, title:id, entity:"list:"+id, children:[wish]}))},
+    {id:"connections", title:"Связи", children:[task,goal]},
+  ];
+  const edges = [wish,goal].map(node => ({source:task.id,target:node.id,kind:"manual"}));
+  const graph = layoutWishGraph("Я",filterGraphTypes(roots,["wishlist","task"]),edges);
+  assert.deepEqual(graph.adjacency.get(wish.id),["space",task.id]);
+  assert(!graph.byId.has(goal.id));
+  assert(!graph.byId.has("a"));
+  assert.deepEqual(filterGraphTypes(roots,["goal"]),[{...roots[1],children:[goal]}]);
+  assert.deepEqual(filterGraphTypes(roots,["contact"]),[]);
+  assert.equal(filterGraphTypes(roots,[]),roots);
+});
+
+test("Тип и направление связи сохраняются при поиске и фильтрации графа", () => {
+  const entities = [
+    {key:"goal:Дом",kind:"goal",title:"Дом"},
+    {key:"task:1",kind:"task",title:"Осмотр"},
+  ];
+  for (const relation of ["helps","part","depends","requires","conflicts","inspires","related"]) {
+    const edges = [{source:"task:1",target:"goal:Дом",relation}];
+    const [roots,links] = linkedBranches([],{entities,edges},"дом",false);
+    const graph = layoutWishGraph("Я",filterGraphTypes(roots,["task","goal"]),links);
+    const [edge] = graph.links.filter(link => link.kind === "manual");
+    assert.equal(edge.relation,relation);
+    assert.equal(edge.source,"entity:task:1");
+    assert.equal(edge.target,"entity:goal:Дом");
+  }
+});
+
+test("Глубина измеряется по кратчайшему пути без переходов через служебные ветки", () => {
+  const roots = [{id:"connections",title:"Связи",children:["a","b","c","d","e","x"].map(id => ({id,title:id,kind:"task"}))}];
+  const links = ["ab","bc","cd","de","eb"].map(([source,target]) => ({source,target,kind:"manual",relation:"helps"}));
+  const tree = layoutWishGraph("Я",roots,links);
+  for (const [depth,expected] of [[1,"ab"],[2,"abce"],[3,"abcde"],[Infinity,"abcde"]]) {
+    const focused = focusNeighborhood(tree,"a",depth);
+    assert.equal([...focused.byId.keys()].sort().join(""),expected);
+    assert.equal(focused.centerId,"a");
+    assert.equal(Math.hypot(focused.byId.get("a").x,focused.byId.get("a").y),0);
+    assert(focused.links.every(link => link.relation === "helps"));
+  }
+  assert.equal(tree.nodes.length,8);
+});
+
+test("Несколько типов связей объединяются, скрытые концы и ветки не возвращаются", () => {
+  const roots = [{id:"connections",title:"Связи",children:["a","b","c","d"].map(id => ({id,title:id,kind:"task"}))}];
+  const links = ["ab","bc","cd","dx"].map(([source,target],i) => ({source,target,kind:"manual",relation:["helps","depends","related","helps"][i]}));
+  const [result,edges] = filterRelations(roots,links,["helps","depends"]);
+  assert.deepEqual(result[0].children.map(n => n.id),["a","b","c"]);
+  assert.deepEqual(edges,links.slice(0,2));
+  assert.deepEqual(filterRelations(roots,links,["conflicts"]),[[],[]]);
+  assert.deepEqual(filterRelations(roots,links,[]),[roots,links]);
 });

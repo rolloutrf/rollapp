@@ -3,7 +3,8 @@ import { EmptyState } from "@/modules/shell/page-feedback.jsx";
 import { useEffect, useId, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { DropdownMenuItem } from "../card/wish-action-menu.jsx";
-import { ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Network, Search, Trash2, X } from "lucide-react";
+import { Plans } from "./plans.jsx";
+import { Target, FolderKanban, ArrowLeft, CalendarDays, ChevronDown, Columns3, FileText, Link2, ListTodo, Network, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { TaskContactPicker } from "@/modules/planning/task-contact-picker.jsx";
 import { TaskAttendeePicker } from "@/modules/planning/task-attendee-picker.jsx";
@@ -52,6 +53,8 @@ import { isPlanningSectionEnabled, resolvePlanningSectionId } from "../../../sha
 import { APP_HOME } from "@/modules/shell/home-path.jsx";
 
 export const PLANNING_TABS = [
+  { id: "goals", label: "Цели", icon: Target },
+  { id: "projects", label: "Проекты", icon: FolderKanban },
   { id: "canvas", label: "Холст", icon: Network },
   { id: "notes", label: "Заметки", icon: FileText },
   { id: "kanban", label: "Kanban-доска", icon: Columns3 },
@@ -315,6 +318,7 @@ export function PlanningSpace() {
     return <Navigate to={`?tab=${activeTab}`} replace />;
   }
   const spaceId = search.get("space") || "main";
+  if (activeTab === "goals" || activeTab === "projects") return <Plans key={user.id + activeTab} kind={activeTab === "goals" ? "goal" : "project"} />;
   if (activeTab === "canvas") return <PlanningCanvas />;
   if (activeTab === "notes") return <PlanningNotes />;
   if (activeTab === "kanban" && spaceId === "main") return <PlanningBoardStart />;

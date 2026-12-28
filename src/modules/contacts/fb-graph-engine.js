@@ -106,6 +106,7 @@ export function buildGraph({ nodes, links }, positions) {
     graphLinks.push({
       source: source.id, target: target.id, rest: 0.7 + rand() * 0.9, offset: offset++,
       ...(link.kind === "manual" && { kind: link.kind }),
+      ...(link.relation && { relation: link.relation }),
     });
     adjacency.get(link.source)?.push(link.target);
     adjacency.get(link.target)?.push(link.source);

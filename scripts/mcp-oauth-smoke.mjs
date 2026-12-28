@@ -36,6 +36,7 @@ async function check(width, height, theme) {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/__mcp-return") return route.fulfill({ contentType: "text/html", body: "ok" });
     if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (authenticated && url.pathname === "/api/presence" && req.method() === "POST") return route.fulfill({ json: { online: true } });
     if (url.pathname === "/api/me") return route.fulfill({ json: { user: authenticated ? user : null } });
     if (url.pathname === "/api/auth/yandex/config") return route.fulfill({ json: { enabled: true } });
     if (url.pathname === "/api/auth/yandex/start") {

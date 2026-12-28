@@ -56,7 +56,7 @@ export function AppShell({ children, friendsContext = false, collectionChrome = 
   const diskNotesRoute = location.pathname === PRIVATE_NOTES_PATH;
   const planningSearch = new URLSearchParams(location.search);
   const planningSection = resolvePlanningSectionId(user, planningSearch.get("tab"));
-  const documentPlanningRoute = planningRoute && (planningSection === "notes" || (planningSection === "canvas" && !planningSearch.has("canvas")));
+  const documentPlanningRoute = planningRoute && (["notes", "goals", "projects"].includes(planningSection) || (planningSection === "canvas" && !planningSearch.has("canvas")));
   const planningLayout = documentPlanningRoute ? "app-layout--planning-notes" : planningRoute ? "app-layout--planning" : "";
   const sphereScope = sphereScopeFromLocation(location.pathname, location.search, SERVICE_TABS)
     || (wishesRoute && user?.accountType === "personal" ? { sphere: "wishlist", section: wishlistSpace(location.search) } : null);

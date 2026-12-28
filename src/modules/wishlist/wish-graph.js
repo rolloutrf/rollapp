@@ -104,8 +104,35 @@ export function linkedBranches(branches, data, query, filtered) {
   }
   const roots = [...searchBranches(branches, query, matches)];
   if (extra.length) roots.push({id:"connections",title:"Связи",children:extra});
-  const links = data.edges.map(({source,target}) => ({source:tree.get(source),target:tree.get(target),kind:"manual"}));
+  const links = data.edges.map(({source,target,relation}) => ({source:tree.get(source),target:tree.get(target),kind:"manual",relation}));
   return [roots,links];
+}
+
+export function graphEntityKind(node) {
+  if (node.wish) return "wishlist";
+  if (node.friend) return "friend";
+  return node.kind || node.entity?.split(":")[0];
+}
+
+// Keep space headings as context. Lift matching descendants out of excluded
+// lists and groups without creating duplicate edges to their new parent.
+export function filterGraphTypes(branches, selected) {
+  if (!selected.length) return branches;
+  const allowed = new Set(selected);
+  function filter(nodes) {
+    const result = new Map();
+    for (const node of nodes) {
+      const kind = graphEntityKind(node);
+      const children = node.children ? filter(node.children) : [];
+      if (kind && !allowed.has(kind)) {
+        for (const child of children) result.set(child.id, child);
+      } else if (kind || children.length) {
+        result.set(node.id, node.children ? { ...node, children } : node);
+      }
+    }
+    return [...result.values()];
+  }
+  return filter(branches);
 }
 
 // A wish may belong to several lists. Draw it once and retain each edge.
@@ -195,4 +222,77 @@ export function layoutWishGraph(owner, branches, connections = []) {
   }
   graph.nodes.sort((a, b) => Number(b.isSpace) - Number(a.isSpace));
   return graph;
+}
+
+// Use the same palette in the canvas and in the type selector.
+const hues = {
+  wishlist: 55, goal: 145, project: 255, friend: 305, contact: 285, task: 90,
+  event: 350, fundraiser: 165, list: 190, group: 275, note: 205, calendar: 340,
+  board: 225, todo: 105, column: 240, canvas: 190, "note-group": 210,
+  course: 260, conference: 275, coaching: 295, "education-list": 250,
+  "course-group": 265, "education-group": 280, workout: 130, medication: 175,
+  "medication-group": 180, "lab-result": 195, test: 320, review: 15,
+};
+export function entityColor(kind) {
+  return Object.hasOwn(hues,kind) ? `oklch(65% 0.17 ${hues[kind]})` : null;
+}
+
+// Match both endpoints after the other filters. An orphaned edge must never
+// reintroduce a hidden wish or a fragment of an unrelated branch.
+export function filterRelations(roots, edges, relations) {
+  if (!relations.length) return [roots,edges];
+  const ids = new Set();
+  function index(nodes) {
+    for (const node of nodes) {
+      ids.add(node.id);
+      if (node.children) index(node.children);
+    }
+  }
+  index(roots);
+  const matches = edges.filter(e => relations.includes(e.relation || "related") && ids.has(e.source) && ids.has(e.target));
+  const endpoints = new Set(matches.flatMap(e => [e.source,e.target]));
+  function prune(nodes) {
+    const result = new Map();
+    for (const node of nodes) {
+      const children = prune(node.children || []);
+      if (endpoints.has(node.id) || (!graphEntityKind(node) && children.length)) {
+        result.set(node.id,{...node,children});
+      } else for (const child of children) result.set(child.id,child);
+    }
+    return [...result.values()];
+  }
+  return [prune(roots),matches];
+}
+
+// Traverse real objects only. The profile, synthetic spaces and the shared
+// "Связи" heading would otherwise connect every unrelated component.
+export function focusNeighborhood(graph, id, depth) {
+  if (!graph.byId.has(id)) return graph;
+  const distance = new Map([[id,0]]);
+  const rings = [[id]];
+  for (const [key,level] of distance) {
+    if (level >= depth) continue;
+    for (const neighbor of graph.adjacency.get(key)) {
+      if (distance.has(neighbor) || !graphEntityKind(graph.byId.get(neighbor))) continue;
+      distance.set(neighbor,level+1);
+      (rings[level+1] ??= []).push(neighbor);
+    }
+  }
+  const links = graph.links.filter(e => distance.has(e.source) && distance.has(e.target));
+  const nodes = [], positions = [];
+  let radius = 0;
+  rings.forEach((ring,level) => {
+    if (level) radius = Math.max(radius+115,ring.length*12);
+    ring.forEach((key,i) => {
+      const angle = (i + 0.5) * 2 * Math.PI / ring.length - Math.PI / 2;
+      nodes.push({...graph.byId.get(key), degree:0});
+      positions.push(radius*Math.cos(angle),radius*Math.sin(angle));
+    });
+  });
+  const visible = buildGraph({nodes,links},positions);
+  for (const node of visible.nodes) {
+    node.degree = visible.adjacency.get(node.id).length;
+    node.r = node.id === id ? 24 : graph.byId.get(node.id).r;
+  }
+  return {...visible,centerId:id,personalLinks:true};
 }

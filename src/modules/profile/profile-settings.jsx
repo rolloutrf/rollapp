@@ -73,6 +73,8 @@ const PROFILE_SPHERE_SETTINGS = ["wishlist", "identity", "health", "education", 
     : "Выключение скрывает сферу, но сохраняет все данные.",
 }));
 const PROFILE_PLANNING_SETTINGS = [
+  { id: "goals", label: "Цели" },
+  { id: "projects", label: "Проекты" },
   { id: "canvas", label: "Холст" },
   { id: "notes", label: "Заметки" },
   { id: "kanban", label: "Kanban-доска" },

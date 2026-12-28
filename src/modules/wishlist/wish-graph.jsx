@@ -1,23 +1,25 @@
 import { LinkMenu, useEntityLinks, useGraphLinks } from "../planning/entity-links.jsx";
-import { linkLabels } from "../../../shared/modules/planning/entity-links.js";
+import { linkLabels, relationLabels, directedRelation } from "../../../shared/modules/planning/entity-links.js";
 import { api } from "../runtime/api.js";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ListFilter, Crosshair, Link2 } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isGeneralList } from "../categories/list-navigation.js";
 import { SPACES, listSpace, wishBelongsToSpace, wishSpaceId } from "../categories/wish-spaces.jsx";
 import { ContactFbGraphCanvas } from "../contacts/contact-fb-graph.jsx";
-import { friendBranches, layoutWishGraph, linkedBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
+import { entityColor, filterRelations, focusNeighborhood, filterGraphTypes, graphEntityKind, friendBranches, layoutWishGraph, linkedBranches, wishBranches, wishGraphStatus } from "./wish-graph.js";
 import { wishCardImageSources } from "./wish-preview.jsx";
 
 const spaceLabels = { all: "Все пространства", ...Object.fromEntries(SPACES.map(({ id, label }) => [id, label])) };
 const audiences = { mine: "Только мои", friends: "Мои и друзей" };
 const noFriends = [];
+const depths = { 1: "1 уровень", 2: "2 уровня", 3: "3 уровня", all: "Все уровни" };
 const statuses = { all: "Все", wanted: "Хочу", owned: "Есть", selling: "Продаю" };
 
 // Limit simultaneous downloads and retain only small square crops. Like
@@ -124,7 +126,91 @@ function paintLabels(ctx, graph, camera, palette, focus) {
     ctx.strokeText(name, x, y);
     ctx.fillText(name, x, y);
   }
+  // Draw in screen coordinates so arrows and text stay legible at any zoom.
+  for (const edge of graph.links) {
+    if (!edge.relation || edge.relation === "related" || !Object.hasOwn(relationLabels,edge.relation)) continue;
+    if (focus && edge.source !== focus.id && edge.target !== focus.id) continue;
+    const a = screen(graph.byId.get(edge.source));
+    const b = screen(graph.byId.get(edge.target));
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const gap = length - a.radius - b.radius;
+    if (gap < 12) continue;
+    const dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+    ctx.fillStyle = palette.focus;
+    const directed = directedRelation(edge.relation);
+    if (directed) {
+      const x = b.x - dx * (b.radius + 2), y = b.y - dy * (b.radius + 2);
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(x - 9*dx + 5*dy,y - 9*dy - 5*dx);
+      ctx.lineTo(x - 9*dx - 5*dy,y - 9*dy + 5*dx);
+      ctx.closePath();
+      ctx.fill();
+      occupied.push({x:x - dx*5, y:y - dy*5, half:6, height:6});
+    }
+    const label = relationLabels[edge.relation];
+    ctx.fillStyle = edge.relation === "conflicts" ? "oklch(62% 0.22 25)" : palette.focus;
+    const half = ctx.measureText(label).width / 2 + 5;
+    // Prefer a caption beside the middle of the line. Crowded graphs reveal
+    // additional captions when a node is focused or the user zooms in.
+    let placed = false;
+    for (const t of [0.5,0.35,0.65,0.22,0.78]) {
+      const distance = a.radius + gap*t;
+      for (const shift of [-12,12,0,-23,23,-half-8,half+8]) {
+        const x = a.x + dx*distance - dy*shift;
+        const y = a.y + dy*distance + dx*shift;
+        if (x < half || x > width-half || y < insets.top+9 || y > height-insets.bottom-9) continue;
+        if (occupied.some(box => Math.abs(box.y-y) < 9+box.height && Math.abs(box.x-x) < half+box.half)) continue;
+        occupied.push({x,y,half,height:9});
+        ctx.strokeText(label,x,y+5);
+        ctx.fillText(label,x,y+5);
+        placed = true;
+        break;
+      }
+      if (placed) break;
+    }
+  }
   ctx.restore();
+}
+
+function GraphTypeFilter({ options, selected, onChange, relations, onRelations }) {
+  const count = selected.length + relations.length;
+  const active = count > 0;
+  const summary = active ? [...selected.map(kind => linkLabels[kind]), ...relations.map(id => relationLabels[id])].join(", ") : "Все типы";
+  return <DropdownMenu>
+    <div className="relative shrink-0">
+      <DropdownMenuTrigger aria-label="Типы сущностей и связей" aria-description={summary} title={"Типы сущностей и связей · " + summary}
+        render={<Button type="button" size="icon" data-control-icon="" variant={active ? "default" : "outline"} />}>
+        <ListFilter aria-hidden="true" />
+      </DropdownMenuTrigger>
+      {active && <Badge aria-hidden="true" variant="secondary" className="pointer-events-none absolute top-0 right-0 h-5 min-w-5 rounded-full px-1 text-caption">{count}</Badge>}
+    </div>
+    <DropdownMenuContent align="end" aria-label="Типы сущностей и связей" className="rollapp-body w-72 max-w-(--available-width)">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Типы сущностей</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem checked={!selected.length} closeOnClick={false} onCheckedChange={() => onChange([])}>
+          Все типы
+        </DropdownMenuCheckboxItem>
+        {options.map(kind => <DropdownMenuCheckboxItem key={kind} checked={selected.includes(kind)} closeOnClick={false}
+          onCheckedChange={checked => onChange(checked ? [...selected, kind] : selected.filter(item => item !== kind))}>
+          <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{backgroundColor:entityColor(kind)}} />
+          {linkLabels[kind]}
+        </DropdownMenuCheckboxItem>)}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Типы связей</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem checked={!relations.length} closeOnClick={false} onCheckedChange={() => onRelations([])}>
+          Все связи
+        </DropdownMenuCheckboxItem>
+        {Object.entries(relationLabels).map(([id,label]) => <DropdownMenuCheckboxItem key={id}
+          checked={relations.includes(id)} closeOnClick={false}
+          onCheckedChange={checked => onRelations(checked ? [...relations,id] : relations.filter(item => item !== id))}>
+          {label}
+        </DropdownMenuCheckboxItem>)}
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists, wishes, groups, generalList, shared }) {
@@ -133,8 +219,24 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const header = useRef(null);
   const camera = useRef({ offset: { x: 0, y: 0 }, scale: 1, autoFit: true, focusRequest: view.focus, ...view.camera });
   const [focus, setFocus] = useState(view.focus || null);
+  const previousLinks = useRef(connections);
+  useLayoutEffect(() => {
+    // A new edge can move the entire focused branch outside the old viewport.
+    if (previousLinks.current && connections !== previousLinks.current) {
+      camera.current.autoFit = true;
+      camera.current.focusRequest = null;
+      setFocus(null);
+    }
+    previousLinks.current = connections;
+  }, [connections]);
   const [search, setSearch] = useState(view.search || "");
   const [spaceFilter, setSpaceFilter] = useState(view.spaceFilter || "all");
+  const [entityTypes, setEntityTypes] = useState(view.entityTypes || []);
+  const [relations,setRelations] = useState(view.relations || []);
+  const [center,setCenter] = useState(view.center || null);
+  const [depth,setDepth] = useState(view.depth || "1");
+  const [linkMode,setLinkMode] = useState(false);
+  const linkAvailable = Boolean(links && !suspended && !links.visible);
   const [status, setStatus] = useState(view.status || "all");
   const [audience, setAudience] = useState(view.audience === "friends" ? "friends" : "mine");
   const [friendResult, setFriendResult] = useState(null);
@@ -152,7 +254,6 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   }, [withFriends, owner.id]);
   const response = withFriends && friendResult?.account === owner.id ? friendResult : null;
   const friends = response?.friends || noFriends;
-  const mobile = useIsMobile();
   const changeFilter = (current, setValue) => value => {
     if (!value || value === current) return;
     camera.current.autoFit = true;
@@ -181,13 +282,30 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
       ...space, children: space.children.filter(list => list.children.length),
     }).filter(space => status === "all" || space.children.length);
   }, [lists, wishes, groups, generalList, shared, status, spaceFilter, friends]);
+  const typeOptions = useMemo(() => {
+    const available = new Set(entityTypes);
+    function collect(nodes) {
+      for (const node of nodes) {
+        available.add(graphEntityKind(node));
+        if (node.children) collect(node.children);
+      }
+    }
+    collect(branches);
+    for (const item of connections?.entities || []) available.add(item.kind);
+    return Object.keys(linkLabels).filter(kind => available.has(kind));
+  }, [branches, connections, entityTypes]);
   const graph = useMemo(() => {
-    const result = layoutWishGraph(owner.name, ...linkedBranches(branches, connections, query, status !== "all" || spaceFilter !== "all"));
+    const [roots, edges] = linkedBranches(branches, connections, center ? "" : query, status !== "all" || spaceFilter !== "all");
+    const tree = layoutWishGraph(owner.name, ...filterRelations(filterGraphTypes(roots, entityTypes), edges, relations));
+    const result = center ? focusNeighborhood(tree, center, depth === "all" ? Infinity : Number(depth)) : tree;
     result.loadThumbnails = loadWishThumbnails;
-    const profile = result.byId.get(result.centerId);
-    profile.photoRadius = profile.r;
-    profile.photoUrl = owner.avatarUrl || owner.avatar_url;
+    const profile = result.byId.get("owner");
+    if (profile) {
+      profile.photoRadius = profile.r;
+      profile.photoUrl = owner.avatarUrl || owner.avatar_url;
+    }
     for (const node of result.nodes) {
+      node.entityColor = entityColor(graphEntityKind(node));
       if (node.friend) {
         node.photoUrl = node.friend.avatarUrl;
         node.photoRadius = node.r;
@@ -197,37 +315,57 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
       node.photoUrl = src || fallbackSrc;
       node.fallbackPhotoUrl = fallbackSrc;
       if (node.photoUrl) node.photoRadius = node.r;
-      else node.r = 5;
+      else if (node.id !== center) node.r = 5;
     }
     return result;
-  }, [branches, connections, status, spaceFilter, query, owner.name, owner.avatarUrl, owner.avatar_url]);
+  }, [branches, connections, entityTypes, relations, center, depth, status, spaceFilter, query, owner.name, owner.avatarUrl, owner.avatar_url]);
   const select = node => {
     if (!node.wish) return node.entity && links?.open(node.entity);
     const { offset, scale, autoFit } = camera.current;
-    onOpen(node.wish, { search, status, spaceFilter, audience, focus, camera: { offset: { ...offset }, scale, autoFit } });
+    onOpen(node.wish, { search, status, spaceFilter, audience, entityTypes, relations, center, depth, focus, camera: { offset: { ...offset }, scale, autoFit } });
   };
   const selectFocus = node => setFocus(node ? { id: node.id } : null);
   const matches = query ? graph.nodes.filter(node => node.name.toLocaleLowerCase("ru").includes(query)) : [];
-  const filtered = Boolean(query) || status !== "all" || spaceFilter !== "all";
-  const empty = !graph.nodes.some(node => node.wish || node.kind) && !graph.links.some(link => link.kind === "manual");
+  const filtered = relations.length > 0 || entityTypes.length > 0 || Boolean(query) || status !== "all" || spaceFilter !== "all";
+  const empty = center || relations.length || entityTypes.length ? !graph.nodes.some(graphEntityKind)
+    : !graph.nodes.some(node => node.wish || node.kind) && !graph.links.some(link => link.kind === "manual");
   const notice = connections?.error ? "Не удалось загрузить связи"
     : withFriends && !response ? "Загружаем желания друзей…"
     : response?.error ? "Не удалось загрузить желания друзей"
+    : center && !graph.byId.has(center) ? "Объект недоступен"
     : empty ? (filtered ? "Ничего не найдено" : "Пока нет желаний")
     : withFriends && !friends.length ? "У друзей пока нет доступных желаний" : null;
   const focusLabel = node => node.wish
     ? <Button type="button" variant="outline" className="min-h-12 max-w-full rounded-full bg-card dark:bg-card"
         onClick={() => select(node)} title={node.name}><span className="truncate">Открыть «{node.name}»{node.wish.graphOwner && ` · ${node.wish.graphOwner.name}`}</span></Button>
     : <span className="block truncate rounded-full bg-card px-4 py-2" role="status">{node.kind && linkLabels[node.kind] + " · "}{node.name}</span>;
-  const renderFocus = node => node.entity && links ? <ControlBar className="flex min-w-0 max-w-full items-center gap-2">
+  function showCenter(id) {
+    camera.current.autoFit = true;
+    camera.current.focusRequest = null;
+    setFocus(null);
+    setLinkMode(false);
+    setCenter(id);
+  }
+  const renderFocus = node => graphEntityKind(node) ? <ControlBar className="flex min-w-0 max-w-full items-center gap-2">
     <div className="min-w-0">{focusLabel(node)}</div>
-    <LinkMenu entity={node.entity} label={"Действия · " + node.name} />
+    {node.id !== center && <Button type="button" data-control-icon size="icon" variant="outline" aria-label={"В фокус · " + node.name}
+      title="Показать связи объекта" onClick={() => showCenter(node.id)}><Crosshair /></Button>}
+    {node.entity && links && <LinkMenu entity={node.entity} label={"Действия · " + node.name} />}
   </ControlBar> : focusLabel(node);
 
   return <FullscreenDialog forceDark={false} suspended={suspended || links?.visible} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
       <div ref={header} className="fb-graph__header flex-wrap">
-        <div className="pointer-events-auto flex min-w-0 basis-full flex-wrap gap-2 lg:flex-nowrap">
+        {center ? <ControlBar className="pointer-events-auto flex min-w-0 basis-full items-center gap-2">
+          <Button type="button" data-control-icon size="icon" variant="outline" aria-label="Выйти из фокуса" onClick={() => showCenter(null)}><ArrowLeft /></Button>
+          <span className="min-w-0 flex-1 truncate">{graph.byId.get(center)?.name || "Фокус"}</span>
+          <Select items={depths} value={depth} onValueChange={changeFilter(depth,setDepth)}>
+            <SelectTrigger aria-label="Глубина связей" className="space-select shrink-0 bg-background dark:bg-background"><SelectValue /></SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              {Object.entries(depths).map(([id,label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </ControlBar> : <div className="pointer-events-auto flex min-w-0 basis-full flex-wrap gap-2 lg:flex-nowrap">
           <ControlBar className="flex min-w-0 max-w-xl flex-1 items-center gap-2">
             <Button type="button" size="icon" data-control-icon="" variant="outline" aria-label="Вернуться к вишлисту" onClick={onClose}>
               <ArrowLeft aria-hidden="true" />
@@ -246,22 +384,16 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
               }} />
           </ControlBar>
           <ControlBar aria-label="Статус желания" className="flex shrink-0 gap-1">
-            {mobile ? (
-              <Select items={statuses} value={status} onValueChange={changeStatus}>
-                <SelectTrigger aria-label="Статус желания" className="rounded-full bg-background dark:bg-background">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end" alignItemWithTrigger={false}>
-                  {Object.entries(statuses).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>{label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : Object.entries(statuses).map(([value, label]) => (
-              <Button key={value} type="button" variant={status === value ? "default" : "outline"}
-                className="rounded-full px-4" aria-pressed={status === value}
-                onClick={() => changeStatus(value)}>{label}</Button>
-            ))}
+            <Select items={statuses} value={status} onValueChange={changeStatus}>
+              <SelectTrigger aria-label="Статус желания" className="rounded-full bg-background dark:bg-background">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" alignItemWithTrigger={false}>
+                {Object.entries(statuses).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </ControlBar>
           <ControlBar className="flex min-w-0 basis-full items-center gap-2 lg:basis-auto">
             <Select items={spaceLabels} value={spaceFilter} onValueChange={changeFilter(spaceFilter, setSpaceFilter)}>
@@ -284,7 +416,10 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
               changeFilter(audience, setAudience)(value);
             }}>
               <SelectTrigger aria-label="Чьи желания" className="space-select shrink-0 bg-background dark:bg-background">
-                <SelectValue />
+                <SelectValue>
+                  <span className="max-[359px]:hidden">{audiences[audience]}</span>
+                  <span className="min-[360px]:hidden">{withFriends ? "С друзьями" : "Мои"}</span>
+                </SelectValue>
               </SelectTrigger>
               <SelectContent align="end" alignItemWithTrigger={false}>
                 {Object.entries(audiences).map(([value, label]) => (
@@ -292,12 +427,20 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
                 ))}
               </SelectContent>
             </Select>
+            <GraphTypeFilter relations={relations} onRelations={changeFilter(relations,setRelations)} options={typeOptions} selected={entityTypes} onChange={changeFilter(entityTypes, setEntityTypes)} />
           </ControlBar>
-        </div>
+        </div>}
+        {linkMode && <p role="status" className="text-caption rounded-xl bg-background p-2">Перетащите один объект на другой</p>}
         {notice && <p role="status" className="rounded-xl bg-background p-2">{notice}</p>}
       </div>
       <ContactFbGraphCanvas graph={graph} stateRef={camera} headerRef={header} focus={focus}
         label={`Интерактивный граф желаний · ${spaceLabels[spaceFilter]}`} onFocus={selectFocus} onSelect={select}
+        linkAction={links && <ControlBar>
+          <Button type="button" size="icon" data-control-icon variant={linkMode ? "default" : "outline"}
+            aria-label="Связать перетаскиванием" title="Связать перетаскиванием" aria-pressed={linkMode}
+            onClick={() => { setFocus(null); camera.current.autoFit = true; setLinkMode(!linkMode); }}><Link2 /></Button>
+        </ControlBar>}
+        onLinkDrop={linkMode && linkAvailable ? (source,target) => { setLinkMode(false); links.open(source,target); } : null}
         renderFocus={renderFocus} paintLabels={paintLabels} />
     </div>
   </FullscreenDialog>;

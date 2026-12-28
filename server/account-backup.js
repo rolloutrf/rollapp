@@ -107,6 +107,7 @@ const sources = [
 
 async function accountBackupSources(client) {
   const { rows: [schema] } = await client.query(`SELECT to_regclass('user_mood_entries') IS NOT NULL AS mood_ready,
+    to_regclass('planning_plans') IS NOT NULL AS plans_ready,
     to_regclass('entity_links') IS NOT NULL AS links_ready,
     to_regclass('profile_session_slots') IS NOT NULL AS slots_ready,
     EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('profile_session_slots')
@@ -187,7 +188,8 @@ async function accountBackupSources(client) {
     ...bookings,
     ...settlements, ...demand,
     // Only personal references, never the contents of another account.
-    ...(schema.links_ready ? [["entity_links", owned, pick("user_id", "source", "target", "created_at")]] : []),
+    ...(schema.plans_ready ? [["planning_plans", owned, pick("user_id", "entity_key", "kind", "title", "details", "archived", "revision", "updated_at")]] : []),
+    ...(schema.links_ready ? [["entity_links", owned, pick("user_id", "source", "target", "relation", "reversed", "created_at")]] : []),
     ...fundraiserAccounts,
     ...notifications,
     ...friendMap,

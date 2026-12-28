@@ -16,6 +16,18 @@ export function namedEntity(key) {
   return { key, kind: match[1], title: match[2] };
 }
 
-export function neighbors(edges, key) {
-  return edges.flatMap(({source, target}) => source === key ? [target] : target === key ? [source] : []);
+// Directed labels read from the semantic source to its target, independently
+// of the canonical key order used to keep one relationship per pair.
+export const relationLabels = Object.freeze({
+  related: "Без типа",
+  helps: "Помогает достичь",
+  part: "Является частью",
+  depends: "Зависит от",
+  requires: "Требует ресурсов",
+  conflicts: "Противоречит",
+  inspires: "Вдохновляет",
+});
+
+export function directedRelation(relation) {
+  return Object.hasOwn(relationLabels, relation) && relation !== "related" && relation !== "conflicts";
 }

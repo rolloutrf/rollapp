@@ -131,6 +131,8 @@ const tabWords = {
   todo: "дела",
   notes: "заметки",
   canvas: "холст",
+  goals: "цели",
+  projects: "проекты",
   wishlist: "вишлист",
 };
 

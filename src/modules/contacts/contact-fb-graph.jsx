@@ -212,9 +212,11 @@ function GraphReturnAction({ onExit, href, className }) {
   );
 }
 
-export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, onFocus, onSelect, returnAction, moodLevel, label = "Интерактивный граф контактов", renderFocus, paintLabels }) {
+export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, focus, onFocus, onSelect, returnAction, moodLevel, label = "Интерактивный граф контактов", renderFocus, paintLabels, linkAction, onLinkDrop }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  const dropRef = useRef(onLinkDrop);
+  dropRef.current = onLinkDrop;
   const actionsRef = useRef(null);
   const syncTooltip = useRef(null);
   const moodStyle = useProfileTileMood(moodLevel);
@@ -330,7 +332,7 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
           ? a.id !== currentHighlight.source && b.id !== currentHighlight.source
           : !currentHighlight.nodes.has(a.id) && !currentHighlight.nodes.has(b.id));
         const personal = graph.personalLinks && link.kind === "manual";
-        ctx.strokeStyle = active || personal ? palette.focus : palette.edge;
+        ctx.strokeStyle = personal && link.relation === "conflicts" ? "oklch(62% 0.22 25)" : active || personal ? palette.focus : palette.edge;
         ctx.lineWidth = (personal ? 2 : active ? 1.5 : 1) * pixel;
         ctx.globalAlpha = active ? 0.68 : dimmed ? 0.035 : personal ? 0.85 : edgeOpacity;
         ctx.beginPath();
@@ -349,6 +351,15 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
           : null;
         const candidate = fallback ? photos.get(fallback) : saved;
         const image = thumbnails ? thumbnails.get(node.id) : candidate?.complete && candidate.naturalWidth > 0 && candidate;
+        if (node.entityColor) {
+          ctx.globalAlpha = dimmed ? 0.18 : 1;
+          ctx.fillStyle = node.entityColor;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, radius + 2 * pixel, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = palette.node;
+          if (!image) continue;
+        }
         if (image) {
           ctx.save();
           ctx.globalAlpha = dimmed ? 0.3 : 1;
@@ -646,6 +657,19 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
         context.arc(ring.x, ring.y, grabbed ? Math.max(radius, 5 / scale) : radius, 0, Math.PI * 2);
         context.stroke();
       }
+      const drag = state.pressed;
+      if (drag?.linkPoint) {
+        const end = drag.linkTarget || drag.linkPoint;
+        context.strokeStyle = palette.focus;
+        context.lineWidth = 2 / scale;
+        context.beginPath();
+        context.moveTo(drag.node.x,drag.node.y);
+        context.lineTo(end.x,end.y);
+        context.stroke();
+        context.beginPath();
+        context.arc(end.x,end.y,(drag.linkTarget ? nodeRadius(end) : 0) + 6/scale,0,Math.PI*2);
+        context.stroke();
+      }
       context.restore();
       paintLabels?.(context, graph, state, palette, focusSource);
     };
@@ -762,14 +786,16 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
       }
       if (!event.isPrimary || event.button !== 0 || state.pressed) return;
       const hit = event.shiftKey ? null : nodeAt(event);
-      const node = hit && hit.id !== graph.centerId ? hit : null;
+      const linking = Boolean(dropRef.current && hit?.entity);
+      const node = hit && (linking || (!dropRef.current && hit.id !== graph.centerId)) ? hit : null;
+      const anchor = !dropRef.current && graph.personalLinks && hit?.id === graph.centerId ? hit : null;
       if (flight || focusPulse) {
         stopFocusMotion();
         scheduleDraw();
       }
       const pos = toGraph(event);
       state.pressed = {
-        x: event.clientX, y: event.clientY, pointerId: event.pointerId, node,
+        x: event.clientX, y: event.clientY, pointerId: event.pointerId, node, linking, anchor,
         dx: node ? node.x - pos.x : 0, dy: node ? node.y - pos.y : 0,
       };
       if (!node) state.pan = { x: event.clientX, y: event.clientY };
@@ -778,6 +804,11 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
     const pastThreshold = (event, pressed) => (
       Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >= dragThreshold
     );
+    const dropTarget = (event, pressed) => {
+      if (document.elementFromPoint(event.clientX,event.clientY) !== canvas) return null;
+      const target = nodeAt(event);
+      return target?.entity && target.entity !== pressed.node.entity ? target : null;
+    };
     const onPointerMove = (event) => {
       if (touches.has(event.pointerId)) {
         touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -800,7 +831,13 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
       const state = stateRef.current;
       const { pressed } = state;
       if (pressed && pressed.pointerId !== event.pointerId) return;
-      if (pressed?.node) {
+      if (pressed?.linking) {
+        if (!pressed.linkPoint && !pastThreshold(event,pressed)) return;
+        clearHover();
+        pressed.linkPoint = toGraph(event);
+        pressed.linkTarget = dropTarget(event,pressed);
+        scheduleDraw();
+      } else if (pressed?.node) {
         if (!gesture || gesture.released) {
           if (!pastThreshold(event, pressed)) return;
           startMotion(pressed.node);
@@ -831,7 +868,11 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
       const { pressed } = stateRef.current;
       if (pressed?.pointerId !== event.pointerId) return;
       clearPress();
-      if (gesture && !gesture.released) {
+      if (pressed.linking && pressed.linkPoint) {
+        const target = !cancelled && dropTarget(event,pressed);
+        if (target) dropRef.current?.(pressed.node.entity,target.entity);
+        scheduleDraw();
+      } else if (gesture && !gesture.released) {
         if (cancelled) endMotion(true);
         else {
           const pos = toGraph(event);
@@ -841,8 +882,9 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
         }
         scheduleDraw();
       } else if (!cancelled && !event.shiftKey && !pastThreshold(event, pressed)) {
-        if (pressed.node && pressed.node.id === focusedRef.current?.id) selectRef.current(pressed.node, canvas);
-        else focusChangeRef.current(pressed.node);
+        const selected = pressed.node || (pressed.anchor?.entity ? pressed.anchor : null);
+        if (selected && selected.id === focusedRef.current?.id) selectRef.current(selected, canvas);
+        else focusChangeRef.current(selected);
       }
       releaseCapture(event.pointerId);
     };
@@ -997,6 +1039,7 @@ export function ContactFbGraphCanvas({ graph, stateRef, headerRef, highlight, fo
           </div>
         )}
         {returnAction}
+        {linkAction}
         <ControlBar aria-label="Масштаб графа" className="fb-graph__zoom">
           <Button type="button" variant="outline" size="icon" data-control-icon="" aria-label="Уменьшить масштаб" title="Уменьшить масштаб" onClick={() => zoom(1 / 1.3)}>
             <Minus aria-hidden="true" />

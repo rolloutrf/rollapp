@@ -1,3 +1,4 @@
+import { plansSchema } from "./modules/planning/plans-schema.js";
 import { wishlistBusinessSchema } from "./modules/wishlist/wishlist-business.js";
 import { placeListingsSchema } from "./modules/catalog-marketplace/place-listings.js";
 import { profileAliasesSchema } from "./modules/profile/profile-aliases.js";
@@ -225,6 +226,7 @@ const schema = `
   ALTER TABLE wishlists ADD COLUMN IF NOT EXISTS space TEXT NOT NULL DEFAULT 'products';
 
   ${entityLinksSchema};
+  ${plansSchema};
   CREATE TABLE IF NOT EXISTS wishes (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
