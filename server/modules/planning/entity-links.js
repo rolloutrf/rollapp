@@ -52,7 +52,7 @@ const directory = `
 export async function readLinks(client, account, labResultsPayload, graphOnly = false, endpoints = null, diagnostic = false) {
   const userId = account.id;
   const stored = endpoints ? [] : (await client.query("SELECT source,target,relation,reversed,created_at FROM entity_links WHERE user_id=$1", [userId])).rows;
-  const { rows: tasks } = await client.query(`SELECT t.id,t.title,t.updated_at,COALESCE(t.completed,t.status='done') AS completed,t.start_time,t.space_id,t.related_items,t.contact_ids,s.kind
+  const { rows: tasks } = await client.query(`SELECT t.id,t.title,t.updated_at,to_char(t.due_on,'YYYY-MM-DD') AS deadline,COALESCE(t.completed,t.status='done') AS completed,t.start_time,t.space_id,t.related_items,t.contact_ids,s.kind
     FROM planning_tasks t LEFT JOIN planning_spaces s ON s.id=t.space_id AND s.user_id=t.user_id
     WHERE t.user_id=$1 AND NOT t.archived AND (t.space_id IN ('main','birthdays','subscriptions') OR s.id IS NOT NULL)
     ${endpoints ? "AND 'task:' || t.id = ANY($2::text[])" : graphOnly
@@ -92,6 +92,10 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
     add("wallet","main","Мой кошелёк");
   add("todo","main","Основной список");
   for (const t of enabledTasks) add(t.kind === "calendar" || t.start_time || ["birthdays","subscriptions"].includes(t.space_id) ? "event" : "task", t.id, t.title, "task:" + t.id);
+  if (graphOnly) for (const task of enabledTasks) {
+    const node = entities.get("task:"+task.id);
+    if (node) Object.assign(node,{deadline:task.deadline,updatedAt:task.updated_at});
+  }
   if (isSphereEnabled(account,"health") && (!scoped || [...keys].some(key => key.startsWith("lab-result:")))) {
     const { reports } = await labResultsPayload(userId, "", client);
     for (const r of reports) add("lab-result", r.id, [r.dateLabel || r.date, r.lab].filter(Boolean).join(" · "));
@@ -111,6 +115,7 @@ export async function readLinks(client, account, labResultsPayload, graphOnly = 
       if (!row.archived) keys.add(row.entity_key);
       add(row.kind,null,row.title,row.entity_key);
       const node = entities.get(row.entity_key);
+      if (graphOnly && node) Object.assign(node,{deadline:row.details.deadline,updatedAt:row.updated_at,archived:row.archived});
       if (node && !row.archived) {
         node.plan = true;
         if (row.kind==="goal") node.score = strategicScore(row.details);

@@ -3,7 +3,9 @@ import { linkLabels, relationLabels, directedRelation } from "../../../shared/mo
 import { api } from "../runtime/api.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GraphDiagnostics } from "./graph-diagnostics.jsx";
-import { Activity, ArrowLeft, ListFilter, Crosshair, Link2 } from "lucide-react";
+import {analysisIndex, analysisView, modes} from "./graph-analysis.js";
+import {GraphAnalysisPanel} from "./graph-analysis-panel.jsx";
+import { Network, Activity, ArrowLeft, ListFilter, Crosshair, Link2 } from "lucide-react";
 import { ControlBar } from "@/components/control-bar";
 import { FullscreenDialog } from "@/components/fullscreen-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -99,7 +101,9 @@ function paintLabels(ctx, graph, camera, palette, focus) {
     const { x: cx, y: cy, radius } = screen(node);
     if (cx < 0 || cx > width || cy < insets.top || cy > height - insets.bottom) continue;
     if (!focus && ((node.wish && radius < 3) || (node.unsorted && radius < 8))) continue;
-    const name = node.name.length > 22 ? node.name.slice(0, 21) + "…" : node.name;
+    if (graph.highlight && !graph.highlight.nodes.has(node.id)) continue;
+    const label=node.caption || node.name;
+    const name = label.length > 28 ? label.slice(0, 27) + "…" : label;
     const half = ctx.measureText(name).width / 2 + 6;
     const below = cy + radius + 12;
     const above = cy - radius - 12;
@@ -218,6 +222,8 @@ function GraphTypeFilter({ options, selected, onChange, relations, onRelations }
 
 export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists, wishes, groups, generalList, shared }) {
   const links = useEntityLinks();
+  const [choice,setChoice]=useState(view.choice || {mode:"all"});
+  const [analysis,setAnalysis]=useState(false);
   const [diagnostics,setDiagnostics] = useState(false);
   const connections = useGraphLinks(owner.id);
   const header = useRef(null);
@@ -298,7 +304,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     for (const item of connections?.entities || []) available.add(item.kind);
     return Object.keys(linkLabels).filter(kind => available.has(kind));
   }, [branches, connections, entityTypes]);
-  const graph = useMemo(() => {
+  const base = useMemo(() => {
     const [roots, edges] = linkedBranches(branches, connections, center ? "" : query, status !== "all" || spaceFilter !== "all");
     const tree = layoutWishGraph(owner.name, ...filterRelations(filterGraphTypes(roots, entityTypes), edges, relations));
     const spotlight = depth === "goal" && tree.byId.get(center)?.kind === "goal";
@@ -314,6 +320,9 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     for (const node of result.nodes) {
       const info = progress.get(node.entity);
       node.progress = info?.progress;
+      node.updatedAt = info?.updatedAt;
+      node.deadline = info?.deadline;
+      node.archived = info?.archived;
       node.entityColor = entityColor(graphEntityKind(node));
       if (node.friend) {
         node.photoUrl = node.friend.avatarUrl;
@@ -328,10 +337,22 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
     }
     return result;
   }, [branches, connections, entityTypes, relations, center, depth, status, spaceFilter, query, owner.name, owner.avatarUrl, owner.avatar_url]);
+  const index=useMemo(()=>analysisIndex(base),[base]);
+  const projected=useMemo(()=>analysisView(base,index,choice),[base,index,choice]);
+  const graph=projected || base;
+  const activeMode=choice.mode!=="all";
+  function applyMode(next) {
+    camera.current.autoFit=true;
+    camera.current.focusRequest=null;
+    setFocus(null);
+    setLinkMode(false);
+    setChoice(next);
+    setAnalysis(false);
+  }
   const select = node => {
     if (!node.wish) return node.entity && links?.open(node.entity);
     const { offset, scale, autoFit } = camera.current;
-    onOpen(node.wish, { search, status, spaceFilter, audience, entityTypes, relations, center, depth, focus, camera: { offset: { ...offset }, scale, autoFit } });
+    onOpen(node.wish, { choice, search, status, spaceFilter, audience, entityTypes, relations, center, depth, focus, camera: { offset: { ...offset }, scale, autoFit } });
   };
   const selectFocus = node => setFocus(node ? { id: node.id } : null);
   const matches = query ? graph.nodes.filter(node => node.name.toLocaleLowerCase("ru").includes(query)) : [];
@@ -339,7 +360,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   const empty = center || relations.length || entityTypes.length ? !graph.nodes.some(graphEntityKind)
     : !graph.nodes.some(node => node.wish || node.kind) && !graph.links.some(link => link.kind === "manual");
   const notice = connections?.error ? "Не удалось загрузить связи"
-    : withFriends && !response ? "Загружаем желания друзей…"
+    : !projected ? "Нет объектов для режима. Показан исходный граф." : withFriends && !response ? "Загружаем желания друзей…"
     : response?.error ? "Не удалось загрузить желания друзей"
     : center && !graph.byId.has(center) ? "Объект недоступен"
     : empty ? (filtered ? "Ничего не найдено" : "Пока нет желаний")
@@ -359,15 +380,21 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
   }
   const renderFocus = node => graphEntityKind(node) ? <ControlBar className="flex min-w-0 max-w-full items-center gap-2">
     <div className="min-w-0">{focusLabel(node)}</div>
-    {node.id !== center && <Button type="button" data-control-icon size="icon" variant="outline" aria-label={"В фокус · " + node.name}
+    {!activeMode && node.id !== center && <Button type="button" data-control-icon size="icon" variant="outline" aria-label={"В фокус · " + node.name}
       title="Показать связи объекта" onClick={() => showCenter(node.id)}><Crosshair /></Button>}
     {node.entity && links && <LinkMenu entity={node.entity} label={"Действия · " + node.name} />}
   </ControlBar> : focusLabel(node);
 
-  return <><FullscreenDialog forceDark={false} suspended={suspended || diagnostics || links?.visible} onClose={onClose} aria-label="Граф желаний">
+  return <><FullscreenDialog forceDark={false} suspended={suspended || analysis || diagnostics || links?.visible} onClose={onClose} aria-label="Граф желаний">
     <div className="fb-graph rollapp-body">
       <div ref={header} className="fb-graph__header flex-wrap">
-        {center ? <ControlBar className="pointer-events-auto flex min-w-0 basis-full items-center gap-2">
+        {activeMode ? <div className="pointer-events-auto flex min-w-0 basis-full flex-col items-center gap-1">
+          <ControlBar className="flex w-full min-w-0 items-center gap-2">
+            <Button variant="outline" size="icon" data-control-icon aria-label="Вернуться к исходному графу" onClick={()=>applyMode({mode:"all"})}><ArrowLeft/></Button>
+            <Button className="min-w-0 flex-1" variant="outline" aria-label="Режим графа" onClick={()=>setAnalysis(true)}>{modes[choice.mode]}</Button>
+          </ControlBar>
+          {projected?.legend && <span className="text-caption text-center">{projected.legend}</span>}
+        </div> : center ? <ControlBar className="pointer-events-auto flex min-w-0 basis-full items-center gap-2">
           <Button type="button" data-control-icon size="icon" variant="outline" aria-label="Выйти из фокуса" onClick={() => showCenter(null)}><ArrowLeft /></Button>
           <span className="min-w-0 flex-1 truncate">{graph.byId.get(center)?.name || "Фокус"}{graph.byId.get(center)?.progress != null && " · "+graph.byId.get(center).progress+"%"}</span>
           <Select items={levels} value={depth} onValueChange={changeFilter(depth,setDepth)}>
@@ -381,6 +408,7 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
             <Button type="button" size="icon" data-control-icon="" variant="outline" aria-label="Вернуться к вишлисту" onClick={onClose}>
               <ArrowLeft aria-hidden="true" />
             </Button>
+            <Button size="icon" variant="outline" data-control-icon aria-label="Режим графа" title="Режим графа" onClick={()=>setAnalysis(true)}><Network/></Button>
             <Input type="search" className="min-h-12 min-w-0 rounded-full bg-background dark:bg-background"
               aria-label="Поиск по графу" placeholder="Поиск" value={search}
               onKeyDown={event => {
@@ -456,6 +484,8 @@ export function WishGraph({ owner, onOpen, onClose, suspended, view = {}, lists,
         renderFocus={renderFocus} paintLabels={paintLabels} />
     </div>
   </FullscreenDialog>
+  {analysis && <GraphAnalysisPanel index={index} initial={focus && index.nodes.has(focus.id) ? {mode:"impact",source:focus.id} : choice}
+    close={()=>setAnalysis(false)} apply={applyMode}/>}
   {diagnostics && <GraphDiagnostics key={owner.id} accountId={owner.id} close={()=>setDiagnostics(false)} openLinks={key=>{setDiagnostics(false);links.open(key);}}/>}
   </>;
 }

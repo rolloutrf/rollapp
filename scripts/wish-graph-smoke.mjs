@@ -1,3 +1,4 @@
+import {checkAnalysis} from "./graph-analysis-smoke.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -400,6 +401,7 @@ try {
       edges = [];
     }
   }
+  await checkAnalysis(page,smokeOrigin(server));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
