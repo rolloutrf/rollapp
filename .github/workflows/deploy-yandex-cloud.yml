@@ -10,6 +10,11 @@ on:
         type: choice
         options: [full, snippets, identity-reports, health, page-rails, ui-copy, gift-cards, profile, drawers, image, none]
         default: full
+      linux_runner:
+        description: "Linux x64 runner for the release image and deployment"
+        type: choice
+        options: [ubuntu-24.04, ubuntu-26.04, ubuntu-22.04]
+        default: ubuntu-24.04
       build_applications:
         description: "Build native application artifacts"
         type: boolean
@@ -108,7 +113,7 @@ jobs:
 
   build-and-scan:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.verification == 'image')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-24.04' }}
     # Keep enough time for the full verification matrix, image build, and scan.
     timeout-minutes: 300
     outputs:
@@ -248,7 +253,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && inputs.verification != 'image'
     needs: build-and-scan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
