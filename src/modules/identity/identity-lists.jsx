@@ -2,12 +2,27 @@ import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSphereSharing } from "@/modules/access/sphere-sharing.jsx";
 import { WishListNavigation } from "@/modules/categories/wish-list-navigation.jsx";
+import { EditableLifeStrategy } from "./editable-life-strategy.jsx";
+import { IdealState } from "./ideal-state.jsx";
+import { PersonalDevelopmentPlan } from "./personal-development-plan.jsx";
+import { Mission } from "./mission.jsx";
+import { FourQuestions } from "./four-questions.jsx";
 import { Values } from "./values.jsx";
 import { CharacterTraits } from "./character-traits.jsx";
 import { Principles, Theses } from "./theses.jsx";
 import { identityListGroup } from "../../../shared/modules/shell/sphere-tabs.js";
 
-const listComponents = { values: Values, character: CharacterTraits, theses: Theses, principles: Principles };
+const listComponents = {
+  "four-questions": FourQuestions,
+  values: Values,
+  character: CharacterTraits,
+  "ideal-state": IdealState,
+  "personal-development-plan": PersonalDevelopmentPlan,
+  "life-strategy": EditableLifeStrategy,
+  mission: Mission,
+  theses: Theses,
+  principles: Principles,
+};
 
 export function IdentityLists({ tab }) {
   const group = identityListGroup(tab.id);

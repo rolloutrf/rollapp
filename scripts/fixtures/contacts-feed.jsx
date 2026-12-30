@@ -113,6 +113,11 @@ api.get = async (path) => {
 };
 api.resolveContactAvatar = async () => { throw new Error('В браузерном стенде нет фото из соцсети'); };
 api.delete = async (path) => {
+  const index = contacts.findIndex(c => path === '/contacts/' + encodeURIComponent(c.id) + '/permanent');
+  if (index >= 0) {
+    const [removed] = contacts.splice(index, 1);
+    return { permanentlyDeleted: removed.id };
+  }
   const member = /^\/contacts\/fb-graph\/([^/]+)$/.exec(path);
   if (!member) throw new Error(`Unexpected DELETE ${path}`);
   window.feedTest.graphRemovals = (window.feedTest.graphRemovals || 0) + 1;

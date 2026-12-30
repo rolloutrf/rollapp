@@ -458,7 +458,7 @@ const origin = smokeOrigin(server);
 const browser = await chromium.launch(browserLaunchOptions());
 const viewports = [[320,844],[390,844],[768,844],[820,844],[1024,844],[1440,844],[1920,844],[1440,400],[390,400]];
 try {
-  for (const [width, height] of [[390, 400], [1440, 844]]) {
+  if (!process.argv.includes("--review-only")) for (const [width, height] of [[390, 400], [1440, 844]]) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     const failures = [];
     page.on('pageerror', error => failures.push(error.message));
@@ -543,7 +543,7 @@ try {
     await page.close();
     console.log(`PASS ${width}×${height}: owner contacts, manual link creation, retry, reverse lookup and reload`);
   }
-  for (const [width, height] of viewports) {
+  if (!process.argv.includes("--review-only")) for (const [width, height] of viewports) {
     const page = await browser.newPage({ viewport: { width, height } });
     const apiRequests = [];
     await page.route('**/api/**', route => {
@@ -1068,6 +1068,36 @@ try {
     assert.equal(await page.locator('[aria-label^="Расстояние до "]').count(), 0);
     assert.deepEqual(await page.evaluate(() => window.feedTest.friendMapRequests), []);
     await page.evaluate(() => document.fonts.ready);
+    if (process.argv.includes('--review-only')) {
+      page.setDefaultTimeout(5000);
+      await page.getByText('Ревизия', {exact:true}).click();
+      const dialog = page.getByRole('dialog');
+      const name = n => dialog.getByText('Контакт ' + String(n).padStart(3,'0'), {exact:true});
+      await name(0).waitFor();
+      const box = await name(0).boundingBox();
+      const x = box.x + box.width / 2;
+      await page.mouse.move(x, box.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(x - 90, box.y + 5, {steps:5});
+      await page.mouse.up();
+      await name(1).waitFor();
+      await dialog.getByText('Отменить удаление').click();
+      await name(0).waitFor();
+      await page.keyboard.press('ArrowRight');
+      await name(1).waitFor();
+      if (width === 390 && height === 844) {
+        await page.keyboard.press('ArrowLeft');
+        await name(2).waitFor();
+        for (let n = 2; n < 48; n++) await page.keyboard.press('ArrowRight');
+        await name(48).waitFor({timeout:9000});
+        await dialog.getByLabel('Закрыть ревизию').click();
+        await page.locator('.contact-card').nth(1).getByText('Контакт 002', {exact:true}).waitFor();
+      }
+      assert.deepEqual(errors, []);
+      console.log('PASS',width,height);
+      await page.close();
+      continue;
+    }
     if ((width === 390 || width === 1440) && height === 844) {
       const originalCard = page.locator('.contact-card').first();
       const otherCard = page.locator('.contact-card').nth(1);

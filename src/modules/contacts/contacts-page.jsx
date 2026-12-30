@@ -1,3 +1,5 @@
+import { ContactReview } from "./contact-review.jsx";
+import { PageActionButton } from "@/components/page-action-button.jsx";
 import { LinkMenu } from "@/modules/planning/entity-links.jsx";
 import { cn } from "@/lib/utils";
 import { CanvasLauncher, ContactCanvas } from "./contact-canvas.jsx";
@@ -623,6 +625,7 @@ export function ContactsSpherePage() {
   const location = useLocation();
   const [selectedContactId, setSelectedContactId] = useState("");
   const [creatingContact, setCreatingContact] = useState(false);
+  const [review, setReview] = useState(null);
   const [contactsVersion, setContactsVersion] = useState(0);
   const [graphContactsRevision, setGraphContactsRevision] = useState(0);
   useEffect(() => {
@@ -721,6 +724,10 @@ export function ContactsSpherePage() {
             />}
           />
         )}
+        {review && !access.readOnly && !owner && <ContactReview {...review} onClose={removed => {
+          setReview(null);
+          if (removed) setContactsVersion(value => value + 1);
+        }} />}
         {showList && <>
         {(contacts.length > 0 || hasFilters) && <div className="contacts-sphere__toolbar">
           <InputGroup className="contacts-sphere__search">
@@ -734,7 +741,8 @@ export function ContactsSpherePage() {
           />
         </div>}
         {!loading && !error && contacts.length > 0 && (
-          <div className="contacts-sphere__result-meta" aria-live="polite">
+          <div className="contacts-sphere__result-meta flex-wrap" aria-live="polite">
+            {!access.readOnly && !owner && <PageActionButton variant="outline" disabled={debouncedSearch !== search.trim()} onClick={() => setReview({ initial: data, query: query.toString() })}>Ревизия</PageActionButton>}
             <strong>{data?.total || 0} {contactCountNoun(data?.total || 0)}</strong>
             {data?.total > contacts.length && <span>Показаны {contacts.length} из {data.total}</span>}
           </div>

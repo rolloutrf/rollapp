@@ -399,6 +399,23 @@ export function registerCareerRoutes(app, {
     return res.json({ contact: { ...contactWithAvatar(contact), ...await ownedContactDetails(req.user.id, contact.id) } });
   }));
 
+  app.delete("/api/contacts/:contactId/permanent", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {
+    const userId = req.user.id;
+    const id = req.params.contactId;
+    const removed = await withMutationLock(`contact:${userId}:${id}`, () => transaction(async client => {
+      const args = [userId, id];
+      const result = await client.query(
+        "DELETE FROM contact_overrides WHERE user_id=$1 AND contact_id=$2 AND deleted_at IS NULL RETURNING contact_id", args,
+      );
+      if (!result.rowCount) return false;
+      await client.query("DELETE FROM contact_favorites WHERE user_id=$1 AND contact_id=$2", args);
+      return true;
+    }));
+    if (!removed) return res.status(404).json({ error: "Контакт не найден" });
+    res.set("Cache-Control", "private, no-store");
+    return res.json({ permanentlyDeleted: id });
+  }));
+
   app.delete("/api/contacts/:contactId", requireAuth, requirePrivateSphereOwner, asyncRoute(async (req, res) => {
     const source = await contactForUser(req.user.id, req.params.contactId);
     if (!source) return res.status(404).json({ error: "Контакт не найден" });

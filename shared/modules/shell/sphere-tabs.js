@@ -54,10 +54,25 @@ export const IDENTITY_TABS = [
 // The first list owns the menu entry. Each list retains its own URL and sharing scope.
 const identityGroups = [
   {
-    label: "Ценности и характер",
+    label: "Личность",
     items: [
+      { id: "four-questions", title: "4 вопроса", detail: "Мой взгляд" },
       { id: "values", title: "Ценности", detail: "Что мне важно" },
       { id: "character", title: "Черты характера", detail: "Как я действую" },
+    ],
+  },
+  {
+    label: "Развитие",
+    items: [
+      { id: "ideal-state", title: "Идеальное состояние", detail: "К чему иду" },
+      { id: "personal-development-plan", title: "План развития", detail: "Мои шаги" },
+    ],
+  },
+  {
+    label: "Стратегия и миссия",
+    items: [
+      { id: "life-strategy", title: "Стратегия", detail: "Мои цели" },
+      { id: "mission", title: "Миссия", detail: "Мой смысл" },
     ],
   },
   {

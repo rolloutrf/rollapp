@@ -1,3 +1,4 @@
+import { IDENTITY_QUESTION_TITLES } from "../shared/modules/identity/identity-questions.js";
 import { spherePageUrl } from "../shared/modules/shell/sphere-page-urls.js";
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
@@ -47,8 +48,13 @@ try {
     const requests = [];
     let authenticated = true;
     const identityContent = {
+      "four-questions": { questions: IDENTITY_QUESTION_TITLES.map(title => ({ title, paragraphs: [] })) },
       values: { selected: ["accuracy"], custom: [] },
       character: ["Собственная черта"],
+      "life-strategy": "Цели на год",
+      mission: "Моё призвание",
+      "ideal-state": "Желаемый образ жизни",
+      "personal-development-plan": "Освоить новый навык",
       theses: "> Хороший вопрос помогает увидеть больше одного решения.\n\nНовую идею проще проверить на маленьком примере.",
       principles: "> Держать слово.\n\nЕсли планы меняются, **предупреждать заранее**.",
     };
@@ -148,12 +154,13 @@ try {
       };
       await page.goto(identityOrigin + "/ценности");
       await ready("Точность");
-      assert.equal(await lists.count(), 2);
+      assert.equal(await lists.count(), 3);
+      assert.equal(await lists.nth(1).getAttribute("aria-pressed"), "true");
       const menu = page.getByRole("combobox", { name: "Раздел сервиса Идентичность" });
-      assert.equal(await menu.innerText(), "Ценности и характер");
+      assert.equal(await menu.innerText(), "Личность");
       await menu.click();
-      await page.getByRole("option", { name: "Ценности и характер", exact: true }).waitFor();
-      assert.equal(await page.getByRole("option", { name: /^(Ценности|Характер)$/ }).count(), 0);
+      await page.getByRole("option", { name: "Личность", exact: true }).waitFor();
+      assert.equal(await page.getByRole("option", { name: /^(4 вопроса|Ценности|Характер)$/ }).count(), 0);
       await page.keyboard.press("Escape");
       await menu.and(page.locator(":focus")).waitFor();
       await page.getByRole("listbox").waitFor({ state: "hidden" });
@@ -164,21 +171,76 @@ try {
       await lists.last().press("Space");
       await ready("Собственная черта");
       assert.equal(decodeURI(new URL(page.url()).pathname), "/характер");
-      assert.equal(await menu.innerText(), "Ценности и характер");
+      assert.equal(await menu.innerText(), "Личность");
       assert.equal(await lists.last().getAttribute("aria-pressed"), "true");
       assert(await lists.last().evaluate(node => document.activeElement === node));
       await page.reload();
       await ready("Собственная черта");
-      await lists.first().click();
-      await ready("Точность");
+      for (const dark of [true, false]) {
+        await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+        await lists.first().press("Enter");
+        await page.locator(".four-questions").getByText("Каков этот мир?", { exact: true }).waitFor();
+        assert.equal(new URL(page.url()).pathname, "/");
+        assert.equal(await menu.innerText(), "Личность");
+        assert(await lists.first().evaluate(node => document.activeElement === node));
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await lists.nth(1).click();
+        await ready("Точность");
+        assert.equal(decodeURI(new URL(page.url()).pathname), "/ценности");
+      }
       const start = requests.length;
       await page.goto(identityOrigin + spherePageUrl("/app/spheres/identity?tab=character&owner=guest-source", "identity"));
       await ready("Собственная черта");
       assert.equal(await lists.count(), 0);
       assert.equal(await checklist.getByRole("checkbox", { disabled: false }).count(), 0);
-      assert(!requests.slice(start).some(([, url]) => url === "/api/identity/content/values"));
+      assert(!requests.slice(start).some(([, url]) => ["/api/identity/content/values", "/api/identity/content/four-questions"].includes(url)));
 
       const statement = name => page.getByRole("textbox", { name, exact: true });
+      for (const { group, first, second, oldLabels } of [
+        {
+          group: "Стратегия и миссия",
+          first: { id: "life-strategy", path: "/жизненная-стратегия", label: "Жизненная стратегия" },
+          second: { id: "mission", path: "/миссия", label: "Миссия" },
+          oldLabels: /^(Жизненная стратегия|Миссия)$/,
+        },
+        {
+          group: "Развитие",
+          first: { id: "ideal-state", path: "/идеальное-состояние", label: "Идеальное состояние" },
+          second: { id: "personal-development-plan", path: "/личный-план-развития", label: "Персональный План Развития" },
+          oldLabels: /^(Идеальное состояние|Персональный план развития)$/i,
+        },
+      ]) {
+        for (const dark of [true, false]) {
+          await page.goto(identityOrigin + first.path);
+          await statement(first.label).getByText(identityContent[first.id]).waitFor();
+          await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+          assert.equal(await menu.innerText(), group);
+          await menu.click();
+          await page.getByRole("option", { name: group, exact: true }).waitFor();
+          assert.equal(await page.getByRole("option", { name: oldLabels }).count(), 0);
+          await page.keyboard.press("Escape");
+          await menu.and(page.locator(":focus")).waitFor();
+          assert.equal(await lists.count(), 2);
+          for (const tile of await lists.all()) {
+            const box = await tile.boundingBox();
+            assert.deepEqual([box.width, box.height], [130, 100]);
+          }
+          await lists.last().press("Space");
+          await statement(second.label).getByText(identityContent[second.id]).waitFor();
+          assert.equal(decodeURI(new URL(page.url()).pathname), second.path);
+          assert.equal(await menu.innerText(), group);
+          assert(await lists.last().evaluate(node => document.activeElement === node));
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+          await lists.first().press("Enter");
+          await statement(first.label).getByText(identityContent[first.id]).waitFor();
+        }
+        const guestStart = requests.length;
+        await page.goto(identityOrigin + spherePageUrl(`/app/spheres/identity?tab=${second.id}&owner=guest-source`, "identity"));
+        await page.getByText(identityContent[second.id], { exact: true }).waitFor();
+        assert.equal(await lists.count(), 0);
+        assert(!requests.slice(guestStart).some(([, url]) => url === `/api/identity/content/${first.id}`));
+      }
+
       await page.goto(identityOrigin + "/тезисы");
       await statement("Тезисы").getByText("Новую идею", { exact: false }).waitFor();
       assert.equal(await menu.innerText(), "Тезисы и принципы");
